@@ -506,6 +506,9 @@ export default (
 									...(clientRecord.settings?.mode && {
 										siteMode: clientRecord.settings.mode,
 									}),
+									...(clientRecord.settings?.siteProfile && {
+										siteProfile: clientRecord.settings.siteProfile,
+									}),
 									...(dedup.session.scoreComponents?.triggeredDetectors?.length
 										? {
 												triggeredDetectors:
@@ -1105,6 +1108,9 @@ export default (
 					mode: sessionMode,
 					...(clientRecord.settings?.mode && {
 						siteMode: clientRecord.settings.mode,
+					}),
+					...(clientRecord.settings?.siteProfile && {
+						siteProfile: clientRecord.settings.siteProfile,
 					}),
 				},
 			});
