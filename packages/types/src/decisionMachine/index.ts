@@ -541,7 +541,7 @@ export interface RoutingMachineRawSignals {
 	// Post-solve phases: whether the widget was embedded in a frame, from the
 	// originating Session.
 	iFrame?: boolean;
-	// Post-solve phases: the site's `siteProfile` client setting.
+	// The site's `siteProfile` client setting.
 	siteProfile?: Record<string, unknown>;
 	// `postPuzzle` only: the drag trail, and where the piece started and the
 	// notch was cut. Same values as the `DecisionMachineInput` fields.

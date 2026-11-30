@@ -442,6 +442,25 @@ describe("detectionRuleActions", () => {
 			}).detectionRuleActions,
 		).toEqual({ protectChallengeReferer: DetectionRuleAction.Challenge });
 	});
+
+	it("accepts off, shadow and challenge for the full-path referer rule, never deny", () => {
+		for (const action of [
+			DetectionRuleAction.Off,
+			DetectionRuleAction.Shadow,
+			DetectionRuleAction.Challenge,
+		]) {
+			expect(
+				parse({ ...minimal, detectionRuleActions: { fullPathReferer: action } })
+					.detectionRuleActions,
+			).toEqual({ fullPathReferer: action });
+		}
+		expect(() =>
+			parse({
+				...minimal,
+				detectionRuleActions: { fullPathReferer: DetectionRuleAction.Deny },
+			}),
+		).toThrow();
+	});
 });
 
 describe("IPValidationRulesSchema", () => {
