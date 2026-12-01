@@ -31,6 +31,7 @@ import {
 	VerifySolutionBody,
 	type VerifySolutionBodyTypeOutput,
 	decodeProcaptchaOutput,
+	resolveSiteverifyPolicy,
 } from "@prosopo/types";
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import type { AccessRulesStorage } from "@prosopo/user-access-policy";
@@ -947,7 +948,13 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 						data: { sessionId, siteKey: dapp, status: outcome.status },
 					}));
 				}
-				res.json(outcome);
+				const response: VerificationResponse = {
+					...outcome,
+					[ApiParams.siteverifyPolicy]: resolveSiteverifyPolicy(
+						clientRecord.settings?.siteverify,
+					),
+				};
+				res.json(response);
 			} catch (err) {
 				req.logger.error(() => ({
 					err,

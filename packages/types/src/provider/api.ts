@@ -49,7 +49,12 @@ import {
 	type ConcreteCaptchaType,
 	type InteractiveCaptchaType,
 } from "../client/captchaType/captchaType.js";
-import { ClientSettingsSchema, Tier } from "../client/index.js";
+import {
+	ClientSettingsSchema,
+	type SiteverifyPolicy,
+	SiteverifyTimeoutAction,
+	Tier,
+} from "../client/index.js";
 import { ModeEnum } from "../config/mode.js";
 import { DEFAULT_IMAGE_MAX_VERIFIED_TIME_CACHED } from "../config/timeouts.js";
 import {
@@ -513,14 +518,34 @@ export interface VerificationResponse extends ApiResponse {
 	// carries it, so the caller cannot know it without us echoing it back.
 	[ApiParams.sessionId]?: string;
 	// Set when the provider did not answer in time, so the verdict was not
-	// the provider's. The hosted siteverify then answers verified, with
-	// TIMED_OUT_VERIFY_SCORE, and leaves the decision to the caller.
+	// the provider's. Siteverify then answers per the site's `siteverify`
+	// setting; see `timedOutVerificationResponse`.
 	[ApiParams.timedOut]?: boolean;
+	// The site's siteverify settings, for siteverify to cache and apply when
+	// a later verify gets no reply. Never passed on to the site.
+	[ApiParams.siteverifyPolicy]?: SiteverifyPolicy;
 }
 
 // The midpoint of the 0 (human) to 1 (bot) scale: a timed-out verify scored
 // nothing, so it must not read as a confident human.
 export const TIMED_OUT_VERIFY_SCORE = 0.5;
+
+export const REJECTED_TIMED_OUT_VERIFY_SCORE = 0;
+
+/** What siteverify answers when the provider gave no verdict in time. */
+export const timedOutVerificationResponse = (
+	onTimeout: SiteverifyTimeoutAction,
+): VerificationResponse => {
+	const approve = onTimeout === SiteverifyTimeoutAction.Approve;
+	return {
+		[ApiParams.status]: "ok",
+		[ApiParams.verified]: approve,
+		[ApiParams.score]: approve
+			? TIMED_OUT_VERIFY_SCORE
+			: REJECTED_TIMED_OUT_VERIFY_SCORE,
+		[ApiParams.timedOut]: true,
+	};
+};
 
 export interface UpdateDecisionMachineResponse extends ApiResponse {
 	data: {

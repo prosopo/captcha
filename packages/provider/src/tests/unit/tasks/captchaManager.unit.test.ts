@@ -26,10 +26,12 @@ import {
 	type ICaptchaTypeFeatureFlags,
 	type IUserSettings,
 	ResultReason,
+	SiteverifyTimeoutAction,
 	Tier,
 	TrafficFilterAction,
 	ipDetectorRiskWeightDefault,
 	puzzleMaxDifficultyDefault,
+	siteverifyPolicyDefault,
 } from "@prosopo/types";
 import type { ClientRecord, IProviderDatabase } from "@prosopo/types-database";
 import type { ProviderEnvironment } from "@prosopo/types-env";
@@ -2013,6 +2015,7 @@ describe("CaptchaManager", () => {
 			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: true,
 				score: 0.5,
 			});
@@ -2029,6 +2032,7 @@ describe("CaptchaManager", () => {
 			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: true,
 			});
 		});
@@ -2045,6 +2049,7 @@ describe("CaptchaManager", () => {
 			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: false,
 				score: 0.5,
 				reason: "API.TIMESTAMP_TOO_OLD",
@@ -2062,6 +2067,7 @@ describe("CaptchaManager", () => {
 			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: false,
 			});
 		});
@@ -2078,6 +2084,7 @@ describe("CaptchaManager", () => {
 			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: true,
 				score: 0.5,
 			});
@@ -2094,6 +2101,7 @@ describe("CaptchaManager", () => {
 			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: false,
 				score: 0.5,
 			});
@@ -2111,6 +2119,7 @@ describe("CaptchaManager", () => {
 			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: true,
 				sessionId: "session-abc",
 			});
@@ -2131,6 +2140,7 @@ describe("CaptchaManager", () => {
 			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: true,
 				score: 0,
 			});
@@ -2172,6 +2182,27 @@ describe("CaptchaManager", () => {
 				score: 0.5,
 			});
 			expect(result).not.toHaveProperty("sessionId");
+		});
+
+		it("echoes the site's own siteverify policy", () => {
+			const result = captchaManager.getVerificationResponse({
+				verified: true,
+				clientRecord: {
+					account: "account",
+					tier: Tier.Professional,
+					settings: {
+						siteverify: {
+							onTimeout: SiteverifyTimeoutAction.Reject,
+							budgetMs: 3000,
+						},
+					},
+				} as unknown as ClientRecord,
+				translateFn: () => "translated",
+			});
+			expect(result.siteverifyPolicy).toEqual({
+				onTimeout: SiteverifyTimeoutAction.Reject,
+				budgetMs: 3000,
+			});
 		});
 	});
 

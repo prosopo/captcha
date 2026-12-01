@@ -24,10 +24,11 @@ import {
 	INPUT_LIMITS,
 	type KeyringPair,
 	type ProcaptchaOutput,
-	TIMED_OUT_VERIFY_SCORE,
+	SiteverifyPolicyCache,
 	type VerificationResponse,
 	boundedString,
 	decodeProcaptchaOutput,
+	timedOutVerificationResponse,
 } from "@prosopo/types";
 import { parseInteger, u8aToHex } from "@prosopo/util";
 import express, {
@@ -53,10 +54,9 @@ export const SITEVERIFY_PATH = "/siteverify";
 export const isSiteverifyEnabled = (): boolean =>
 	process.env.PROSOPO_SITEVERIFY_ENABLED === "1";
 
-// The hosted siteverify answers verified when the provider has not replied
-// within 5s, so a stalled provider cannot hold a site's logins open. Sites
-// integrate against that behaviour, so this endpoint keeps it.
-export const SITEVERIFY_DEADLINE_MS = 5000;
+// Filled from the policy each verify reply carries, so a site's
+// `siteverify` setting applies here the same way as on the hosted siteverify.
+const policies = new SiteverifyPolicyCache();
 
 // Mirrors @prosopo/server's local freshness pre-check, which a direct verify
 // call would otherwise skip.
@@ -282,23 +282,21 @@ const siteverifyHandler =
 			clearTimeout(deadline);
 			return sendJson(body);
 		};
-		res.json = (body: VerificationResponse) =>
-			answerOnce(
-				res.statusCode < 300 ? publicVerificationResponse(body) : body,
-			);
+		res.json = (body: VerificationResponse) => {
+			if (res.statusCode >= 300) return answerOnce(body);
+			policies.set(decoded.dapp, body[ApiParams.siteverifyPolicy]);
+			return answerOnce(publicVerificationResponse(body));
+		};
 
+		const policy = policies.get(decoded.dapp);
 		const deadline = setTimeout(() => {
 			req.logger.error(() => ({
-				msg: "siteverify timed out, answering verified",
-				data: { siteKey: decoded.dapp, deadlineMs: SITEVERIFY_DEADLINE_MS },
+				msg: "siteverify timed out",
+				data: { siteKey: decoded.dapp, policy },
 			}));
 			res.status(200);
-			answerOnce({
-				...answer(true),
-				[ApiParams.score]: TIMED_OUT_VERIFY_SCORE,
-				[ApiParams.timedOut]: true,
-			});
-		}, SITEVERIFY_DEADLINE_MS);
+			answerOnce(timedOutVerificationResponse(policy.onTimeout));
+		}, policy.budgetMs);
 		res.on("close", () => clearTimeout(deadline));
 
 		req.url = target.path;

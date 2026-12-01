@@ -20,8 +20,12 @@ import {
 	ALWAYS_PASS_SITE_KEY,
 	CaptchaType,
 	type ProcaptchaToken,
+	type SiteverifyPolicy,
+	SiteverifyTimeoutAction,
 	type VerificationResponse,
 	encodeProcaptchaOutput,
+	siteverifyBudgetMsMin,
+	siteverifyPolicyDefault,
 } from "@prosopo/types";
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import express, {
@@ -63,8 +67,13 @@ type ImageVerifyArgs = {
 
 type VerifyOutcome = { verified: boolean; score?: number };
 
-// What the per-type routes send: a translated status and the provider's own
-// session id, neither of which siteverify passes on.
+const siteState: { policy: SiteverifyPolicy | undefined } = {
+	policy: undefined,
+};
+
+// What the per-type routes send: a translated status, the provider's own
+// session id and the site's siteverify policy, none of which siteverify
+// passes on.
 const internalResponse = ({
 	verified,
 	score,
@@ -73,6 +82,7 @@ const internalResponse = ({
 	verified,
 	...(score !== undefined && { score }),
 	sessionId: "provider-session",
+	...(siteState.policy && { siteverifyPolicy: siteState.policy }),
 });
 
 const powVerify = vi.fn<(args: ServerVerifyArgs) => Promise<VerifyOutcome>>();
@@ -102,10 +112,7 @@ vi.mock("../../../tasks/tasks.js", () => ({
 	}),
 }));
 
-import {
-	SITEVERIFY_DEADLINE_MS,
-	siteverifyRateLimit,
-} from "../../../api/siteverify.js";
+import { siteverifyRateLimit } from "../../../api/siteverify.js";
 import { prosopoVerifyRouter } from "../../../api/verify.js";
 
 const keyring = new Keyring({ type: "sr25519", ss58Format: 42 });
@@ -406,7 +413,7 @@ describe("POST /siteverify", () => {
 				secret: SITE_SECRET,
 			});
 			expect(Date.now() - startedAt).toBeGreaterThanOrEqual(
-				SITEVERIFY_DEADLINE_MS - 50,
+				siteverifyPolicyDefault.budgetMs - 50,
 			);
 			expect(status).toBe(200);
 			expect(body).toEqual({
@@ -417,7 +424,56 @@ describe("POST /siteverify", () => {
 			});
 			finish({ verified: false });
 		},
-		SITEVERIFY_DEADLINE_MS + 5000,
+		siteverifyPolicyDefault.budgetMs + 5000,
+	);
+
+	it(
+		"applies the site's siteverify policy from its last verify reply when the next one outlasts the budget",
+		async () => {
+			siteState.policy = {
+				onTimeout: SiteverifyTimeoutAction.Reject,
+				budgetMs: siteverifyBudgetMsMin,
+			};
+			powVerify.mockResolvedValueOnce({ verified: true });
+			const answered = await postJson(enabled.baseUrl, {
+				token: makeToken({ captchaType: CaptchaType.pow }),
+				secret: SITE_SECRET,
+			});
+			expect(answered.body).toEqual({ status: "ok", verified: true });
+
+			let finish: (outcome: VerifyOutcome) => void = () => {};
+			powVerify.mockImplementationOnce(
+				() =>
+					new Promise<VerifyOutcome>((resolve) => {
+						finish = resolve;
+					}),
+			);
+			const startedAt = Date.now();
+			const { status, body } = await postJson(enabled.baseUrl, {
+				token: makeToken({ captchaType: CaptchaType.pow }),
+				secret: SITE_SECRET,
+			});
+			const elapsed = Date.now() - startedAt;
+			expect(elapsed).toBeGreaterThanOrEqual(siteverifyBudgetMsMin - 50);
+			expect(elapsed).toBeLessThan(siteverifyPolicyDefault.budgetMs);
+			expect(status).toBe(200);
+			expect(body).toEqual({
+				status: "ok",
+				verified: false,
+				score: 0,
+				timedOut: true,
+			});
+			finish({ verified: true });
+
+			siteState.policy = siteverifyPolicyDefault;
+			powVerify.mockResolvedValueOnce({ verified: true });
+			await postJson(enabled.baseUrl, {
+				token: makeToken({ captchaType: CaptchaType.pow }),
+				secret: SITE_SECRET,
+			});
+			siteState.policy = undefined;
+		},
+		siteverifyPolicyDefault.budgetMs + 5000,
 	);
 });
 

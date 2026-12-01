@@ -59,6 +59,7 @@ import {
 	Tier,
 	type VerifySolutionBodyTypeInput,
 	encodeProcaptchaOutput,
+	siteverifyPolicyDefault,
 } from "@prosopo/types";
 import {
 	AccessPolicyType,
@@ -791,7 +792,11 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				sessionId,
 				{ ip: AGENT_IP },
 			);
-			expect(first).toEqual({ verified: true, status: "API.USER_VERIFIED" });
+			expect(first).toEqual({
+				verified: true,
+				status: "API.USER_VERIFIED",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
 
 			// Single use. This is the assertion that fails if `serverChecked`
 			// ever falls out of the session projection: the read would come
@@ -819,7 +824,11 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				userId,
 				sessionId,
 			);
-			expect(result).toEqual({ verified: true, status: "API.USER_VERIFIED" });
+			expect(result).toEqual({
+				verified: true,
+				status: "API.USER_VERIFIED",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
 		});
 
 		it("verifies a different forwarded IP when the site has IP validation off", async () => {
@@ -833,7 +842,11 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				sessionId,
 				{ ip: OTHER_IP },
 			);
-			expect(result).toEqual({ verified: true, status: "API.USER_VERIFIED" });
+			expect(result).toEqual({
+				verified: true,
+				status: "API.USER_VERIFIED",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
 		});
 
 		it("refuses a forwarded IP that fails the site's IP validation", async () => {
@@ -869,7 +882,11 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				sessionId,
 				{ ip: AGENT_IP },
 			);
-			expect(result).toEqual({ verified: true, status: "API.USER_VERIFIED" });
+			expect(result).toEqual({
+				verified: true,
+				status: "API.USER_VERIFIED",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
 		});
 
 		it("refuses when the forwarded clientSessionId is not the one the session was minted with", async () => {
@@ -900,7 +917,11 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				sessionId,
 				{ ip: AGENT_IP, clientSessionId: "render-session-a" },
 			);
-			expect(result).toEqual({ verified: true, status: "API.USER_VERIFIED" });
+			expect(result).toEqual({
+				verified: true,
+				status: "API.USER_VERIFIED",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
 		});
 
 		it("gives a returning agent a new session rather than the one it spent", async () => {
@@ -932,7 +953,11 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				body.sessionId,
 				{ ip: AGENT_IP },
 			);
-			expect(second).toEqual({ verified: true, status: "API.USER_VERIFIED" });
+			expect(second).toEqual({
+				verified: true,
+				status: "API.USER_VERIFIED",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
 		});
 
 		it("verifies a plain IPv4 against a session that captured it IPv4-mapped", async () => {
@@ -954,7 +979,11 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				body.sessionId,
 				{ ip: "203.0.113.21" },
 			);
-			expect(result).toEqual({ verified: true, status: "API.USER_VERIFIED" });
+			expect(result).toEqual({
+				verified: true,
+				status: "API.USER_VERIFIED",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
 		});
 
 		it("refuses a session that was not minted as authenticated", async () => {

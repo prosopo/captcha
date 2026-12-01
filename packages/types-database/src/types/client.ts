@@ -21,6 +21,7 @@ import {
 	type IUserSettings,
 	MAX_PAD_BYTES,
 	ModeEnum,
+	SiteverifyTimeoutAction,
 	type Timestamp,
 	TrafficFilterAction,
 	abuseScoreThresholdExceedActionDefault,
@@ -438,6 +439,20 @@ export const UserSettingsSchema = new Schema({
 		required: false,
 	},
 	alwaysPass: { type: Boolean, required: false },
+	siteverify: {
+		type: new Schema(
+			{
+				onTimeout: {
+					type: String,
+					enum: Object.values(SiteverifyTimeoutAction),
+					required: false,
+				},
+				budgetMs: { type: Number, required: false },
+			},
+			{ _id: false },
+		),
+		required: false,
+	},
 	honeypot: {
 		enabled: { type: Boolean, default: false },
 		question: { type: String, required: false },

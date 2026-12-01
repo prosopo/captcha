@@ -122,4 +122,5 @@ export enum ApiParams {
 	replays = "replays",
 	characterCount = "characterCount",
 	timedOut = "timedOut",
+	siteverifyPolicy = "siteverifyPolicy",
 }
