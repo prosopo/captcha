@@ -33,6 +33,7 @@ import {
 	type ChallengeCaptchaType,
 } from "./captchaType/captchaType.js";
 import { SelectableCaptchaTypeSpec } from "./captchaType/captchaTypeSpec.js";
+import { SiteverifySettingsSchema } from "./siteverify.js";
 import { Tier } from "./user.js";
 
 export const captchaTypeDefault = CaptchaType.frictionless;
@@ -1090,6 +1091,9 @@ export const ClientSettingsSchema = object({
 	// Off by default — opt in to enable downstream analysis (e.g. judging
 	// whether the submitted emails are mostly spam).
 	storeMetadata: boolean().optional(),
+	// What siteverify answers when the provider does not reply in time, and
+	// how long it waits. Unset fields use `siteverifyPolicyDefault`.
+	siteverify: SiteverifySettingsSchema.optional(),
 	// Prosopo-only. Every submit and verify for the key reports a pass; the
 	// real verdict is still recorded.
 	alwaysPass: boolean().optional(),

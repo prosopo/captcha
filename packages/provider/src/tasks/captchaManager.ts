@@ -34,7 +34,9 @@ import {
 	type SimdReadingsStage,
 	Tier,
 	TrafficFilterAction,
+	type VerificationResponse,
 	isCaptchaTypeFeatureEnabled,
+	resolveSiteverifyPolicy,
 } from "@prosopo/types";
 import type {
 	ClientRecord,
@@ -880,7 +882,7 @@ export class CaptchaManager {
 		score,
 		reason,
 		sessionId,
-	}: VerificationResponseArgs) {
+	}: VerificationResponseArgs): VerificationResponse {
 		return {
 			status: translateFn(
 				verified ? "API.USER_VERIFIED" : "API.USER_NOT_VERIFIED",
@@ -896,6 +898,9 @@ export class CaptchaManager {
 				}),
 			// Not tier-gated — a log correlation handle, not a scoring signal.
 			...(sessionId && { [ApiParams.sessionId]: sessionId }),
+			[ApiParams.siteverifyPolicy]: resolveSiteverifyPolicy(
+				clientRecord.settings?.siteverify,
+			),
 		};
 	}
 
