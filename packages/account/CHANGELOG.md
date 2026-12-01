@@ -1,5 +1,21 @@
 # @prosopo/account
 
+## 2.8.143
+### Patch Changes
+
+- Updated dependencies [b1c88ca]
+- Updated dependencies [efd8f27]
+- Updated dependencies [1f0cf4f]
+- Updated dependencies [45944f7]
+- Updated dependencies [5998160]
+- Updated dependencies [793fe2a]
+- Updated dependencies [05c784b]
+  - @prosopo/types@5.34.0
+  - @prosopo/util@3.7.2
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.31
+  - @prosopo/keyring@2.10.40
+
 ## 2.8.142
 ### Patch Changes
 

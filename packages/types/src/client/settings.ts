@@ -522,8 +522,6 @@ export const countryChangeActionDefault = IPValidationAction.Allow;
 export const cityChangeActionDefault = IPValidationAction.Allow;
 export const ispChangeActionDefault = IPValidationAction.Allow;
 export const distanceThresholdKmDefault = 1000;
-/** @deprecated Read only for stored records; decisions use `ipValidationReputationScoreThresholdDefault`. */
-export const abuseScoreThresholdDefault = 0.005;
 // Reputation score (0..1) at or above which the IP validation rules treat a
 // changed address as abusive.
 export const ipValidationReputationScoreThresholdDefault = 0.26;
@@ -573,10 +571,7 @@ export const IPValidationRulesSchema = object({
 		.optional()
 		.default(distanceThresholdKmDefault),
 	/** @deprecated No longer read for decisions; see `reputationScoreThreshold`. */
-	abuseScoreThreshold: number()
-		.positive()
-		.optional()
-		.default(abuseScoreThresholdDefault),
+	abuseScoreThreshold: number().positive().optional(),
 	// Compared with the changed address's reputation score. An address
 	// without a score never meets it.
 	reputationScoreThreshold: number()
@@ -760,12 +755,6 @@ export const SpamFilterRulesSchema = object({
 	emailRules: EmailSpamRulesSchema.optional(),
 });
 
-/**
- * @deprecated No longer read for decisions; see
- * `trafficFilterReputationScoreThresholdDefault`. Kept so stored records parse.
- */
-export const trafficFilterAbuserScoreThresholdDefault = 0.2;
-
 // Reputation score (0..1) at or above which the `abuser` category applies.
 // An address without a score never meets it.
 export const trafficFilterReputationScoreThresholdDefault = 0.98;
@@ -887,11 +876,7 @@ export const TrafficFilterSchema = object({
 	tor: TrafficCategoryPolicySchema.optional(),
 	abuser: TrafficCategoryPolicySchema.optional(),
 	/** @deprecated No longer read for decisions; see `reputationScoreThreshold`. */
-	abuserScoreThreshold: number()
-		.min(0)
-		.max(1)
-		.optional()
-		.default(trafficFilterAbuserScoreThresholdDefault),
+	abuserScoreThreshold: number().min(0).max(1).optional(),
 	reputationScoreThreshold: number()
 		.min(0)
 		.max(1)
@@ -934,6 +919,38 @@ export enum EncodingType {
 export const EncodingTypeSchema = z.nativeEnum(EncodingType);
 
 export const honeypotEncodingTypeDefault = EncodingType.morse;
+
+// What a site does when an individual detection rule matches. `shadow`
+// records the match on the captcha record and changes nothing; `challenge`
+// serves a captcha before the solve and does not deny after it.
+export enum DetectionRuleAction {
+	Off = "off",
+	Shadow = "shadow",
+	Challenge = "challenge",
+	Deny = "deny",
+}
+
+export const detectionRuleActionDefault = DetectionRuleAction.Shadow;
+
+// Never denies on its own: some real browsers send the full page as Referer.
+export const FullPathRefererActionSchema = z.enum([
+	DetectionRuleAction.Off,
+	DetectionRuleAction.Shadow,
+	DetectionRuleAction.Challenge,
+]);
+
+export type FullPathRefererAction = output<typeof FullPathRefererActionSchema>;
+
+export const fullPathRefererActionDefault: FullPathRefererAction =
+	DetectionRuleAction.Off;
+
+export const DetectionRuleActionsSchema = object({
+	webRtcCloudBehindResidential: nativeEnum(DetectionRuleAction).optional(),
+	protectChallengeReferer: nativeEnum(DetectionRuleAction).optional(),
+	fullPathReferer: FullPathRefererActionSchema.optional(),
+});
+
+export type DetectionRuleActions = output<typeof DetectionRuleActionsSchema>;
 
 export const HoneypotSettingsSchema = object({
 	enabled: boolean().optional().default(false),
@@ -1069,6 +1086,8 @@ export const ClientSettingsSchema = object({
 	spamEmailDomainCheckEnabled: boolean().optional(),
 	spamFilter: SpamFilterRulesSchema.optional(),
 	trafficFilter: TrafficFilterSchema.optional(),
+	// Per-rule actions; a rule missing here uses `detectionRuleActionDefault`.
+	detectionRuleActions: DetectionRuleActionsSchema.optional(),
 	// When true, the provider persists the metadata (`email`, ...) that
 	// dapp servers attach to `/verify` requests on the captcha record.
 	// Off by default — opt in to enable downstream analysis (e.g. judging

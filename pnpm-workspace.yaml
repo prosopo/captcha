@@ -19,6 +19,9 @@ packages:
 
 overrides:
   "@types/express-serve-static-core": 5.1.3
+  # GHSA-ghv9-86vm-4v8m
+  "cross-spawn@<6.0.7": 6.0.10
+  "cross-spawn@>=7.0.0 <7.1.0": 7.1.2
 
 allowBuilds:
   "@biomejs/biome": true
@@ -70,6 +73,8 @@ minimumReleaseAgeExclude:
   - "@prosopo/native-bundle-payload@0.2.0"
   - "@prosopo/result@0.1.0"
   - "undici@6.29.0"
+  - "cross-spawn@6.0.10"
+  - "cross-spawn@7.1.2"
 trustPolicy: no-downgrade
 # Published before these packages started attaching provenance, so they read
 # as downgrades against later releases; they are not takeovers.

@@ -23,6 +23,7 @@ import {
 	type CaptchaTimeoutSettings,
 	ClientSettingsSchema,
 	ContextType,
+	DetectionRuleAction,
 	DeviceType,
 	EmailSpamRulesSchema,
 	EncodingType,
@@ -34,7 +35,6 @@ import {
 	TrafficCategoryPolicySchema,
 	TrafficFilterAction,
 	TrafficFilterSchema,
-	abuseScoreThresholdDefault,
 	captchaTypeDefault,
 	captchaTypeFeatureFlagDefaults,
 	clampImageRounds,
@@ -61,7 +61,6 @@ import {
 	resolveImageRoundsBounds,
 	resolveSolutionTimeout,
 	resolveVerifiedTimeout,
-	trafficFilterAbuserScoreThresholdDefault,
 	trafficFilterReputationScoreThresholdDefault,
 	widgetFeatureFlagDefaults,
 	withMarketCountries,
@@ -424,6 +423,58 @@ describe("ClientSettingsSchema", () => {
 	});
 });
 
+describe("detectionRuleActions", () => {
+	it("accepts each action and leaves an unset rule unset", () => {
+		for (const action of Object.values(DetectionRuleAction)) {
+			expect(
+				parse({
+					...minimal,
+					detectionRuleActions: { webRtcCloudBehindResidential: action },
+				}).detectionRuleActions,
+			).toEqual({ webRtcCloudBehindResidential: action });
+		}
+		expect(parse(minimal).detectionRuleActions).toBeUndefined();
+	});
+
+	it("rejects an unknown action", () => {
+		expect(() =>
+			parse({
+				...minimal,
+				detectionRuleActions: { webRtcCloudBehindResidential: "block" },
+			}),
+		).toThrow();
+	});
+	it("sets the challenge-page referer rule on its own", () => {
+		expect(
+			parse({
+				...minimal,
+				detectionRuleActions: {
+					protectChallengeReferer: DetectionRuleAction.Challenge,
+				},
+			}).detectionRuleActions,
+		).toEqual({ protectChallengeReferer: DetectionRuleAction.Challenge });
+	});
+
+	it("accepts off, shadow and challenge for the full-path referer rule, never deny", () => {
+		for (const action of [
+			DetectionRuleAction.Off,
+			DetectionRuleAction.Shadow,
+			DetectionRuleAction.Challenge,
+		]) {
+			expect(
+				parse({ ...minimal, detectionRuleActions: { fullPathReferer: action } })
+					.detectionRuleActions,
+			).toEqual({ fullPathReferer: action });
+		}
+		expect(() =>
+			parse({
+				...minimal,
+				detectionRuleActions: { fullPathReferer: DetectionRuleAction.Deny },
+			}),
+		).toThrow();
+	});
+});
+
 describe("IPValidationRulesSchema", () => {
 	it("defaults to disabled with permissive actions", () => {
 		const rules = IPValidationRulesSchema.parse({ actions: {} });
@@ -444,7 +495,7 @@ describe("IPValidationRulesSchema", () => {
 	it("defaults the thresholds and the conjunction flag", () => {
 		const rules = IPValidationRulesSchema.parse({ actions: {} });
 		expect(rules.distanceThresholdKm).toBe(distanceThresholdKmDefault);
-		expect(rules.abuseScoreThreshold).toBe(abuseScoreThresholdDefault);
+		expect(rules.abuseScoreThreshold).toBeUndefined();
 		expect(rules.reputationScoreThreshold).toBe(
 			ipValidationReputationScoreThresholdDefault,
 		);
@@ -703,10 +754,8 @@ describe("TrafficFilterSchema", () => {
 		expect(TrafficFilterSchema.parse({}).skipExtrasOnValidDnsPath).toBe(true);
 	});
 
-	it("defaults the abuser score threshold", () => {
-		expect(TrafficFilterSchema.parse({}).abuserScoreThreshold).toBe(
-			trafficFilterAbuserScoreThresholdDefault,
-		);
+	it("leaves the deprecated abuser score threshold unset", () => {
+		expect(TrafficFilterSchema.parse({}).abuserScoreThreshold).toBeUndefined();
 	});
 
 	it("bounds the abuser score threshold to a probability", () => {

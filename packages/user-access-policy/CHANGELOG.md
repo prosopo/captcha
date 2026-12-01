@@ -1,5 +1,24 @@
 # @prosopo/user-access-policy
 
+## 3.17.13
+### Patch Changes
+
+- 45944f7: Default API rate limits are doubled. They are now counted once per node rather than once per container, so this keeps the allowance clients had before. Verify and siteverify limits count against a site key only once the request's signature or secret proves it belongs to that site, and against the caller's IP otherwise.
+- Updated dependencies [b1c88ca]
+- Updated dependencies [efd8f27]
+- Updated dependencies [1f0cf4f]
+- Updated dependencies [45944f7]
+- Updated dependencies [5998160]
+- Updated dependencies [793fe2a]
+- Updated dependencies [05c784b]
+  - @prosopo/types@5.34.0
+  - @prosopo/util@3.7.2
+  - @prosopo/api@4.11.11
+  - @prosopo/common@3.3.2
+  - @prosopo/logger@2.1.13
+  - @prosopo/api-route@2.6.73
+  - @prosopo/redis-client@1.0.50
+
 ## 3.17.12
 ### Patch Changes
 

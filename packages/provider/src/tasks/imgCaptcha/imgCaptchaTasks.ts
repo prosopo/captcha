@@ -88,6 +88,7 @@ import {
 	runPostSolveRouting,
 } from "../postSolveRouting.js";
 import type { VerifyImageCaptchaSolutionArgs } from "../serverVerifyArgs.js";
+import { mergeShadowRules } from "../shadowRules.js";
 import { isSignatureValid } from "../signatureCheck.js";
 import {
 	evaluateEmailSpamRules,
@@ -789,6 +790,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 			spamFilter,
 			trafficFilter,
 			storeMetadata = false,
+			detectionRuleActions,
 		},
 		ip,
 		email,
@@ -1242,6 +1244,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 			}
 		}
 
+		let shadowRules: string[] | undefined;
 		// Decision machine evaluation (only if still approved)
 		if (isApproved) {
 			const decisionInput: DecisionMachineInput = {
@@ -1281,12 +1284,17 @@ export class ImgCaptchaManager extends CaptchaManager {
 				// on a site that accepts VPN users the observed stack
 				// says nothing about the client.
 				trafficPolicies: deriveTrafficPolicies(trafficFilter),
+				detectionRuleActions,
 			};
 
 			try {
 				const decision = await this.decisionMachineRunner.decide(
 					decisionInput,
 					logger,
+				);
+				shadowRules = mergeShadowRules(
+					sessionRecord?.shadowRules,
+					decision.shadowRules,
 				);
 				if (decision.decision === DecisionMachineDecision.Deny) {
 					// Decision machines are operator-authored JS — their `reason`
@@ -1374,6 +1382,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 							blocked: true,
 						}),
 						...(matchedRule && { matchedRule }),
+						...(shadowRules && { shadowRules }),
 					},
 					true,
 				),

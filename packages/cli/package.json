@@ -1,6 +1,6 @@
 {
 	"name": "@prosopo/cli",
-	"version": "3.11.17",
+	"version": "3.12.0",
 	"description": "CLI for Prosopo Provider",
 	"main": "dist/esm/index.js",
 	"types": "dist/types/index.d.ts",
@@ -42,6 +42,7 @@
 		"@prosopo/locale": "workspace:*",
 		"@prosopo/provider": "workspace:*",
 		"@prosopo/types": "workspace:*",
+		"@prosopo/types-database": "workspace:*",
 		"@prosopo/util": "workspace:*",
 		"@prosopo/workspace": "workspace:*",
 		"cron-parser": "5.10.2",

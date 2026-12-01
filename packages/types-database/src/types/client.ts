@@ -16,13 +16,13 @@ import {
 	CaptchaType,
 	DEFAULT_POW_CAPTCHA_SOLUTION_TIMEOUT,
 	DEFAULT_POW_CAPTCHA_VERIFIED_TIMEOUT,
+	DetectionRuleAction,
 	type IUserData,
 	type IUserSettings,
 	MAX_PAD_BYTES,
 	ModeEnum,
 	type Timestamp,
 	TrafficFilterAction,
-	abuseScoreThresholdDefault,
 	abuseScoreThresholdExceedActionDefault,
 	captchaTypeDefault,
 	cityChangeActionDefault,
@@ -40,7 +40,6 @@ import {
 	powDifficultyDefault,
 	puzzleMaxDifficultyMax,
 	requireAllConditionsDefault,
-	trafficFilterAbuserScoreThresholdDefault,
 	trafficFilterReputationScoreThresholdDefault,
 } from "@prosopo/types";
 import type mongoose from "mongoose";
@@ -89,7 +88,6 @@ export const IPValidationRulesSchema = new Schema({
 	abuseScoreThreshold: {
 		type: Number,
 		min: 0,
-		default: abuseScoreThresholdDefault,
 	},
 
 	reputationScoreThreshold: {
@@ -418,7 +416,6 @@ export const UserSettingsSchema = new Schema({
 			type: Number,
 			min: 0,
 			max: 1,
-			default: trafficFilterAbuserScoreThresholdDefault,
 		},
 		reputationScoreThreshold: {
 			type: Number,
@@ -454,6 +451,24 @@ export const UserSettingsSchema = new Schema({
 	assetOrigin: { type: String, required: false },
 	mode: { type: String, enum: Object.values(ModeEnum), required: false },
 	siteProfile: { type: Schema.Types.Mixed, required: false },
+	detectionRuleActions: {
+		type: new Schema(
+			{
+				webRtcCloudBehindResidential: {
+					type: String,
+					enum: Object.values(DetectionRuleAction),
+					required: false,
+				},
+				protectChallengeReferer: {
+					type: String,
+					enum: Object.values(DetectionRuleAction),
+					required: false,
+				},
+			},
+			{ _id: false },
+		),
+		required: false,
+	},
 	clientUrl: { type: String, required: false },
 	datasetId: { type: String, required: false },
 });

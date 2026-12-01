@@ -1376,6 +1376,87 @@ describe("getFrictionlessCaptchaChallenge - context selection", () => {
 		},
 	);
 
+	it.each([
+		{ siteProfile: undefined },
+		{ siteProfile: { fullPathReferer: { share: 0, sessions: 20000 } } },
+	])(
+		"gives the routing machine the site profile $siteProfile",
+		async ({
+			siteProfile,
+		}: {
+			siteProfile: Record<string, unknown> | undefined;
+		}) => {
+			tasksInstance.db.getClientRecord.mockResolvedValue({
+				account: "siteRoutingProfile",
+				settings: {
+					captchaType: CaptchaType.frictionless,
+					frictionlessThreshold: 0.5,
+					disallowWebView: false,
+					...(siteProfile && { siteProfile }),
+				},
+			});
+			tasksInstance.frictionlessManager.decryptPayload.mockResolvedValue(
+				payload(false),
+			);
+
+			const { req, res, next } = buildReqRes({
+				token: "tRoutingProfile",
+				headHash: "hhRoutingProfile",
+				dapp: "siteRoutingProfile",
+				user: "u",
+			});
+
+			// biome-ignore lint/suspicious/noExplicitAny: mock request
+			await handler(req as any, res as any, next);
+
+			expect(next).not.toHaveBeenCalled();
+			const ctx: RoutingContext =
+				tasksInstance.frictionlessManager.setRoutingContext.mock.calls.at(
+					-1,
+				)?.[0];
+			expect(ctx.raw.siteProfile).toEqual(siteProfile);
+		},
+	);
+
+	it("gives the routing machine the site profile when it reuses a cached session", async () => {
+		const siteProfile = { fullPathReferer: { share: 0, sessions: 20000 } };
+		tasksInstance.db.getClientRecord.mockResolvedValue({
+			account: "siteDedupRoutingProfile",
+			settings: {
+				captchaType: CaptchaType.frictionless,
+				frictionlessThreshold: 0.5,
+				disallowWebView: false,
+				siteProfile,
+			},
+		});
+		tasksInstance.db.getSessionByuserSitekeyIpHash.mockResolvedValue({
+			sessionId: "live-pow-session-routing-profile",
+			captchaType: CaptchaType.pow,
+			score: 0,
+			webView: false,
+		});
+		tasksInstance.frictionlessManager.applyRoutingMachine.mockResolvedValue({
+			captchaType: CaptchaType.pow,
+		});
+
+		const { req, res, next } = buildReqRes({
+			token: "tDedupRoutingProfile",
+			headHash: "hhDedupRoutingProfile",
+			dapp: "siteDedupRoutingProfile",
+			user: "u",
+		});
+
+		// biome-ignore lint/suspicious/noExplicitAny: mock request
+		await handler(req as any, res as any, next);
+
+		expect(next).not.toHaveBeenCalled();
+		const routingInput: RoutingContext | undefined =
+			tasksInstance.frictionlessManager.applyRoutingMachine.mock.calls.at(
+				-1,
+			)?.[1];
+		expect(routingInput?.raw.siteProfile).toEqual(siteProfile);
+	});
+
 	it("reuses the cached session when the routing machine returns the same captchaType", async () => {
 		const clientRecord = {
 			account: "siteDedupRoutingAgrees",

@@ -1,5 +1,23 @@
 # @prosopo/procaptcha-common
 
+## 2.23.24
+### Patch Changes
+
+- ce42739: After the widget is reset, the next solve now includes what the visitor did on the page before the reset. The widget also stops the previous detector's listeners when it starts a new one.
+- Updated dependencies [b1c88ca]
+- Updated dependencies [efd8f27]
+- Updated dependencies [1f0cf4f]
+- Updated dependencies [45944f7]
+- Updated dependencies [5998160]
+- Updated dependencies [793fe2a]
+- Updated dependencies [05c784b]
+  - @prosopo/types@5.34.0
+  - @prosopo/util@3.7.2
+  - @prosopo/account@2.8.143
+  - @prosopo/load-balancer@2.12.1
+  - @prosopo/widget-skeleton@2.11.1
+  - @prosopo/locale@3.14.5
+
 ## 2.23.23
 ### Patch Changes
 

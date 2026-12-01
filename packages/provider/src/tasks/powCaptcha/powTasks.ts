@@ -90,6 +90,7 @@ import {
 } from "../frictionless/routingMachine.js";
 import { sessionRoutingSignals } from "../postSolveRouting.js";
 import type { ServerVerifyCaptchaSolutionArgs } from "../serverVerifyArgs.js";
+import { mergeShadowRules } from "../shadowRules.js";
 import {
 	evaluateEmailSpamRules,
 	normaliseEmailForMatching,
@@ -694,6 +695,7 @@ export class PowCaptchaManager extends CaptchaManager {
 			storeMetadata = false,
 			ipValidationRules,
 			siteProfile,
+			detectionRuleActions,
 		},
 		ip,
 		email,
@@ -1084,6 +1086,7 @@ export class PowCaptchaManager extends CaptchaManager {
 			}));
 		}
 
+		let shadowRules: string[] | undefined;
 		// Decision machine evaluation (only if no prior failures)
 		if (!failResult) {
 			try {
@@ -1127,11 +1130,16 @@ export class PowCaptchaManager extends CaptchaManager {
 					// says nothing about the client.
 					trafficPolicies: deriveTrafficPolicies(trafficFilter),
 					siteProfile,
+					detectionRuleActions,
 				};
 
 				const decision = await this.decisionMachineRunner.decide(
 					decisionInput,
 					logger,
+				);
+				shadowRules = mergeShadowRules(
+					sessionRecord?.shadowRules,
+					decision.shadowRules,
 				);
 
 				if (decision.decision === DecisionMachineDecision.Deny) {
@@ -1213,6 +1221,7 @@ export class PowCaptchaManager extends CaptchaManager {
 							blocked: true,
 						}),
 						...(matchedRule && { matchedRule }),
+						...(shadowRules && { shadowRules }),
 					},
 					true,
 				),

@@ -1,5 +1,11 @@
 # @prosopo/web-bot-auth
 
+## 0.1.12
+### Patch Changes
+
+- Updated dependencies [05c784b]
+  - @prosopo/util@3.7.2
+
 ## 0.1.11
 ### Patch Changes
 

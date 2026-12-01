@@ -80,7 +80,12 @@ import { type Document, type Model, Schema, type Types } from "mongoose";
 import { any, date, nativeEnum, object, type infer as zInfer } from "zod";
 import { UserSettingsSchema } from "./client.js";
 import type { IDatabase } from "./mongo.js";
-import type { SpamEmailDomainRecord } from "./spamEmailDomain.js";
+import type {
+	HandAddedSpamEmailDomainKind,
+	SpamEmailDomainChanges,
+	SpamEmailDomainRecord,
+	StoredSpamEmailDomain,
+} from "./spamEmailDomain.js";
 
 export type IUserDataSlim = Pick<IUserData, "account" | "settings" | "tier">;
 
@@ -907,6 +912,7 @@ const WebRtcSignalRecordSchema = new Schema<WebRtcSignal>(
 				{
 					ip: { type: String, required: false },
 					asnNumber: { type: Number, required: false },
+					asnOrganization: { type: String, required: false },
 					countryCode: { type: String, required: false },
 					isProxy: { type: Boolean, required: false },
 					isVPN: { type: Boolean, required: false },
@@ -1021,6 +1027,7 @@ export const SessionRecordSchema = new Schema<SessionRecord>({
 	// by MatchedAccessRuleSchema in @prosopo/types, which validates on the
 	// way in, and a second mongoose-side definition would only drift from it.
 	matchedRule: { type: Schema.Types.Mixed, required: false },
+	shadowRules: { type: [String], default: undefined, required: false },
 	// Full ipinfo payload — replaces flat `countryCode` / `geolocation`
 	// fields. Mirrors the captcha record schemas (PoW / Puzzle /
 	// UserCommitment).
@@ -1355,6 +1362,8 @@ export const SESSION_PROJECTION = {
 	iframeUrl: 1,
 	// Passed to decision machines at verify.
 	webrtc: 1,
+	// Merged with verify's own shadow matches so they aren't overwritten.
+	shadowRules: 1,
 	// Mirrored up from the captcha record at solve time. Projected
 	// so session-level readers see the same clientSessionId the
 	// captcha record carries.
@@ -1932,5 +1941,12 @@ export interface IProviderDatabase extends IDatabase {
 
 	getSpamEmailDomain(domain: string): Promise<SpamEmailDomainRecord | null>;
 
-	insertMissingSpamEmailDomains(domains: Iterable<string>): Promise<number>;
+	getAllSpamEmailDomains(): AsyncIterable<StoredSpamEmailDomain>;
+
+	writeSpamEmailDomainChanges(changes: SpamEmailDomainChanges): Promise<void>;
+
+	setHandAddedSpamEmailDomain(
+		domain: string,
+		kind: HandAddedSpamEmailDomainKind,
+	): Promise<void>;
 }
