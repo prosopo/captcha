@@ -17,10 +17,58 @@ import {
 	decodeGoogleTranslateHost,
 	isProtectDeployment,
 	joinUrl,
+	parseUrl,
+	prependProtocolToUrl,
 	sanitisePageUrl,
 	stripTrailingSlashes,
 	validateDomain,
 } from "../url.js";
+
+describe("prependProtocolToUrl", () => {
+	it.each([
+		["domain.com", "https://domain.com"],
+		["www.domain.com", "https://www.domain.com"],
+		["https://domain.com", "https://domain.com"],
+		["http://www.domain.com/", "http://www.domain.com/"],
+		["HTTPS://WWW.Domain.COM", "HTTPS://WWW.Domain.COM"],
+		["  domain.com  ", "https://domain.com"],
+		["httpbin.org", "https://httpbin.org"],
+		["", ""],
+		["   ", ""],
+	])("turns %j into %j", (input: string, expected: string) => {
+		expect(prependProtocolToUrl(input)).toBe(expected);
+	});
+});
+
+describe("parseUrl", () => {
+	it.each([
+		"domain.com",
+		"www.domain.com",
+		"https://domain.com",
+		"http://www.domain.com/",
+		"https://domain.com/some/path",
+		"Domain.COM",
+		"HTTPS://WWW.Domain.COM",
+		"  domain.com  ",
+		"\thttps://www.domain.com/\n",
+	])("reads %j as domain.com", (input: string) => {
+		expect(parseUrl(input).hostname).toBe("domain.com");
+	});
+
+	it("keeps a subdomain other than www", () => {
+		expect(parseUrl("https://App.Domain.com/login").hostname).toBe(
+			"app.domain.com",
+		);
+	});
+
+	it("reads a host that begins with http", () => {
+		expect(parseUrl("httpbin.org").hostname).toBe("httpbin.org");
+	});
+
+	it("rejects an email address", () => {
+		expect(() => parseUrl("someone@domain.com")).toThrow();
+	});
+});
 
 describe("url", () => {
 	it("validates valid domains", () => {
