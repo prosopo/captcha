@@ -50,6 +50,8 @@ import {
 	isSiteKeyInMaintenanceMode,
 } from "./admin/apiToggleMaintenanceModeEndpoint.js";
 import { forceAlwaysPass, markAlwaysPassVerify } from "./alwaysPass.js";
+import { asyncHandler } from "./captcha.js";
+import checkSpamEmail from "./captcha/checkSpamEmail.js";
 import { buildMaintenanceVerificationResponse } from "./captcha/maintenanceModeResponses.js";
 import { forwardVerifyIfNotIssuer } from "./forwardVerify.js";
 import {
@@ -374,6 +376,8 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 	if (isSiteverifyEnabled()) {
 		router.post(SITEVERIFY_PATH, ...siteverifyHandlers());
 	}
+
+	router.post(ClientApiPaths.CheckSpamEmail, asyncHandler(checkSpamEmail(env)));
 
 	// Records the outcome of every verify response (type + verified/failed +
 	// source) in one place by observing the JSON body, rather than threading a
