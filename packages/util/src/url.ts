@@ -27,12 +27,15 @@ const isIPAddress = (hostname: string): boolean => {
 	}
 };
 
-/** Prepends `https://` to a URL that has no http(s) protocol. Empty input is returned unchanged. */
+const HTTP_SCHEME = /^https?:\/\//i;
+
+/** Trims the URL and prepends `https://` when it has no http(s) scheme, in any case. Empty input stays empty. */
 export const prependProtocolToUrl = (url: string): string => {
-	if (url && url.length > 0 && !url.startsWith("http")) {
-		return `https://${url}`;
+	const trimmed = url.trim();
+	if (!trimmed || HTTP_SCHEME.test(trimmed)) {
+		return trimmed;
 	}
-	return url;
+	return `https://${trimmed}`;
 };
 
 /**
@@ -68,9 +71,12 @@ export const parseUrl = (domain: string) => {
 		throw new Error("Invalid domain");
 	}
 
-	return new URL(
-		`https://${domain.replace(/^https?:\/\//, "").replace(/^www\./, "")}`,
-	);
+	const bare = domain
+		.trim()
+		.toLowerCase()
+		.replace(HTTP_SCHEME, "")
+		.replace(/^www\./, "");
+	return new URL(`https://${bare}`);
 };
 
 export const validateDomain = (domain: string): boolean => {
