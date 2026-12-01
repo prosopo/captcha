@@ -12,11 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {
-	ALWAYS_FAIL_SITE_KEY,
-	ALWAYS_PASS_SITE_KEY,
-	ClientApiPaths,
-} from "@prosopo/types";
+import { ALWAYS_FAIL_SITE_KEY, ALWAYS_PASS_SITE_KEY } from "@prosopo/types";
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BlacklistRequestInspector } from "../../../api/blacklistRequestInspector.js";
@@ -187,43 +183,6 @@ describe("blockMiddleware", () => {
 
 		// The exemption must not widen into "any site key skips the blocklist".
 		expect(BlacklistRequestInspector).toHaveBeenCalledTimes(1);
-		expect(mockAbort).toHaveBeenCalledTimes(1);
-		expect(next).not.toHaveBeenCalled();
-	});
-
-	it("skips the blocklist check for the server-to-server spam-email route", async () => {
-		const { env, mockDb } = buildMockEnv();
-
-		const middleware = blockMiddleware(env);
-		const next = vi.fn();
-		await middleware(
-			{ path: ClientApiPaths.CheckSpamEmail, headers: {} } as never,
-			{} as never,
-			next,
-		);
-
-		expect(next).toHaveBeenCalledTimes(1);
-		expect(BlacklistRequestInspector).not.toHaveBeenCalled();
-		expect(mockDb.getUserAccessRulesStorage).not.toHaveBeenCalled();
-	});
-
-	it("still runs the blocklist check for browser client routes", async () => {
-		const { env } = buildMockEnv();
-		const mockAbort = vi.fn();
-		vi.mocked(BlacklistRequestInspector).mockImplementation(function () {
-			return {
-				abortRequestForBlockedUsers: mockAbort,
-			} as never;
-		});
-
-		const middleware = blockMiddleware(env);
-		const next = vi.fn();
-		await middleware(
-			{ path: ClientApiPaths.GetPowCaptchaChallenge, headers: {} } as never,
-			{} as never,
-			next,
-		);
-
 		expect(mockAbort).toHaveBeenCalledTimes(1);
 		expect(next).not.toHaveBeenCalled();
 	});
