@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { ClientApiPaths } from "@prosopo/types";
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import type { NextFunction, Request, Response } from "express";
 import { getMaintenanceMode } from "./admin/apiToggleMaintenanceModeEndpoint.js";
@@ -28,6 +29,11 @@ const isReservedTestSiteKeyRequest = (req: Request): boolean => {
 	const siteKey = req.headers?.["prosopo-site-key"];
 	return typeof siteKey === "string" && isReservedTestSiteKey(siteKey);
 };
+
+// Called from a site's backend rather than the user's browser, so like the
+// verify routes it is not subject to rules aimed at end users.
+const isServerToServerRequest = (req: Request): boolean =>
+	req.path === ClientApiPaths.CheckSpamEmail;
 
 export const blockMiddleware = (providerEnvironment: ProviderEnvironment) => {
 	// Resolve the access-rules storage lazily — in maintenance-mode startup
@@ -69,7 +75,7 @@ export const blockMiddleware = (providerEnvironment: ProviderEnvironment) => {
 		// always-pass flow and nothing else. If the load-shedding property
 		// matters more than deterministic CI, gate this on an env flag and
 		// enable it only where CI runs.
-		if (isReservedTestSiteKeyRequest(req)) {
+		if (isReservedTestSiteKeyRequest(req) || isServerToServerRequest(req)) {
 			return next();
 		}
 		if (!blacklistRequestInspector) {
