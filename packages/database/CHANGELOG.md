@@ -1,5 +1,27 @@
 # @prosopo/database
 
+## 4.7.0
+### Minor Changes
+
+- 793fe2a: The spam email domain sync now records which lists carry each domain. A domain no list has carried for 14 days (`SPAM_EMAIL_DOMAINS_EXPIRY_DAYS`) is removed, and domains on the allowlists (`SPAM_EMAIL_DOMAINS_ALLOWLIST_URLS`, plus rows marked `allow`) are never flagged. If a list shrinks by more than half, nothing expires that run. Hand-added domains are left alone. Two new CLI options: `update_spam_email_domains --dryRun` and `spam_email_domain_set --domain <d> --kind block|allow`.
+
+### Patch Changes
+
+- Updated dependencies [b1c88ca]
+- Updated dependencies [efd8f27]
+- Updated dependencies [1f0cf4f]
+- Updated dependencies [45944f7]
+- Updated dependencies [5998160]
+- Updated dependencies [793fe2a]
+- Updated dependencies [05c784b]
+  - @prosopo/types@5.34.0
+  - @prosopo/types-database@5.22.0
+  - @prosopo/user-access-policy@3.17.13
+  - @prosopo/util@3.7.2
+  - @prosopo/common@3.3.2
+  - @prosopo/logger@2.1.13
+  - @prosopo/redis-client@1.0.50
+
 ## 4.6.20
 ### Patch Changes
 

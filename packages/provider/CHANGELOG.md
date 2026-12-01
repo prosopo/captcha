@@ -1,5 +1,47 @@
 # @prosopo/provider
 
+## 5.36.0
+### Minor Changes
+
+- 5998160: Adds a `fullPathReferer` detection rule action (off, shadow or challenge; off by default). Routing machines now also get the site's `siteProfile` when a challenge is issued.
+- 793fe2a: The spam email domain sync now records which lists carry each domain. A domain no list has carried for 14 days (`SPAM_EMAIL_DOMAINS_EXPIRY_DAYS`) is removed, and domains on the allowlists (`SPAM_EMAIL_DOMAINS_ALLOWLIST_URLS`, plus rows marked `allow`) are never flagged. If a list shrinks by more than half, nothing expires that run. Hand-added domains are left alone. Two new CLI options: `update_spam_email_domains --dryRun` and `spam_email_domain_set --domain <d> --kind block|allow`.
+
+### Patch Changes
+
+- b1c88ca: The Protect challenge-page Referer check is now a per-site detection rule action (`detectionRuleActions.protectChallengeReferer`) instead of a hard 401 for every site. By default it only records the match on the session as a shadow rule; a site can set it to off, challenge (the site's hardest image captcha) or deny. Shadow matches saved when a challenge is issued are kept when verify adds its own.
+- efd8f27: Add a per-site `detectionRuleActions` setting that decision machines read at routing and verify time. Rules a site has in shadow mode are saved on the session as `shadowRules`. The stored WebRTC signal now also keeps the network name of the leaked address.
+- aacd5a8: Use `@prosopo/native-bundle-payload` 0.2.0, so self-hosted providers can open the newer sealed-data format.
+- 897fcb3: Rebuild the three payload decoders so they open the newer sealed-data format alongside the current one. Data sealed for one purpose no longer decodes as another.
+- 45944f7: Default API rate limits are doubled. They are now counted once per node rather than once per container, so this keeps the allowance clients had before. Verify and siteverify limits count against a site key only once the request's signature or secret proves it belongs to that site, and against the caller's IP otherwise.
+- bb76442: The spam-email check route is now served alongside the verify routes, as it is called server-to-server.
+- Updated dependencies [b1c88ca]
+- Updated dependencies [efd8f27]
+- Updated dependencies [1f0cf4f]
+- Updated dependencies [45944f7]
+- Updated dependencies [5998160]
+- Updated dependencies [793fe2a]
+- Updated dependencies [05c784b]
+  - @prosopo/types@5.34.0
+  - @prosopo/types-database@5.22.0
+  - @prosopo/user-access-policy@3.17.13
+  - @prosopo/database@4.7.0
+  - @prosopo/util@3.7.2
+  - @prosopo/api@4.11.11
+  - @prosopo/api-express-router@3.3.33
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.40
+  - @prosopo/env@3.7.10
+  - @prosopo/fingerprint@2.8.31
+  - @prosopo/ipinfo@0.7.18
+  - @prosopo/keyring@2.10.40
+  - @prosopo/load-balancer@2.12.1
+  - @prosopo/types-env@2.12.19
+  - @prosopo/locale@3.14.5
+  - @prosopo/logger@2.1.13
+  - @prosopo/web-bot-auth@0.1.12
+  - @prosopo/api-route@2.6.73
+  - @prosopo/redis-client@1.0.50
+
 ## 5.35.0
 ### Minor Changes
 

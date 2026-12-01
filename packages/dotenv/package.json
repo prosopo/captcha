@@ -1,6 +1,6 @@
 {
 	"name": "@prosopo/dotenv",
-	"version": "3.0.69",
+	"version": "3.0.70",
 	"main": "dist/esm/index.js",
 	"types": "dist/types/index.d.ts",
 	"exports": {
