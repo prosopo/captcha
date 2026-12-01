@@ -53,7 +53,10 @@ const buildEnv = (): ProviderEnvironment =>
 
 // Drive the real router so the test covers the wiring in `verify.ts`, not just
 // the response builder. Express routers are plain (req, res, next) middleware.
-const callRoute = async (path: ClientApiPaths): Promise<CapturedResponse> => {
+const callRoute = async (
+	path: ClientApiPaths,
+	body: Record<string, unknown> = {},
+): Promise<CapturedResponse> => {
 	const router = prosopoVerifyRouter(buildEnv());
 	let captured: CapturedResponse;
 	const res = {
@@ -73,7 +76,7 @@ const callRoute = async (path: ClientApiPaths): Promise<CapturedResponse> => {
 		originalUrl: path,
 		path,
 		headers: {},
-		body: {},
+		body,
 		// The unit test asserts the key is looked up rather than the localised
 		// output, so the stub is the identity function.
 		i18n: { t: (key: string): string => key, exists: (): boolean => false },
@@ -130,4 +133,17 @@ describe("verify routes in maintenance mode", () => {
 			expect(body).not.toHaveProperty(ApiParams.commitmentId);
 		});
 	}
+});
+
+describe("spam-email check route", () => {
+	it("is served by the verify router, ahead of the block middleware", async () => {
+		mockGetMaintenanceMode.mockReturnValue(true);
+
+		const body = await callRoute(ClientApiPaths.CheckSpamEmail, {
+			email: "user@example.com",
+			dapp: "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+		});
+
+		expect(body).toEqual({ isSpam: false, emailDomain: "example.com" });
+	});
 });

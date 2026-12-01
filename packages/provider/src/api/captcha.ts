@@ -23,7 +23,6 @@ import express, {
 } from "express";
 import { padResponseMiddleware } from "../utils/tarpitPadding.js";
 import assignDetectorBundle from "./captcha/assignDetectorBundle.js";
-import checkSpamEmail from "./captcha/checkSpamEmail.js";
 import getAudioCaptchaChallenge from "./captcha/getAudioCaptchaChallenge.js";
 import getFrictionlessCaptchaChallenge from "./captcha/getFrictionlessCaptchaChallenge.js";
 import getIconOrderCaptchaChallenge from "./captcha/getIconOrderCaptchaChallenge.js";
@@ -174,11 +173,6 @@ export function prosopoRouter(env: ProviderEnvironment): Router {
 		ClientApiPaths.SubmitIconOrderCaptchaSolution,
 		asyncHandler(submitIconOrderCaptchaSolution(env)),
 	);
-
-	/**
-	 * Checks if an email domain is spam
-	 */
-	router.post(ClientApiPaths.CheckSpamEmail, asyncHandler(checkSpamEmail(env)));
 
 	// Your error handler should always be at the end of your application stack. Apparently it means not only after all
 	// app.use() but also after all your app.get() and app.post() calls.
