@@ -1,5 +1,29 @@
 # @prosopo/procaptcha-frictionless
 
+## 2.26.15
+### Patch Changes
+
+- ce42739: After the widget is reset, the next solve now includes what the visitor did on the page before the reset. The widget also stops the previous detector's listeners when it starts a new one.
+- Updated dependencies [b1c88ca]
+- Updated dependencies [efd8f27]
+- Updated dependencies [1f0cf4f]
+- Updated dependencies [45944f7]
+- Updated dependencies [5998160]
+- Updated dependencies [793fe2a]
+- Updated dependencies [ce42739]
+  - @prosopo/types@5.34.0
+  - @prosopo/procaptcha-common@2.23.24
+  - @prosopo/api@4.11.11
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.31
+  - @prosopo/procaptcha-audio@0.3.24
+  - @prosopo/procaptcha-icon-order@0.4.14
+  - @prosopo/procaptcha-pow@2.14.32
+  - @prosopo/procaptcha-puzzle@2.18.24
+  - @prosopo/procaptcha-react@2.14.43
+  - @prosopo/widget-skeleton@2.11.1
+  - @prosopo/locale@3.14.5
+
 ## 2.26.14
 ### Patch Changes
 

@@ -1,5 +1,19 @@
 # @prosopo/cypress-shared
 
+## 2.8.189
+### Patch Changes
+
+- 793fe2a: Bump Cypress to 16.3.0 so the demo e2e runs no longer crash on Chrome 158 with "* is not a valid URL".
+- Updated dependencies [b1c88ca]
+- Updated dependencies [efd8f27]
+- Updated dependencies [1f0cf4f]
+- Updated dependencies [45944f7]
+- Updated dependencies [5998160]
+- Updated dependencies [793fe2a]
+- Updated dependencies [05c784b]
+  - @prosopo/types@5.34.0
+  - @prosopo/util@3.7.2
+
 ## 2.8.188
 ### Patch Changes
 

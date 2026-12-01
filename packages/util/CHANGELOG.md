@@ -1,5 +1,10 @@
 # @prosopo/util
 
+## 3.7.2
+### Patch Changes
+
+- 05c784b: `prependProtocolToUrl` and `parseUrl` now trim input and handle scheme and `www.` in any case.
+
 ## 3.7.1
 ### Patch Changes
 
