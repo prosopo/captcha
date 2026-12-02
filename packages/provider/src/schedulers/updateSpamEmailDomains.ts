@@ -17,7 +17,7 @@ import type { KeyringPair } from "@prosopo/types";
 import { type ProsopoConfigOutput, ScheduledTaskNames } from "@prosopo/types";
 import { CronJob } from "cron";
 import { updateSpamEmailDomains } from "../tasks/spam/updateSpamEmailDomains.js";
-import { checkIfTaskIsRunning } from "../util.js";
+import { runUnderScheduledTaskLease } from "./scheduledTaskLease.js";
 
 /**
  * Update spam email domains from configured URLs on a schedule.
@@ -34,37 +34,29 @@ export async function updateSpamEmailDomainsScheduler(
 	await env.isReady();
 
 	const job = new CronJob(cronSchedule, async () => {
-		const taskRunning = await checkIfTaskIsRunning(
-			ScheduledTaskNames.UpdateSpamEmailDomains,
-			env.getDb(),
-		);
-		env.logger.info(() => ({
-			msg: `${ScheduledTaskNames.UpdateSpamEmailDomains} task running: ${taskRunning}`,
-			data: { taskRunning },
-		}));
-		if (!taskRunning) {
-			env.logger.info(() => ({
-				msg: `${ScheduledTaskNames.UpdateSpamEmailDomains} task....`,
-				data: {},
+		const spamEmailDomainsUrls = config.spamEmailDomainsUrls || [];
+		if (spamEmailDomainsUrls.length === 0) {
+			env.logger.warn(() => ({
+				msg: "No spam email domains URLs configured, skipping update",
 			}));
-			const spamEmailDomainsUrls = config.spamEmailDomainsUrls || [];
-			if (spamEmailDomainsUrls.length === 0) {
-				env.logger.warn(() => ({
-					msg: "No spam email domains URLs configured, skipping update",
-				}));
-				return;
-			}
-			await updateSpamEmailDomains(env.getDb(), env.logger, {
-				blocklistUrls: spamEmailDomainsUrls,
-				allowlistUrls: config.spamEmailDomainsAllowlistUrls,
-				expiryDays: config.spamEmailDomainsExpiryDays,
-			}).catch((err) => {
-				env.logger.error(() => ({
-					err,
-					msg: "Error updating spam email domains",
-				}));
-			});
+			return;
 		}
+		await runUnderScheduledTaskLease(
+			env.getDb(),
+			env.logger,
+			ScheduledTaskNames.UpdateSpamEmailDomains,
+			() =>
+				updateSpamEmailDomains(env.getDb(), env.logger, {
+					blocklistUrls: spamEmailDomainsUrls,
+					allowlistUrls: config.spamEmailDomainsAllowlistUrls,
+					expiryDays: config.spamEmailDomainsExpiryDays,
+				}).catch((err) => {
+					env.logger.error(() => ({
+						err,
+						msg: "Error updating spam email domains",
+					}));
+				}),
+		);
 	});
 
 	job.start();

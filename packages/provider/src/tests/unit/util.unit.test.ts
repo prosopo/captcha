@@ -13,14 +13,8 @@
 // limitations under the License.
 
 import { ProsopoError } from "@prosopo/common";
-import { ScheduledTaskNames, ScheduledTaskStatus } from "@prosopo/types";
-import type {
-	IProviderDatabase,
-	ScheduledTaskRecord,
-} from "@prosopo/types-database";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
-	checkIfTaskIsRunning,
 	encodeStringAddress,
 	getIPAddress,
 	getIPAddressFromBigInt,
@@ -92,96 +86,6 @@ describe("shuffleArray", () => {
 		// The array should be shuffled (though there's a tiny chance it's the same)
 		expect(original).toHaveLength(originalCopy.length);
 		expect(original.sort()).toEqual(originalCopy.sort());
-	});
-});
-
-describe("checkIfTaskIsRunning", () => {
-	let mockDb: IProviderDatabase;
-
-	beforeEach(() => {
-		mockDb = {
-			getLastScheduledTaskStatus: vi.fn(),
-			getScheduledTaskStatus: vi.fn(),
-		} as unknown as IProviderDatabase;
-	});
-
-	it("should return false when no running task exists", async () => {
-		vi.mocked(mockDb.getLastScheduledTaskStatus).mockResolvedValue(undefined);
-
-		const result = await checkIfTaskIsRunning(
-			ScheduledTaskNames.StoreCommitmentsExternal,
-			mockDb,
-		);
-
-		expect(result).toBe(false);
-		expect(mockDb.getLastScheduledTaskStatus).toHaveBeenCalledWith(
-			ScheduledTaskNames.StoreCommitmentsExternal,
-			ScheduledTaskStatus.Running,
-		);
-	});
-
-	it("should return false when running task is older than 2 minutes", async () => {
-		const oldTask = {
-			_id: "task-id",
-			datetime: new Date(Date.now() - 1000 * 60 * 3), // 3 minutes ago
-		} as unknown as ScheduledTaskRecord;
-
-		vi.mocked(mockDb.getLastScheduledTaskStatus).mockResolvedValue(oldTask);
-
-		const result = await checkIfTaskIsRunning(
-			ScheduledTaskNames.StoreCommitmentsExternal,
-			mockDb,
-		);
-
-		expect(result).toBe(false);
-		expect(mockDb.getLastScheduledTaskStatus).toHaveBeenCalledTimes(1);
-		expect(mockDb.getScheduledTaskStatus).not.toHaveBeenCalled();
-	});
-
-	it("should return true when running task exists and is not completed", async () => {
-		const recentTask = {
-			_id: "task-id",
-			datetime: new Date(Date.now() - 1000 * 60), // 1 minute ago
-		} as unknown as ScheduledTaskRecord;
-
-		vi.mocked(mockDb.getLastScheduledTaskStatus).mockResolvedValue(recentTask);
-		vi.mocked(mockDb.getScheduledTaskStatus).mockResolvedValue(undefined); // Not completed
-
-		const result = await checkIfTaskIsRunning(
-			ScheduledTaskNames.StoreCommitmentsExternal,
-			mockDb,
-		);
-
-		expect(result).toBe(true);
-		expect(mockDb.getScheduledTaskStatus).toHaveBeenCalledWith(
-			recentTask._id,
-			ScheduledTaskStatus.Completed,
-		);
-	});
-
-	it("should return false when running task exists and is completed", async () => {
-		const recentTask = {
-			_id: "task-id",
-			datetime: new Date(Date.now() - 1000 * 30), // 30 seconds ago
-		} as unknown as ScheduledTaskRecord;
-		const completedTask = {
-			_id: "completed-id",
-			status: ScheduledTaskStatus.Completed,
-		} as unknown as ScheduledTaskRecord;
-
-		vi.mocked(mockDb.getLastScheduledTaskStatus).mockResolvedValue(recentTask);
-		vi.mocked(mockDb.getScheduledTaskStatus).mockResolvedValue(completedTask);
-
-		const result = await checkIfTaskIsRunning(
-			ScheduledTaskNames.StoreCommitmentsExternal,
-			mockDb,
-		);
-
-		expect(result).toBe(false);
-		expect(mockDb.getScheduledTaskStatus).toHaveBeenCalledWith(
-			recentTask._id,
-			ScheduledTaskStatus.Completed,
-		);
 	});
 });
 
