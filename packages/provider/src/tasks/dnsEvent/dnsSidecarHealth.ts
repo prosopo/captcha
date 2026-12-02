@@ -36,6 +36,9 @@ export const recordDnsSidecarBatch = (at: Date): void => {
 	lastBatchAt = at;
 };
 
+// Both timestamps come from this process's own clock (the sidecar's clock is
+// never read), so no cross-machine skew applies; the 5 min window dwarfs any
+// local clock step, and a step backwards only reads as healthy (fails open).
 export const isDnsSidecarHealthy = (now: Date): boolean =>
 	lastBatchAt !== undefined &&
 	now.getTime() - lastBatchAt.getTime() <= DNS_SIDECAR_HEALTHY_WINDOW_MS;

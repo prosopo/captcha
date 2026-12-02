@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { isRecent } from "./tokenRecency.js";
 import { ProsopoError } from "@prosopo/common";
 import { getPair } from "@prosopo/keyring";
 import type { Logger } from "@prosopo/logger";
@@ -58,9 +59,7 @@ export const isSiteverifyEnabled = (): boolean =>
 // `siteverify` setting applies here the same way as on the hosted siteverify.
 const policies = new SiteverifyPolicyCache();
 
-// Mirrors @prosopo/server's local freshness pre-check, which a direct verify
-// call would otherwise skip.
-const MAX_CLOCK_SKEW_MS = 30_000;
+
 
 const SiteverifyBody = object({
 	[ApiParams.token]: boundedString(INPUT_LIMITS.TOKEN),
@@ -172,10 +171,7 @@ const resolveVerifyTarget = (
 	}
 };
 
-const isRecent = (timestamp: number, timeoutMs: number): boolean => {
-	const age = Date.now() - timestamp;
-	return age >= -MAX_CLOCK_SKEW_MS && age < timeoutMs;
-};
+
 
 const answer = (verified: boolean): VerificationResponse => ({
 	[ApiParams.status]: "ok",

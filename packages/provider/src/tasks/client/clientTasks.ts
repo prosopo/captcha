@@ -14,6 +14,7 @@
 
 import { createPrivateKey } from "node:crypto";
 import { ProsopoError } from "@prosopo/common";
+import { CLOCK_SKEW_LEEWAY_SECONDS } from "@prosopo/util-crypto";
 import { CaptchaDatabase, ClientDatabase } from "@prosopo/database";
 import type { Logger } from "@prosopo/logger";
 import {
@@ -109,6 +110,24 @@ export const toDecisionMachineTarget = (
 		});
 	}
 	return { scope, dappAccount };
+};
+
+interface RecordTimestamps {
+	lastUpdatedTimestamp?: Date;
+	storedAtTimestamp?: Date;
+}
+
+// lastUpdatedTimestamp and storedAtTimestamp are stamped by different machines;
+// counting an update within the skew of the store as new only re-saves a record
+// (idempotent), whereas a missed one would never be synced.
+export const isRecordUpdated = (record: RecordTimestamps): boolean => {
+	const { lastUpdatedTimestamp, storedAtTimestamp } = record;
+	return (
+		!lastUpdatedTimestamp ||
+		!storedAtTimestamp ||
+		lastUpdatedTimestamp.getTime() >
+			storedAtTimestamp.getTime() - CLOCK_SKEW_LEEWAY_SECONDS * 1000
+	);
 };
 
 export class ClientTaskManager {
@@ -719,16 +738,8 @@ export class ClientTaskManager {
 		return processed;
 	}
 
-	private isRecordUpdated(record: {
-		lastUpdatedTimestamp?: Date;
-		storedAtTimestamp?: Date;
-	}): boolean {
-		const { lastUpdatedTimestamp, storedAtTimestamp } = record;
-		return (
-			!lastUpdatedTimestamp ||
-			!storedAtTimestamp ||
-			lastUpdatedTimestamp.getTime() > storedAtTimestamp.getTime()
-		);
+	private isRecordUpdated(record: RecordTimestamps): boolean {
+		return isRecordUpdated(record);
 	}
 
 	/**

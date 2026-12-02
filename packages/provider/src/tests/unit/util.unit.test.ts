@@ -120,6 +120,35 @@ describe("checkIfTaskIsRunning", () => {
 		);
 	});
 
+	it("keeps the lock for a task whose start time is just inside the 2 minutes plus skew", async () => {
+		vi.mocked(mockDb.getLastScheduledTaskStatus).mockResolvedValue({
+			_id: "task-id",
+			datetime: new Date(Date.now() - 1000 * 60 * 2 - 3000),
+		} as unknown as ScheduledTaskRecord);
+		vi.mocked(mockDb.getScheduledTaskStatus).mockResolvedValue(undefined);
+
+		expect(
+			await checkIfTaskIsRunning(
+				ScheduledTaskNames.StoreCommitmentsExternal,
+				mockDb,
+			),
+		).toBe(true);
+	});
+
+	it("releases the lock for a task started beyond the 2 minutes plus skew", async () => {
+		vi.mocked(mockDb.getLastScheduledTaskStatus).mockResolvedValue({
+			_id: "task-id",
+			datetime: new Date(Date.now() - 1000 * 60 * 2 - 7000),
+		} as unknown as ScheduledTaskRecord);
+
+		expect(
+			await checkIfTaskIsRunning(
+				ScheduledTaskNames.StoreCommitmentsExternal,
+				mockDb,
+			),
+		).toBe(false);
+	});
+
 	it("should return false when running task is older than 2 minutes", async () => {
 		const oldTask = {
 			_id: "task-id",

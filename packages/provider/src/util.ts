@@ -30,7 +30,11 @@ import {
 import type { IProviderDatabase } from "@prosopo/types-database";
 import type { IIpInfoService } from "@prosopo/types-env";
 import { at } from "@prosopo/util";
-import { decodeAddress, encodeAddress } from "@prosopo/util-crypto";
+import {
+	CLOCK_SKEW_LEEWAY_SECONDS,
+	decodeAddress,
+	encodeAddress,
+} from "@prosopo/util-crypto";
 import { Address4, Address6 } from "ip-address";
 import { compareIPs } from "./services/ipComparison.js";
 
@@ -73,7 +77,10 @@ export async function checkIfTaskIsRunning(
 		taskName,
 		ScheduledTaskStatus.Running,
 	);
-	const twoMinutesAgo = new Date().getTime() - 1000 * 60 * 2;
+	// The start time was written by whichever provider started the task, so allow
+	// for that machine's clock being behind ours: the lock must not lapse early.
+	const twoMinutesAgo =
+		new Date().getTime() - 1000 * 60 * 2 - CLOCK_SKEW_LEEWAY_SECONDS * 1000;
 	// If the task is running and the task was started within the last 2 minutes
 	// Temporary: the 2-minute window stops failed tasks blocking the next run (https://github.com/prosopo/captcha/issues/3715)
 	if (runningTask && runningTask.datetime.getTime() > twoMinutesAgo) {
