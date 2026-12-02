@@ -21,6 +21,10 @@ services:
   stun-probe:
     container_name: stun-probe
     image: prosopo/tcp-probe:${STUN_PROBE_IMAGE:?set STUN_PROBE_IMAGE to a version}
+    cpu_shares: 1024 # tier B serving: baseline CPU weight, above background (C)
+    oom_score_adj: -300 # tier B: prefer killing background work over request-serving
+    blkio_config:
+      weight: 600 # tier B: above background for disk IO (effective only under BFQ)
     entrypoint: ["/usr/local/bin/stun-probe"]
     network_mode: host
     cap_drop:
