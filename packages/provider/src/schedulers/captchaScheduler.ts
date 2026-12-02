@@ -17,7 +17,7 @@ import type { KeyringPair } from "@prosopo/types";
 import { type ProsopoConfigOutput, ScheduledTaskNames } from "@prosopo/types";
 import { CronJob } from "cron";
 import { Tasks } from "../tasks/tasks.js";
-import { checkIfTaskIsRunning } from "../util.js";
+import { runUnderScheduledTaskLease } from "./scheduledTaskLease.js";
 
 export async function storeCaptchasExternally(
 	pair: KeyringPair,
@@ -29,43 +29,19 @@ export async function storeCaptchasExternally(
 
 	const tasks = new Tasks(env);
 
-	// checkIfTaskIsRunning treats a sweep older than two minutes as dead, so
-	// a slow sweep would otherwise get a second one started beside it. Both
-	// share one central DB connection and each closes it after every batch,
-	// failing the other's in-flight writes.
-	let sweepInProgress = false;
-
 	const job = new CronJob(cronSchedule, async () => {
-		if (sweepInProgress) {
-			env.logger.info(() => ({
-				msg: `${ScheduledTaskNames.StoreCommitmentsExternal} still running in this process, skipping`,
-			}));
-			return;
-		}
-		const taskRunning = await checkIfTaskIsRunning(
-			ScheduledTaskNames.StoreCommitmentsExternal,
+		await runUnderScheduledTaskLease(
 			env.getDb(),
+			env.logger,
+			ScheduledTaskNames.StoreCommitmentsExternal,
+			() =>
+				tasks.clientTaskManager.storeCommitmentsExternal().catch((err) => {
+					env.logger.error(() => ({
+						err,
+						msg: "Error storing commitments externally",
+					}));
+				}),
 		);
-		env.logger.info(() => ({
-			data: { taskRunning },
-			msg: `${ScheduledTaskNames.StoreCommitmentsExternal} task running: ${taskRunning}`,
-		}));
-		if (!taskRunning) {
-			env.logger.info(() => ({
-				msg: `${ScheduledTaskNames.StoreCommitmentsExternal} task....`,
-			}));
-			sweepInProgress = true;
-			try {
-				await tasks.clientTaskManager.storeCommitmentsExternal();
-			} catch (err) {
-				env.logger.error(() => ({
-					err,
-					msg: "Error storing commitments externally",
-				}));
-			} finally {
-				sweepInProgress = false;
-			}
-		}
 	});
 
 	job.start();
