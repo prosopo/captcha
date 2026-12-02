@@ -5,6 +5,10 @@ services:
   redis-stack:
     container_name: redis-stack
     image: redis/redis-stack:7.4.0-v8
+    cpu_shares: 2048 # tier A datastore: win CPU under contention vs background work
+    oom_score_adj: -800 # tier A: shield the datastore from the OOM killer
+    blkio_config:
+      weight: 1000 # tier A: prioritise disk IO (effective only under BFQ, inert under mq-deadline)
     volumes:
       - ./redis.conf:/redis-stack.conf
     ports:
