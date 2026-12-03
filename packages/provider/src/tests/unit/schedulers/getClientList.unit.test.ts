@@ -20,7 +20,13 @@ import { CronJob } from "cron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getClientList } from "../../../schedulers/getClientList.js";
 import { Tasks } from "../../../tasks/tasks.js";
-import { checkIfTaskIsRunning } from "../../../util.js";
+
+const leaseDb = vi.hoisted(() => ({
+	acquireScheduledTaskLease:
+		vi.fn<(task: string, holder: string, ttlMs: number) => Promise<boolean>>(),
+	releaseScheduledTaskLease:
+		vi.fn<(task: string, holder: string) => Promise<void>>(),
+}));
 
 vi.mock("@prosopo/env", async () => {
 	const { getLogger } = await import("@prosopo/logger");
@@ -39,9 +45,7 @@ vi.mock("@prosopo/env", async () => {
 			return {
 				isReady: vi.fn().mockResolvedValue(true),
 				logger: mockLogger,
-				getDb: vi.fn().mockReturnValue({
-					getLastScheduledTaskStatus: vi.fn().mockResolvedValue(undefined),
-				}),
+				getDb: vi.fn().mockReturnValue(leaseDb),
 			};
 		}),
 	};
@@ -49,10 +53,6 @@ vi.mock("@prosopo/env", async () => {
 
 vi.mock("../../../tasks/tasks.js", () => ({
 	Tasks: vi.fn(),
-}));
-
-vi.mock("../../../util.js", () => ({
-	checkIfTaskIsRunning: vi.fn(),
 }));
 
 vi.mock("cron", () => ({
@@ -87,7 +87,8 @@ describe("getClientList", () => {
 		vi.mocked(Tasks).mockImplementation(function () {
 			return mockTasks as unknown as Tasks;
 		});
-		vi.mocked(checkIfTaskIsRunning).mockResolvedValue(false);
+		leaseDb.acquireScheduledTaskLease.mockResolvedValue(true);
+		leaseDb.releaseScheduledTaskLease.mockResolvedValue(undefined);
 		vi.mocked(CronJob).mockImplementation(function (cronSchedule, onTick) {
 			return {
 				start: mockCronJob.start,
@@ -123,16 +124,22 @@ describe("getClientList", () => {
 		expect(mockCronJob.start).toHaveBeenCalled();
 	});
 
-	it("checks if task is running before executing", async () => {
+	it("takes the client list lease before executing and releases it after", async () => {
 		await getClientList(mockPair, "0 0 * * *", mockConfig);
 
 		const cronJobCall = vi.mocked(CronJob).mock.calls[0];
 		const onTick = cronJobCall?.[1] as () => Promise<void>;
 		await onTick();
 
-		expect(checkIfTaskIsRunning).toHaveBeenCalledWith(
+		expect(leaseDb.acquireScheduledTaskLease).toHaveBeenCalledWith(
 			ScheduledTaskNames.GetClientList,
-			expect.anything(),
+			expect.any(String),
+			expect.any(Number),
+		);
+		const holder = leaseDb.acquireScheduledTaskLease.mock.calls[0]?.[1];
+		expect(leaseDb.releaseScheduledTaskLease).toHaveBeenCalledWith(
+			ScheduledTaskNames.GetClientList,
+			holder,
 		);
 	});
 
@@ -146,8 +153,8 @@ describe("getClientList", () => {
 		expect(mockTasks.clientTaskManager.getClientList).toHaveBeenCalled();
 	});
 
-	it("does not execute getClientList when task is already running", async () => {
-		vi.mocked(checkIfTaskIsRunning).mockResolvedValue(true);
+	it("does not execute getClientList while another container holds the lease", async () => {
+		leaseDb.acquireScheduledTaskLease.mockResolvedValue(false);
 
 		await getClientList(mockPair, "0 0 * * *", mockConfig);
 
@@ -169,5 +176,6 @@ describe("getClientList", () => {
 		await onTick();
 
 		expect(mockTasks.clientTaskManager.getClientList).toHaveBeenCalled();
+		expect(leaseDb.releaseScheduledTaskLease).toHaveBeenCalled();
 	});
 });

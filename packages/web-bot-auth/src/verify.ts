@@ -56,7 +56,7 @@ export type VerifyFailReason =
 	| "bad-signature";
 
 const WEB_BOT_AUTH_TAG = "web-bot-auth";
-const CLOCK_SKEW_SECONDS = 5;
+const CLOCK_SKEW_LEEWAY_SECONDS = 5;
 // The draft recommends signers keep expiry within 24 hours.
 const MAX_VALIDITY_SECONDS = 24 * 60 * 60;
 
@@ -137,7 +137,7 @@ export const verifyWebBotAuth = async (
 	if (expires < nowSeconds) {
 		return { verified: false, reason: "expired" };
 	}
-	if (created > nowSeconds + CLOCK_SKEW_SECONDS) {
+	if (created > nowSeconds + CLOCK_SKEW_LEEWAY_SECONDS) {
 		return { verified: false, reason: "not-yet-valid" };
 	}
 	if (expires - created > MAX_VALIDITY_SECONDS) {

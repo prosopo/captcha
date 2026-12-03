@@ -896,6 +896,24 @@ ScheduledTaskRecordSchema.index({ processName: 1 });
 ScheduledTaskRecordSchema.index({ processName: 1, status: 1 });
 ScheduledTaskRecordSchema.index({ _id: 1, status: 1 });
 
+export type ScheduledTaskLease = {
+	_id: ScheduledTaskNames;
+	holder: string;
+	expiresAt: Date;
+};
+
+export type ScheduledTaskLeaseRecord = mongoose.Document & ScheduledTaskLease;
+
+export const ScheduledTaskLeaseRecordSchema =
+	new Schema<ScheduledTaskLeaseRecord>(
+		{
+			_id: { type: String, enum: ScheduledTaskNames, required: true },
+			holder: { type: String, required: true },
+			expiresAt: { type: Date, required: true },
+		},
+		{ versionKey: false },
+	);
+
 export type SessionRecord = mongoose.Document & Session;
 
 const WebRtcSignalRecordSchema = new Schema<WebRtcSignal>(
@@ -1713,6 +1731,21 @@ export interface IProviderDatabase extends IDatabase {
 		taskId: Types.ObjectId,
 		status: ScheduledTaskStatus,
 		result?: ScheduledTaskResult,
+	): Promise<void>;
+
+	/**
+	 * Takes or renews the node-wide lease on a scheduled task. Resolves false
+	 * while another holder's lease is unexpired.
+	 */
+	acquireScheduledTaskLease(
+		task: ScheduledTaskNames,
+		holder: string,
+		ttlMs: number,
+	): Promise<boolean>;
+
+	releaseScheduledTaskLease(
+		task: ScheduledTaskNames,
+		holder: string,
 	): Promise<void>;
 
 	storePowCaptchaRecord(args: StorePowCaptchaRecordArgs): Promise<void>;

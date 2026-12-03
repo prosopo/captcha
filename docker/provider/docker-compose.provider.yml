@@ -44,6 +44,10 @@ services:
     <<: *provider
     container_name: provider1
     image: prosopo/provider:${COMPOSE_PROVIDER_IMAGE_VERSION}
+    cpu_shares: 1024 # tier B serving: baseline CPU weight, above background (C)
+    oom_score_adj: -300 # tier B: prefer killing background work over request-serving
+    blkio_config:
+      weight: 600 # tier B: above background for disk IO (effective only under BFQ)
     env_file:
       - ../.env.1.${NODE_ENV}
     volumes:
@@ -67,6 +71,10 @@ services:
     <<: *provider
     container_name: provider2
     image: prosopo/provider:${COMPOSE_PROVIDER_IMAGE_VERSION}
+    cpu_shares: 1024 # tier B serving: baseline CPU weight, above background (C)
+    oom_score_adj: -300 # tier B: prefer killing background work over request-serving
+    blkio_config:
+      weight: 600 # tier B: above background for disk IO (effective only under BFQ)
     # .env.2 differs from .env.1 only by the API port and the scheduled job
     # settings: scheduled jobs run on provider2 alone because their lock is not
     # atomic, so running them on both could double-run a job.
@@ -92,6 +100,10 @@ services:
   database:
     container_name: database
     image: mongo:6.0.28
+    cpu_shares: 2048 # tier A datastore: win CPU under contention vs background work
+    oom_score_adj: -800 # tier A: shield the datastore from the OOM killer
+    blkio_config:
+      weight: 1000 # tier A: prioritise disk IO (effective only under BFQ, inert under mq-deadline)
     command: mongod --wiredTigerCacheSizeGB 2.0
     deploy:
       resources:
@@ -126,6 +138,10 @@ services:
   caddy:
     container_name: caddy
     image: prosopo/caddy:${CADDY_IMAGE}
+    cpu_shares: 1024 # tier B serving: baseline CPU weight, above background (C)
+    oom_score_adj: -300 # tier B: prefer killing background work over request-serving
+    blkio_config:
+      weight: 600 # tier B: above background for disk IO (effective only under BFQ)
     env_file:
       - ../.env.1.${NODE_ENV}
     labels:
@@ -185,6 +201,10 @@ services:
     container_name: redis-stack
     # unlike "redis/redis-stack-server" this image includes Insights
     image: redis/redis-stack:${REDIS_IMAGE}
+    cpu_shares: 2048 # tier A datastore: win CPU under contention vs background work
+    oom_score_adj: -800 # tier A: shield the datastore from the OOM killer
+    blkio_config:
+      weight: 1000 # tier A: prioritise disk IO (effective only under BFQ, inert under mq-deadline)
     restart: unless-stopped
     env_file:
       - ../.env.1.${NODE_ENV}
@@ -206,6 +226,10 @@ services:
   redis-exporter:
     container_name: redis-exporter
     image: oliver006/redis_exporter:v1.62.0
+    cpu_shares: 256 # tier C: yield CPU to datastores/serving under contention
+    oom_score_adj: 500 # tier C: first to be OOM-killed, protecting serving/datastore
+    blkio_config:
+      weight: 100 # tier C: yield disk IO to serving/datastore (effective only under BFQ)
     env_file:
       - ../.env.1.${NODE_ENV}
     environment:
@@ -240,6 +264,10 @@ services:
   cadvisor:
     container_name: cadvisor
     image: gcr.io/cadvisor/cadvisor:v0.52.1
+    cpu_shares: 256 # tier C: yield CPU to datastores/serving under contention
+    oom_score_adj: 500 # tier C: first to be OOM-killed, protecting serving/datastore
+    blkio_config:
+      weight: 100 # tier C: yield disk IO to serving/datastore (effective only under BFQ)
     privileged: true # reads cgroup and device stats for every container
     devices:
       - /dev/kmsg
@@ -278,6 +306,10 @@ services:
   vector:
     container_name: vector
     image: prosopo/vector:${VECTOR_IMAGE}
+    cpu_shares: 256 # tier C: yield CPU to datastores/serving under contention
+    oom_score_adj: 500 # tier C: first to be OOM-killed, protecting serving/datastore
+    blkio_config:
+      weight: 100 # tier C: yield disk IO to serving/datastore (effective only under BFQ)
     env_file:
       - ../.env.1.${NODE_ENV}
     environment:
@@ -339,6 +371,10 @@ services:
   ipinfo:
     container_name: ipinfo
     image: ghcr.io/prosopo/reputation:${REPUTATION_VERSION:-0.3.1}
+    cpu_shares: 1024 # tier B serving: baseline CPU weight, above background (C)
+    oom_score_adj: -300 # tier B: prefer killing background work over request-serving
+    blkio_config:
+      weight: 600 # tier B: above background for disk IO (effective only under BFQ)
     restart: unless-stopped
     deploy:
       resources:
@@ -373,6 +409,10 @@ services:
     # and reverse-proxies HTTP to this container — see provider.Caddyfile.
     container_name: dns
     image: prosopo/dns:${DNS_VERSION?DNS_VERSION must be set}
+    cpu_shares: 1024 # tier B serving: baseline CPU weight, above background (C)
+    oom_score_adj: -300 # tier B: prefer killing background work over request-serving
+    blkio_config:
+      weight: 600 # tier B: above background for disk IO (effective only under BFQ)
     cap_add:
       - NET_BIND_SERVICE
     env_file:

@@ -78,6 +78,8 @@ import {
 	PuzzleCaptchaRecordSchema,
 	SESSION_PROJECTION,
 	type ScheduledTask,
+	type ScheduledTaskLease,
+	ScheduledTaskLeaseRecordSchema,
 	type ScheduledTaskRecord,
 	ScheduledTaskRecordSchema,
 	ScheduledTaskSchema,
@@ -124,6 +126,14 @@ import { clientRecordCache } from "./clientRecordCache.js";
 import { submitDetectorDataSets } from "./submitDetectorData.js";
 
 const TWENTY_FOUR_HOURS_IN_MS = 24 * 60 * 60 * 1000;
+
+const MONGO_DUPLICATE_KEY = 11000;
+
+const isDuplicateKeyError = (err: unknown): boolean =>
+	typeof err === "object" &&
+	err !== null &&
+	"code" in err &&
+	err.code === MONGO_DUPLICATE_KEY;
 const MAX_DOMAIN_SUFFIX_CANDIDATES = 5;
 const SPAM_EMAIL_DOMAIN_WRITE_BATCH = 1000;
 
@@ -134,6 +144,7 @@ enum TableNames {
 	commitment = "commitment",
 	usersolution = "usersolution",
 	scheduler = "scheduler",
+	schedulerLease = "schedulerLease",
 	powcaptcha = "powcaptcha",
 	puzzlecaptcha = "puzzlecaptcha",
 	audiocaptcha = "audiocaptcha",
@@ -228,6 +239,11 @@ const PROVIDER_TABLES = [
 		collectionName: TableNames.scheduler,
 		modelName: "Scheduler",
 		schema: ScheduledTaskRecordSchema,
+	},
+	{
+		collectionName: TableNames.schedulerLease,
+		modelName: "SchedulerLease",
+		schema: ScheduledTaskLeaseRecordSchema,
 	},
 	{
 		collectionName: TableNames.client,
@@ -3239,6 +3255,42 @@ export class ProviderDatabase
 				upsert: false,
 			},
 		);
+	}
+
+	async acquireScheduledTaskLease(
+		task: ScheduledTaskNames,
+		holder: string,
+		ttlMs: number,
+	): Promise<boolean> {
+		const now = new Date();
+		try {
+			// The upsert only inserts when no unexpired lease held by someone
+			// else matched; the unique _id turns a contested insert into a
+			// duplicate key error, so exactly one caller wins.
+			const lease = await this.tables.schedulerLease
+				.findOneAndUpdate(
+					{
+						_id: task,
+						$or: [{ expiresAt: { $lte: now } }, { holder }],
+					},
+					{ $set: { holder, expiresAt: new Date(now.getTime() + ttlMs) } },
+					{ upsert: true, new: true },
+				)
+				.lean<ScheduledTaskLease>();
+			return lease?.holder === holder;
+		} catch (err) {
+			if (isDuplicateKeyError(err)) {
+				return false;
+			}
+			throw err;
+		}
+	}
+
+	async releaseScheduledTaskLease(
+		task: ScheduledTaskNames,
+		holder: string,
+	): Promise<void> {
+		await this.tables.schedulerLease.deleteOne({ _id: task, holder });
 	}
 
 	/**

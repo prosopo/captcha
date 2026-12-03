@@ -42,6 +42,7 @@ import { number, object } from "zod";
 import { rateLimitHandler } from "./rateLimitHandler.js";
 import { summariseRequestBody } from "./requestBodySummary.js";
 import { resolveTestSiteKeyVerdict } from "./testSiteKey.js";
+import { isRecent } from "./tokenRecency.js";
 import { siteOrIpRateLimitKey } from "./verifyRateLimitKey.js";
 
 export const SITEVERIFY_PATH = "/siteverify";
@@ -57,10 +58,6 @@ export const isSiteverifyEnabled = (): boolean =>
 // Filled from the policy each verify reply carries, so a site's
 // `siteverify` setting applies here the same way as on the hosted siteverify.
 const policies = new SiteverifyPolicyCache();
-
-// Mirrors @prosopo/server's local freshness pre-check, which a direct verify
-// call would otherwise skip.
-const MAX_CLOCK_SKEW_MS = 30_000;
 
 const SiteverifyBody = object({
 	[ApiParams.token]: boundedString(INPUT_LIMITS.TOKEN),
@@ -170,11 +167,6 @@ const resolveVerifyTarget = (
 						cachedTimeout: timeouts.image.cachedTimeout,
 					};
 	}
-};
-
-const isRecent = (timestamp: number, timeoutMs: number): boolean => {
-	const age = Date.now() - timestamp;
-	return age >= -MAX_CLOCK_SKEW_MS && age < timeoutMs;
 };
 
 const answer = (verified: boolean): VerificationResponse => ({

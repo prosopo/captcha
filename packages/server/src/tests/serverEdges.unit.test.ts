@@ -191,6 +191,33 @@ describe("ProsopoServer.verifyProvider — legacy token recency", () => {
 		expect(spies.image).not.toHaveBeenCalled();
 	});
 
+	it("accepts a token stamped just inside the future skew", async () => {
+		const server = new ProsopoServer(buildConfig(60_000), stubPair());
+
+		const result = await server.isVerified(
+			buildLegacyToken(
+				Date.now() + ProsopoServer.CAPTCHA_TOKEN_FUTURE_SKEW_MS - 5_000,
+				true,
+			),
+		);
+
+		expect(result.verified).toBe(true);
+	});
+
+	it("rejects a token stamped just outside the future skew", async () => {
+		const server = new ProsopoServer(buildConfig(60_000), stubPair());
+
+		const result = await server.isVerified(
+			buildLegacyToken(
+				Date.now() + ProsopoServer.CAPTCHA_TOKEN_FUTURE_SKEW_MS + 5_000,
+				true,
+			),
+		);
+
+		expect(result.verified).toBe(false);
+		expect(spies.pow).not.toHaveBeenCalled();
+	});
+
 	it("verifies a fresh legacy image token via verifyDappUser", async () => {
 		const server = new ProsopoServer(buildConfig(60_000), stubPair());
 

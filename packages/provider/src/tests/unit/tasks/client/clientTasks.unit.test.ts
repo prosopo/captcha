@@ -37,6 +37,7 @@ import { Types } from "mongoose";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	ClientTaskManager,
+	isRecordUpdated,
 	matchesGlob,
 	toDecisionMachineTarget,
 } from "../../../../tasks/client/clientTasks.js";
@@ -364,9 +365,9 @@ describe("ClientTaskManager", () => {
 		>[] = [
 			{
 				id: "commitment1",
-				// Image commitments were stored at time 1
+				// Image commitments were stored well after their last update
 				lastUpdatedTimestamp: new Date(1),
-				storedAtTimestamp: new Date(1),
+				storedAtTimestamp: new Date(60_000),
 			},
 		];
 
@@ -914,5 +915,43 @@ describe("matchesGlob", () => {
 		["abc", "abcd", false],
 	])("matchesGlob(%s, %s) is %s", (pattern, text, expected) => {
 		expect(matchesGlob(pattern, text)).toBe(expected);
+	});
+});
+
+describe("isRecordUpdated", () => {
+	const storedAt = new Date("2026-01-01T00:00:00Z");
+	const updatedAt = (offsetMs: number): Date =>
+		new Date(storedAt.getTime() + offsetMs);
+
+	it("treats a record missing either timestamp as updated", () => {
+		expect(isRecordUpdated({ storedAtTimestamp: storedAt })).toBe(true);
+		expect(isRecordUpdated({ lastUpdatedTimestamp: storedAt })).toBe(true);
+	});
+
+	it("treats an update after the store as updated", () => {
+		expect(
+			isRecordUpdated({
+				lastUpdatedTimestamp: updatedAt(1000),
+				storedAtTimestamp: storedAt,
+			}),
+		).toBe(true);
+	});
+
+	it("treats an update stamped just before the store, within skew, as updated", () => {
+		expect(
+			isRecordUpdated({
+				lastUpdatedTimestamp: updatedAt(-3000),
+				storedAtTimestamp: storedAt,
+			}),
+		).toBe(true);
+	});
+
+	it("treats an update stamped before the store beyond the skew as not updated", () => {
+		expect(
+			isRecordUpdated({
+				lastUpdatedTimestamp: updatedAt(-7000),
+				storedAtTimestamp: storedAt,
+			}),
+		).toBe(false);
 	});
 });
