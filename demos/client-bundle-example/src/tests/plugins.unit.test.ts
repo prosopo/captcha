@@ -45,6 +45,9 @@ import {
 	resolvePage,
 } from "../plugins/pages.js";
 import placementInjector from "../plugins/placement-injector.js";
+import protectInjector, {
+	protectScriptUrl,
+} from "../plugins/protect-injector.js";
 import { fillSlot, slotMarkup } from "../plugins/slots.js";
 import statusLogInjector from "../plugins/status-log-injector.js";
 
@@ -676,5 +679,28 @@ describe("keepQueryScript", () => {
 		);
 
 		expect(navHref(dom)).toBe("pow-explicit.html");
+	});
+});
+
+describe("protectInjector", () => {
+	it("builds the shared script url from the website base", () => {
+		expect(protectScriptUrl("https://prosopo.io/")).toBe(
+			"https://prosopo.io/assets/scripts/protect.js",
+		);
+	});
+
+	it("loads the shared protect script at the end of <head>", () => {
+		const handler = getHandler(protectInjector("https://staging.prosopo.io/"));
+		const html = handler(page(), ctx("src/index.html"));
+
+		expect(html).toContain(
+			'<script defer src="https://staging.prosopo.io/assets/scripts/protect.js"></script>\n</head>',
+		);
+	});
+
+	it("leaves the page alone without a website base", () => {
+		const handler = getHandler(protectInjector(undefined));
+
+		expect(handler(page(), ctx("src/index.html"))).toBe(page());
 	});
 });
