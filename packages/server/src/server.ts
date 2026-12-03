@@ -71,7 +71,9 @@ const isTimeoutError = (err: unknown): boolean =>
 export class ProsopoServer {
 	// Tolerance for honest clock drift between the issuing provider and this
 	// verifier when checking a token timestamp against "now".
-	private static readonly MAX_CLOCK_SKEW_MS = 30_000;
+	// Wider than the shared 5s CLOCK_SKEW_LEEWAY_SECONDS on purpose: it drops to that
+	// value once a fleet clock-drift alert exists. That alert does not exist yet.
+	static readonly CAPTCHA_TOKEN_FUTURE_SKEW_MS = 30_000;
 
 	config: ProsopoServerConfigOutput;
 	dappAccount: string | undefined;
@@ -304,7 +306,7 @@ export class ProsopoServer {
 		// recent, so a token dated hours ahead sailed through this local
 		// pre-check. Allow a small skew for honest clock drift between the
 		// issuing provider and this verifier, and reject anything beyond it.
-		if (age < -ProsopoServer.MAX_CLOCK_SKEW_MS) {
+		if (age < -ProsopoServer.CAPTCHA_TOKEN_FUTURE_SKEW_MS) {
 			this.logger.error(() => ({
 				data: { timestamp, timeoutMs },
 				msg: `${label} captcha timestamp is in the future`,

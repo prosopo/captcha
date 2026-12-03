@@ -15,6 +15,11 @@ import type {
 // The only algorithm sr25519jwtIssue (and the Rust sr25519-jwt issuer) writes.
 const JWT_ALG = "sr25519";
 
+// Machines sharing NTP still differ by milliseconds and VMs jump after a pause or
+// snapshot restore, so time claims minted on another machine get this much slack.
+// Same value as the sr25519-jwt Rust crate.
+export const CLOCK_SKEW_LEEWAY_SECONDS = 5;
+
 export const JWT_LIFETIME_EXCEEDED_ERROR =
 	"JWT lifetime exceeds the allowed maximum";
 
@@ -115,10 +120,19 @@ export const jwtVerify = (
 			isWrapped: false,
 		};
 	}
-	if (exp < now) {
+	if (exp < now - CLOCK_SKEW_LEEWAY_SECONDS) {
 		return {
 			isValid: false,
 			error: "JWT expired",
+			crypto: header.alg,
+			publicKey,
+			isWrapped: false,
+		};
+	}
+	if (iat > now + CLOCK_SKEW_LEEWAY_SECONDS) {
+		return {
+			isValid: false,
+			error: "JWT issued in the future",
 			crypto: header.alg,
 			publicKey,
 			isWrapped: false,
@@ -133,7 +147,7 @@ export const jwtVerify = (
 			isWrapped: false,
 		};
 	}
-	if (nbf !== undefined && nbf > now) {
+	if (nbf !== undefined && nbf > now + CLOCK_SKEW_LEEWAY_SECONDS) {
 		return {
 			isValid: false,
 			error: "JWT not valid yet",

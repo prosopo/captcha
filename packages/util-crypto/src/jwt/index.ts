@@ -5,5 +5,9 @@
  * @summary Utilities for working with JWTs
  */
 
-export { JWT_LIFETIME_EXCEEDED_ERROR, jwtVerify } from "./jwtVerify.js";
+export {
+	CLOCK_SKEW_LEEWAY_SECONDS,
+	JWT_LIFETIME_EXCEEDED_ERROR,
+	jwtVerify,
+} from "./jwtVerify.js";
 export type { JWT, JWTPayload, JWTVerifyResult } from "../types.js";
