@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { isRecent } from "./tokenRecency.js";
 import { ProsopoError } from "@prosopo/common";
 import { getPair } from "@prosopo/keyring";
 import type { Logger } from "@prosopo/logger";
@@ -43,6 +42,7 @@ import { number, object } from "zod";
 import { rateLimitHandler } from "./rateLimitHandler.js";
 import { summariseRequestBody } from "./requestBodySummary.js";
 import { resolveTestSiteKeyVerdict } from "./testSiteKey.js";
+import { isRecent } from "./tokenRecency.js";
 import { siteOrIpRateLimitKey } from "./verifyRateLimitKey.js";
 
 export const SITEVERIFY_PATH = "/siteverify";
@@ -58,8 +58,6 @@ export const isSiteverifyEnabled = (): boolean =>
 // Filled from the policy each verify reply carries, so a site's
 // `siteverify` setting applies here the same way as on the hosted siteverify.
 const policies = new SiteverifyPolicyCache();
-
-
 
 const SiteverifyBody = object({
 	[ApiParams.token]: boundedString(INPUT_LIMITS.TOKEN),
@@ -170,8 +168,6 @@ const resolveVerifyTarget = (
 					};
 	}
 };
-
-
 
 const answer = (verified: boolean): VerificationResponse => ({
 	[ApiParams.status]: "ok",
