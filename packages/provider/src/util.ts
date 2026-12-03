@@ -23,18 +23,11 @@ import {
 	type IPComparisonResult,
 	type IPValidateCondition,
 	IPValidationAction,
-	type ScheduledTaskNames,
-	ScheduledTaskStatus,
 	ipValidationReputationScoreThresholdDefault,
 } from "@prosopo/types";
-import type { IProviderDatabase } from "@prosopo/types-database";
 import type { IIpInfoService } from "@prosopo/types-env";
 import { at } from "@prosopo/util";
-import {
-	CLOCK_SKEW_LEEWAY_SECONDS,
-	decodeAddress,
-	encodeAddress,
-} from "@prosopo/util-crypto";
+import { decodeAddress, encodeAddress } from "@prosopo/util-crypto";
 import { Address4, Address6 } from "ip-address";
 import { compareIPs } from "./services/ipComparison.js";
 
@@ -69,33 +62,6 @@ export function shuffleArray<T>(array: T[]): T[] {
  * If the scheduled task is running and completed, return false.
  * Otherwise, the scheduled task is not running, return false.
  */
-export async function checkIfTaskIsRunning(
-	taskName: ScheduledTaskNames,
-	db: IProviderDatabase,
-): Promise<boolean> {
-	const runningTask = await db.getLastScheduledTaskStatus(
-		taskName,
-		ScheduledTaskStatus.Running,
-	);
-	// The start time was written by whichever provider started the task, so allow
-	// for that machine's clock being behind ours: the lock must not lapse early.
-	const twoMinutesAgo =
-		new Date().getTime() - 1000 * 60 * 2 - CLOCK_SKEW_LEEWAY_SECONDS * 1000;
-	// If the task is running and the task was started within the last 2 minutes
-	// Temporary: the 2-minute window stops failed tasks blocking the next run (https://github.com/prosopo/captcha/issues/3715)
-	if (runningTask && runningTask.datetime.getTime() > twoMinutesAgo) {
-		const completedTask = await db.getScheduledTaskStatus(
-			// Mongoose 8's Document._id defaults to `unknown`; the schema stores
-			// an ObjectId, and the sibling API expects one. Narrow at the call
-			// site rather than annotating every ScheduledTaskRecord consumer.
-			runningTask._id as import("mongoose").Types.ObjectId,
-			ScheduledTaskStatus.Completed,
-		);
-		return !completedTask;
-	}
-	return false;
-}
-
 export const getIPAddress = (ipAddressString: string): IPAddress => {
 	try {
 		try {

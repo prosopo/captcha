@@ -15,11 +15,33 @@
 import { ProviderEnvironment } from "@prosopo/env";
 import type { Logger } from "@prosopo/logger";
 import type { KeyringPair } from "@prosopo/types";
-import type { ProsopoConfigOutput } from "@prosopo/types";
+import { type ProsopoConfigOutput, ScheduledTaskNames } from "@prosopo/types";
 import { CronJob } from "cron";
-import { assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { storeCaptchasExternally } from "../../../schedulers/captchaScheduler.js";
 import { Tasks } from "../../../tasks/tasks.js";
+
+const leaseDb = vi.hoisted(() => {
+	const holders = new Map<string, string>();
+	return {
+		holders,
+		acquireScheduledTaskLease: vi.fn(
+			async (task: string, holder: string, _ttlMs: number) => {
+				const current = holders.get(task);
+				if (current !== undefined && current !== holder) {
+					return false;
+				}
+				holders.set(task, holder);
+				return true;
+			},
+		),
+		releaseScheduledTaskLease: vi.fn(async (task: string, holder: string) => {
+			if (holders.get(task) === holder) {
+				holders.delete(task);
+			}
+		}),
+	};
+});
 
 vi.mock("@prosopo/env", async () => {
 	const { getLogger } = await import("@prosopo/logger");
@@ -38,12 +60,7 @@ vi.mock("@prosopo/env", async () => {
 			return {
 				isReady: vi.fn().mockResolvedValue(true),
 				logger: mockLogger,
-				getDb: vi.fn().mockReturnValue({
-					getLastScheduledTaskStatus: vi.fn().mockResolvedValue(undefined),
-				}),
-				db: {
-					getLastScheduledTaskStatus: vi.fn().mockResolvedValue(undefined),
-				},
+				getDb: vi.fn().mockReturnValue(leaseDb),
 			};
 		}),
 	};
@@ -71,15 +88,12 @@ vi.mock("cron", () => ({
 	}),
 }));
 
-vi.mock("../../../util.js", () => ({
-	checkIfTaskIsRunning: vi.fn().mockResolvedValue(false),
-}));
-
 describe("storeCaptchasExternally", () => {
 	let mockPair: KeyringPair;
 	let mockConfig: ProsopoConfigOutput;
 
 	beforeEach(() => {
+		leaseDb.holders.clear();
 		mockPair = {} as KeyringPair;
 		mockConfig = {
 			scheduledTasks: {
@@ -98,17 +112,30 @@ describe("storeCaptchasExternally", () => {
 		expect(CronJob).toHaveBeenCalledWith("0 * * * *", expect.any(Function));
 	});
 
-	it("should log message when cron job runs", async () => {
-		await storeCaptchasExternally(mockPair, "0 * * * *", mockConfig);
-
-		const envInstance = vi.mocked(ProviderEnvironment).mock.results[0]?.value;
-		assert(envInstance);
-		const logFn = vi.mocked(envInstance.logger.info).mock.calls[0]?.[0];
-		assert(logFn);
-		const logObj = logFn();
-		expect(logObj).toMatchObject({
-			msg: "StoreCommitmentsExternal task running: false",
+	it("does not sweep while another container holds the lease", async () => {
+		leaseDb.holders.set(
+			ScheduledTaskNames.StoreCommitmentsExternal,
+			"other-container",
+		);
+		const storeCommitmentsExternal = vi.fn(
+			(): Promise<void> => Promise.resolve(),
+		);
+		vi.mocked(Tasks).mockImplementationOnce(function () {
+			return {
+				clientTaskManager: { storeCommitmentsExternal },
+			} as unknown as Tasks;
 		});
+
+		await storeCaptchasExternally(mockPair, "0 * * * *", mockConfig);
+		const job = vi.mocked(CronJob).mock.results.at(-1)?.value as {
+			onTick: () => Promise<void>;
+		};
+		await job.onTick();
+
+		expect(storeCommitmentsExternal).not.toHaveBeenCalled();
+		expect(
+			leaseDb.holders.get(ScheduledTaskNames.StoreCommitmentsExternal),
+		).toBe("other-container");
 	});
 
 	it("does not start a second sweep while one is still running in this process", async () => {
