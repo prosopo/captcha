@@ -389,7 +389,17 @@ export const imageMinRoundsFieldSchema = number().int().min(1);
 // The floor is the hardest band's tightest tolerance in
 // `PUZZLE_DIFFICULTY_LEVELS` (`@prosopo/captcha-severity`); anything lower is
 // off the calibrated ladder.
-export const puzzleToleranceFieldSchema = number().int().min(6).max(1000);
+export const PUZZLE_TOLERANCE_MIN = 6;
+export const puzzleToleranceFieldSchema = number()
+	.int()
+	.min(PUZZLE_TOLERANCE_MIN)
+	.max(1000);
+// Accounts stored before the floor existed hold lower values; clamping keeps
+// those accounts loadable instead of failing the whole document.
+const trafficFilterPuzzleToleranceSchema = number()
+	.int()
+	.max(1000)
+	.transform((value) => Math.max(value, PUZZLE_TOLERANCE_MIN));
 export const puzzleMaxDifficultyFieldSchema = number()
 	.int()
 	.min(0)
@@ -792,7 +802,7 @@ const TrafficCategoryActionSchema = object({
 	captchaType: SelectableCaptchaTypeSpec.optional(),
 	powDifficulty: powDifficultyFieldSchema.optional(),
 	solvedImagesCount: imageMaxRoundsFieldSchema.optional(),
-	puzzleTolerance: puzzleToleranceFieldSchema.optional(),
+	puzzleTolerance: trafficFilterPuzzleToleranceSchema.optional(),
 	// Tarpit padding for this category — see padBytesFieldSchema. Pairs with a
 	// high `powDifficulty` to make a challenge expensive in both bandwidth and
 	// CPU for traffic (e.g. `proxy`) an operator would otherwise hard-block.
