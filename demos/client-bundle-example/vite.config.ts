@@ -22,6 +22,7 @@ import formFillerInjector from "./src/plugins/form-filler-injector.js";
 import languageInjector from "./src/plugins/language-injector.js";
 import layoutInjector from "./src/plugins/layout-injector.js";
 import placementInjector from "./src/plugins/placement-injector.js";
+import protectInjector from "./src/plugins/protect-injector.js";
 import statusLogInjector from "./src/plugins/status-log-injector.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -298,6 +299,7 @@ export default defineConfig(({ command, mode }) => {
 			formFillerInjector(),
 			codeSnippetInjector(),
 			statusLogInjector(),
+			protectInjector(process.env.VITE_WEBSITE_BASE),
 			placementInjector(),
 			languageInjector(),
 			{
