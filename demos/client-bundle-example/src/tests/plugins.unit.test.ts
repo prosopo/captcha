@@ -25,6 +25,10 @@ import codeSnippetInjector, {
 	snippetFor,
 } from "../plugins/code-snippet-injector.js";
 import formFillerInjector from "../plugins/form-filler-injector.js";
+import intentInjector, {
+	demoIntent,
+	prospectorScriptUrl,
+} from "../plugins/intent-injector.js";
 import languageInjector, {
 	DEMO_LANGUAGES,
 	type DemoLanguage,
@@ -700,6 +704,47 @@ describe("protectInjector", () => {
 
 	it("leaves the page alone without a website base", () => {
 		const handler = getHandler(protectInjector(undefined));
+
+		expect(handler(page(), ctx("src/index.html"))).toBe(page());
+	});
+});
+
+describe("intentInjector", () => {
+	it("builds the shared prospector url from the website base", () => {
+		expect(prospectorScriptUrl("https://prosopo.io/")).toBe(
+			"https://prosopo.io/assets/scripts/prospector.js",
+		);
+	});
+
+	it("tags a page with the demo tags and its captcha type", () => {
+		expect(demoIntent("src/pow-implicit.html")).toBe(
+			"demo:1, evaluating:0.8, procaptcha:0.6, proof-of-work:0.5",
+		);
+		expect(demoIntent("src/invisible-image-explicit.html")).toContain(
+			"invisible-captcha:0.6",
+		);
+	});
+
+	it("falls back to the base tags for an unknown page", () => {
+		expect(demoIntent("src/unknown.html")).toBe(
+			"demo:1, evaluating:0.8, procaptcha:0.6",
+		);
+	});
+
+	it("adds the meta, the event hooks and prospector", () => {
+		const handler = getHandler(intentInjector("https://prosopo.io/"));
+		const html = handler(page(), ctx("src/pow-implicit.html"));
+
+		expect(html).toContain('<meta name="prosopo:intent" content="demo:1');
+		expect(html).toContain("Demo Captcha Solved");
+		expect(html).toContain("Demo Type Switched");
+		expect(html).toContain(
+			'<script defer src="https://prosopo.io/assets/scripts/prospector.js"></script>\n</head>',
+		);
+	});
+
+	it("leaves the page alone without a website base", () => {
+		const handler = getHandler(intentInjector(undefined));
 
 		expect(handler(page(), ctx("src/index.html"))).toBe(page());
 	});

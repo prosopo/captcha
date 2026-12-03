@@ -19,6 +19,7 @@ import { loadEnv } from "@prosopo/dotenv";
 import { type UserConfig, defineConfig } from "vite";
 import codeSnippetInjector from "./src/plugins/code-snippet-injector.js";
 import formFillerInjector from "./src/plugins/form-filler-injector.js";
+import intentInjector from "./src/plugins/intent-injector.js";
 import languageInjector from "./src/plugins/language-injector.js";
 import layoutInjector from "./src/plugins/layout-injector.js";
 import placementInjector from "./src/plugins/placement-injector.js";
@@ -300,6 +301,7 @@ export default defineConfig(({ command, mode }) => {
 			codeSnippetInjector(),
 			statusLogInjector(),
 			protectInjector(process.env.VITE_WEBSITE_BASE),
+			intentInjector(process.env.VITE_WEBSITE_BASE),
 			placementInjector(),
 			languageInjector(),
 			{
