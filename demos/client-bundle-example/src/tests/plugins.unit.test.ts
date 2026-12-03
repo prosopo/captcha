@@ -45,10 +45,10 @@ import {
 	resolvePage,
 } from "../plugins/pages.js";
 import placementInjector from "../plugins/placement-injector.js";
-import { fillSlot, slotMarkup } from "../plugins/slots.js";
 import protectInjector, {
 	protectScriptUrl,
 } from "../plugins/protect-injector.js";
+import { fillSlot, slotMarkup } from "../plugins/slots.js";
 import statusLogInjector from "../plugins/status-log-injector.js";
 
 type Handler = (html: string, ctx: IndexHtmlTransformContext) => string;
