@@ -514,6 +514,18 @@ describe("UserSettingsSchema", () => {
 		expect(doc.clientUrl).toBe("/robots.txt");
 	});
 
+	it("keeps every detection rule action on write", () => {
+		const detectionRuleActions = {
+			webRtcCloudBehindResidential: "deny",
+			protectChallengeReferer: "challenge",
+			fullPathReferer: "challenge",
+			unmanagedWindowNoGpu: "off",
+		};
+		expect(
+			settings({ detectionRuleActions }).detectionRuleActions.toObject(),
+		).toEqual(detectionRuleActions);
+	});
+
 	it("keeps datasetId on write", () => {
 		const datasetId = `0x${"ab".repeat(32)}`;
 		expect(settings({ datasetId }).datasetId).toBe(datasetId);

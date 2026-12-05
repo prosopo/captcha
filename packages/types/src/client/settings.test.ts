@@ -473,6 +473,29 @@ describe("detectionRuleActions", () => {
 			}),
 		).toThrow();
 	});
+
+	it("accepts off, shadow and challenge for the unmanaged-window rule, never deny", () => {
+		for (const action of [
+			DetectionRuleAction.Off,
+			DetectionRuleAction.Shadow,
+			DetectionRuleAction.Challenge,
+		]) {
+			expect(
+				parse({
+					...minimal,
+					detectionRuleActions: { unmanagedWindowNoGpu: action },
+				}).detectionRuleActions,
+			).toEqual({ unmanagedWindowNoGpu: action });
+		}
+		expect(() =>
+			parse({
+				...minimal,
+				detectionRuleActions: {
+					unmanagedWindowNoGpu: DetectionRuleAction.Deny,
+				},
+			}),
+		).toThrow();
+	});
 });
 
 describe("IPValidationRulesSchema", () => {
