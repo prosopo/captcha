@@ -933,12 +933,18 @@ export enum DetectionRuleAction {
 
 export const detectionRuleActionDefault = DetectionRuleAction.Shadow;
 
-// Never denies on its own: some real browsers send the full page as Referer.
-export const FullPathRefererActionSchema = z.enum([
+// For rules a real browser can also trip, so they may challenge but never deny.
+export const NonDenyingDetectionRuleActionSchema = z.enum([
 	DetectionRuleAction.Off,
 	DetectionRuleAction.Shadow,
 	DetectionRuleAction.Challenge,
 ]);
+
+export type NonDenyingDetectionRuleAction = output<
+	typeof NonDenyingDetectionRuleActionSchema
+>;
+
+export const FullPathRefererActionSchema = NonDenyingDetectionRuleActionSchema;
 
 export type FullPathRefererAction = output<typeof FullPathRefererActionSchema>;
 
@@ -949,6 +955,7 @@ export const DetectionRuleActionsSchema = object({
 	webRtcCloudBehindResidential: nativeEnum(DetectionRuleAction).optional(),
 	protectChallengeReferer: nativeEnum(DetectionRuleAction).optional(),
 	fullPathReferer: FullPathRefererActionSchema.optional(),
+	unmanagedWindowNoGpu: NonDenyingDetectionRuleActionSchema.optional(),
 });
 
 export type DetectionRuleActions = output<typeof DetectionRuleActionsSchema>;

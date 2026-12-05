@@ -479,6 +479,16 @@ export const UserSettingsSchema = new Schema({
 					enum: Object.values(DetectionRuleAction),
 					required: false,
 				},
+				fullPathReferer: {
+					type: String,
+					enum: Object.values(DetectionRuleAction),
+					required: false,
+				},
+				unmanagedWindowNoGpu: {
+					type: String,
+					enum: Object.values(DetectionRuleAction),
+					required: false,
+				},
 			},
 			{ _id: false },
 		),
