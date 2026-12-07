@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import {
 	buildDomainSuffixCandidates,
 	decodeGoogleTranslateHost,
+	hostnameOfUrl,
 	isProtectDeployment,
 	joinUrl,
 	parseUrl,
@@ -233,6 +234,23 @@ describe("decodeGoogleTranslateHost", () => {
 
 	it("returns null for an empty encoded subdomain", () => {
 		expect(decodeGoogleTranslateHost(".translate.goog")).toBeNull();
+	});
+});
+
+describe("hostnameOfUrl", () => {
+	it("returns the lower-cased host without port or path", () => {
+		expect(hostnameOfUrl("https://Shop.Example.com:8443/checkout")).toBe(
+			"shop.example.com",
+		);
+	});
+
+	it.each<[string, string | undefined | null]>([
+		["undefined", undefined],
+		["null", null],
+		["empty", ""],
+		["not a URL", "not a url"],
+	])("returns undefined for %s", (_name: string, url) => {
+		expect(hostnameOfUrl(url)).toBeUndefined();
 	});
 });
 

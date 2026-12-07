@@ -1,5 +1,46 @@
 # @prosopo/provider
 
+## 5.37.0
+### Minor Changes
+
+- 91be3de: Verified responses now include `hostname`, the host of the page the captcha was solved on, and test site key responses include `testKey: true`.
+- acdbc58: New per-site `siteverify` setting: what siteverify answers when the provider does not reply in time (`onTimeout`: `approve` or `reject`) and how long it waits (`budgetMs`, 2000–8000). Defaults are unchanged: approve after 5000 ms. A rejected timeout answers `verified: false, timedOut: true, score: 0`. Verify replies now carry the site's policy for siteverify to apply, and the provider's own `/siteverify` uses it.
+
+### Patch Changes
+
+- c4b5647: JWT verification now allows 5 seconds of clock skew on `nbf`, `iat` and `exp` (exported as `CLOCK_SKEW_LEEWAY_SECONDS`), so a token from a machine whose clock is slightly ahead or behind is no longer rejected. The provider's client record sync also tolerates that skew. The 30 second allowance for future-dated captcha tokens is kept for now under a named constant, and drops to the shared value once a fleet clock-drift alert exists.
+- eb6ed17: Give every service in the deployable provider, mongo and redis compose files a CPU weight, disk IO weight and OOM score by role: datastores are protected most, serving services next, and background services (vector, cadvisor, redis-exporter) yield first, so a busy host starves background work before it starves the datastore or request serving.
+- 1e3f6c3: A traffic-filter puzzle tolerance is now kept within the difficulty ladder's limits for the site and device, and puzzle tolerance settings below 6 are rejected.
+- def6204: Provider scheduled jobs (commitment storage, client list, spam email domains) now take a lease in the node's Mongo before running. Only one container on a node runs each job at a time, a crashed run frees the job after two minutes, and a long run keeps its lease. Replaces `checkIfTaskIsRunning`, which let two containers start the same job together.
+- Updated dependencies [c4b5647]
+- Updated dependencies [1e3f6c3]
+- Updated dependencies [def6204]
+- Updated dependencies [91be3de]
+- Updated dependencies [acdbc58]
+- Updated dependencies [db707a9]
+  - @prosopo/util-crypto@13.7.0
+  - @prosopo/types@5.35.0
+  - @prosopo/captcha-severity@1.5.3
+  - @prosopo/types-database@5.23.0
+  - @prosopo/database@4.7.1
+  - @prosopo/util@3.8.0
+  - @prosopo/api-express-router@3.3.34
+  - @prosopo/datasets@3.2.41
+  - @prosopo/env@3.7.11
+  - @prosopo/fingerprint@2.8.32
+  - @prosopo/keyring@2.10.41
+  - @prosopo/user-access-policy@3.17.14
+  - @prosopo/api@4.11.12
+  - @prosopo/common@3.3.2
+  - @prosopo/ipinfo@0.7.19
+  - @prosopo/load-balancer@2.12.2
+  - @prosopo/types-env@2.12.20
+  - @prosopo/locale@3.14.6
+  - @prosopo/logger@2.1.14
+  - @prosopo/web-bot-auth@0.1.13
+  - @prosopo/api-route@2.6.74
+  - @prosopo/redis-client@1.0.51
+
 ## 5.36.0
 ### Minor Changes
 

@@ -123,4 +123,6 @@ export enum ApiParams {
 	characterCount = "characterCount",
 	timedOut = "timedOut",
 	siteverifyPolicy = "siteverifyPolicy",
+	hostname = "hostname",
+	testKey = "testKey",
 }

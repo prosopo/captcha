@@ -91,6 +91,7 @@ import {
 import { sessionRoutingSignals } from "../postSolveRouting.js";
 import type { ServerVerifyCaptchaSolutionArgs } from "../serverVerifyArgs.js";
 import { mergeShadowRules } from "../shadowRules.js";
+import { solvedOnHostname } from "../solvedOnHostname.js";
 import {
 	evaluateEmailSpamRules,
 	normaliseEmailForMatching,
@@ -706,6 +707,7 @@ export class PowCaptchaManager extends CaptchaManager {
 		score?: number;
 		reason?: string;
 		sessionId?: string;
+		hostname?: string;
 	}> {
 		const timeout =
 			resolveVerifiedTimeout(
@@ -1240,12 +1242,17 @@ export class PowCaptchaManager extends CaptchaManager {
 			return notVerified(failReason, challengeRecord.sessionId);
 		}
 
+		const hostname = solvedOnHostname(
+			sessionRecord?.currentUrl,
+			challengeRecord.headers,
+		);
 		return {
 			verified: true,
 			...(Number.isFinite(score) && { score }),
 			...(challengeRecord.sessionId && {
 				sessionId: challengeRecord.sessionId,
 			}),
+			...(hostname && { hostname }),
 		};
 	}
 }

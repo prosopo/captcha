@@ -69,6 +69,7 @@ import {
 import {
 	isReservedTestSiteKey,
 	resolveTestSiteKeyVerdict,
+	testSiteKeyVerificationResponse,
 } from "./testSiteKey.js";
 
 // Derives the metrics `source` label for a verify request: maintenance mode,
@@ -224,11 +225,7 @@ const interactiveVerifyHandler =
 			// no real secret and the key works in every environment.
 			const testVerdict = resolveTestSiteKeyVerdict(dapp, req.logger);
 			if (testVerdict !== null) {
-				const verificationResponse: VerificationResponse = {
-					status: "ok",
-					verified: testVerdict,
-				};
-				return res.json(verificationResponse);
+				return res.json(testSiteKeyVerificationResponse(testVerdict));
 			}
 
 			// A client can verify against any pronode: if this node did not
@@ -306,7 +303,7 @@ const interactiveVerifyHandler =
 			}
 
 			const captchaManager = manager(tasks);
-			const { verified, score, sessionId } =
+			const { verified, score, sessionId, hostname } =
 				await captchaManager.serverVerifyInteractiveCaptchaSolution({
 					dappAccount: dapp,
 					challenge,
@@ -333,6 +330,7 @@ const interactiveVerifyHandler =
 					translateFn: req.i18n.t,
 					...(!alwaysPass && { score }),
 					sessionId,
+					hostname,
 				});
 
 			return res.json(verificationResponse);
@@ -471,11 +469,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				// no real secret and the key works in every environment.
 				const testVerdict = resolveTestSiteKeyVerdict(dapp, req.logger);
 				if (testVerdict !== null) {
-					const verificationResponse: ImageVerificationResponse = {
-						status: "ok",
-						verified: testVerdict,
-					};
-					return res.json(verificationResponse);
+					return res.json(testSiteKeyVerificationResponse(testVerdict));
 				}
 
 				// A client can verify against any pronode: if this node did not
@@ -574,6 +568,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 						translateFn: req.i18n.t,
 						commitmentId: response[ApiParams.commitmentId],
 						sessionId: response[ApiParams.sessionId],
+						hostname: response[ApiParams.hostname],
 						...(!alwaysPass && {
 							score: response[ApiParams.score],
 							reason: response[ApiParams.status],
@@ -652,11 +647,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				// no real secret and the key works in every environment.
 				const testVerdict = resolveTestSiteKeyVerdict(dapp, req.logger);
 				if (testVerdict !== null) {
-					const verificationResponse: VerificationResponse = {
-						status: "ok",
-						verified: testVerdict,
-					};
-					return res.json(verificationResponse);
+					return res.json(testSiteKeyVerificationResponse(testVerdict));
 				}
 
 				// A client can verify against any pronode: if this node did not
@@ -733,7 +724,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 					return res.json(maintenanceResponse);
 				}
 
-				const { verified, score, reason, sessionId } =
+				const { verified, score, reason, sessionId, hostname } =
 					await tasks.powCaptchaManager.serverVerifyPowCaptchaSolution({
 						dappAccount: dapp,
 						challenge,
@@ -759,6 +750,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 						clientRecord,
 						translateFn: req.i18n.t,
 						sessionId,
+						hostname,
 						...(!alwaysPass && { score, reason }),
 					});
 
@@ -872,7 +864,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 
 				const testVerdict = resolveTestSiteKeyVerdict(dapp, req.logger);
 				if (testVerdict !== null) {
-					return res.json({ status: "ok", verified: testVerdict });
+					return res.json(testSiteKeyVerificationResponse(testVerdict));
 				}
 
 				const forwarded = await forwardVerifyIfNotIssuer({

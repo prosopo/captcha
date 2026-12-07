@@ -1,5 +1,10 @@
 # @prosopo/captcha-severity
 
+## 1.5.3
+### Patch Changes
+
+- 1e3f6c3: A traffic-filter puzzle tolerance is now kept within the difficulty ladder's limits for the site and device, and puzzle tolerance settings below 6 are rejected.
+
 ## 1.5.2
 ### Patch Changes
 

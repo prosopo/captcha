@@ -72,6 +72,7 @@ import {
 } from "../detection/getBotScore.js";
 import { decodeOpenPayload } from "../detection/openPayload.js";
 import { samplePuzzleDifficulty } from "../puzzle/puzzleDifficulty.js";
+import { solvedOnHostname } from "../solvedOnHostname.js";
 import { type RoutingContext, applyRouter } from "./routingMachine.js";
 
 const getSessionIDPrefix = (host?: string): string => {
@@ -501,7 +502,7 @@ export class FrictionlessManager extends CaptchaManager {
 		clientSessionId: string | undefined;
 		ipValidationRules: IIPValidationRules | undefined;
 		ipInfoService: IIpInfoService;
-	}): Promise<{ verified: boolean; status: string }> {
+	}): Promise<{ verified: boolean; status: string; hostname?: string }> {
 		const session = await this.db.getSessionRecordBySessionId(sessionId);
 		if (!session) {
 			return {
@@ -561,7 +562,12 @@ export class FrictionlessManager extends CaptchaManager {
 				status: "API.USER_ALREADY_VERIFIED",
 			};
 		}
-		return { verified: true, status: "API.USER_VERIFIED" };
+		const hostname = solvedOnHostname(session.currentUrl, session.headers);
+		return {
+			verified: true,
+			status: "API.USER_VERIFIED",
+			...(hostname && { hostname }),
+		};
 	}
 
 	async sendImageCaptcha(

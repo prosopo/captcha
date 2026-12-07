@@ -13,7 +13,7 @@
 // limitations under the License.
 // @vitest-environment jsdom
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { WIDGET_LINK_PATH, WIDGET_URL } from "../constants.js";
 import { createLogoElement } from "../elements/logo.js";
 import { type Theme, darkTheme, lightTheme } from "../theme.js";
@@ -126,12 +126,41 @@ describe("createLogoElement", () => {
 		expect(second.querySelector("a")).not.toBeNull();
 	});
 
-	test("light and dark differ only in the interpolated fill", () => {
-		const light: string = createLogoElement(lightTheme).innerHTML;
-		const dark: string = createLogoElement(darkTheme).innerHTML;
-		expect(light).not.toBe(dark);
-		expect(light.split(lightTheme.palette.logoFill).join("X")).toBe(
-			dark.split(darkTheme.palette.logoFill).join("X"),
+	test("light and dark differ only in the logo fill", () => {
+		const unstyled = (logo: HTMLElement): string => {
+			for (const node of logo.querySelectorAll("[style]")) {
+				node.removeAttribute("style");
+			}
+			return logo.innerHTML;
+		};
+		const light: HTMLElement = createLogoElement(lightTheme);
+		const dark: HTMLElement = createLogoElement(darkTheme);
+		expect(light.querySelector("a")?.style.color).not.toBe(
+			dark.querySelector("a")?.style.color,
 		);
+		expect(unstyled(light)).toBe(unstyled(dark));
+	});
+
+	test("sets its colours from script, which a strict style-src allows", () => {
+		const assigned: string[] = [];
+		const descriptor = Object.getOwnPropertyDescriptor(
+			Element.prototype,
+			"innerHTML",
+		);
+		const spy = vi
+			.spyOn(Element.prototype, "innerHTML", "set")
+			.mockImplementation(function (this: Element, html: string) {
+				assigned.push(html);
+				descriptor?.set?.call(this, html);
+			});
+		try {
+			createLogoElement(lightTheme);
+		} finally {
+			spy.mockRestore();
+		}
+		expect(assigned.length).toBeGreaterThan(0);
+		for (const html of assigned) {
+			expect(html).not.toContain("style=");
+		}
 	});
 });
