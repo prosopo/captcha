@@ -1866,6 +1866,14 @@ describe("PowCaptchaManager", () => {
 				currentUrl: "https://example.com/checkout",
 				iframeUrl: "https://embed.example.org/captcha/abc",
 				webrtc: WEBRTC_MISMATCH,
+				webBotAuthAgent: "https://chatgpt.com",
+				matchedRule: {
+					ruleHash: "rule-hash",
+					policyType: "restrict",
+					conditions: [
+						{ field: "webBotAuthAgent", value: "https://chatgpt.com" },
+					],
+				},
 				decryptedHeadHash: "h".repeat(16),
 				userSitekeyIpHash: "ush",
 				reason: FrictionlessReason.BOT_SCORE_ABOVE_THRESHOLD,
@@ -1916,6 +1924,8 @@ describe("PowCaptchaManager", () => {
 				expect(input.currentUrl).toBe(sessionRecord.currentUrl);
 				expect(input.iframeUrl).toBe(sessionRecord.iframeUrl);
 				expect(input.webrtc).toEqual(sessionRecord.webrtc);
+				expect(input.webBotAuthAgent).toBe(sessionRecord.webBotAuthAgent);
+				expect(input.matchedRule).toEqual(sessionRecord.matchedRule);
 				expect(typeof input.score).toBe("number");
 			} finally {
 				restoreDecisionMachine();
