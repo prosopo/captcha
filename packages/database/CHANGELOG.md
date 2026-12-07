@@ -1,5 +1,22 @@
 # @prosopo/database
 
+## 4.7.1
+### Patch Changes
+
+- def6204: Provider scheduled jobs (commitment storage, client list, spam email domains) now take a lease in the node's Mongo before running. Only one container on a node runs each job at a time, a crashed run frees the job after two minutes, and a long run keeps its lease. Replaces `checkIfTaskIsRunning`, which let two containers start the same job together.
+- Updated dependencies [1e3f6c3]
+- Updated dependencies [def6204]
+- Updated dependencies [91be3de]
+- Updated dependencies [acdbc58]
+- Updated dependencies [db707a9]
+  - @prosopo/types@5.35.0
+  - @prosopo/types-database@5.23.0
+  - @prosopo/util@3.8.0
+  - @prosopo/user-access-policy@3.17.14
+  - @prosopo/common@3.3.2
+  - @prosopo/logger@2.1.14
+  - @prosopo/redis-client@1.0.51
+
 ## 4.7.0
 ### Minor Changes
 

@@ -1,5 +1,10 @@
 # @prosopo/util
 
+## 3.8.0
+### Minor Changes
+
+- 91be3de: Verified responses now include `hostname`, the host of the page the captcha was solved on, and test site key responses include `testKey: true`.
+
 ## 3.7.2
 ### Patch Changes
 

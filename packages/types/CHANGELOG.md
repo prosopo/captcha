@@ -1,5 +1,21 @@
 # @prosopo/types
 
+## 5.35.0
+### Minor Changes
+
+- 91be3de: Verified responses now include `hostname`, the host of the page the captcha was solved on, and test site key responses include `testKey: true`.
+- acdbc58: New per-site `siteverify` setting: what siteverify answers when the provider does not reply in time (`onTimeout`: `approve` or `reject`) and how long it waits (`budgetMs`, 2000–8000). Defaults are unchanged: approve after 5000 ms. A rejected timeout answers `verified: false, timedOut: true, score: 0`. Verify replies now carry the site's policy for siteverify to apply, and the provider's own `/siteverify` uses it.
+- db707a9: Add an `unmanagedWindowNoGpu` detection rule action (off, shadow or challenge; never deny). The client schema in the database now also keeps `fullPathReferer`, which it used to drop on save.
+
+### Patch Changes
+
+- 1e3f6c3: A traffic-filter puzzle tolerance is now kept within the difficulty ladder's limits for the site and device, and puzzle tolerance settings below 6 are rejected.
+- Updated dependencies [c4b5647]
+- Updated dependencies [91be3de]
+  - @prosopo/util-crypto@13.7.0
+  - @prosopo/util@3.8.0
+  - @prosopo/locale@3.14.6
+
 ## 5.34.0
 ### Minor Changes
 

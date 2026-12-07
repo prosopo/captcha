@@ -1,5 +1,15 @@
 # @prosopo/widget-skeleton
 
+## 2.11.2
+### Patch Changes
+
+- 121fe70: The logo's colour is now set from script instead of inline style attributes, so a site whose `style-src` has no `'unsafe-inline'` no longer logs CSP violations or loses the logo colour.
+- Updated dependencies [1e3f6c3]
+- Updated dependencies [91be3de]
+- Updated dependencies [acdbc58]
+- Updated dependencies [db707a9]
+  - @prosopo/types@5.35.0
+
 ## 2.11.1
 ### Patch Changes
 
