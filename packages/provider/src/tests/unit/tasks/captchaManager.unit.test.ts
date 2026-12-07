@@ -2089,6 +2089,26 @@ describe("CaptchaManager", () => {
 				score: 0.5,
 			});
 		});
+		it("should return the page's hostname only when verified", () => {
+			const clientRecord = {
+				account: "account",
+				tier: Tier.Free,
+			} as unknown as ClientRecord;
+			const verified = captchaManager.getVerificationResponse({
+				verified: true,
+				clientRecord,
+				translateFn: () => "translated",
+				hostname: "shop.example.com",
+			});
+			const notVerified = captchaManager.getVerificationResponse({
+				verified: false,
+				clientRecord,
+				translateFn: () => "translated",
+				hostname: "shop.example.com",
+			});
+			expect(verified.hostname).toBe("shop.example.com");
+			expect(notVerified).not.toHaveProperty("hostname");
+		});
 		it("should not return a reason when reason is undefined", () => {
 			const result = captchaManager.getVerificationResponse({
 				verified: false,

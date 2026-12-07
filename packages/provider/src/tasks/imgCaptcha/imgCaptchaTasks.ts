@@ -90,6 +90,7 @@ import {
 import type { VerifyImageCaptchaSolutionArgs } from "../serverVerifyArgs.js";
 import { mergeShadowRules } from "../shadowRules.js";
 import { isSignatureValid } from "../signatureCheck.js";
+import { solvedOnHostname } from "../solvedOnHostname.js";
 import {
 	evaluateEmailSpamRules,
 	normaliseEmailForMatching,
@@ -1393,12 +1394,16 @@ export class ImgCaptchaManager extends CaptchaManager {
 			await Promise.all(writePromises);
 		}
 
+		const hostname = isApproved
+			? solvedOnHostname(sessionRecord?.currentUrl, solution.headers)
+			: undefined;
 		return {
 			status: isApproved ? ResultReason.USER_VERIFIED : failureStatus,
 			verified: isApproved,
 			commitmentId: solution.id.toString(),
 			...(Number.isFinite(score) && { score }),
 			...(solution.sessionId && { sessionId: solution.sessionId }),
+			...(hostname && { hostname }),
 		};
 	}
 

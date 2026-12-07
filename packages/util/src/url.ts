@@ -273,6 +273,17 @@ export const sanitisePageUrl = (
 	return url.toString();
 };
 
+export const hostnameOfUrl = (
+	url: string | undefined | null,
+): string | undefined => {
+	if (!url) return undefined;
+	try {
+		return new URL(url).hostname.toLowerCase() || undefined;
+	} catch {
+		return undefined;
+	}
+};
+
 /**
  * @description Decides whether a frictionless session came through a Protect
  * deployment — i.e. the widget was served from `protect.<tenant>` and embedded
