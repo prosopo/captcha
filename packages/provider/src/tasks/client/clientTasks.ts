@@ -166,9 +166,12 @@ export class ClientTaskManager {
 
 	/**
 	 * @description Store commitments externally in the database (Sends image captcha data to the big Mongo Cloud DB)
+	 * @param signal Aborted when the run has outlived its time limit; the sweep
+	 * then stops, records the run as failed and drops its central DB client so
+	 * an operation stuck on it is interrupted.
 	 * @returns Promise<void>
 	 */
-	async storeCommitmentsExternal(): Promise<void> {
+	async storeCommitmentsExternal(signal?: AbortSignal): Promise<void> {
 		if (!this.config.mongoCaptchaUri) {
 			this.logger.info(() => ({ msg: "Mongo env not set" }));
 			return;
@@ -183,6 +186,31 @@ export class ClientTaskManager {
 			ScheduledTaskNames.StoreCommitmentsExternal,
 			ScheduledTaskStatus.Running,
 		);
+
+		const abandon = () => {
+			this.logger.error(() => ({
+				err: signal?.reason,
+				msg: "Abandoning the external captcha storage sweep",
+			}));
+			this.captchaDB?.close().catch((err: unknown) => {
+				this.logger.error(() => ({
+					err,
+					msg: "Failed to close the central DB client of an abandoned sweep",
+				}));
+			});
+			this.captchaDB = undefined;
+			this.providerDB
+				.updateScheduledTaskStatus(taskID, ScheduledTaskStatus.Failed, {
+					error: String(signal?.reason),
+				})
+				.catch((err: unknown) => {
+					this.logger.error(() => ({
+						err,
+						msg: "Failed to record an abandoned sweep as failed",
+					}));
+				});
+		};
+		signal?.addEventListener("abort", abandon, { once: true });
 
 		try {
 			const BATCH_SIZE = 1000;
@@ -227,6 +255,7 @@ export class ClientTaskManager {
 				},
 				(row) => (row as { _id?: unknown })._id,
 				BATCH_SIZE,
+				signal,
 			);
 
 			// Process PoW records with cursor
@@ -253,6 +282,7 @@ export class ClientTaskManager {
 				},
 				(row) => (row as { _id?: unknown })._id,
 				BATCH_SIZE,
+				signal,
 			);
 
 			// process session records with cursor
@@ -279,6 +309,7 @@ export class ClientTaskManager {
 				},
 				(row) => (row as { _id?: unknown })._id,
 				BATCH_SIZE,
+				signal,
 			);
 
 			const interactiveSince = new Date(
@@ -297,6 +328,7 @@ export class ClientTaskManager {
 				sweepStartedAt,
 				onlyUpdated,
 				batchSize: BATCH_SIZE,
+				signal,
 			});
 			const processedIconOrderRecords = await this.resyncInteractiveRecords({
 				captchaType: CaptchaType.iconOrder,
@@ -311,6 +343,7 @@ export class ClientTaskManager {
 				sweepStartedAt,
 				onlyUpdated,
 				batchSize: BATCH_SIZE,
+				signal,
 			});
 			const processedAudioRecords = await this.resyncInteractiveRecords({
 				captchaType: CaptchaType.audio,
@@ -324,6 +357,7 @@ export class ClientTaskManager {
 				sweepStartedAt,
 				onlyUpdated,
 				batchSize: BATCH_SIZE,
+				signal,
 			});
 
 			await this.providerDB.updateScheduledTaskStatus(
@@ -342,6 +376,9 @@ export class ClientTaskManager {
 			);
 			this.captchaDB?.close();
 		} catch (e: unknown) {
+			if (signal?.aborted) {
+				return;
+			}
 			this.logger.error(() => ({
 				err: e,
 				msg: "Error processing client tasks",
@@ -352,6 +389,8 @@ export class ClientTaskManager {
 				ScheduledTaskStatus.Failed,
 				{ error: String(e) },
 			);
+		} finally {
+			signal?.removeEventListener("abort", abandon);
 		}
 	}
 
@@ -707,6 +746,7 @@ export class ClientTaskManager {
 		sweepStartedAt,
 		onlyUpdated,
 		batchSize,
+		signal,
 	}: {
 		captchaType: CaptchaType.puzzle | CaptchaType.iconOrder | CaptchaType.audio;
 		fetchBatch: (afterId?: unknown) => Promise<T[]>;
@@ -714,6 +754,7 @@ export class ClientTaskManager {
 		sweepStartedAt: Date;
 		onlyUpdated: boolean;
 		batchSize: number;
+		signal?: AbortSignal;
 	}): Promise<number> {
 		let processed = 0;
 		await this.processBatchesWithCursor(
@@ -734,6 +775,7 @@ export class ClientTaskManager {
 			},
 			(row) => (row as { _id?: unknown })._id,
 			batchSize,
+			signal,
 		);
 		return processed;
 	}
@@ -763,9 +805,11 @@ export class ClientTaskManager {
 		processBatch: (batch: T[]) => Promise<void>,
 		getLastId: (row: T) => unknown,
 		batchSize: number,
+		signal?: AbortSignal,
 	): Promise<void> {
 		let afterId: unknown | undefined;
 		while (true) {
+			signal?.throwIfAborted();
 			const batch = await fetchBatch(afterId);
 			if (!batch.length) break;
 

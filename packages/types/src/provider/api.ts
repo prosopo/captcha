@@ -147,6 +147,10 @@ export const providerDetailsSchema = object({
 		isReady: boolean(),
 		awaitingTimeSeconds: number(),
 	}).array(),
+	// When the node last finished sending its records to the central
+	// database; null if it never has. Absent on nodes that do not send any,
+	// and on older nodes.
+	externalStoreCompletedAt: string().nullable().optional(),
 });
 
 export type ProviderDetails = output<typeof providerDetailsSchema>;

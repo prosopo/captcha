@@ -18,7 +18,15 @@ import type { ScheduledTaskNames } from "@prosopo/types";
 import type { IProviderDatabase } from "@prosopo/types-database";
 
 export const SCHEDULED_TASK_LEASE_TTL_MS = 2 * 60 * 1000;
+export const SCHEDULED_TASK_MAX_RUN_MS = 30 * 60 * 1000;
 const RENEWALS_PER_TTL = 3;
+
+export class ScheduledTaskTimeoutError extends Error {
+	constructor(taskName: ScheduledTaskNames, maxRunMs: number) {
+		super(`${taskName} did not finish within ${maxRunMs}ms`);
+		this.name = "ScheduledTaskTimeoutError";
+	}
+}
 
 /**
  * Runs `task` only if this run takes the node-wide lease on `taskName`, so
@@ -26,13 +34,19 @@ const RENEWALS_PER_TTL = 3;
  * lease is renewed while the task runs and expires on its own if the process
  * dies. Each run holds its own lease, so overlapping ticks in one process
  * exclude each other too. Resolves whether the task ran.
+ *
+ * A run is given at most `maxRunMs`. Renewal alone would keep a task that
+ * never settles holding the lease forever, so after the limit the signal
+ * passed to `task` is aborted, the lease is released and this resolves
+ * without waiting further; the task is expected to stop at the abort.
  */
 export async function runUnderScheduledTaskLease(
 	db: IProviderDatabase,
 	logger: Logger,
 	taskName: ScheduledTaskNames,
-	task: () => Promise<unknown>,
+	task: (signal: AbortSignal) => Promise<unknown>,
 	ttlMs: number = SCHEDULED_TASK_LEASE_TTL_MS,
+	maxRunMs: number = SCHEDULED_TASK_MAX_RUN_MS,
 ): Promise<boolean> {
 	const holder = `${hostname()}:${process.pid}:${randomUUID()}`;
 	if (!(await db.acquireScheduledTaskLease(taskName, holder, ttlMs))) {
@@ -57,9 +71,26 @@ export async function runUnderScheduledTaskLease(
 			});
 	}, ttlMs / RENEWALS_PER_TTL);
 
+	const controller = new AbortController();
+	let deadline: ReturnType<typeof setTimeout> | undefined;
+	const timedOut = new Promise<void>((resolve) => {
+		deadline = setTimeout(() => {
+			logger.error(() => ({
+				msg: `${taskName} exceeded its time limit, abandoning the run`,
+				data: { holder, maxRunMs },
+			}));
+			controller.abort(new ScheduledTaskTimeoutError(taskName, maxRunMs));
+			resolve();
+		}, maxRunMs);
+	});
+	const running = task(controller.signal);
+	// An abandoned task may still reject later; that must not go unhandled.
+	running.catch(() => undefined);
+
 	try {
-		await task();
+		await Promise.race([running, timedOut]);
 	} finally {
+		clearTimeout(deadline);
 		clearInterval(renewal);
 		await db.releaseScheduledTaskLease(taskName, holder).catch((err) => {
 			logger.error(() => ({ err, msg: `${taskName} lease release failed` }));

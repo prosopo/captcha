@@ -16,9 +16,13 @@ import { getLogger } from "@prosopo/logger";
 import { ScheduledTaskNames } from "@prosopo/types";
 import type { IProviderDatabase } from "@prosopo/types-database";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runUnderScheduledTaskLease } from "../../../schedulers/scheduledTaskLease.js";
+import {
+	ScheduledTaskTimeoutError,
+	runUnderScheduledTaskLease,
+} from "../../../schedulers/scheduledTaskLease.js";
 
 const TTL_MS = 3000;
+const MAX_RUN_MS = 60_000;
 const task = ScheduledTaskNames.GetClientList;
 const logger = getLogger("error", "test:scheduled-task-lease");
 
@@ -109,5 +113,56 @@ describe("runUnderScheduledTaskLease", () => {
 			runUnderScheduledTaskLease(db, logger, task, run, TTL_MS),
 		).rejects.toThrow("boom");
 		expect(releaseScheduledTaskLease).toHaveBeenCalledTimes(1);
+	});
+	it("abandons a task that never settles once its time limit passes", async () => {
+		const { db, acquireScheduledTaskLease, releaseScheduledTaskLease } =
+			leaseDb();
+		let received: AbortSignal | undefined;
+		const run = vi.fn((signal: AbortSignal): Promise<void> => {
+			received = signal;
+			return new Promise<void>(() => {});
+		});
+
+		const result = runUnderScheduledTaskLease(
+			db,
+			logger,
+			task,
+			run,
+			TTL_MS,
+			MAX_RUN_MS,
+		);
+		await vi.advanceTimersByTimeAsync(MAX_RUN_MS - 1);
+		expect(received?.aborted).toBe(false);
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(await result).toBe(true);
+		expect(received?.aborted).toBe(true);
+		expect(received?.reason).toBeInstanceOf(ScheduledTaskTimeoutError);
+		expect(releaseScheduledTaskLease).toHaveBeenCalledTimes(1);
+
+		const callsAfterAbandon = acquireScheduledTaskLease.mock.calls.length;
+		await vi.advanceTimersByTimeAsync(TTL_MS * 2);
+		expect(acquireScheduledTaskLease.mock.calls.length).toBe(callsAfterAbandon);
+	});
+
+	it("does not abort a task that finishes within its time limit", async () => {
+		const { db } = leaseDb();
+		let received: AbortSignal | undefined;
+		const run = vi.fn(async (signal: AbortSignal): Promise<void> => {
+			received = signal;
+		});
+
+		expect(
+			await runUnderScheduledTaskLease(
+				db,
+				logger,
+				task,
+				run,
+				TTL_MS,
+				MAX_RUN_MS,
+			),
+		).toBe(true);
+		await vi.advanceTimersByTimeAsync(MAX_RUN_MS * 2);
+		expect(received?.aborted).toBe(false);
 	});
 });
