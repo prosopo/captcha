@@ -507,6 +507,41 @@ describe("publicRouter", () => {
 			);
 		});
 
+		it("reports when the node last sent its records to the central database", async () => {
+			const env = {
+				getDb: vi.fn().mockReturnValue({
+					...mockDb,
+					getLastScheduledTaskStatus: vi.fn(async () => ({
+						datetime: new Date("2026-01-01T10:00:00Z"),
+						updated: new Date("2026-01-01T10:00:20Z"),
+					})),
+				}),
+				logger: mockLogger,
+				config: {
+					host: "provider.example.com",
+					mongoCaptchaUri: "mongodb://central.example.com/captchas",
+				},
+			} as unknown as ProviderEnvironment;
+
+			const body = await callDetails(env, "proxied.example.com");
+
+			expect(body).toEqual(
+				expect.objectContaining({
+					externalStoreCompletedAt: "2026-01-01T10:00:20.000Z",
+				}),
+			);
+			expect(providerDetailsSchema.safeParse(body).success).toBe(true);
+		});
+
+		it("leaves the field out when the node sends no records centrally", async () => {
+			const body = await callDetails(
+				envWithConfiguredHost("provider.example.com"),
+				"proxied.example.com",
+			);
+
+			expect(body).not.toHaveProperty("externalStoreCompletedAt");
+		});
+
 		it("returns a body the shared schema still accepts", async () => {
 			const body = await callDetails(
 				envWithConfiguredHost("provider.example.com"),
