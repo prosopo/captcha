@@ -45,7 +45,7 @@ import {
 	isBlockingCaptchaResult,
 } from "@prosopo/types";
 import { describeMatchedRule } from "@prosopo/user-access-policy";
-import { at, extractData, hostnameOfUrl } from "@prosopo/util";
+import { at, extractData } from "@prosopo/util";
 import { randomAsHex } from "@prosopo/util-crypto";
 import { rawTlsSignalsFromRecord } from "../../api/rawTlsSignalsMiddleware.js";
 import {
@@ -90,6 +90,7 @@ import {
 import type { VerifyImageCaptchaSolutionArgs } from "../serverVerifyArgs.js";
 import { mergeShadowRules } from "../shadowRules.js";
 import { isSignatureValid } from "../signatureCheck.js";
+import { solvedOnHostname } from "../solvedOnHostname.js";
 import {
 	evaluateEmailSpamRules,
 	normaliseEmailForMatching,
@@ -1394,7 +1395,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 		}
 
 		const hostname = isApproved
-			? hostnameOfUrl(sessionRecord?.currentUrl)
+			? solvedOnHostname(sessionRecord?.currentUrl, solution.headers)
 			: undefined;
 		return {
 			status: isApproved ? ResultReason.USER_VERIFIED : failureStatus,

@@ -43,7 +43,6 @@ import {
 	assertCoordsSafe,
 	at,
 	extractData,
-	hostnameOfUrl,
 	parseInteger,
 	verifyRecency,
 } from "@prosopo/util";
@@ -79,6 +78,7 @@ import {
 import { checkPowSignature } from "../powCaptcha/powTasksUtils.js";
 import type { ServerVerifyCaptchaSolutionArgs } from "../serverVerifyArgs.js";
 import { mergeShadowRules } from "../shadowRules.js";
+import { solvedOnHostname } from "../solvedOnHostname.js";
 import { normaliseEmailForMatching } from "../spam/evaluateEmailSpamRules.js";
 
 /** Fields the shared pipeline writes back onto a captcha record. */
@@ -1012,7 +1012,10 @@ export abstract class InteractiveCaptchaManager<
 			});
 		}
 
-		const hostname = hostnameOfUrl(sessionRecord?.currentUrl);
+		const hostname = solvedOnHostname(
+			sessionRecord?.currentUrl,
+			challengeRecord.headers,
+		);
 		return {
 			verified: true,
 			...(Number.isFinite(score) && { score }),

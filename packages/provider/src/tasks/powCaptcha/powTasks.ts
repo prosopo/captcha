@@ -51,7 +51,6 @@ import {
 	assertCoordsSafe,
 	at,
 	extractData,
-	hostnameOfUrl,
 	parseInteger,
 	verifyRecency,
 } from "@prosopo/util";
@@ -92,6 +91,7 @@ import {
 import { sessionRoutingSignals } from "../postSolveRouting.js";
 import type { ServerVerifyCaptchaSolutionArgs } from "../serverVerifyArgs.js";
 import { mergeShadowRules } from "../shadowRules.js";
+import { solvedOnHostname } from "../solvedOnHostname.js";
 import {
 	evaluateEmailSpamRules,
 	normaliseEmailForMatching,
@@ -1242,7 +1242,10 @@ export class PowCaptchaManager extends CaptchaManager {
 			return notVerified(failReason, challengeRecord.sessionId);
 		}
 
-		const hostname = hostnameOfUrl(sessionRecord?.currentUrl);
+		const hostname = solvedOnHostname(
+			sessionRecord?.currentUrl,
+			challengeRecord.headers,
+		);
 		return {
 			verified: true,
 			...(Number.isFinite(score) && { score }),

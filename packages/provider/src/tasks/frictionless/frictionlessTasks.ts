@@ -46,7 +46,6 @@ import {
 } from "@prosopo/types";
 import type { IIpInfoService } from "@prosopo/types-env";
 import type { AccessPolicy } from "@prosopo/user-access-policy";
-import { hostnameOfUrl } from "@prosopo/util";
 import { v4 as uuidv4 } from "uuid";
 import { dnsBeaconUrls } from "../../api/dnsEventUrl.js";
 import { recordOutOfRangeDetectorIds } from "../../api/metrics.js";
@@ -73,6 +72,7 @@ import {
 } from "../detection/getBotScore.js";
 import { decodeOpenPayload } from "../detection/openPayload.js";
 import { samplePuzzleDifficulty } from "../puzzle/puzzleDifficulty.js";
+import { solvedOnHostname } from "../solvedOnHostname.js";
 import { type RoutingContext, applyRouter } from "./routingMachine.js";
 
 const getSessionIDPrefix = (host?: string): string => {
@@ -562,7 +562,7 @@ export class FrictionlessManager extends CaptchaManager {
 				status: "API.USER_ALREADY_VERIFIED",
 			};
 		}
-		const hostname = hostnameOfUrl(session.currentUrl);
+		const hostname = solvedOnHostname(session.currentUrl, session.headers);
 		return {
 			verified: true,
 			status: "API.USER_VERIFIED",

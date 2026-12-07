@@ -518,8 +518,7 @@ export interface VerificationResponse extends ApiResponse {
 	// carries it, so the caller cannot know it without us echoing it back.
 	[ApiParams.sessionId]?: string;
 	// Host of the page the captcha was solved on, so a site can refuse a
-	// token earned elsewhere. Only on verified responses, and only when the
-	// widget reported its page.
+	// token earned elsewhere. Only on verified responses.
 	[ApiParams.hostname]?: string;
 	// Set when the token came from a reserved test site key, whose verdict
 	// is forced and which carries no hostname.
