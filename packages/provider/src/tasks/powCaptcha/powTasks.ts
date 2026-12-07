@@ -51,6 +51,7 @@ import {
 	assertCoordsSafe,
 	at,
 	extractData,
+	hostnameOfUrl,
 	parseInteger,
 	verifyRecency,
 } from "@prosopo/util";
@@ -706,6 +707,7 @@ export class PowCaptchaManager extends CaptchaManager {
 		score?: number;
 		reason?: string;
 		sessionId?: string;
+		hostname?: string;
 	}> {
 		const timeout =
 			resolveVerifiedTimeout(
@@ -1240,12 +1242,14 @@ export class PowCaptchaManager extends CaptchaManager {
 			return notVerified(failReason, challengeRecord.sessionId);
 		}
 
+		const hostname = hostnameOfUrl(sessionRecord?.currentUrl);
 		return {
 			verified: true,
 			...(Number.isFinite(score) && { score }),
 			...(challengeRecord.sessionId && {
 				sessionId: challengeRecord.sessionId,
 			}),
+			...(hostname && { hostname }),
 		};
 	}
 }

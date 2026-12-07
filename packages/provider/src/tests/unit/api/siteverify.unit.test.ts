@@ -65,7 +65,12 @@ type ImageVerifyArgs = {
 	ip?: string;
 };
 
-type VerifyOutcome = { verified: boolean; score?: number };
+type VerifyOutcome = {
+	verified: boolean;
+	score?: number;
+	sessionId?: string;
+	hostname?: string;
+};
 
 const siteState: { policy: SiteverifyPolicy | undefined } = {
 	policy: undefined,
@@ -77,10 +82,12 @@ const siteState: { policy: SiteverifyPolicy | undefined } = {
 const internalResponse = ({
 	verified,
 	score,
+	hostname,
 }: VerifyOutcome): VerificationResponse => ({
 	status: verified ? "User verified" : "User not verified",
 	verified,
 	...(score !== undefined && { score }),
+	...(hostname && { hostname }),
 	sessionId: "provider-session",
 	...(siteState.policy && { siteverifyPolicy: siteState.policy }),
 });
@@ -185,6 +192,8 @@ type SiteverifyBody = {
 	verified?: boolean;
 	status?: string;
 	score?: number;
+	hostname?: string;
+	testKey?: boolean;
 	error?: { code?: string; errorId?: string };
 };
 
@@ -292,7 +301,12 @@ describe("POST /siteverify", () => {
 	});
 
 	it("verifies a pow token and answers with the hosted response fields only", async () => {
-		powVerify.mockResolvedValue({ verified: true, score: 0.9 });
+		powVerify.mockResolvedValue({
+			verified: true,
+			score: 0.9,
+			sessionId: "provider-session",
+			hostname: "shop.example.com",
+		});
 		const { status, body } = await postJson(enabled.baseUrl, {
 			token: makeToken({ captchaType: CaptchaType.pow }),
 			secret: SITE_SECRET,
@@ -301,7 +315,12 @@ describe("POST /siteverify", () => {
 			clientSessionId: "session-1",
 		});
 		expect(status).toBe(200);
-		expect(body).toEqual({ status: "ok", verified: true, score: 0.9 });
+		expect(body).toEqual({
+			status: "ok",
+			verified: true,
+			score: 0.9,
+			hostname: "shop.example.com",
+		});
 		expect(powVerify).toHaveBeenCalledWith(
 			expect.objectContaining({
 				dappAccount: sitePair.address,
@@ -347,8 +366,12 @@ describe("POST /siteverify", () => {
 				captchaType: CaptchaType.pow,
 			}),
 		});
-		expect(pass.body).toEqual({ status: "ok", verified: true });
-		expect(fail.body).toEqual({ status: "ok", verified: false });
+		expect(pass.body).toEqual({ status: "ok", verified: true, testKey: true });
+		expect(fail.body).toEqual({
+			status: "ok",
+			verified: false,
+			testKey: true,
+		});
 		expect(powVerify).not.toHaveBeenCalled();
 	});
 

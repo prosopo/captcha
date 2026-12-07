@@ -841,7 +841,7 @@ describe("Frictionless Task Manager", () => {
 			ip: string | undefined,
 			clientSessionId: string | undefined = undefined,
 			ipValidationRules: IIPValidationRules | undefined = undefined,
-		): Promise<{ verified: boolean; status: string }> =>
+		): Promise<{ verified: boolean; status: string; hostname?: string }> =>
 			frictionlessTaskManager.verifyAuthenticatedSession({
 				sessionId: SESSION_ID,
 				ip,
@@ -871,6 +871,18 @@ describe("Frictionless Task Manager", () => {
 			const result = await verify(SESSION_IP);
 			expect(result).toEqual({ verified: true, status: "API.USER_VERIFIED" });
 			expect(db.claimSessionServerCheck).toHaveBeenCalledWith(SESSION_ID);
+		});
+
+		it("names the host of the page the session was earned on", async () => {
+			withSession(
+				authenticatedSession({ currentUrl: "https://Shop.Example.com/login" }),
+			);
+			const result = await verify(SESSION_IP);
+			expect(result).toEqual({
+				verified: true,
+				status: "API.USER_VERIFIED",
+				hostname: "shop.example.com",
+			});
 		});
 
 		// Same contract as pow / image / puzzle: an operator that never forwards

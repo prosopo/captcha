@@ -46,6 +46,7 @@ import {
 } from "@prosopo/types";
 import type { IIpInfoService } from "@prosopo/types-env";
 import type { AccessPolicy } from "@prosopo/user-access-policy";
+import { hostnameOfUrl } from "@prosopo/util";
 import { v4 as uuidv4 } from "uuid";
 import { dnsBeaconUrls } from "../../api/dnsEventUrl.js";
 import { recordOutOfRangeDetectorIds } from "../../api/metrics.js";
@@ -501,7 +502,7 @@ export class FrictionlessManager extends CaptchaManager {
 		clientSessionId: string | undefined;
 		ipValidationRules: IIPValidationRules | undefined;
 		ipInfoService: IIpInfoService;
-	}): Promise<{ verified: boolean; status: string }> {
+	}): Promise<{ verified: boolean; status: string; hostname?: string }> {
 		const session = await this.db.getSessionRecordBySessionId(sessionId);
 		if (!session) {
 			return {
@@ -561,7 +562,12 @@ export class FrictionlessManager extends CaptchaManager {
 				status: "API.USER_ALREADY_VERIFIED",
 			};
 		}
-		return { verified: true, status: "API.USER_VERIFIED" };
+		const hostname = hostnameOfUrl(session.currentUrl);
+		return {
+			verified: true,
+			status: "API.USER_VERIFIED",
+			...(hostname && { hostname }),
+		};
 	}
 
 	async sendImageCaptcha(

@@ -45,7 +45,7 @@ import {
 	isBlockingCaptchaResult,
 } from "@prosopo/types";
 import { describeMatchedRule } from "@prosopo/user-access-policy";
-import { at, extractData } from "@prosopo/util";
+import { at, extractData, hostnameOfUrl } from "@prosopo/util";
 import { randomAsHex } from "@prosopo/util-crypto";
 import { rawTlsSignalsFromRecord } from "../../api/rawTlsSignalsMiddleware.js";
 import {
@@ -1393,12 +1393,16 @@ export class ImgCaptchaManager extends CaptchaManager {
 			await Promise.all(writePromises);
 		}
 
+		const hostname = isApproved
+			? hostnameOfUrl(sessionRecord?.currentUrl)
+			: undefined;
 		return {
 			status: isApproved ? ResultReason.USER_VERIFIED : failureStatus,
 			verified: isApproved,
 			commitmentId: solution.id.toString(),
 			...(Number.isFinite(score) && { score }),
 			...(solution.sessionId && { sessionId: solution.sessionId }),
+			...(hostname && { hostname }),
 		};
 	}
 

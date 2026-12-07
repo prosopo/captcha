@@ -143,6 +143,7 @@ export interface VerificationResponseArgs {
 	score?: number;
 	reason?: string;
 	sessionId?: string;
+	hostname?: string;
 }
 
 export type CaptchaManagerDeps = {
@@ -882,6 +883,7 @@ export class CaptchaManager {
 		score,
 		reason,
 		sessionId,
+		hostname,
 	}: VerificationResponseArgs): VerificationResponse {
 		return {
 			status: translateFn(
@@ -898,6 +900,7 @@ export class CaptchaManager {
 				}),
 			// Not tier-gated — a log correlation handle, not a scoring signal.
 			...(sessionId && { [ApiParams.sessionId]: sessionId }),
+			...(verified && hostname && { [ApiParams.hostname]: hostname }),
 			[ApiParams.siteverifyPolicy]: resolveSiteverifyPolicy(
 				clientRecord.settings?.siteverify,
 			),

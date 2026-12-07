@@ -43,6 +43,7 @@ import {
 	assertCoordsSafe,
 	at,
 	extractData,
+	hostnameOfUrl,
 	parseInteger,
 	verifyRecency,
 } from "@prosopo/util";
@@ -579,6 +580,7 @@ export abstract class InteractiveCaptchaManager<
 		verified: boolean;
 		score?: number;
 		sessionId?: string;
+		hostname?: string;
 	}> {
 		const timeout =
 			resolveVerifiedTimeout(
@@ -1010,12 +1012,14 @@ export abstract class InteractiveCaptchaManager<
 			});
 		}
 
+		const hostname = hostnameOfUrl(sessionRecord?.currentUrl);
 		return {
 			verified: true,
 			...(Number.isFinite(score) && { score }),
 			...(challengeRecord.sessionId && {
 				sessionId: challengeRecord.sessionId,
 			}),
+			...(hostname && { hostname }),
 		};
 	}
 
