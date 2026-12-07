@@ -310,6 +310,35 @@ describe("Frictionless Task Manager", () => {
 			);
 		});
 
+		it("records the verified Web Bot Auth signer on a challenged session", async () => {
+			vi.mocked(db.storeSessionRecord).mockResolvedValue(undefined);
+			const webBotAuthAgent = "https://chatgpt.com";
+
+			frictionlessTaskManager.setSessionParams({
+				token: "tok-signed",
+				score: 0.5,
+				threshold: 0.7,
+				scoreComponents: { baseScore: 0.5 },
+				ipAddress: getCompositeIpAddress("1.2.3.4"),
+				webView: false,
+				iFrame: false,
+				decryptedHeadHash: "",
+				siteKey: "siteKey-signed",
+				webBotAuthAgent,
+			});
+
+			await frictionlessTaskManager.sendImageCaptcha({
+				solvedImagesCount: 0,
+			});
+
+			expect(db.storeSessionRecord).toHaveBeenCalledWith(
+				expect.objectContaining({ webBotAuthAgent }),
+			);
+			expect(db.storeSessionRecord).toHaveBeenCalledWith(
+				expect.not.objectContaining({ agent: true }),
+			);
+		});
+
 		// The record is built from a fixed list of fields, and `solveDevice` was
 		// missing from it: every escalation dropped its solve readings here, so
 		// its challenge was never sized for touch.

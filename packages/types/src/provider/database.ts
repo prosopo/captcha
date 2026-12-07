@@ -697,6 +697,8 @@ export const SessionSchema = object({
 	clientMetaData: ClientMetaDataDbSchema.optional(),
 	fingerprintSummary: FingerprintSummarySchema.optional(),
 	webrtc: WebRtcSignalSchema.optional(),
+	// See Session.webBotAuthAgent.
+	webBotAuthAgent: string().optional(),
 }) satisfies ZodType<Session, ZodTypeDef, unknown>;
 
 // Session now includes all frictionless token fields
