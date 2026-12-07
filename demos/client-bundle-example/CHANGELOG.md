@@ -1,5 +1,11 @@
 # @prosopo/client-bundle-example
 
+## 2.11.12
+### Patch Changes
+
+- 0ca4013: Demo pages now carry weighted intent tags and report a solved captcha and a switch of captcha type, so demo use counts as buying intent like the website, docs and portal.
+- 9b6f3bd: Every demo page now loads Prosopo Protect in passive mode from the website's shared script, so a demo visitor's session id follows them to the other prosopo.io sites. Local development loads nothing.
+
 ## 2.11.11
 ### Patch Changes
 

@@ -1,5 +1,16 @@
 # @prosopo/fingerprint
 
+## 2.8.32
+### Patch Changes
+
+- Updated dependencies [c4b5647]
+- Updated dependencies [1e3f6c3]
+- Updated dependencies [91be3de]
+- Updated dependencies [acdbc58]
+- Updated dependencies [db707a9]
+  - @prosopo/util-crypto@13.7.0
+  - @prosopo/types@5.35.0
+
 ## 2.8.31
 ### Patch Changes
 
