@@ -31,9 +31,16 @@ export function createLogoElement(
 ): HTMLElement {
 	const widgetLogo = document.createElement("div");
 	widgetLogo.className = "prosopo-logo-container";
-	widgetLogo.innerHTML = getLogoMarkup(theme);
+	widgetLogo.innerHTML = getLogoMarkup();
 	widgetLogo.prepend(createStyleElement(LOGO_STYLES, nonce));
-	widgetLogo.querySelector("a")?.setAttribute(
+	// Set through the CSSOM rather than as style attributes in the markup,
+	// which a site's `style-src` without 'unsafe-inline' would block.
+	const anchor = widgetLogo.querySelector("a");
+	anchor?.style.setProperty("color", theme.palette.logoFill);
+	widgetLogo
+		.querySelector("svg")
+		?.style.setProperty("fill", theme.palette.logoFill);
+	anchor?.setAttribute(
 		"href",
 		widgetLinkUrl(`${WIDGET_URL}${WIDGET_LINK_PATH}`, "logo", {
 			host: window.location.hostname,
@@ -83,12 +90,11 @@ const LOGO_STYLES = `
 
 /**
  * Generates the HTML markup for the logo
- * @param theme - The theme to apply to the logo
  */
-function getLogoMarkup(theme: Theme): string {
+function getLogoMarkup(): string {
 	return `
-<a href="${WIDGET_URL}${WIDGET_LINK_PATH}" target="_blank" rel="noopener" style="color: ${theme.palette.logoFill};">
-    <svg id="prosopo-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 49.010001 49.009997" style="fill: ${theme.palette.logoFill};" aria-hidden="true">
+<a href="${WIDGET_URL}${WIDGET_LINK_PATH}" target="_blank" rel="noopener">
+    <svg id="prosopo-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 49.010001 49.009997" aria-hidden="true">
         <g transform="matrix(0.11319331,0,0,0.11319331,6.504999,-2.2052113e-4)">
             <g>
                 <path d="m 119.79,50.5 a 147.75,147.75 0 0 1 147.75,147.75 h 50.5 C 318.04,88.76 229.28,0 119.79,0 Z"></path>

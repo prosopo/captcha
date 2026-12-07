@@ -147,6 +147,10 @@ export const providerDetailsSchema = object({
 		isReady: boolean(),
 		awaitingTimeSeconds: number(),
 	}).array(),
+	// When the node last finished sending its records to the central
+	// database; null if it never has. Absent on nodes that do not send any,
+	// and on older nodes.
+	externalStoreCompletedAt: string().nullable().optional(),
 });
 
 export type ProviderDetails = output<typeof providerDetailsSchema>;
@@ -517,6 +521,12 @@ export interface VerificationResponse extends ApiResponse {
 	// For log correlation only. Neither the token nor the verify request
 	// carries it, so the caller cannot know it without us echoing it back.
 	[ApiParams.sessionId]?: string;
+	// Host of the page the captcha was solved on, so a site can refuse a
+	// token earned elsewhere. Only on verified responses.
+	[ApiParams.hostname]?: string;
+	// Set when the token came from a reserved test site key, whose verdict
+	// is forced and which carries no hostname.
+	[ApiParams.testKey]?: boolean;
 	// Set when the provider did not answer in time, so the verdict was not
 	// the provider's. Siteverify then answers per the site's `siteverify`
 	// setting; see `timedOutVerificationResponse`.

@@ -1,5 +1,24 @@
 # @prosopo/types-database
 
+## 5.23.0
+### Minor Changes
+
+- acdbc58: New per-site `siteverify` setting: what siteverify answers when the provider does not reply in time (`onTimeout`: `approve` or `reject`) and how long it waits (`budgetMs`, 2000–8000). Defaults are unchanged: approve after 5000 ms. A rejected timeout answers `verified: false, timedOut: true, score: 0`. Verify replies now carry the site's policy for siteverify to apply, and the provider's own `/siteverify` uses it.
+
+### Patch Changes
+
+- def6204: Provider scheduled jobs (commitment storage, client list, spam email domains) now take a lease in the node's Mongo before running. Only one container on a node runs each job at a time, a crashed run frees the job after two minutes, and a long run keeps its lease. Replaces `checkIfTaskIsRunning`, which let two containers start the same job together.
+- db707a9: Add an `unmanagedWindowNoGpu` detection rule action (off, shadow or challenge; never deny). The client schema in the database now also keeps `fullPathReferer`, which it used to drop on save.
+- Updated dependencies [1e3f6c3]
+- Updated dependencies [91be3de]
+- Updated dependencies [acdbc58]
+- Updated dependencies [db707a9]
+  - @prosopo/types@5.35.0
+  - @prosopo/user-access-policy@3.17.14
+  - @prosopo/common@3.3.2
+  - @prosopo/locale@3.14.6
+  - @prosopo/logger@2.1.14
+
 ## 5.22.0
 ### Minor Changes
 

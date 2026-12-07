@@ -119,11 +119,7 @@ vi.mock(
 				});
 			}
 
-			close() {
-				return vi.fn(() => {
-					console.log("mock of close");
-				});
-			}
+			async close(): Promise<void> {}
 		}
 
 		return {
@@ -195,12 +191,12 @@ describe("ClientTaskManager", () => {
 				},
 			),
 			updateScheduledTaskStatus: vi.fn(
-				(
+				async (
 					// biome-ignore lint/suspicious/noExplicitAny: <explanation>
 					taskID: any,
 					status: ScheduledTaskStatus,
 					result?: ScheduledTaskResult,
-				) => {
+				): Promise<void> => {
 					const task = collections.schedulers.records[taskID];
 					task.status = status;
 					task.result = result;
@@ -278,6 +274,46 @@ describe("ClientTaskManager", () => {
 				_id: `id-${from + i}`,
 			}),
 		) as unknown as UserCommitmentRecord[];
+
+	it("stops at the next batch and records the run as failed when aborted", async () => {
+		const controller = new AbortController();
+		const commMock = vi.mocked(providerDB.getUnstoredDappUserCommitments);
+		commMock
+			.mockResolvedValueOnce(commitmentPage(1, 1000))
+			.mockImplementationOnce(async (): Promise<UserCommitmentRecord[]> => {
+				controller.abort(new Error("time limit"));
+				return commitmentPage(1001, 1000);
+			});
+
+		await clientTaskManager.storeCommitmentsExternal(controller.signal);
+
+		expect(commMock).toHaveBeenCalledTimes(2);
+		expect(providerDB.getUnstoredDappUserPoWCommitments).not.toHaveBeenCalled();
+		expect(clientTaskManager.captchaDB).toBeUndefined();
+		const record = collections.schedulers.records[0] as ScheduledTaskRecord;
+		expect(record.status).toBe(ScheduledTaskStatus.Failed);
+		expect(record.result).toEqual({ error: "Error: time limit" });
+	});
+
+	it("records a run stuck on a call that never returns as failed when aborted", async () => {
+		const controller = new AbortController();
+		vi.mocked(providerDB.getUnstoredDappUserCommitments).mockImplementationOnce(
+			(): Promise<UserCommitmentRecord[]> => new Promise(() => {}),
+		);
+
+		void clientTaskManager.storeCommitmentsExternal(controller.signal);
+		await vi.waitFor(() =>
+			expect(providerDB.getUnstoredDappUserCommitments).toHaveBeenCalled(),
+		);
+		controller.abort(new Error("time limit"));
+
+		await vi.waitFor(() =>
+			expect(
+				(collections.schedulers.records[0] as ScheduledTaskRecord).status,
+			).toBe(ScheduledTaskStatus.Failed),
+		);
+		expect(clientTaskManager.captchaDB).toBeUndefined();
+	});
 
 	it("paginates unstored commitments by `_id` keyset — subsequent fetches carry the last _id", async () => {
 		const commMock = vi.mocked(providerDB.getUnstoredDappUserCommitments);

@@ -19,6 +19,7 @@ import { type ProviderDetails, PublicApiPaths } from "@prosopo/types";
 import { version } from "@prosopo/util";
 import express, { type Router } from "express";
 import { assetDocumentRouter } from "./assetDocument.js";
+import { createExternalStoreCompletedAtReader } from "./externalStoreStatus.js";
 import { getHealthzGeoRouter } from "./healthzGeo.js";
 import {
 	metricsEnabled,
@@ -38,6 +39,9 @@ export function publicRouter(env: ProviderEnvironment): Router {
 	// with the API and has converged before real traffic arrives. It is a
 	// no-op, and starts nothing, when steering is off.
 	const geo = getHealthzGeoRouter(env);
+	const readExternalStoreCompletedAt = createExternalStoreCompletedAtReader(
+		() => env.getDb(),
+	);
 
 	// The `host` field is the per-pronode identity (e.g. `pronode4.prosopo.io`).
 	// Clients hit `pronode.prosopo.io/healthz` to discover which pronode the
@@ -115,6 +119,9 @@ export function publicRouter(env: ProviderEnvironment): Router {
 						),
 					},
 				],
+				...(env.config.mongoCaptchaUri && {
+					externalStoreCompletedAt: await readExternalStoreCompletedAt(),
+				}),
 			};
 
 			return res.json(response);

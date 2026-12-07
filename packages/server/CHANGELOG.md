@@ -1,5 +1,22 @@
 # @prosopo/server
 
+## 2.15.2
+### Patch Changes
+
+- c4b5647: JWT verification now allows 5 seconds of clock skew on `nbf`, `iat` and `exp` (exported as `CLOCK_SKEW_LEEWAY_SECONDS`), so a token from a machine whose clock is slightly ahead or behind is no longer rejected. The provider's client record sync also tolerates that skew. The 30 second allowance for future-dated captcha tokens is kept for now under a named constant, and drops to the shared value once a fleet clock-drift alert exists.
+- Updated dependencies [1e3f6c3]
+- Updated dependencies [91be3de]
+- Updated dependencies [acdbc58]
+- Updated dependencies [db707a9]
+  - @prosopo/types@5.35.0
+  - @prosopo/util@3.8.0
+  - @prosopo/keyring@2.10.41
+  - @prosopo/api@4.11.12
+  - @prosopo/common@3.3.2
+  - @prosopo/load-balancer@2.12.2
+  - @prosopo/locale@3.14.6
+  - @prosopo/logger@2.1.14
+
 ## 2.15.1
 ### Patch Changes
 
