@@ -34,13 +34,15 @@ export async function storeCaptchasExternally(
 			env.getDb(),
 			env.logger,
 			ScheduledTaskNames.StoreCommitmentsExternal,
-			() =>
-				tasks.clientTaskManager.storeCommitmentsExternal().catch((err) => {
-					env.logger.error(() => ({
-						err,
-						msg: "Error storing commitments externally",
-					}));
-				}),
+			(signal) =>
+				tasks.clientTaskManager
+					.storeCommitmentsExternal(signal)
+					.catch((err) => {
+						env.logger.error(() => ({
+							err,
+							msg: "Error storing commitments externally",
+						}));
+					}),
 		);
 	});
 
