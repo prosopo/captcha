@@ -267,6 +267,10 @@ export const mintEscalation = async ({
 		iframeUrl: originSession.iframeUrl,
 		webrtc: originSession.webrtc,
 		isProtect: originSession.isProtect,
+		// Verify-time machines read these together to treat a signed agent the
+		// site chose to challenge as challenged, not blocked, after escalation.
+		webBotAuthAgent: originSession.webBotAuthAgent,
+		matchedRule: originSession.matchedRule,
 		isEscalation: true,
 		escalationDepth,
 		// The DM-input read path (captchaManager.getSessionRecordWithOriginFallback)
