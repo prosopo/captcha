@@ -794,6 +794,7 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 			);
 			expect(first).toEqual({
 				verified: true,
+				hostname: "localhost",
 				status: "API.USER_VERIFIED",
 				siteverifyPolicy: siteverifyPolicyDefault,
 			});
@@ -826,6 +827,7 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 			);
 			expect(result).toEqual({
 				verified: true,
+				hostname: "localhost",
 				status: "API.USER_VERIFIED",
 				siteverifyPolicy: siteverifyPolicyDefault,
 			});
@@ -844,6 +846,7 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 			);
 			expect(result).toEqual({
 				verified: true,
+				hostname: "localhost",
 				status: "API.USER_VERIFIED",
 				siteverifyPolicy: siteverifyPolicyDefault,
 			});
@@ -884,6 +887,7 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 			);
 			expect(result).toEqual({
 				verified: true,
+				hostname: "localhost",
 				status: "API.USER_VERIFIED",
 				siteverifyPolicy: siteverifyPolicyDefault,
 			});
@@ -919,6 +923,7 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 			);
 			expect(result).toEqual({
 				verified: true,
+				hostname: "localhost",
 				status: "API.USER_VERIFIED",
 				siteverifyPolicy: siteverifyPolicyDefault,
 			});
@@ -955,6 +960,7 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 			);
 			expect(second).toEqual({
 				verified: true,
+				hostname: "localhost",
 				status: "API.USER_VERIFIED",
 				siteverifyPolicy: siteverifyPolicyDefault,
 			});
@@ -981,6 +987,7 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 			);
 			expect(result).toEqual({
 				verified: true,
+				hostname: "localhost",
 				status: "API.USER_VERIFIED",
 				siteverifyPolicy: siteverifyPolicyDefault,
 			});
