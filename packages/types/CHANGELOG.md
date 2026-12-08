@@ -1,5 +1,21 @@
 # @prosopo/types
 
+## 5.36.0
+### Minor Changes
+
+- fbf5921: Scheduled provider tasks now have a 30 minute time limit. Before, a run that never finished kept renewing its lease, so every later run skipped and the task silently stopped for good. Now, when the limit passes, the run is abandoned and its lease released, so the next run can start. The external captcha storage sweep also stops between batches, marks its run as failed and drops its central database client, which interrupts any operation still stuck on it. A large backlog is still fully sent: each run carries on from where the last one stopped.
+  
+  The provider details endpoint now reports `externalStoreCompletedAt`: when the node last finished sending its records to the central database, or null if it never has. Nodes that send no records centrally leave it out, so monitoring can alert when a node falls behind.
+- 663539c: A request with a verified Web Bot Auth signature now keeps its signer on the session whatever happens to it next, not only when an Allow rule lets it straight through. Before, a signed agent that a site had set to be challenged lost its signer as soon as the rules had been checked, so the checks at verify time could not tell it apart from an unsigned bot.
+  
+  Verify-time decision machines now receive two new optional inputs: `webBotAuthAgent`, the verified signer, and `matchedRule`, the access rule that routed the session. Both are also read back from the session at verify and carried onto escalated sessions. A machine can now see when a session came from a signed agent that the site asked to challenge rather than block.
+
+### Patch Changes
+
+- Updated dependencies [4f0039f]
+  - @prosopo/util@3.8.1
+  - @prosopo/locale@3.14.7
+
 ## 5.35.0
 ### Minor Changes
 

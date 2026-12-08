@@ -1,5 +1,41 @@
 # @prosopo/provider
 
+## 5.37.1
+### Patch Changes
+
+- fbf5921: Scheduled provider tasks now have a 30 minute time limit. Before, a run that never finished kept renewing its lease, so every later run skipped and the task silently stopped for good. Now, when the limit passes, the run is abandoned and its lease released, so the next run can start. The external captcha storage sweep also stops between batches, marks its run as failed and drops its central database client, which interrupts any operation still stuck on it. A large backlog is still fully sent: each run carries on from where the last one stopped.
+  
+  The provider details endpoint now reports `externalStoreCompletedAt`: when the node last finished sending its records to the central database, or null if it never has. Nodes that send no records centrally leave it out, so monitoring can alert when a node falls behind.
+- 4f0039f: The spam-email check (`POST /v1/prosopo/provider/client/spam/email`) now accepts the site's secret key as `secret`, alongside `email` and `dapp`. A request whose secret does not belong to the site key is refused with `SITE_KEY_INVALID`. Requests without a secret are still answered for now and are logged, so existing callers can add it before it becomes required. The secret check is shared with `/siteverify`, including its acceptance of the legacy `//1` secret.
+- 4f0039f: The spam-email check follows an email domain's HTTPS redirect. It now refuses to connect when the domain resolves to a private or reserved address. Before, only the domain name itself was checked, so a public domain pointing at an internal address was still requested. `@prosopo/util` exports `isReservedIPAddress` for this check.
+- 663539c: A request with a verified Web Bot Auth signature now keeps its signer on the session whatever happens to it next, not only when an Allow rule lets it straight through. Before, a signed agent that a site had set to be challenged lost its signer as soon as the rules had been checked, so the checks at verify time could not tell it apart from an unsigned bot.
+  
+  Verify-time decision machines now receive two new optional inputs: `webBotAuthAgent`, the verified signer, and `matchedRule`, the access rule that routed the session. Both are also read back from the session at verify and carried onto escalated sessions. A machine can now see when a session came from a signed agent that the site asked to challenge rather than block.
+- Updated dependencies [175bdf0]
+- Updated dependencies [fbf5921]
+- Updated dependencies [4f0039f]
+- Updated dependencies [663539c]
+  - @prosopo/fingerprint@2.8.33
+  - @prosopo/types@5.36.0
+  - @prosopo/util@3.8.1
+  - @prosopo/types-database@5.23.1
+  - @prosopo/api@4.11.13
+  - @prosopo/api-express-router@3.3.35
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.7.2
+  - @prosopo/datasets@3.2.42
+  - @prosopo/env@3.7.12
+  - @prosopo/ipinfo@0.7.20
+  - @prosopo/keyring@2.10.42
+  - @prosopo/load-balancer@2.12.3
+  - @prosopo/types-env@2.12.21
+  - @prosopo/user-access-policy@3.17.15
+  - @prosopo/locale@3.14.7
+  - @prosopo/logger@2.1.15
+  - @prosopo/web-bot-auth@0.1.14
+  - @prosopo/api-route@2.6.75
+  - @prosopo/redis-client@1.0.52
+
 ## 5.37.0
 ### Minor Changes
 

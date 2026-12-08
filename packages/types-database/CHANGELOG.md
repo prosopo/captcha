@@ -1,5 +1,19 @@
 # @prosopo/types-database
 
+## 5.23.1
+### Patch Changes
+
+- 663539c: A request with a verified Web Bot Auth signature now keeps its signer on the session whatever happens to it next, not only when an Allow rule lets it straight through. Before, a signed agent that a site had set to be challenged lost its signer as soon as the rules had been checked, so the checks at verify time could not tell it apart from an unsigned bot.
+  
+  Verify-time decision machines now receive two new optional inputs: `webBotAuthAgent`, the verified signer, and `matchedRule`, the access rule that routed the session. Both are also read back from the session at verify and carried onto escalated sessions. A machine can now see when a session came from a signed agent that the site asked to challenge rather than block.
+- Updated dependencies [fbf5921]
+- Updated dependencies [663539c]
+  - @prosopo/types@5.36.0
+  - @prosopo/common@3.3.2
+  - @prosopo/user-access-policy@3.17.15
+  - @prosopo/locale@3.14.7
+  - @prosopo/logger@2.1.15
+
 ## 5.23.0
 ### Minor Changes
 
