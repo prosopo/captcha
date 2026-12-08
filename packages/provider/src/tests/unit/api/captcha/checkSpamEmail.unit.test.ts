@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import { ProsopoError } from "@prosopo/common";
+import { getPair } from "@prosopo/keyring";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockGetMaintenanceMode } = vi.hoisted(() => ({
@@ -86,5 +87,68 @@ describe("checkSpamEmail handler", () => {
 		expect(next).not.toHaveBeenCalled();
 		expect(res.json).toHaveBeenCalledTimes(1);
 		expect(res.json.mock.calls[0]?.[0]).toMatchObject({ isSpam: false });
+	});
+
+	describe("secret key", () => {
+		const SITE_SECRET = "//Alice";
+		const siteKey: string = getPair(SITE_SECRET).address;
+
+		it("refuses a secret that does not belong to the site key", async () => {
+			const handler = checkSpamEmailHandler({} as never);
+			const { req, res, next } = buildReqRes({
+				email: "user@example.com",
+				dapp: siteKey,
+				secret: "//Charlie",
+			});
+			await handler(req as never, res as never, next);
+
+			expect(res.json).not.toHaveBeenCalled();
+			const err = next.mock.calls[0]?.[0] as ProsopoError;
+			expect(err).toBeInstanceOf(ProsopoError);
+			expect(err.errorId).toBe("SITE_KEY_INVALID:PROV-103");
+		});
+
+		it("refuses a secret that is not a key", async () => {
+			const handler = checkSpamEmailHandler({} as never);
+			const { req, res, next } = buildReqRes({
+				email: "user@example.com",
+				dapp: siteKey,
+				secret: "not a secret",
+			});
+			await handler(req as never, res as never, next);
+
+			expect(res.json).not.toHaveBeenCalled();
+			expect((next.mock.calls[0]?.[0] as ProsopoError).errorId).toBe(
+				"SITE_KEY_INVALID:PROV-103",
+			);
+		});
+
+		it("answers when the secret belongs to the site key", async () => {
+			const handler = checkSpamEmailHandler({} as never);
+			const { req, res, next } = buildReqRes({
+				email: "user@example.com",
+				dapp: siteKey,
+				secret: SITE_SECRET,
+			});
+			await handler(req as never, res as never, next);
+
+			expect(next).not.toHaveBeenCalled();
+			expect(res.json.mock.calls[0]?.[0]).toMatchObject({ isSpam: false });
+			expect(req.logger.warn).not.toHaveBeenCalled();
+		});
+
+		it("still answers without a secret but logs the site key", async () => {
+			const handler = checkSpamEmailHandler({} as never);
+			const { req, res, next } = buildReqRes({
+				email: "user@example.com",
+				dapp: siteKey,
+			});
+			await handler(req as never, res as never, next);
+
+			expect(next).not.toHaveBeenCalled();
+			expect(res.json).toHaveBeenCalledTimes(1);
+			const logged = (req.logger.warn.mock.calls[0]?.[0] as () => unknown)();
+			expect(logged).toMatchObject({ data: { siteKey } });
+		});
 	});
 });

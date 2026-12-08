@@ -222,6 +222,15 @@ function isReservedIPv6(ipStr: string): boolean {
 }
 
 /**
+ * Checks if a resolved IP address is in a reserved/private range
+ */
+export function isReservedIPAddress(address: string): boolean {
+	if (isIPv4(address)) return isReservedIPv4(address);
+	if (isIPv6(address)) return isReservedIPv6(address);
+	return false;
+}
+
+/**
  * Validates a domain/hostname to ensure it's safe for outbound network requests.
  * This provides SSRF protection by rejecting:
  * - IP address literals (both IPv4 and IPv6)
