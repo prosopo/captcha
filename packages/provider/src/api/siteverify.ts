@@ -13,7 +13,6 @@
 // limitations under the License.
 
 import { ProsopoError } from "@prosopo/common";
-import { getPair } from "@prosopo/keyring";
 import type { Logger } from "@prosopo/logger";
 import {
 	ApiParams,
@@ -22,7 +21,6 @@ import {
 	CaptchaType,
 	ClientApiPaths,
 	INPUT_LIMITS,
-	type KeyringPair,
 	type ProcaptchaOutput,
 	SiteverifyPolicyCache,
 	type VerificationResponse,
@@ -41,6 +39,7 @@ import rateLimit from "express-rate-limit";
 import { number, object } from "zod";
 import { rateLimitHandler } from "./rateLimitHandler.js";
 import { summariseRequestBody } from "./requestBodySummary.js";
+import { pairForSiteKey } from "./siteSecret.js";
 import {
 	resolveTestSiteKeyVerdict,
 	testSiteKeyVerificationResponse,
@@ -73,51 +72,6 @@ const SiteverifyBody = object({
 		image: object({ cachedTimeout: number().positive().optional() }).optional(),
 	}).optional(),
 });
-
-// Deriving an sr25519 pair costs 5-14ms and a busy site sends the same secret
-// on every request. Bounded because the key is whatever the caller sends.
-const MAX_CACHED_PAIRS = 256;
-const pairsBySecret = new Map<string, KeyringPair>();
-
-const pairForSecret = (secret: string): KeyringPair => {
-	const cached = pairsBySecret.get(secret);
-	if (cached) {
-		pairsBySecret.delete(secret);
-		pairsBySecret.set(secret, cached);
-		return cached;
-	}
-	const pair = getPair(secret);
-	pairsBySecret.set(secret, pair);
-	if (pairsBySecret.size > MAX_CACHED_PAIRS) {
-		const leastRecentlyUsed = pairsBySecret.keys().next().value;
-		if (leastRecentlyUsed !== undefined) {
-			pairsBySecret.delete(leastRecentlyUsed);
-		}
-	}
-	return pair;
-};
-
-// Some sites were issued their account's `//1` derivation as the secret while
-// their site key is the account's root address; the hosted siteverify accepts
-// either, so this does too.
-const LEGACY_DERIVATION_SUFFIX = "//1";
-
-const pairForSiteKey = (
-	secret: string,
-	siteKey: string,
-): KeyringPair | undefined => {
-	try {
-		const pair = pairForSecret(secret);
-		if (pair.address === siteKey) return pair;
-		if (!secret.endsWith(LEGACY_DERIVATION_SUFFIX)) return undefined;
-		const rootPair = pairForSecret(
-			secret.slice(0, -LEGACY_DERIVATION_SUFFIX.length),
-		);
-		return rootPair.address === siteKey ? rootPair : undefined;
-	} catch {
-		return undefined;
-	}
-};
 
 type VerifyTarget = { path: ClientApiPaths; cachedTimeout: number };
 

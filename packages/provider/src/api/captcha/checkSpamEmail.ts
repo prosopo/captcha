@@ -13,7 +13,12 @@
 // limitations under the License.
 
 import { ProsopoError } from "@prosopo/common";
-import { INPUT_LIMITS, safeLine } from "@prosopo/types";
+import {
+	ApiParams,
+	INPUT_LIMITS,
+	boundedString,
+	safeLine,
+} from "@prosopo/types";
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import { extractDomainFromEmail } from "@prosopo/util";
 import type { NextFunction, Request, Response } from "express";
@@ -23,10 +28,13 @@ import { Tasks } from "../../tasks/index.js";
 import { checkSpamEmail as checkSpamEmailFn } from "../../tasks/spam/checkSpamEmail.js";
 import { getMaintenanceMode } from "../admin/apiToggleMaintenanceModeEndpoint.js";
 import { recordSpamEmail } from "../metrics.js";
+import { pairForSiteKey } from "../siteSecret.js";
 
 const CheckSpamEmailRequestBody = object({
 	email: safeLine(INPUT_LIMITS.EMAIL),
 	dapp: safeLine(INPUT_LIMITS.ID),
+	// Optional until existing callers send it; a wrong secret is already refused.
+	[ApiParams.secret]: boundedString(INPUT_LIMITS.TEXT).optional(),
 });
 
 export default (env: ProviderEnvironment) =>
@@ -37,8 +45,9 @@ export default (env: ProviderEnvironment) =>
 	) => {
 		let email: string;
 		let dapp: string;
+		let secret: string | undefined;
 		try {
-			({ email, dapp } = CheckSpamEmailRequestBody.parse(req.body));
+			({ email, dapp, secret } = CheckSpamEmailRequestBody.parse(req.body));
 		} catch (err) {
 			// A malformed request body is a client error (400), not a 500.
 			return next(
@@ -47,6 +56,22 @@ export default (env: ProviderEnvironment) =>
 					errorSite: "PROV-1",
 					message: "Error parsing captcha",
 					cause: err,
+				}),
+			);
+		}
+
+		if (secret === undefined) {
+			req.logger.warn(() => ({
+				msg: "Spam email check called without a secret key",
+				data: { siteKey: dapp },
+			}));
+		} else if (!pairForSiteKey(secret, dapp)) {
+			return next(
+				new ProsopoError({
+					code: "SITE_KEY_INVALID",
+					errorSite: "PROV-103",
+					message: "Secret does not belong to the site key",
+					context: { siteKey: dapp },
 				}),
 			);
 		}
