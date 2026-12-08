@@ -740,6 +740,7 @@ export default (
 				...(retry && { retry }),
 				...(solveDevice && { solveDevice }),
 				...(webrtc && { webrtc }),
+				...(verifiedSignerUrl && { webBotAuthAgent: verifiedSignerUrl }),
 			};
 
 			const userScope = getRequestUserScope({
@@ -855,6 +856,7 @@ export default (
 						ipInfo: req.ipInfo,
 						headers: flatHeaders,
 						mode: sessionMode,
+						webBotAuthAgent: verifiedSignerUrl,
 					});
 					const blockOutcome = await handleAccessPolicy(
 						{
@@ -1040,6 +1042,7 @@ export default (
 					chelloToHandshakeUs: req.chelloToHandshakeUs,
 				}),
 				...rawTlsSignalsForSession(req),
+				...(verifiedSignerUrl && { webBotAuthAgent: verifiedSignerUrl }),
 			});
 
 			// `userAgent` is hashed and only meaningful to

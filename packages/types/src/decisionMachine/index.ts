@@ -44,6 +44,7 @@ import type {
 	ScoreComponents,
 } from "../provider/database.js";
 import type { DetectorData, SimdReadings } from "../provider/detection.js";
+import type { MatchedAccessRule } from "../provider/matchedAccessRule.js";
 import type { FrictionlessReason } from "../provider/reasons.js";
 import type { WebRtcSignal } from "../provider/webrtc.js";
 
@@ -261,6 +262,14 @@ export type DecisionMachineInput = {
 	siteProfile?: Record<string, unknown>;
 	// The site's `detectionRuleActions` client setting.
 	detectionRuleActions?: DetectionRuleActions;
+	// The Web Bot Auth signer verified when the session was issued. Set only
+	// when the signature checked out against the signer's published keys, so
+	// unlike `headers["signature-agent"]` a rule may trust it.
+	webBotAuthAgent?: string;
+	// The access rule that routed the session, when one did. A Restrict rule
+	// whose condition is this session's `webBotAuthAgent` is the site asking
+	// for that agent to be challenged rather than blocked.
+	matchedRule?: MatchedAccessRule;
 	// Everything the detector reported for the session this verify belongs
 	// to, as persisted on the Session record. Keys are whatever the detector
 	// chose to emit: nothing in this repo declares them, and a rule may read

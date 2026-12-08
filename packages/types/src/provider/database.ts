@@ -697,6 +697,8 @@ export const SessionSchema = object({
 	clientMetaData: ClientMetaDataDbSchema.optional(),
 	fingerprintSummary: FingerprintSummarySchema.optional(),
 	webrtc: WebRtcSignalSchema.optional(),
+	// See Session.webBotAuthAgent.
+	webBotAuthAgent: string().optional(),
 }) satisfies ZodType<Session, ZodTypeDef, unknown>;
 
 // Session now includes all frictionless token fields
@@ -826,10 +828,13 @@ export type Session = {
 	// on `webBotAuthAgent`.
 	agent?: boolean;
 	// Canonical Signature-Agent URL (e.g. "https://chatgpt.com") captured
-	// from the verified Ed25519 signature at issuance. Read at
-	// `/verify` time to enforce IP binding: `ipAddress` on the session
-	// must equal the `ip` the operator forwards on the verify call, so a
-	// leaked authenticated token can't be replayed from a different IP.
+	// from the verified Ed25519 signature at issuance, on every session the
+	// request produced, not only authenticated ones. On an authenticated
+	// session `/verify` uses it to enforce IP binding: `ipAddress` must equal
+	// the `ip` the operator forwards, so a leaked token can't be replayed from
+	// a different IP. On a challenged session it reaches the verify-time
+	// decision machine, which otherwise cannot tell a signed agent from an
+	// unsigned bot.
 	webBotAuthAgent?: string;
 	// WASM SIMD CPU fingerprint readings forwarded by the catcher client.
 	simdReadings?: SimdReadings;

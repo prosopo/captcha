@@ -71,6 +71,7 @@ export type ShortCircuitInput = {
 	retry?: ResolvedRetry;
 	solveDevice?: SolveDeviceSignals;
 	webrtc?: WebRtcSignal;
+	webBotAuthAgent?: string;
 } & Partial<RawTlsSignals>;
 
 // Builds the session params used by the bypass paths (configured captcha type
@@ -117,6 +118,7 @@ const buildBypassSessionParams = async (input: ShortCircuitInput) => {
 		...input.retry,
 		...(input.solveDevice && { solveDevice: input.solveDevice }),
 		...(input.webrtc && { webrtc: input.webrtc }),
+		...(input.webBotAuthAgent && { webBotAuthAgent: input.webBotAuthAgent }),
 		...(input.tcpToChelloUs !== undefined && {
 			tcpToChelloUs: input.tcpToChelloUs,
 		}),
