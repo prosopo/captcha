@@ -1,5 +1,11 @@
 # @prosopo/cli
 
+## 3.12.3
+### Patch Changes
+
+- Updated dependencies [ec95232]
+  - @prosopo/provider@5.37.2
+
 ## 3.12.2
 ### Patch Changes
 
