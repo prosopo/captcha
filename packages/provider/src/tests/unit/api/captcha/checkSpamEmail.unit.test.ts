@@ -63,7 +63,7 @@ describe("checkSpamEmail handler", () => {
 
 	it("returns a 400 PARSE_ERROR for a malformed request body", async () => {
 		const handler = checkSpamEmailHandler({} as never);
-		// Missing the required `dapp` field.
+		// Has neither `siteKey` nor `dapp`.
 		const { req, res, next } = buildReqRes({ email: "user@example.com" });
 		await handler(req as never, res as never, next);
 
@@ -87,6 +87,66 @@ describe("checkSpamEmail handler", () => {
 		expect(next).not.toHaveBeenCalled();
 		expect(res.json).toHaveBeenCalledTimes(1);
 		expect(res.json.mock.calls[0]?.[0]).toMatchObject({ isSpam: false });
+	});
+
+	describe("site key field", () => {
+		const SITE_SECRET = "//Alice";
+		const siteKey: string = getPair(SITE_SECRET).address;
+
+		it("reads the site key from `siteKey`", async () => {
+			const handler = checkSpamEmailHandler({} as never);
+			const { req, res, next } = buildReqRes({
+				email: "user@example.com",
+				siteKey,
+				secret: SITE_SECRET,
+			});
+			await handler(req as never, res as never, next);
+
+			expect(next).not.toHaveBeenCalled();
+			expect(res.json.mock.calls[0]?.[0]).toMatchObject({ isSpam: false });
+		});
+
+		it("checks the secret against `siteKey`", async () => {
+			const handler = checkSpamEmailHandler({} as never);
+			const { req, res, next } = buildReqRes({
+				email: "user@example.com",
+				siteKey,
+				secret: "//Charlie",
+			});
+			await handler(req as never, res as never, next);
+
+			expect(res.json).not.toHaveBeenCalled();
+			expect((next.mock.calls[0]?.[0] as ProsopoError).errorId).toBe(
+				"SITE_KEY_INVALID:PROV-103",
+			);
+		});
+
+		it("accepts `siteKey` and `dapp` together when they match", async () => {
+			const handler = checkSpamEmailHandler({} as never);
+			const { req, res, next } = buildReqRes({
+				email: "user@example.com",
+				siteKey,
+				dapp: siteKey,
+			});
+			await handler(req as never, res as never, next);
+
+			expect(next).not.toHaveBeenCalled();
+			expect(res.json).toHaveBeenCalledTimes(1);
+		});
+
+		it("refuses `siteKey` and `dapp` that differ", async () => {
+			const handler = checkSpamEmailHandler({} as never);
+			const { req, res, next } = buildReqRes({
+				email: "user@example.com",
+				siteKey,
+				dapp: "5CQ3QeyY82R8h8VWFKTic3FMB3WsbSJExZgbaUqfVJtAFPnb",
+				secret: SITE_SECRET,
+			});
+			await handler(req as never, res as never, next);
+
+			expect(res.json).not.toHaveBeenCalled();
+			expect((next.mock.calls[0]?.[0] as ProsopoError).status).toBe(400);
+		});
 	});
 
 	describe("secret key", () => {

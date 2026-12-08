@@ -22,7 +22,7 @@ import {
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import { extractDomainFromEmail } from "@prosopo/util";
 import type { NextFunction, Request, Response } from "express";
-import { object } from "zod";
+import { NEVER, ZodIssueCode, object } from "zod";
 import type { AugmentedRequest } from "../../express.js";
 import { Tasks } from "../../tasks/index.js";
 import { checkSpamEmail as checkSpamEmailFn } from "../../tasks/spam/checkSpamEmail.js";
@@ -30,12 +30,34 @@ import { getMaintenanceMode } from "../admin/apiToggleMaintenanceModeEndpoint.js
 import { recordSpamEmail } from "../metrics.js";
 import { pairForSiteKey } from "../siteSecret.js";
 
+// `siteKey` is the documented field. `dapp` is still read for callers that
+// were integrated before it.
 const CheckSpamEmailRequestBody = object({
 	email: safeLine(INPUT_LIMITS.EMAIL),
-	dapp: safeLine(INPUT_LIMITS.ID),
+	[ApiParams.siteKey]: safeLine(INPUT_LIMITS.ID).optional(),
+	[ApiParams.dapp]: safeLine(INPUT_LIMITS.ID).optional(),
 	// Optional until existing callers send it; a wrong secret is already refused.
 	[ApiParams.secret]: boundedString(INPUT_LIMITS.TEXT).optional(),
-});
+})
+	.refine(
+		(body) =>
+			body.siteKey === undefined ||
+			body.dapp === undefined ||
+			body.siteKey === body.dapp,
+		{ message: "siteKey and dapp differ", path: [ApiParams.dapp] },
+	)
+	.transform(({ siteKey, dapp, ...rest }, ctx) => {
+		const resolvedSiteKey = siteKey ?? dapp;
+		if (resolvedSiteKey === undefined) {
+			ctx.addIssue({
+				code: ZodIssueCode.custom,
+				message: "siteKey is required",
+				path: [ApiParams.siteKey],
+			});
+			return NEVER;
+		}
+		return { ...rest, siteKey: resolvedSiteKey };
+	});
 
 export default (env: ProviderEnvironment) =>
 	async (
@@ -44,10 +66,10 @@ export default (env: ProviderEnvironment) =>
 		next: NextFunction,
 	) => {
 		let email: string;
-		let dapp: string;
+		let siteKey: string;
 		let secret: string | undefined;
 		try {
-			({ email, dapp, secret } = CheckSpamEmailRequestBody.parse(req.body));
+			({ email, siteKey, secret } = CheckSpamEmailRequestBody.parse(req.body));
 		} catch (err) {
 			// A malformed request body is a client error (400), not a 500.
 			return next(
@@ -63,15 +85,15 @@ export default (env: ProviderEnvironment) =>
 		if (secret === undefined) {
 			req.logger.warn(() => ({
 				msg: "Spam email check called without a secret key",
-				data: { siteKey: dapp },
+				data: { siteKey },
 			}));
-		} else if (!pairForSiteKey(secret, dapp)) {
+		} else if (!pairForSiteKey(secret, siteKey)) {
 			return next(
 				new ProsopoError({
 					code: "SITE_KEY_INVALID",
 					errorSite: "PROV-103",
 					message: "Secret does not belong to the site key",
-					context: { siteKey: dapp },
+					context: { siteKey },
 				}),
 			);
 		}
@@ -102,13 +124,13 @@ export default (env: ProviderEnvironment) =>
 
 			const tasks = new Tasks(env, req.logger);
 			// Get client record and perform the same validation as frictionless flow
-			const clientRecord = await tasks.db.getClientRecord(dapp);
+			const clientRecord = await tasks.db.getClientRecord(siteKey);
 			if (!clientRecord) {
 				return next(
 					new ProsopoError({
 						code: "SITE_KEY_NOT_REGISTERED",
 						errorSite: "PROV-2",
-						context: { siteKey: dapp },
+						context: { siteKey },
 					}),
 				);
 			}
@@ -120,7 +142,7 @@ export default (env: ProviderEnvironment) =>
 						code: "INVALID_REQUEST",
 						errorSite: "PROV-3",
 						message: "BadRequest",
-						context: { siteKey: dapp },
+						context: { siteKey },
 					}),
 				);
 			}
