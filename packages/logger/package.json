@@ -1,6 +1,6 @@
 {
 	"name": "@prosopo/logger",
-	"version": "2.1.14",
+	"version": "2.1.15",
 	"description": "Prosopo logger library",
 	"main": "dist/esm/index.js",
 	"types": "dist/types/index.d.ts",

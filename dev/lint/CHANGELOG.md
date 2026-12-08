@@ -1,5 +1,11 @@
 # @prosopo/lint
 
+## 2.8.60
+### Patch Changes
+
+- Updated dependencies [4f0039f]
+  - @prosopo/util@3.8.1
+
 ## 2.8.59
 ### Patch Changes
 

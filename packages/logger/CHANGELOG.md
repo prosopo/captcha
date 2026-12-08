@@ -1,5 +1,11 @@
 # @prosopo/logger
 
+## 2.1.15
+### Patch Changes
+
+- Updated dependencies [4f0039f]
+  - @prosopo/util@3.8.1
+
 ## 2.1.14
 ### Patch Changes
 

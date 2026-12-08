@@ -1,5 +1,19 @@
 # @prosopo/user-access-policy
 
+## 3.17.15
+### Patch Changes
+
+- Updated dependencies [fbf5921]
+- Updated dependencies [4f0039f]
+- Updated dependencies [663539c]
+  - @prosopo/types@5.36.0
+  - @prosopo/util@3.8.1
+  - @prosopo/api@4.11.13
+  - @prosopo/common@3.3.2
+  - @prosopo/logger@2.1.15
+  - @prosopo/api-route@2.6.75
+  - @prosopo/redis-client@1.0.52
+
 ## 3.17.14
 ### Patch Changes
 

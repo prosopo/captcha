@@ -1,5 +1,19 @@
 # @prosopo/database
 
+## 4.7.2
+### Patch Changes
+
+- Updated dependencies [fbf5921]
+- Updated dependencies [4f0039f]
+- Updated dependencies [663539c]
+  - @prosopo/types@5.36.0
+  - @prosopo/util@3.8.1
+  - @prosopo/types-database@5.23.1
+  - @prosopo/common@3.3.2
+  - @prosopo/user-access-policy@3.17.15
+  - @prosopo/logger@2.1.15
+  - @prosopo/redis-client@1.0.52
+
 ## 4.7.1
 ### Patch Changes
 

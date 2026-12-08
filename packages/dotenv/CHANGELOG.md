@@ -1,5 +1,10 @@
 # @prosopo/dotenv
 
+## 3.0.72
+### Patch Changes
+
+  - @prosopo/logger@2.1.15
+
 ## 3.0.71
 ### Patch Changes
 
