@@ -255,7 +255,10 @@ export const ProviderDefaultRateLimits = {
 	},
 	[ClientApiPaths.GetProviderStatus]: { windowMs: 60000, limit: 120 },
 	[ClientApiPaths.CheckSpamEmail]: { windowMs: 60000, limit: 120 },
-	[ClientApiPaths.AssignDetectorBundle]: { windowMs: 60000, limit: 120 },
+	// Keyed by client IP, and one mobile-carrier IP fronts many real visitors.
+	// An assign costs ~20 ms of CPU (staging, 2026-12-10), so a provider process
+	// serves ~50/s; 600/min (10/s) caps one IP at a fifth of one process.
+	[ClientApiPaths.AssignDetectorBundle]: { windowMs: 60000, limit: 600 },
 	[PublicApiPaths.GetProviderDetails]: { windowMs: 60000, limit: 120 },
 	[ClientApiPaths.SubmitUserEvents]: { windowMs: 60000, limit: 120 },
 	[AdminApiPaths.SiteKeyRegister]: { windowMs: 60000, limit: 10 },
