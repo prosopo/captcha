@@ -207,6 +207,12 @@ http://:9090 {
 		Referrer-Policy "strict-origin-when-cross-origin"
 	}
 
+	# Responses Caddy writes itself (crawler 403, rate-limit 429) carry no CORS
+	# headers, so the browser reports them as a CORS failure with status 0 and the
+	# widget cannot tell a refusal from a network fault. `?` only fills the header
+	# when Express has not already set it, so proxied replies keep a single value.
+	header /v1/prosopo/provider/client/* ?Access-Control-Allow-Origin "*"
+
 	handle /robots.txt {
 		# Serve /srv/static/robots.txt. Do NOT strip the leading slash:
 		# file_server prepends `root` to the request path, so `/robots.txt`
@@ -279,9 +285,15 @@ http://:9090 {
 
 			# Per-IP rate limit for non-client requests (admin, public endpoints).
 			zone ip_rate_limit {
+				# Browsers never send custom headers on a CORS preflight, so without
+				# the OPTIONS exclusion every client preflight landed here: users
+				# sharing a mobile carrier IP hit 30 per 6s and the widget failed.
 				match {
 					not {
 						header Prosopo-Site-Key *
+					}
+					not {
+						method OPTIONS
 					}
 				}
 				key {remote_host}
