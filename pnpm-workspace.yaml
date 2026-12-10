@@ -19,6 +19,10 @@ packages:
 
 overrides:
   "@types/express-serve-static-core": 5.1.3
+  # GHSA-qmhq-mh7j-xr7c: the mongodb driver below 7.8.0 can follow an SRV
+  # record to a host outside the expected domain. Critical, and mongoose and
+  # mongodb-memory-server pin vulnerable drivers, so it fails the audit gate.
+  "mongodb@<7.8.0": 7.8.0
   # GHSA-ghv9-86vm-4v8m
   "cross-spawn@<6.0.7": 6.0.10
   "cross-spawn@>=7.0.0 <7.1.0": 7.1.2
