@@ -207,6 +207,20 @@ http://:9090 {
 		Referrer-Policy "strict-origin-when-cross-origin"
 	}
 
+	# Responses Caddy writes itself (crawler 403, rate-limit 429, upstream
+	# errors) carry no CORS headers, so the browser reports them as a CORS
+	# failure with status 0 and the widget cannot tell a refusal from a network
+	# fault. `?` only fills the header when Express has not already set it, so
+	# proxied replies keep a single value.
+	header ?Access-Control-Allow-Origin "*"
+
+	# Errors (rate-limit 429s, upstream failures) are written on a separate
+	# path that skips the header directives above, so set it again here.
+	handle_errors {
+		header Access-Control-Allow-Origin "*"
+		respond "{err.status_code} {err.status_text}" {err.status_code}
+	}
+
 	handle /robots.txt {
 		# Serve /srv/static/robots.txt. Do NOT strip the leading slash:
 		# file_server prepends `root` to the request path, so `/robots.txt`
