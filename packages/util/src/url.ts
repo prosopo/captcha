@@ -335,3 +335,55 @@ export const isProtectDeployment = (
 
 	return currentHost === tail || currentHost.endsWith(`.${tail}`);
 };
+
+const decodeParamName = (raw: string): string => {
+	const spaced = raw.replace(/\+/g, " ");
+	try {
+		return decodeURIComponent(spaced).toLowerCase();
+	} catch {
+		return spaced.toLowerCase();
+	}
+};
+
+const emptyParamValues = (query: string, names: ReadonlySet<string>): string =>
+	query
+		.split("&")
+		.map((pair) => {
+			const eq = pair.indexOf("=");
+			if (eq === -1) return pair;
+			const name = pair.slice(0, eq);
+			return names.has(decodeParamName(name)) ? `${name}=` : pair;
+		})
+		.join("&");
+
+const emptyQueryValues = (
+	part: string,
+	names: ReadonlySet<string>,
+	whenNoQuery: "keep" | "asQuery",
+): string => {
+	const q = part.indexOf("?");
+	if (q === -1) {
+		return whenNoQuery === "asQuery" ? emptyParamValues(part, names) : part;
+	}
+	return `${part.slice(0, q + 1)}${emptyParamValues(part.slice(q + 1), names)}`;
+};
+
+/**
+ * @description Empties the values of the named query parameters in a URL,
+ * keeping each name (`accountId=`). Names match case-insensitively and after
+ * percent-decoding. The fragment is treated the same way, whether it holds a
+ * query (`#/route?a=1`) or is itself one (`#a=1`). Everything else in the URL
+ * is left byte-for-byte as it was.
+ */
+export const stripUrlParamValues = (
+	url: string,
+	paramNames: readonly string[] | undefined,
+): string => {
+	if (!paramNames?.length) return url;
+	const names = new Set(paramNames.map((name) => name.toLowerCase()));
+	const hash = url.indexOf("#");
+	const beforeHash = hash === -1 ? url : url.slice(0, hash);
+	const stripped = emptyQueryValues(beforeHash, names, "keep");
+	if (hash === -1) return stripped;
+	return `${stripped}#${emptyQueryValues(url.slice(hash + 1), names, "asQuery")}`;
+};
