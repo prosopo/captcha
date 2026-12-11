@@ -248,11 +248,7 @@ const implicitRender = async () => {
 				true,
 			);
 
-			// Add click event listener to the button
-			button.addEventListener("click", async (event) => {
-				event.preventDefault();
-				execute(id);
-			});
+			if (id) bindTrigger(id, button.getAttribute("data-bind"), button);
 		}
 	}
 };
@@ -377,30 +373,54 @@ export const execute = (widgetId?: string) => {
  * The click's default is prevented so a submit button does not post the form
  * before a token exists.
  */
-const bindTrigger = (widgetId: string, selector: string): void => {
+const bindTrigger = (
+	widgetId: string,
+	selector: string | null,
+	button?: Element,
+): void => {
 	const entry = procaptchaWidgets.get(widgetId);
 	if (!entry) {
 		console.error(`No Procaptcha widget found with id ${widgetId}`);
 		return;
 	}
 
-	const trigger = document.querySelector(selector);
-	if (!trigger) {
-		console.error(`Procaptcha: no element matches bind selector ${selector}`);
-		return;
+	const triggers = new Set<Element>();
+	if (button) triggers.add(button);
+	if (selector) {
+		try {
+			const trigger = document.querySelector(selector);
+			if (trigger) triggers.add(trigger);
+			else
+				console.error(
+					`Procaptcha: no element matches bind selector ${selector}`,
+				);
+		} catch (error) {
+			if (!button) throw error;
+			console.error(`Procaptcha: invalid bind selector ${selector}`);
+		}
 	}
+	if (!triggers.size) return;
 
 	// Binding the same widget twice would otherwise stack listeners and leave
 	// the earlier one behind, since only the last unbind is remembered.
 	entry.unbindTrigger?.();
 
 	const onClick = (event: Event) => {
+		if (
+			triggers.size > 1 &&
+			event.composedPath().find((target) => triggers.has(target as Element)) !==
+				event.currentTarget
+		)
+			return;
 		event.preventDefault();
 		execute(widgetId);
 	};
 
-	trigger.addEventListener("click", onClick);
-	entry.unbindTrigger = () => trigger.removeEventListener("click", onClick);
+	for (const trigger of triggers) trigger.addEventListener("click", onClick);
+	entry.unbindTrigger = () => {
+		for (const trigger of triggers)
+			trigger.removeEventListener("click", onClick);
+	};
 };
 
 /** Starts a `startMode: "manual"` widget; omit the id to start all of them. */
