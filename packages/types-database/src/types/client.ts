@@ -439,6 +439,11 @@ export const UserSettingsSchema = new Schema({
 		required: false,
 	},
 	alwaysPass: { type: Boolean, required: false },
+	redactedUrlParameters: {
+		type: [String],
+		default: undefined,
+		required: false,
+	},
 	siteverify: {
 		type: new Schema(
 			{

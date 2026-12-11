@@ -66,6 +66,7 @@ import { metricsMiddleware } from "./metrics.js";
 import { publicRouter } from "./public.js";
 import { rateLimitHandler } from "./rateLimitHandler.js";
 import { rawTlsSignalsMiddleware } from "./rawTlsSignalsMiddleware.js";
+import { redactUrlParametersMiddleware } from "./redactUrlParametersMiddleware.js";
 import { RedisRateLimitStore } from "./redisRateLimitStore.js";
 import { robotsMiddleware } from "./robotsMiddleware.js";
 import {
@@ -400,6 +401,12 @@ export async function startProviderApi(
 
 	// Run Header check middleware on all client routes
 	apiApp.use(clientPathsExcludingVerify, headerCheckMiddleware(env));
+	apiApp.use(
+		clientPathsExcludingVerify,
+		redactUrlParametersMiddleware((siteKey: string) =>
+			env.getDb().getClientRecord(siteKey),
+		),
+	);
 
 	// Specify verify router before the blocking middlewares
 	apiApp.use(prosopoVerifyRouter(env));

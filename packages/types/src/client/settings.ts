@@ -1101,6 +1101,9 @@ export const ClientSettingsSchema = object({
 	// Off by default — opt in to enable downstream analysis (e.g. judging
 	// whether the submitted emails are mostly spam).
 	storeMetadata: boolean().optional(),
+	// Query parameters whose values are emptied from page URLs before they
+	// are stored.
+	redactedUrlParameters: array(string().min(1).max(256)).max(500).optional(),
 	// What siteverify answers when the provider does not reply in time, and
 	// how long it waits. Unset fields use `siteverifyPolicyDefault`.
 	siteverify: SiteverifySettingsSchema.optional(),
