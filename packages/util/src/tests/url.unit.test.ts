@@ -22,6 +22,7 @@ import {
 	prependProtocolToUrl,
 	sanitisePageUrl,
 	stripTrailingSlashes,
+	stripUrlParamValues,
 	validateDomain,
 } from "../url.js";
 
@@ -404,5 +405,62 @@ describe("joinUrl", () => {
 
 	it("throws on a base that is not absolute", () => {
 		expect(() => joinUrl("a.io", "x")).toThrow();
+	});
+});
+
+describe("stripUrlParamValues", () => {
+	const names: string[] = ["accountId", "email"];
+
+	it.each<[string, string]>([
+		[
+			"https://example.com/a?accountId=123&page=2",
+			"https://example.com/a?accountId=&page=2",
+		],
+		[
+			"https://example.com/a?ACCOUNTID=123&Email=x%40y.com",
+			"https://example.com/a?ACCOUNTID=&Email=",
+		],
+		[
+			"https://example.com/a?accountId=1&accountId=2&q=a+b",
+			"https://example.com/a?accountId=&accountId=&q=a+b",
+		],
+		[
+			"https://example.com/a?account%49d=123&e%6Dail=z",
+			"https://example.com/a?account%49d=&e%6Dail=",
+		],
+		[
+			"https://example.com/a?page=1#/route?email=x%40y.com&tab=2",
+			"https://example.com/a?page=1#/route?email=&tab=2",
+		],
+		[
+			"https://example.com/a#accountId=123&tab=2",
+			"https://example.com/a#accountId=&tab=2",
+		],
+		["https://example.com/a#section", "https://example.com/a#section"],
+		[
+			"https://example.com/a?accountIdx=1&xaccountId=2&accountId",
+			"https://example.com/a?accountIdx=1&xaccountId=2&accountId",
+		],
+		[
+			"https://example.com/a?bad=%E0%A4%A&accountId=%E0%A4%A",
+			"https://example.com/a?bad=%E0%A4%A&accountId=",
+		],
+		["https://example.com/a", "https://example.com/a"],
+	])("strips %s", (input: string, expected: string) => {
+		expect(stripUrlParamValues(input, names)).toBe(expected);
+	});
+
+	it.each<[string[] | undefined]>([[[]], [undefined]])(
+		"leaves the URL alone when no names are given (%j)",
+		(none: string[] | undefined) => {
+			const url = "https://example.com/a?accountId=123#email=x";
+			expect(stripUrlParamValues(url, none)).toBe(url);
+		},
+	);
+
+	it("matches configured names case-insensitively", () => {
+		expect(
+			stripUrlParamValues("https://example.com/?accountid=1", ["AccountID"]),
+		).toBe("https://example.com/?accountid=");
 	});
 });
