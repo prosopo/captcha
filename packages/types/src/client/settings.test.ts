@@ -348,16 +348,22 @@ describe("ClientSettingsSchema", () => {
 		).toBe(true);
 	});
 
-	it("rejects a traffic-filter puzzleTolerance below the ladder", () => {
-		const withProxyTolerance = (
-			puzzleTolerance: number,
-		): ReturnType<typeof ClientSettingsSchema.safeParse> =>
+	it("clamps a traffic-filter puzzleTolerance below the ladder up to 6", () => {
+		const vpnTolerance = (puzzleTolerance: number): number | undefined =>
+			parse({
+				...minimal,
+				trafficFilter: { vpn: { action: "challenge", puzzleTolerance } },
+			}).trafficFilter?.vpn?.puzzleTolerance;
+		expect(vpnTolerance(5)).toBe(6);
+		expect(vpnTolerance(0)).toBe(6);
+		expect(vpnTolerance(6)).toBe(6);
+		expect(vpnTolerance(40)).toBe(40);
+		expect(
 			ClientSettingsSchema.safeParse({
 				...minimal,
-				trafficFilter: { proxy: { action: "challenge", puzzleTolerance } },
-			});
-		expect(withProxyTolerance(5).success).toBe(false);
-		expect(withProxyTolerance(6).success).toBe(true);
+				trafficFilter: { vpn: { action: "challenge", puzzleTolerance: 1001 } },
+			}).success,
+		).toBe(false);
 	});
 
 	it("bounds puzzleTolerance to [6, 1000]", () => {
