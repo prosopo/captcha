@@ -153,6 +153,38 @@ describe("boot", { timeout: 60_000 }, () => {
 		expect(onload).toHaveBeenCalledTimes(1);
 	});
 
+	it("runs the implicit invisible widget from its data-bind trigger", async () => {
+		const widget = document.createElement("button");
+		widget.className = "procaptcha";
+		widget.setAttribute("data-sitekey", SITE_KEY);
+		widget.setAttribute("data-bind", "#submit");
+		const trigger = document.createElement("button");
+		trigger.id = "submit";
+		document.body.append(widget, trigger);
+		injectScript("");
+		const execute = vi.fn();
+		const container = document.createElement("div");
+		container.addEventListener("procaptcha:execute", execute);
+		mocks.createWidgets.mockResolvedValueOnce([
+			{ handle: { destroy: vi.fn() }, container },
+		]);
+
+		await loadBundle();
+		const click = new MouseEvent("click", { cancelable: true });
+		trigger.dispatchEvent(click);
+
+		expect(execute).toHaveBeenCalledTimes(1);
+		expect(click.defaultPrevented).toBe(true);
+
+		widget.click();
+		expect(execute).toHaveBeenCalledTimes(2);
+
+		window.procaptcha.remove();
+		const removedClick = new MouseEvent("click", { cancelable: true });
+		trigger.dispatchEvent(removedClick);
+		expect(removedClick.defaultPrevented).toBe(false);
+	});
+
 	it("waits for the DOM when the page is still loading", async () => {
 		stillLoading();
 		addWidgetElement();
