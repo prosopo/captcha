@@ -25,14 +25,17 @@ import {
 	createWidgetSkeleton,
 } from "@prosopo/widget-skeleton";
 import {
+	APPEARANCE_PRESETS,
 	PALETTE_FIELDS,
 	type WidgetAppearanceForm,
 	type WidgetMode,
 	appearanceOf,
+	appearanceToForm,
 	emptyAppearanceForm,
 	htmlSnippet,
 	isColourValid,
 	isFontValid,
+	isPreset,
 	jsSnippet,
 } from "./form.js";
 import { EDITOR_CSS } from "./style.js";
@@ -166,6 +169,28 @@ export const mountAppearanceEditor = (
 	const toolbar = element("div", "pa-toolbar");
 	toolbar.append(reset);
 
+	const presetField = element("fieldset", "pa-field");
+	presetField.append(element("legend", "pa-label", "Start from"));
+	const presetList = element("div", "pa-presets");
+	const presetButtons = APPEARANCE_PRESETS.map((preset) => {
+		const button = element("button", "pa-preset");
+		button.type = "button";
+		const presetTheme = createTheme(preset.appearance.theme, preset.appearance);
+		const swatch = element("span", "pa-preset-swatch");
+		swatch.style.background = presetTheme.palette.surface;
+		swatch.style.borderColor = presetTheme.palette.border;
+		const dot = element("span", "pa-preset-dot");
+		dot.style.background = presetTheme.palette.primary.main;
+		swatch.append(dot);
+		button.append(swatch, element("span", "", preset.name));
+		button.addEventListener("click", () =>
+			edit(appearanceToForm(preset.appearance)),
+		);
+		presetList.append(button);
+		return { preset, button };
+	});
+	presetField.append(presetList);
+
 	const theme = choice<WidgetMode>(
 		"Theme",
 		[
@@ -221,7 +246,14 @@ export const mountAppearanceEditor = (
 		return { key, swatch, hex };
 	});
 
-	controls.append(toolbar, theme.root, corners.root, fontField, colours);
+	controls.append(
+		toolbar,
+		presetField,
+		theme.root,
+		corners.root,
+		fontField,
+		colours,
+	);
 
 	const stage = element("div", "pa-stage");
 	const previews = [false, true].map((checked): Preview => {
@@ -306,6 +338,9 @@ export const mountAppearanceEditor = (
 		const baseTheme = createTheme(form.theme);
 		const widgetTheme = createTheme(form.theme, appearance);
 
+		for (const { preset, button } of presetButtons) {
+			button.setAttribute("aria-pressed", String(isPreset(form, preset)));
+		}
 		theme.update(form.theme);
 		corners.update(form.shape);
 

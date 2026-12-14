@@ -172,6 +172,55 @@ describe("mountAppearanceEditor", () => {
 		expect(onChange).toHaveBeenLastCalledWith(emptyAppearanceForm());
 	});
 
+	it("offers the docs' looks as starting points, default first", () => {
+		const container = mount();
+		const presets = [
+			...container.querySelectorAll<HTMLButtonElement>(".pa-preset"),
+		];
+
+		expect(presets.map((preset) => preset.textContent)).toEqual([
+			"Default",
+			"Green and square",
+			"Dark with orange",
+			"Pink",
+			"Dark navy",
+		]);
+		expect(button(container, "Default").getAttribute("aria-pressed")).toBe(
+			"true",
+		);
+	});
+
+	it("applies a preset's whole look and marks it chosen", () => {
+		const onChange = vi.fn<(form: WidgetAppearanceForm) => void>();
+		const container = mount({ onChange });
+
+		button(container, "Dark with orange").click();
+
+		expect(byLabel(container, "Primary colour").value).toBe("#f97316");
+		expect(snippet(container)).toContain('data-theme="dark"');
+		expect(snippet(container)).toContain('data-font="Georgia, serif"');
+		expect(
+			button(container, "Dark with orange").getAttribute("aria-pressed"),
+		).toBe("true");
+		expect(button(container, "Default").getAttribute("aria-pressed")).toBe(
+			"false",
+		);
+		expect(onChange).toHaveBeenLastCalledWith(
+			expect.objectContaining({ theme: "dark", font: "Georgia, serif" }),
+		);
+	});
+
+	it("unmarks the preset once the look is changed on top of it", () => {
+		const container = mount();
+		button(container, "Pink").click();
+
+		button(container, "Square").click();
+
+		expect(button(container, "Pink").getAttribute("aria-pressed")).toBe(
+			"false",
+		);
+	});
+
 	it("leaves nothing behind when destroyed", () => {
 		const container = document.createElement("div");
 		mountAppearanceEditor(container, { siteKey: "5SiteKey" }).destroy();
