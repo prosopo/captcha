@@ -321,6 +321,34 @@ export const UserSettingsSchema = new Schema({
 		),
 		required: false,
 	},
+	// No default: most sites never save one, and the widget's own default
+	// look applies when it is absent.
+	appearance: {
+		type: new Schema(
+			{
+				theme: { type: String, required: false },
+				shape: { type: String, required: false },
+				font: { type: String, required: false },
+				palette: {
+					type: new Schema(
+						{
+							primary: { type: String, required: false },
+							surface: { type: String, required: false },
+							background: { type: String, required: false },
+							text: { type: String, required: false },
+							textSecondary: { type: String, required: false },
+							border: { type: String, required: false },
+							error: { type: String, required: false },
+						},
+						{ _id: false },
+					),
+					required: false,
+				},
+			},
+			{ _id: false },
+		),
+		required: false,
+	},
 	powDifficulty: { type: Number, default: powDifficultyDefault },
 	imageThreshold: {
 		type: Number,
@@ -583,6 +611,7 @@ export const AccountSchema = new Schema<AccountRecord>({
 				frictionlessTypes: MongooseSchema.Types.Mixed,
 				captchaTypeFeatureFlags: MongooseSchema.Types.Mixed,
 				widgetFeatureFlags: MongooseSchema.Types.Mixed,
+				appearance: MongooseSchema.Types.Mixed,
 				ipValidationRules: IPValidationRulesSchema,
 			},
 			createdAt: Number,
