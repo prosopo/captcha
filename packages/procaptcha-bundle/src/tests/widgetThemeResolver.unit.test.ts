@@ -91,3 +91,46 @@ describe("WidgetThemeResolver.resolveWidgetAppearance", () => {
 		).toBeUndefined();
 	});
 });
+
+describe("WidgetThemeResolver with a site's saved appearance", () => {
+	const resolver = new WidgetThemeResolver();
+	const site = {
+		theme: "dark" as const,
+		shape: "square" as const,
+		font: "Georgia",
+		palette: { primary: "#0a7d3b", border: "#222222" },
+	};
+
+	test("fills in what the page leaves out", () => {
+		expect(resolver.resolveWidgetTheme(elementWith({}), options(), site)).toBe(
+			"dark",
+		);
+		expect(
+			resolver.resolveWidgetAppearance(elementWith({}), options(), site),
+		).toEqual({
+			palette: site.palette,
+			shape: "square",
+			font: "Georgia",
+		});
+	});
+
+	test("never overrides the page's attributes or render options", () => {
+		const element = elementWith({
+			"data-theme": "light",
+			"data-palette-border": "#999999",
+			"data-font": "Inter",
+		});
+		expect(resolver.resolveWidgetTheme(element, options(), site)).toBe("light");
+		expect(
+			resolver.resolveWidgetAppearance(
+				element,
+				options({ palette: { primary: "#333333" }, shape: "rounded" }),
+				site,
+			),
+		).toEqual({
+			palette: { primary: "#333333", border: "#999999" },
+			shape: "rounded",
+			font: "Inter",
+		});
+	});
+});

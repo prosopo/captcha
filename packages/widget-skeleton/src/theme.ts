@@ -272,11 +272,14 @@ const shapes: Record<ProcaptchaShape, typeof shape> = {
 	square: squareShape,
 };
 
-const HEX_COLOUR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+// Runtime values stay out of @prosopo/types imports so this package runs
+// without it built. The site settings schema has the same patterns there;
+// procaptcha-bundle's tests check the two agree.
+export const HEX_COLOUR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 // The font lands inside a stylesheet, so anything that could close the
 // declaration or pull in a resource (`;`, `{`, `(`, `\`) is refused.
-const FONT_FAMILY_LIST = /^[\w\s,'"-]+$/;
+export const FONT_FAMILY_LIST = /^[\w\s,'"-]+$/;
 
 export const isHexColour = (value: string): boolean => HEX_COLOUR.test(value);
 
