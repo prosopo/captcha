@@ -12,8 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { PackedBehavioralData } from "@prosopo/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { decryptIncomingSolveDevice } from "../../../../../api/captcha/getFrictionlessCaptchaChallenge/decryptSolveDevice.js";
+import {
+	decryptIncomingSolveDevice,
+	incomingSolveDeviceSignals,
+} from "../../../../../api/captcha/getFrictionlessCaptchaChallenge/decryptSolveDevice.js";
 import type { PoolBundleDecrypt } from "../../../../../tasks/captchaManager.js";
 import type { BehavioralDataResult } from "../../../../../tasks/detection/decodeBehavior.js";
 import { deriveDevice } from "../../../../../utils/devicePlatform.js";
@@ -46,6 +50,21 @@ const reading = (
 	deviceCapability,
 	timestamp: 0,
 });
+
+const packedWithThreeTouches: PackedBehavioralData = {
+	c1: [1765700000000, 10, 20, [0, 0, 0, 0], [4, 3, 16, 0]],
+	c2: [
+		1765700000100,
+		100,
+		200,
+		[0, 0, 0, 0, 1, 0],
+		[4, 10, 16, 1, 1, 0],
+		[0, 0, 64, 2, 0, 0],
+	],
+	c3: [1765700000180, 104, 210, [0, 0, 0, 2, null, 0]],
+	c4: [],
+	d: "mobile",
+};
 
 const buildManager = () => ({
 	resolveBundleByDetectorSession: vi.fn(
@@ -117,5 +136,26 @@ describe("decryptIncomingSolveDevice", () => {
 		const solve = await decryptIncomingSolveDevice(manager, "blob", "det-1");
 		const { mobile } = deriveDevice({ userAgent: IPHONE_SAFARI_UA, solve });
 		expect(mobile.corroborated).toBe(false);
+	});
+
+	it("reads the packed shape", () => {
+		expect(incomingSolveDeviceSignals(packedWithThreeTouches)).toEqual({
+			deviceCapability: "mobile",
+			touchEventCount: 3,
+		});
+	});
+
+	it("counts no touches in an empty packed stream", () => {
+		expect(
+			incomingSolveDeviceSignals({
+				...packedWithThreeTouches,
+				c2: [],
+				d: "desktop",
+			}),
+		).toEqual({ deviceCapability: "desktop", touchEventCount: 0 });
+	});
+
+	it("reads nothing from a payload in neither shape", () => {
+		expect(incomingSolveDeviceSignals({})).toEqual({});
 	});
 });
