@@ -15,10 +15,17 @@
 
 import type { Ti18n } from "@prosopo/locale";
 import { getDefaultCallbacks } from "@prosopo/procaptcha-common";
-import type { ProcaptchaRenderOptions } from "@prosopo/types";
+import type {
+	ProcaptchaRenderOptions,
+	ProcaptchaSiteAppearance,
+} from "@prosopo/types";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { CaptchaRenderer } from "../util/captcha/captchaRenderer.js";
 import type { BundleCaptchaHandle } from "../util/captcha/components/bundleCaptcha.js";
+import {
+	type SiteAppearanceLookup,
+	SiteAppearanceSource,
+} from "../util/siteAppearance.js";
 import { WidgetFactory } from "../util/widgetFactory.js";
 import { WidgetThemeResolver } from "../util/widgetThemeResolver.js";
 
@@ -225,5 +232,211 @@ describe("widget direction after a later widget changes the language", () => {
 		await i18n.changeLanguage("ar");
 
 		expect(first.container.dir).toBe("ltr");
+	});
+});
+
+class StubSiteAppearances extends SiteAppearanceSource {
+	public constructor(private readonly stub: SiteAppearanceLookup | null) {
+		super(null, null);
+	}
+
+	public override lookup(): SiteAppearanceLookup | null {
+		return this.stub;
+	}
+}
+
+class SiteWidgetFactory extends WidgetFactory {
+	public rendered: ProcaptchaRenderOptions | undefined;
+
+	public constructor(
+		lookup: SiteAppearanceLookup | null,
+		private readonly rendererReady: Promise<void> = Promise.resolve(),
+	) {
+		super(new WidgetThemeResolver(), new StubSiteAppearances(lookup));
+	}
+
+	override get i18n(): Ti18n {
+		return i18nIn("en");
+	}
+
+	protected override async getCaptchaRenderer(): Promise<CaptchaRenderer> {
+		await this.rendererReady;
+		const renderer = new CaptchaRenderer();
+		const handle: BundleCaptchaHandle = { destroy: (): void => undefined };
+		vi.spyOn(renderer, "renderCaptcha").mockImplementation(
+			(_area, options): BundleCaptchaHandle => {
+				this.rendered = options;
+				return handle;
+			},
+		);
+		return renderer;
+	}
+}
+
+interface Deferred<T> {
+	promise: Promise<T>;
+	resolve: (value: T) => void;
+}
+
+const deferred = <T>(): Deferred<T> => {
+	let resolve: (value: T) => void = () => undefined;
+	const promise = new Promise<T>((done) => {
+		resolve = done;
+	});
+	return { promise, resolve };
+};
+
+const SQUARE_GREEN: ProcaptchaSiteAppearance = {
+	theme: "dark",
+	shape: "square",
+	palette: { primary: "#0a7d3b" },
+};
+
+const renderSite = (
+	factory: SiteWidgetFactory,
+	options: Partial<ProcaptchaRenderOptions> = {},
+	attributes: Record<string, string> = {},
+): { container: HTMLElement; created: Promise<unknown> } => {
+	const container: HTMLElement = document.createElement("div");
+	for (const [name, value] of Object.entries(attributes)) {
+		container.setAttribute(name, value);
+	}
+	document.body.appendChild(container);
+	const created = factory.createWidget(
+		container,
+		{ siteKey: "site-key", ...options },
+		getDefaultCallbacks(container),
+	);
+	return { container, created };
+};
+
+const host = (container: HTMLElement): HTMLElement | null =>
+	container.querySelector("prosopo-procaptcha");
+
+describe("the appearance a site saved in the portal", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	test("draws with the browser's remembered copy without waiting", async () => {
+		const factory = new SiteWidgetFactory({
+			remembered: SQUARE_GREEN,
+			latest: new Promise<ProcaptchaSiteAppearance>(() => undefined),
+		});
+		const { container, created } = renderSite(factory);
+		await created;
+
+		expect(factory.rendered).toMatchObject(SQUARE_GREEN);
+		expect(host(container)?.style.visibility).toBe("");
+	});
+
+	test("keeps the widget's space hidden until the file arrives", async () => {
+		const file = deferred<ProcaptchaSiteAppearance>();
+		const factory = new SiteWidgetFactory({
+			remembered: undefined,
+			latest: file.promise,
+		});
+		const { container, created } = renderSite(factory);
+
+		expect(host(container)?.style.visibility).toBe("hidden");
+		file.resolve(SQUARE_GREEN);
+		await created;
+
+		expect(host(container)?.style.visibility).toBe("");
+		expect(factory.rendered).toMatchObject(SQUARE_GREEN);
+	});
+
+	test("shows the default look once the wait is up", async () => {
+		vi.useFakeTimers();
+		const renderer = deferred<void>();
+		const factory = new SiteWidgetFactory(
+			{
+				remembered: undefined,
+				latest: new Promise<ProcaptchaSiteAppearance>(() => undefined),
+			},
+			renderer.promise,
+		);
+		const { container, created } = renderSite(factory);
+
+		await vi.advanceTimersByTimeAsync(149);
+		expect(host(container)?.style.visibility).toBe("hidden");
+		await vi.advanceTimersByTimeAsync(1);
+		expect(host(container)?.style.visibility).toBe("");
+
+		renderer.resolve();
+		await created;
+		expect(factory.rendered?.theme).toBe("light");
+		expect(factory.rendered?.shape).toBeUndefined();
+	});
+
+	test("still applies a file that misses the wait but beats the renderer", async () => {
+		vi.useFakeTimers();
+		const file = deferred<ProcaptchaSiteAppearance>();
+		const renderer = deferred<void>();
+		const factory = new SiteWidgetFactory(
+			{ remembered: undefined, latest: file.promise },
+			renderer.promise,
+		);
+		const { container, created } = renderSite(factory);
+
+		await vi.advanceTimersByTimeAsync(150);
+		file.resolve(SQUARE_GREEN);
+		renderer.resolve();
+		await created;
+
+		expect(factory.rendered).toMatchObject(SQUARE_GREEN);
+		expect(container.querySelectorAll("prosopo-procaptcha")).toHaveLength(1);
+		expect(host(container)?.style.visibility).toBe("");
+	});
+
+	test("is not waited for by a self-hosted bundle", async () => {
+		const factory = new SiteWidgetFactory(null);
+		const { container, created } = renderSite(factory);
+
+		expect(host(container)?.style.visibility).toBe("");
+		await created;
+		expect(factory.rendered?.theme).toBe("light");
+	});
+
+	test("gives way to the page's own code field by field", async () => {
+		const factory = new SiteWidgetFactory({
+			remembered: {
+				...SQUARE_GREEN,
+				font: "Georgia",
+				palette: { primary: "#0a7d3b", border: "#222222" },
+			},
+			latest: new Promise<ProcaptchaSiteAppearance>(() => undefined),
+		});
+		const { created } = renderSite(
+			factory,
+			{ palette: { primary: "#333333" } },
+			{ "data-theme": "light", "data-shape": "rounded" },
+		);
+		await created;
+
+		expect(factory.rendered).toMatchObject({
+			theme: "light",
+			shape: "rounded",
+			font: "Georgia",
+			palette: { primary: "#333333", border: "#222222" },
+		});
+	});
+
+	test("does not leak one widget's theme into the shared options", async () => {
+		const factory = new SiteWidgetFactory({
+			remembered: { theme: "dark" },
+			latest: new Promise<ProcaptchaSiteAppearance>(() => undefined),
+		});
+		const shared: ProcaptchaRenderOptions = { siteKey: "site-key" };
+		const container: HTMLElement = document.createElement("div");
+		document.body.appendChild(container);
+		await factory.createWidget(
+			container,
+			shared,
+			getDefaultCallbacks(container),
+		);
+
+		expect(shared.theme).toBeUndefined();
+		expect(factory.rendered?.theme).toBe("dark");
 	});
 });

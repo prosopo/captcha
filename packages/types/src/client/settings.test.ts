@@ -31,6 +31,7 @@ import {
 	IPValidationAction,
 	IPValidationRulesSchema,
 	IconOrderSettingsSchema,
+	SiteAppearanceSchema,
 	SpamFilterRulesSchema,
 	TrafficCategoryPolicySchema,
 	TrafficFilterAction,
@@ -1373,5 +1374,38 @@ describe("withMarketCountries", () => {
 	it("leaves a site without a traffic filter alone", () => {
 		const bare = settings();
 		expect(withMarketCountries(bare, ["GB"])).toBe(bare);
+	});
+});
+
+describe("SiteAppearanceSchema", () => {
+	it("accepts the look a site saves in the portal", () => {
+		const appearance = {
+			theme: "dark",
+			shape: "square",
+			font: "Inter, sans-serif",
+			palette: { primary: "#0a7d3b", textSecondary: "#555" },
+		};
+		expect(SiteAppearanceSchema.parse(appearance)).toEqual(appearance);
+	});
+
+	it.each([
+		{ palette: { primary: "red" } },
+		{ palette: { surface: "#12345" } },
+		{ shape: "blob" },
+		{ theme: "blue" },
+		{ font: "x;}body{display:none" },
+		{ font: "url(https://example.com/font)" },
+		{ font: "a".repeat(201) },
+	])("refuses %o", (appearance) => {
+		expect(SiteAppearanceSchema.safeParse(appearance).success).toBe(false);
+	});
+
+	it("is kept with the rest of a site's settings", () => {
+		const parsed = parse({
+			domains: ["example.com"],
+			appearance: { shape: "square" },
+		});
+		expect(parsed.appearance).toEqual({ shape: "square" });
+		expect(parse({ domains: ["example.com"] }).appearance).toBeUndefined();
 	});
 });

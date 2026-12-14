@@ -19,6 +19,12 @@ export * from "./integration.js";
 
 export type ProcaptchaShape = "rounded" | "square";
 
+export const HEX_COLOUR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+// The font lands inside a stylesheet, so anything that could close the
+// declaration or pull in a resource (`;`, `{`, `(`, `\`) is refused.
+export const FONT_FAMILY_LIST = /^[\w\s,'"-]+$/;
+
 // Colours are hex strings ("#4e439f" or "#fff"). Anything else is ignored and
 // the default for the chosen light/dark theme is used instead.
 export interface ProcaptchaPalette {
@@ -52,6 +58,19 @@ export interface ProcaptchaAppearance {
 	// A CSS font-family list. The font must already be loaded on the page.
 	font?: string;
 }
+
+// The look a site saves in the portal. Code on the page wins over it field by
+// field, and it wins over the default.
+export interface ProcaptchaSiteAppearance extends ProcaptchaAppearance {
+	theme?: "light" | "dark";
+}
+
+// Each site has a folder beside the hosted bundle, e.g.
+// https://js.prosopo.io/sites/<siteKey>/appearance.json
+export const SITE_APPEARANCE_FILE = "appearance.json";
+
+export const siteFilePath = (siteKey: string, file: string): string =>
+	`sites/${encodeURIComponent(siteKey)}/${file}`;
 
 // note: do not use any Zod-related types inside the interface,
 // as this interface is re-exported by '@prosopo/procaptcha-wrapper' to external customers

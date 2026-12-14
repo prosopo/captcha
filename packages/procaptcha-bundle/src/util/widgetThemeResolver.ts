@@ -18,6 +18,7 @@ import {
 	type ProcaptchaPalette,
 	type ProcaptchaRenderOptions,
 	type ProcaptchaShape,
+	type ProcaptchaSiteAppearance,
 } from "@prosopo/types";
 
 const isShape = (value: string | null | undefined): value is ProcaptchaShape =>
@@ -30,19 +31,23 @@ class WidgetThemeResolver {
 	public resolveWidgetTheme(
 		element: Element,
 		renderOptions: ProcaptchaRenderOptions,
+		site: ProcaptchaSiteAppearance = {},
 	): "light" | "dark" {
 		const themeAttribute =
 			renderOptions.theme ||
 			element.getAttribute("data-theme") ||
+			site.theme ||
 			this.defaultTheme;
 
 		return this.validateTheme(themeAttribute);
 	}
 
-	// Render options win colour by colour; `data-*` attributes fill the rest.
+	// Render options win colour by colour, then `data-*` attributes, then what
+	// the site saved in the portal.
 	public resolveWidgetAppearance(
 		element: Element,
 		renderOptions: ProcaptchaRenderOptions,
+		site: ProcaptchaSiteAppearance = {},
 	): ProcaptchaAppearance {
 		const palette: ProcaptchaPalette = {};
 		for (const [key, attribute] of Object.entries(PALETTE_DATA_ATTRIBUTES) as [
@@ -50,16 +55,19 @@ class WidgetThemeResolver {
 			string,
 		][]) {
 			const colour =
-				renderOptions.palette?.[key] || element.getAttribute(attribute);
+				renderOptions.palette?.[key] ||
+				element.getAttribute(attribute) ||
+				site.palette?.[key];
 			if (colour) {
 				palette[key] = colour;
 			}
 		}
 		const shape = renderOptions.shape || element.getAttribute("data-shape");
-		const font = renderOptions.font || element.getAttribute("data-font");
+		const font =
+			renderOptions.font || element.getAttribute("data-font") || site.font;
 		return {
 			palette,
-			shape: isShape(shape) ? shape : undefined,
+			shape: isShape(shape) ? shape : site.shape,
 			font: font || undefined,
 		};
 	}

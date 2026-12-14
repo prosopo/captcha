@@ -29,6 +29,11 @@ import {
 	DEFAULT_POW_CAPTCHA_VERIFIED_TIMEOUT,
 } from "../config/timeouts.js";
 import {
+	FONT_FAMILY_LIST,
+	HEX_COLOUR,
+	type ProcaptchaSiteAppearance,
+} from "../procaptcha-bundle/index.js";
+import {
 	CaptchaType,
 	type ChallengeCaptchaType,
 } from "./captchaType/captchaType.js";
@@ -353,6 +358,29 @@ export const isWidgetFeatureEnabled = (
 	feature: WidgetFeature,
 	flags: IWidgetFeatureFlags | undefined | null,
 ): boolean => flags?.[feature] ?? widgetFeatureFlagDefaults[feature];
+
+const hexColourSchema = string().regex(HEX_COLOUR);
+
+/**
+ * The widget look a site owner saves in the portal. Published to the site's
+ * folder on the widget CDN, where the hosted bundle reads it.
+ */
+export const SiteAppearanceSchema = object({
+	theme: z.enum(["light", "dark"]).optional(),
+	shape: z.enum(["rounded", "square"]).optional(),
+	font: string().trim().max(200).regex(FONT_FAMILY_LIST).optional(),
+	palette: object({
+		primary: hexColourSchema.optional(),
+		surface: hexColourSchema.optional(),
+		background: hexColourSchema.optional(),
+		text: hexColourSchema.optional(),
+		textSecondary: hexColourSchema.optional(),
+		border: hexColourSchema.optional(),
+		error: hexColourSchema.optional(),
+	}).optional(),
+}) satisfies z.ZodType<ProcaptchaSiteAppearance>;
+
+export type ISiteAppearance = output<typeof SiteAppearanceSchema>;
 
 /**
  * Read a stored `frictionlessThreshold` into a complete ladder.
@@ -1029,6 +1057,7 @@ export const ClientSettingsSchema = object({
 	),
 	captchaTypeFeatureFlags: CaptchaTypeFeatureFlagsSchema.optional(),
 	widgetFeatureFlags: WidgetFeatureFlagsSchema.optional(),
+	appearance: SiteAppearanceSchema.optional(),
 	powDifficulty: powDifficultyFieldSchema
 		.optional()
 		.default(powDifficultyDefault),
