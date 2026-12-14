@@ -60,6 +60,21 @@ export const EDITOR_CSS = `
 .pa-editor .pa-segment[aria-pressed="true"] {
 	background: var(--pa-accent-value); color: var(--pa-on-accent-value);
 }
+.pa-editor .pa-presets { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.pa-editor .pa-preset {
+	display: inline-flex; align-items: center; gap: 0.375rem; cursor: pointer;
+	padding: 0.25rem 0.625rem 0.25rem 0.25rem;
+	border: 1px solid var(--pa-border-value); border-radius: var(--pa-radius-value);
+	background: var(--pa-field-value); color: var(--pa-text-value);
+}
+.pa-editor .pa-preset[aria-pressed="true"] {
+	border-color: var(--pa-accent-value); box-shadow: 0 0 0 1px var(--pa-accent-value);
+}
+.pa-editor .pa-preset-swatch {
+	display: inline-flex; align-items: center; justify-content: center;
+	width: 1.5rem; height: 1.5rem; border: 1px solid; border-radius: 4px;
+}
+.pa-editor .pa-preset-dot { width: 0.625rem; height: 0.625rem; border-radius: 50%; }
 .pa-editor .pa-input {
 	display: block; width: 100%; padding: 0.375rem 0.5rem;
 	border: 1px solid var(--pa-border-value); border-radius: var(--pa-radius-value);

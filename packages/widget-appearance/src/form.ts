@@ -126,6 +126,58 @@ export const siteAppearanceOf = (
 	...appearanceOf(form),
 });
 
+export interface AppearancePreset {
+	name: string;
+	appearance: ISiteAppearance;
+}
+
+// The looks the docs show as examples, offered as starting points.
+export const APPEARANCE_PRESETS: readonly AppearancePreset[] = [
+	{ name: "Default", appearance: {} },
+	{
+		name: "Green and square",
+		appearance: { shape: "square", palette: { primary: "#0a7d3b" } },
+	},
+	{
+		name: "Dark with orange",
+		appearance: {
+			theme: "dark",
+			font: "Georgia, serif",
+			palette: { primary: "#f97316" },
+		},
+	},
+	{
+		name: "Pink",
+		appearance: {
+			palette: {
+				primary: "#e11d48",
+				surface: "#ffe4e6",
+				border: "#fda4af",
+				text: "#4c0519",
+			},
+		},
+	},
+	{
+		name: "Dark navy",
+		appearance: {
+			palette: {
+				primary: "#60a5fa",
+				surface: "#111827",
+				text: "#f9fafb",
+				border: "#374151",
+			},
+		},
+	},
+];
+
+/** Whether the form is exactly this preset, with nothing changed on top. */
+export const isPreset = (
+	form: WidgetAppearanceForm,
+	preset: AppearancePreset,
+): boolean =>
+	JSON.stringify(siteAppearanceOf(form)) ===
+	JSON.stringify(siteAppearanceOf(appearanceToForm(preset.appearance)));
+
 const escapeAttribute = (value: string): string =>
 	value.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 

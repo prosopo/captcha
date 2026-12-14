@@ -14,6 +14,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	APPEARANCE_PRESETS,
 	type WidgetAppearanceForm,
 	appearanceOf,
 	appearanceToForm,
@@ -21,6 +22,7 @@ import {
 	htmlSnippet,
 	isColourValid,
 	isFontValid,
+	isPreset,
 	jsSnippet,
 	siteAppearanceOf,
 } from "../form.js";
@@ -169,5 +171,39 @@ describe("siteAppearanceOf", () => {
 
 	it("reads a site with no saved look as the empty form", () => {
 		expect(appearanceToForm(undefined)).toEqual(emptyAppearanceForm());
+	});
+});
+
+describe("APPEARANCE_PRESETS", () => {
+	it("starts with the default look", () => {
+		expect(APPEARANCE_PRESETS[0]).toEqual({ name: "Default", appearance: {} });
+	});
+
+	it.each(APPEARANCE_PRESETS.map((preset) => [preset.name, preset] as const))(
+		"%s survives the form unchanged",
+		(_name, preset) => {
+			expect(siteAppearanceOf(appearanceToForm(preset.appearance))).toEqual(
+				preset.appearance,
+			);
+		},
+	);
+
+	it("names each look once", () => {
+		const names = APPEARANCE_PRESETS.map((preset) => preset.name);
+		expect(new Set(names).size).toBe(names.length);
+	});
+});
+
+describe("isPreset", () => {
+	const pink = APPEARANCE_PRESETS.find((preset) => preset.name === "Pink");
+	if (!pink) throw new Error("no Pink preset");
+
+	it("matches a form that is exactly the preset", () => {
+		expect(isPreset(appearanceToForm(pink.appearance), pink)).toBe(true);
+	});
+
+	it("stops matching once anything changes on top", () => {
+		const form = appearanceToForm(pink.appearance);
+		expect(isPreset({ ...form, shape: "square" }, pink)).toBe(false);
 	});
 });
