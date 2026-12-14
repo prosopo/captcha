@@ -40,6 +40,7 @@ export const EDITOR_CSS = `
 }
 .pa-editor *, .pa-editor *::before, .pa-editor *::after { box-sizing: border-box; }
 .pa-editor button, .pa-editor input { font: inherit; margin: 0; }
+.pa-editor .pa-controls, .pa-editor .pa-output { min-width: 0; }
 .pa-editor .pa-toolbar { display: flex; justify-content: flex-end; }
 .pa-editor .pa-reset {
 	background: none; border: 0; padding: 0; cursor: pointer;
@@ -68,7 +69,7 @@ export const EDITOR_CSS = `
 .pa-editor .pa-error { display: block; color: var(--pa-error-value); font-size: 0.75rem; margin-top: 0.25rem; }
 .pa-editor .pa-error[hidden] { display: none; }
 .pa-editor .pa-colours { display: grid; gap: 0.5rem; }
-.pa-editor .pa-colour { display: flex; align-items: center; gap: 0.5rem; }
+.pa-editor .pa-colour { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
 .pa-editor .pa-swatch {
 	width: 2rem; height: 2rem; flex-shrink: 0; padding: 0; cursor: pointer;
 	border: 1px solid var(--pa-border-value); border-radius: var(--pa-radius-value);
