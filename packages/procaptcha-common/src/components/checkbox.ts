@@ -105,8 +105,22 @@ const generateNames = (): CheckboxNames => ({
 	instance: randomToken(),
 });
 
-const FAQ_LINK = process.env.PROSOPO_DOCS_URL
-	? joinUrl(process.env.PROSOPO_DOCS_URL, "en/basics/faq/")
+/**
+ * A static `process.env.X` access so the bundler substitutes it, inside a
+ * `try` because a page that loads this module unbundled has no `process`.
+ */
+const readDocsUrl = (): string | undefined => {
+	try {
+		return process.env.PROSOPO_DOCS_URL;
+	} catch {
+		return undefined;
+	}
+};
+
+const DOCS_URL = readDocsUrl();
+
+const FAQ_LINK = DOCS_URL
+	? joinUrl(DOCS_URL, "en/basics/faq/")
 	: "https://docs.prosopo.io/en/basics/faq/";
 
 // localiseError appends the errorId as " (CODE:SITE)".
