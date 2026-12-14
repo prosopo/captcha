@@ -1,5 +1,10 @@
 # @prosopo/redis-client
 
+## 1.0.53
+### Patch Changes
+
+  - @prosopo/logger@2.1.16
+
 ## 1.0.52
 ### Patch Changes
 
