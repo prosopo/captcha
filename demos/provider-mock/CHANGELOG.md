@@ -1,5 +1,22 @@
 # @prosopo/provider-mock
 
+## 2.8.244
+### Patch Changes
+
+- Updated dependencies [42f074e]
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [4e10911]
+  - @prosopo/provider@5.37.3
+  - @prosopo/types@5.37.0
+  - @prosopo/types-database@5.24.0
+  - @prosopo/api-express-router@3.3.36
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.7.3
+  - @prosopo/locale@3.14.8
+  - @prosopo/logger@2.1.16
+  - @prosopo/dotenv@3.0.73
+
 ## 2.8.243
 ### Patch Changes
 

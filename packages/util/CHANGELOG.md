@@ -1,5 +1,11 @@
 # @prosopo/util
 
+## 3.8.2
+### Patch Changes
+
+- 256d73d: Add a `redactedUrlParameters` client setting that empties the named query parameters in the stored referer.
+- d313dc4: Build the `@prosopo/util/node` entry for CommonJS consumers.
+
 ## 3.8.1
 ### Patch Changes
 

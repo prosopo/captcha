@@ -1,5 +1,11 @@
 # @prosopo/audio-assets
 
+## 0.2.9
+### Patch Changes
+
+- Updated dependencies [0e26426]
+  - @prosopo/puzzle-assets@0.3.2
+
 ## 0.2.8
 ### Patch Changes
 

@@ -1,5 +1,20 @@
 # @prosopo/procaptcha-common
 
+## 2.23.27
+### Patch Changes
+
+- 7735f1b: The checkbox no longer crashes when its module loads on a page with no `process` global. This happened when a site loaded the npm package without our bundler's build-time defines, as the docs appearance editor does. It now reads `PROSOPO_DOCS_URL` the same guarded way as the other build-time settings.
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [4e10911]
+- Updated dependencies [d313dc4]
+  - @prosopo/types@5.37.0
+  - @prosopo/util@3.8.2
+  - @prosopo/widget-skeleton@2.11.4
+  - @prosopo/account@2.8.146
+  - @prosopo/load-balancer@2.12.4
+  - @prosopo/locale@3.14.8
+
 ## 2.23.26
 ### Patch Changes
 

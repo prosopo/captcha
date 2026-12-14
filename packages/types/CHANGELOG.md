@@ -1,5 +1,23 @@
 # @prosopo/types
 
+## 5.37.0
+### Minor Changes
+
+- 4e10911: The hosted widget now picks up the colours, corners, font and light/dark theme a site saved in the portal. It reads them from `sites/<siteKey>/appearance.json` next to the bundle on js.prosopo.io. Sites whose widget is added by a plugin (Mailchimp for WordPress, Contact Form 7 and so on) can now change its look without editing any code.
+  
+  Code on the page still wins: `data-*` attributes and render options override the saved look field by field. A browser remembers the file for each site, so later page views draw straight away. On a first view the widget keeps its space but stays hidden for up to 150 ms while the file arrives, then shows the default look if it hasn't. A copy of the bundle served by the site itself, or built from npm, never fetches the file.
+  
+  Site settings gain an optional `appearance` field, validated with the same colour and font checks the widget uses.
+
+### Patch Changes
+
+- 26150e5: Raise the provider's per-IP limit on loading the detector bundle (`/client/detector/assign`) from 120 to 600 a minute. The limit is per client IP, and many real visitors can share one IP (mobile carriers, offices), so the old limit turned them away when about two of them loaded a page with the captcha each second. Measured on staging, one load costs about 20 ms of CPU, so a provider process serves about 50 a second. The new limit still lets one IP use at most a fifth of a process.
+- 256d73d: Add a `redactedUrlParameters` client setting that empties the named query parameters in the stored referer.
+- Updated dependencies [256d73d]
+- Updated dependencies [d313dc4]
+  - @prosopo/util@3.8.2
+  - @prosopo/locale@3.14.8
+
 ## 5.36.0
 ### Minor Changes
 

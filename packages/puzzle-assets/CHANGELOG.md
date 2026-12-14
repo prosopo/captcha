@@ -1,5 +1,10 @@
 # @prosopo/puzzle-assets
 
+## 0.3.2
+### Patch Changes
+
+- 0e26426: Build the `./browser` entries for CommonJS consumers.
+
 ## 0.3.1
 ### Patch Changes
 

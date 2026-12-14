@@ -1,5 +1,14 @@
 # @prosopo/procaptcha-wrapper
 
+## 2.7.58
+### Patch Changes
+
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [4e10911]
+  - @prosopo/types@5.37.0
+  - @prosopo/locale@3.14.8
+
 ## 2.7.57
 ### Patch Changes
 

@@ -1,5 +1,39 @@
 # @prosopo/provider
 
+## 5.37.3
+### Patch Changes
+
+- 42f074e: Force every copy of the MongoDB driver to 7.8.0. Versions below it can follow an SRV DNS record to a host outside the expected domain (GHSA-qmhq-mh7j-xr7c, critical). mongoose and mongodb-memory-server pin older drivers, so this fails `pnpm audit` on every PR until it's overridden.
+- 256d73d: Add a `redactedUrlParameters` client setting that empties the named query parameters in the stored referer.
+- Updated dependencies [0e26426]
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [4e10911]
+- Updated dependencies [d313dc4]
+  - @prosopo/puzzle-assets@0.3.2
+  - @prosopo/icon-order-assets@0.2.9
+  - @prosopo/types@5.37.0
+  - @prosopo/util@3.8.2
+  - @prosopo/types-database@5.24.0
+  - @prosopo/audio-assets@0.2.9
+  - @prosopo/api@4.11.14
+  - @prosopo/api-express-router@3.3.36
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.7.3
+  - @prosopo/datasets@3.2.43
+  - @prosopo/env@3.7.13
+  - @prosopo/fingerprint@2.8.34
+  - @prosopo/ipinfo@0.7.21
+  - @prosopo/keyring@2.10.43
+  - @prosopo/load-balancer@2.12.4
+  - @prosopo/types-env@2.12.22
+  - @prosopo/user-access-policy@3.17.16
+  - @prosopo/locale@3.14.8
+  - @prosopo/logger@2.1.16
+  - @prosopo/web-bot-auth@0.1.15
+  - @prosopo/api-route@2.6.76
+  - @prosopo/redis-client@1.0.53
+
 ## 5.37.2
 ### Patch Changes
 

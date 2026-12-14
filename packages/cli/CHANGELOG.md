@@ -1,5 +1,26 @@
 # @prosopo/cli
 
+## 3.12.4
+### Patch Changes
+
+- 57a13bf: Release the widget's saved-appearance support, the new `@prosopo/widget-appearance` editor and the checkbox fix for pages without a `process` global. `@prosopo/cli` names the release and its `cli-v` tag triggers publishing, but its `workspace:*` dependencies don't pick up the bumps by themselves.
+- Updated dependencies [42f074e]
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [4e10911]
+- Updated dependencies [d313dc4]
+  - @prosopo/provider@5.37.3
+  - @prosopo/types@5.37.0
+  - @prosopo/util@3.8.2
+  - @prosopo/types-database@5.24.0
+  - @prosopo/api@4.11.14
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.13
+  - @prosopo/keyring@2.10.43
+  - @prosopo/locale@3.14.8
+  - @prosopo/logger@2.1.16
+  - @prosopo/dotenv@3.0.73
+
 ## 3.12.3
 ### Patch Changes
 
