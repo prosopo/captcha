@@ -1,5 +1,10 @@
 # @prosopo/procaptcha-common
 
+## 2.23.28
+### Patch Changes
+
+  - @prosopo/account@2.8.147
+
 ## 2.23.27
 ### Patch Changes
 

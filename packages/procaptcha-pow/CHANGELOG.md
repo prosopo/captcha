@@ -1,5 +1,12 @@
 # @prosopo/procaptcha-pow
 
+## 2.14.36
+### Patch Changes
+
+- Updated dependencies [a030b7b]
+  - @prosopo/fingerprint@2.8.35
+  - @prosopo/procaptcha-common@2.23.28
+
 ## 2.14.35
 ### Patch Changes
 

@@ -1,5 +1,14 @@
 # @prosopo/widget-appearance
 
+## 0.2.0
+### Minor Changes
+
+- 61047b8: The appearance editor now has a **Start from** row offering the docs' example looks: Default, Green and square, Dark with orange, Pink and Dark navy. Picking one fills in its theme, colours, corners and font, which can then be changed further. Each button shows a small swatch of the look, and the button matching the current form is marked as chosen. The list is exported as `APPEARANCE_PRESETS`, with `isPreset` to check a form against one.
+
+### Patch Changes
+
+  - @prosopo/procaptcha-common@2.23.28
+
 ## 0.1.0
 ### Minor Changes
 

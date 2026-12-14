@@ -1,5 +1,10 @@
 # @prosopo/procaptcha-audio
 
+## 0.3.28
+### Patch Changes
+
+  - @prosopo/procaptcha-common@2.23.28
+
 ## 0.3.27
 ### Patch Changes
 

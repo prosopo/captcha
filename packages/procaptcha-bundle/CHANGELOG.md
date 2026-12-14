@@ -1,5 +1,11 @@
 # @prosopo/procaptcha-bundle
 
+## 4.8.1
+### Patch Changes
+
+  - @prosopo/procaptcha-frictionless@2.26.19
+  - @prosopo/procaptcha-common@2.23.28
+
 ## 4.8.0
 ### Minor Changes
 
