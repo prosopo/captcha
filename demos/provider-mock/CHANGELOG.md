@@ -1,5 +1,10 @@
 # @prosopo/provider-mock
 
+## 2.8.245
+### Patch Changes
+
+  - @prosopo/provider@5.37.4
+
 ## 2.8.244
 ### Patch Changes
 

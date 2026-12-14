@@ -1,5 +1,10 @@
 # @prosopo/procaptcha-puzzle
 
+## 2.18.28
+### Patch Changes
+
+  - @prosopo/procaptcha-common@2.23.28
+
 ## 2.18.27
 ### Patch Changes
 

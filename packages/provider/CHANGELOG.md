@@ -1,5 +1,11 @@
 # @prosopo/provider
 
+## 5.37.4
+### Patch Changes
+
+- Updated dependencies [a030b7b]
+  - @prosopo/fingerprint@2.8.35
+
 ## 5.37.3
 ### Patch Changes
 
