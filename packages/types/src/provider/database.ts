@@ -155,11 +155,10 @@ export const parseMongooseCompositeIpAddress = (
 };
 
 /**
- * Packed behavioral data format for efficient storage
- * c1: Mouse movement data (packed with delta encoding)
- * c2: Touch event data (packed with delta encoding)
- * c3: Click event data (packed with delta encoding)
- * d: Device capability string
+ * Behavioural data as stored on a captcha record. The collectors are stored
+ * unpacked: c1 (mouse moves), c2 (touches), c3 (clicks) and c4 (scroll) are
+ * arrays of point objects with an epoch-ms `timestamp`. d is the device
+ * capability, "mobile" or "desktop".
  */
 export interface BehavioralDataPacked {
 	c1: unknown[];

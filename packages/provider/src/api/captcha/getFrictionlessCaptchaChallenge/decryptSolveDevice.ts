@@ -12,9 +12,40 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { SolveDeviceSignals } from "@prosopo/types";
+import type { PackedBehavioralData, SolveDeviceSignals } from "@prosopo/types";
+import type { BehavioralDataResult } from "../../../tasks/detection/decodeBehavior.js";
 import type { FrictionlessManager } from "../../../tasks/frictionless/frictionlessTasks.js";
-import { solveDeviceSignals } from "../../../utils/devicePlatform.js";
+
+/** A packed touch stream is `[baseTimestamp, baseX, baseY, ...one entry per event]`. */
+const PACKED_TOUCH_HEADER_LENGTH = 3;
+
+const packedTouchEventCount = (c2: unknown[]): number =>
+	Math.max(0, c2.length - PACKED_TOUCH_HEADER_LENGTH);
+
+/** The payload arrives either packed (`d`, `c2`) or unpacked (`deviceCapability`, `collector2`). */
+type IncomingBehaviour = Partial<BehavioralDataResult> &
+	Partial<PackedBehavioralData>;
+
+export const incomingSolveDeviceSignals = (
+	behaviour: IncomingBehaviour,
+): SolveDeviceSignals => {
+	if (Array.isArray(behaviour.c2) || typeof behaviour.d === "string") {
+		return {
+			...(behaviour.d !== undefined && { deviceCapability: behaviour.d }),
+			...(Array.isArray(behaviour.c2) && {
+				touchEventCount: packedTouchEventCount(behaviour.c2),
+			}),
+		};
+	}
+	return {
+		...(behaviour.deviceCapability !== undefined && {
+			deviceCapability: behaviour.deviceCapability,
+		}),
+		...(behaviour.collector2 !== undefined && {
+			touchEventCount: behaviour.collector2.length,
+		}),
+	};
+};
 
 /**
  * The device readings the widget gathered before asking for a challenge, so
@@ -33,10 +64,8 @@ export const decryptIncomingSolveDevice = async (
 	if (!encrypted) return undefined;
 	const bundle =
 		await manager.resolveBundleByDetectorSession(detectorSessionId);
-	const decrypted = await manager.decryptBehavioralData(encrypted, bundle);
+	const decrypted: IncomingBehaviour | null =
+		await manager.decryptBehavioralData(encrypted, bundle);
 	if (!decrypted) return undefined;
-	return solveDeviceSignals({
-		d: decrypted.deviceCapability,
-		c2: decrypted.collector2,
-	});
+	return incomingSolveDeviceSignals(decrypted);
 };

@@ -538,6 +538,20 @@ describe("dragging with a mouse", () => {
 		expect(events[1]?.t).toBeGreaterThanOrEqual(events[0]?.t ?? 0);
 	});
 
+	test("the trail is timestamped in epoch milliseconds", () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(1_765_700_000_000);
+		render(props());
+		mouseDown(20, 100);
+		vi.advanceTimersByTime(40);
+		mouseMove(100, 95);
+		mouseUp();
+		const events = onComplete.mock.calls[0]?.[2] ?? [];
+		expect(events.map((event: PuzzleEvent) => event.t)).toEqual([
+			1_765_700_000_040,
+		]);
+	});
+
 	test("the trail handed over is a copy, safe from the next drag", () => {
 		render(props());
 		mouseDown(20, 100);
