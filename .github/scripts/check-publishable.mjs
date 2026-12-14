@@ -54,17 +54,9 @@ const RUNTIME_SECTIONS = [
 	"optionalDependencies",
 ];
 
-// Known, accepted private-dependency leaks. Each entry is uninstallable from
-// the public registry today and is grandfathered in so this check can be
-// enforced for everything else; removing an entry is the fix, not the goal.
-//
-//   @prosopo/fingerprintjs — private vendored fork consumed by
-//   @prosopo/fingerprint, which reaches @prosopo/procaptcha* and
-//   @prosopo/account. Predates this check (@prosopo/fingerprint@2.7.42 on the
-//   registry already carries it). Browser consumers load the prebuilt
-//   procaptcha bundle rather than installing from npm, so this has gone
-//   unnoticed.
-const ALLOWED_PRIVATE_DEPS = new Set(["@prosopo/fingerprintjs"]);
+// Known, accepted private-dependency leaks: each entry is uninstallable from
+// the public registry. Keep it empty; removing an entry is the fix.
+const ALLOWED_PRIVATE_DEPS = new Set();
 
 const IGNORE_DIRS = new Set([
 	"node_modules",
