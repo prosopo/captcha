@@ -3507,6 +3507,61 @@ importers:
         specifier: 5.0.4
         version: 5.0.4(@opentelemetry/api@1.9.1)(@types/node@22.10.2)(@vitest/browser-playwright@5.0.4)(@vitest/coverage-v8@5.0.4)(@vitest/ui@5.0.4)(jsdom@26.1.0(supports-color@8.1.1))(vite@8.1.6(@types/node@22.10.2)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.20.3)(yaml@2.9.1))
 
+  packages/widget-appearance:
+    dependencies:
+      '@prosopo/procaptcha-common':
+        specifier: workspace:*
+        version: link:../procaptcha-common
+      '@prosopo/types':
+        specifier: workspace:*
+        version: link:../types
+      '@prosopo/widget-skeleton':
+        specifier: workspace:*
+        version: link:../widget-skeleton
+    devDependencies:
+      '@prosopo/config':
+        specifier: workspace:*
+        version: link:../../dev/config
+      '@types/jsdom':
+        specifier: 30.0.0
+        version: 30.0.0
+      '@types/node':
+        specifier: 22.10.2
+        version: 22.10.2
+      '@vitest/coverage-v8':
+        specifier: 5.0.4
+        version: 5.0.4(@vitest/browser@5.0.4)(vitest@5.0.4)
+      concurrently:
+        specifier: 9.0.1
+        version: 9.0.1
+      del-cli:
+        specifier: 6.0.0
+        version: 6.0.0
+      dotenv:
+        specifier: 18.0.8
+        version: 18.0.8
+      jsdom:
+        specifier: 25.0.0
+        version: 25.0.0(supports-color@8.1.1)
+      npm-run-all:
+        specifier: 4.1.5
+        version: 4.1.5
+      tslib:
+        specifier: 2.7.0
+        version: 2.7.0
+      tsx:
+        specifier: 4.20.3
+        version: 4.20.3
+      typescript:
+        specifier: 5.6.2
+        version: 5.6.2
+      vite:
+        specifier: 8.1.6
+        version: 8.1.6(@types/node@22.10.2)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.20.3)(yaml@2.9.1)
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@opentelemetry/api@1.9.1)(@types/node@22.10.2)(@vitest/browser-playwright@5.0.4)(@vitest/coverage-v8@5.0.4)(@vitest/ui@5.0.4)(jsdom@25.0.0(supports-color@8.1.1))(vite@8.1.6(@types/node@22.10.2)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.20.3)(yaml@2.9.1))
+
   packages/widget-skeleton:
     dependencies:
       '@prosopo/types':
