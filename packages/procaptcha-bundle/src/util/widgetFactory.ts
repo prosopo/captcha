@@ -37,14 +37,15 @@ import type { WidgetThemeResolver } from "./widgetThemeResolver.js";
 // the bundle has just used; any longer and the empty space is noticeable.
 const SITE_APPEARANCE_WAIT_MS = 150;
 
-const settledWithin = <T>(
+function settledWithin<T>(
 	promise: Promise<T>,
 	ms: number,
-): Promise<T | undefined> =>
-	Promise.race([
+): Promise<T | undefined> {
+	return Promise.race([
 		promise,
 		new Promise<undefined>((resolve) => setTimeout(resolve, ms)),
 	]);
+}
 
 /** A mounted widget and the element it listens on for `procaptcha:execute`. */
 interface CreatedWidget {

@@ -13,7 +13,12 @@
 // limitations under the License.
 // @vitest-environment jsdom
 
-import type { ProcaptchaSiteAppearance } from "@prosopo/types";
+import {
+	FONT_FAMILY_LIST,
+	HEX_COLOUR,
+	type ProcaptchaSiteAppearance,
+} from "@prosopo/types";
+import * as skeleton from "@prosopo/widget-skeleton";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
 	SiteAppearanceSource,
@@ -27,6 +32,16 @@ const STORAGE_KEY = "prosopo:sites/site-key/appearance.json";
 
 const respond = (status: number, body?: unknown): Response =>
 	new Response(body === undefined ? null : JSON.stringify(body), { status });
+
+// The portal saves what the settings schema accepts and the widget draws what
+// the skeleton accepts, so a value one takes and the other drops would be
+// saved and then silently ignored.
+describe("the colour and font rules", () => {
+	test("are the same for the settings schema and the widget", () => {
+		expect(skeleton.HEX_COLOUR).toEqual(HEX_COLOUR);
+		expect(skeleton.FONT_FAMILY_LIST).toEqual(FONT_FAMILY_LIST);
+	});
+});
 
 describe("parseSiteAppearance", () => {
 	test("keeps every field the widget understands", () => {

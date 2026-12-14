@@ -12,12 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {
-	FONT_FAMILY_LIST,
-	HEX_COLOUR,
-	type ProcaptchaAppearance,
-	type ProcaptchaPalette,
-	type ProcaptchaShape,
+import type {
+	ProcaptchaAppearance,
+	ProcaptchaPalette,
+	ProcaptchaShape,
 } from "@prosopo/types";
 
 // Prosopo brand purple ramp. The widgets are styled in a Material 3 "tonal"
@@ -273,6 +271,15 @@ const shapes: Record<ProcaptchaShape, typeof shape> = {
 	rounded: shape,
 	square: squareShape,
 };
+
+// Runtime values stay out of @prosopo/types imports so this package runs
+// without it built. The site settings schema has the same patterns there;
+// procaptcha-bundle's tests check the two agree.
+export const HEX_COLOUR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+// The font lands inside a stylesheet, so anything that could close the
+// declaration or pull in a resource (`;`, `{`, `(`, `\`) is refused.
+export const FONT_FAMILY_LIST = /^[\w\s,'"-]+$/;
 
 export const isHexColour = (value: string): boolean => HEX_COLOUR.test(value);
 
