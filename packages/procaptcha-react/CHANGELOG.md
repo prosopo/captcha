@@ -1,5 +1,11 @@
 # @prosopo/procaptcha-react
 
+## 2.14.47
+### Patch Changes
+
+  - @prosopo/procaptcha-common@2.23.28
+  - @prosopo/procaptcha@2.12.28
+
 ## 2.14.46
 ### Patch Changes
 

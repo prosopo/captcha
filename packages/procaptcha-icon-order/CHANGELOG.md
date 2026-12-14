@@ -1,5 +1,10 @@
 # @prosopo/procaptcha-icon-order
 
+## 0.4.18
+### Patch Changes
+
+  - @prosopo/procaptcha-common@2.23.28
+
 ## 0.4.17
 ### Patch Changes
 

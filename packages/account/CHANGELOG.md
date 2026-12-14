@@ -1,5 +1,11 @@
 # @prosopo/account
 
+## 2.8.147
+### Patch Changes
+
+- Updated dependencies [a030b7b]
+  - @prosopo/fingerprint@2.8.35
+
 ## 2.8.146
 ### Patch Changes
 

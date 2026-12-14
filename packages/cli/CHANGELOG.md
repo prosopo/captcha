@@ -1,5 +1,11 @@
 # @prosopo/cli
 
+## 3.12.5
+### Patch Changes
+
+- 61047b8: The appearance editor now has a **Start from** row offering the docs' example looks: Default, Green and square, Dark with orange, Pink and Dark navy. Picking one fills in its theme, colours, corners and font, which can then be changed further. Each button shows a small swatch of the look, and the button matching the current form is marked as chosen. The list is exported as `APPEARANCE_PRESETS`, with `isPreset` to check a form against one.
+  - @prosopo/provider@5.37.4
+
 ## 3.12.4
 ### Patch Changes
 
