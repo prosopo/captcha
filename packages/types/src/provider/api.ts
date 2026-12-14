@@ -992,9 +992,7 @@ export type GetPuzzleCaptchaChallengeRequestBodyTypeOutput = output<
 	typeof GetPuzzleCaptchaChallengeRequestBody
 >;
 
-// Event captured during a drag of the puzzle piece. `t` is milliseconds
-// since the drag started (not absolute), which is enough for behavioural
-// analysis and lets the trail be replay-portable.
+/** One position of the puzzle piece during a drag. `t` is epoch milliseconds. */
 export const PuzzleEventSchema = object({
 	x: number(),
 	y: number(),
@@ -1113,6 +1111,7 @@ export type GetIconOrderCaptchaChallengeRequestBodyType =
 export type GetIconOrderCaptchaChallengeRequestBodyTypeOutput =
 	GetPuzzleCaptchaChallengeRequestBodyTypeOutput;
 
+/** One pointer position over the icon-order board. `t` is milliseconds since the board was shown. */
 export const IconOrderEventSchema = PuzzleEventSchema;
 
 export type IconOrderEvent = PuzzleEvent;
