@@ -1,5 +1,30 @@
 # @prosopo/procaptcha-bundle
 
+## 4.8.0
+### Minor Changes
+
+- 4e10911: The hosted widget now picks up the colours, corners, font and light/dark theme a site saved in the portal. It reads them from `sites/<siteKey>/appearance.json` next to the bundle on js.prosopo.io. Sites whose widget is added by a plugin (Mailchimp for WordPress, Contact Form 7 and so on) can now change its look without editing any code.
+  
+  Code on the page still wins: `data-*` attributes and render options override the saved look field by field. A browser remembers the file for each site, so later page views draw straight away. On a first view the widget keeps its space but stays hidden for up to 150 ms while the file arrives, then shows the default look if it hasn't. A copy of the bundle served by the site itself, or built from npm, never fetches the file.
+  
+  Site settings gain an optional `appearance` field, validated with the same colour and font checks the widget uses.
+
+### Patch Changes
+
+- 3a3ea20: Honor `data-bind` on implicitly rendered invisible widgets while keeping the widget button active.
+- Updated dependencies [7735f1b]
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [4e10911]
+- Updated dependencies [d313dc4]
+  - @prosopo/procaptcha-common@2.23.27
+  - @prosopo/types@5.37.0
+  - @prosopo/util@3.8.2
+  - @prosopo/widget-skeleton@2.11.4
+  - @prosopo/procaptcha-frictionless@2.26.18
+  - @prosopo/locale@3.14.8
+  - @prosopo/dotenv@3.0.73
+
 ## 4.7.3
 ### Patch Changes
 

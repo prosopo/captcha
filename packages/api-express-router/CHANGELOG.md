@@ -1,5 +1,20 @@
 # @prosopo/api-express-router
 
+## 3.3.36
+### Patch Changes
+
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [4e10911]
+- Updated dependencies [d313dc4]
+  - @prosopo/types@5.37.0
+  - @prosopo/util@3.8.2
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.13
+  - @prosopo/locale@3.14.8
+  - @prosopo/logger@2.1.16
+  - @prosopo/api-route@2.6.76
+
 ## 3.3.35
 ### Patch Changes
 

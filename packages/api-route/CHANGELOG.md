@@ -1,5 +1,10 @@
 # @prosopo/api-route
 
+## 2.6.76
+### Patch Changes
+
+  - @prosopo/logger@2.1.16
+
 ## 2.6.75
 ### Patch Changes
 

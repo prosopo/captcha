@@ -1,5 +1,12 @@
 # @prosopo/locale
 
+## 3.14.8
+### Patch Changes
+
+- Updated dependencies [256d73d]
+- Updated dependencies [d313dc4]
+  - @prosopo/util@3.8.2
+
 ## 3.14.7
 ### Patch Changes
 

@@ -1,5 +1,19 @@
 # @prosopo/env
 
+## 3.7.13
+### Patch Changes
+
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [4e10911]
+  - @prosopo/types@5.37.0
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.7.3
+  - @prosopo/ipinfo@0.7.21
+  - @prosopo/keyring@2.10.43
+  - @prosopo/types-env@2.12.22
+  - @prosopo/logger@2.1.16
+
 ## 3.7.12
 ### Patch Changes
 

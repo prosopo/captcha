@@ -1,5 +1,10 @@
 # @prosopo/provider-compose
 
+## 1.1.1
+### Patch Changes
+
+- 8928656: Every response from the provider's Caddy now carries `Access-Control-Allow-Origin`, including the ones Caddy writes itself (the crawler 403, rate-limit 429s and upstream errors). Before, those had no CORS header, so the browser hid the real status and the captcha widget only saw a CORS error with status 0. Rate limits are unchanged.
+
 ## 1.1.0
 ### Minor Changes
 
