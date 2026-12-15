@@ -109,6 +109,8 @@ export const prefetchDetector = (
 		const provider = await getProcaptchaRandomActiveProvider(
 			environment,
 			ipMode,
+			undefined,
+			siteKey,
 		);
 		const providerApi = new ProviderApi(
 			provider.provider.url,

@@ -632,3 +632,129 @@ describe("getRandomProviderFromList", () => {
 		expect(result.providerAccount).toBe("dns-routed");
 	});
 });
+
+describe("site key steering", () => {
+	const SITE_KEY = "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw";
+
+	const providerList: HardcodedProvider[] = [
+		{ address: "5A", url: "https://far.io", datasetId: "0x0", weight: 1 },
+		{
+			address: "5B",
+			url: "https://near.io",
+			datasetId: "0x0",
+			weight: 1,
+			region: "eu",
+		},
+	];
+
+	type HealthzAnswer = {
+		ok: boolean;
+		status: number;
+		json: () => Promise<{ ok: boolean; host: string }>;
+	};
+
+	const stubFetch = (stub: (input: string) => Promise<HealthzAnswer>) => {
+		const mocked = vi.fn(stub);
+		globalThis.fetch = mocked as unknown as typeof fetch;
+		return mocked;
+	};
+
+	const answer = (host: string): HealthzAnswer => ({
+		ok: true,
+		status: 200,
+		json: async () => ({ ok: true, host }),
+	});
+
+	beforeEach(() => {
+		_resetProviderListCache();
+		_resetPinCache();
+		loadBalancer.mockReset();
+	});
+
+	it("sends the site key to /healthz and pins to the host it returns", async () => {
+		const mocked = stubFetch(async () => answer("near.io"));
+		const result = await getRandomActiveProvider(
+			"production",
+			undefined,
+			SITE_KEY,
+		);
+		expect(result.provider.url).toBe("https://near.io");
+		expect(mocked.mock.calls[0]?.[0]).toBe(
+			`https://pronode.prosopo.io/healthz?siteKey=${SITE_KEY}`,
+		);
+	});
+
+	it("keeps a separate pin per site key", async () => {
+		const mocked = stubFetch(async (input) =>
+			answer(input.includes("siteKey") ? "near.io" : "far.io"),
+		);
+		const unrestricted = await getRandomActiveProvider("production");
+		const restricted = await getRandomActiveProvider(
+			"production",
+			undefined,
+			SITE_KEY,
+		);
+		expect(unrestricted.provider.url).toBe("https://far.io");
+		expect(restricted.provider.url).toBe("https://near.io");
+		expect(mocked).toHaveBeenCalledTimes(2);
+	});
+
+	it("asks the fallback node where to serve the site, and goes there", async () => {
+		loadBalancer.mockResolvedValue(providerList);
+		const mocked = stubFetch(async () => answer("near.io"));
+		const result = await getRandomProviderFromList(
+			"production",
+			undefined,
+			undefined,
+			() => 0,
+			SITE_KEY,
+		);
+		expect(result.provider.url).toBe("https://near.io");
+		expect(mocked.mock.calls[0]?.[0]).toBe(
+			`https://far.io/healthz?siteKey=${SITE_KEY}`,
+		);
+	});
+
+	it("keeps the label of a single-stack fallback on the steered host", async () => {
+		loadBalancer.mockResolvedValue(providerList);
+		stubFetch(async () => answer("near.io"));
+		const result = await getRandomProviderFromList(
+			"production",
+			"ipv4",
+			undefined,
+			() => 0,
+			SITE_KEY,
+		);
+		expect(result.provider.url).toBe("https://ipv4.near.io");
+	});
+
+	it("keeps the pick when the fallback node does not answer", async () => {
+		loadBalancer.mockResolvedValue(providerList);
+		stubFetch(async () => ({
+			ok: false,
+			status: 503,
+			json: async () => ({ ok: false, host: "" }),
+		}));
+		const result = await getRandomProviderFromList(
+			"production",
+			undefined,
+			undefined,
+			() => 0,
+			SITE_KEY,
+		);
+		expect(result.provider.url).toBe("https://far.io");
+	});
+
+	it("does not ask the fallback node anything without a site key", async () => {
+		loadBalancer.mockResolvedValue(providerList);
+		const mocked = stubFetch(async () => answer("near.io"));
+		const result = await getRandomProviderFromList(
+			"production",
+			undefined,
+			undefined,
+			() => 0,
+		);
+		expect(result.provider.url).toBe("https://far.io");
+		expect(mocked).not.toHaveBeenCalled();
+	});
+});

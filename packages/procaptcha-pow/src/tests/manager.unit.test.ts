@@ -473,6 +473,7 @@ describe("start: choosing a provider", () => {
 			"production",
 			undefined,
 			{ attempt: 1, excludeUrl: undefined },
+			SITE_KEY,
 		);
 	});
 
@@ -486,6 +487,7 @@ describe("start: choosing a provider", () => {
 			"production",
 			"ipv4",
 			expect.anything(),
+			SITE_KEY,
 		);
 	});
 
@@ -499,6 +501,7 @@ describe("start: choosing a provider", () => {
 			"production",
 			"ipv6",
 			expect.anything(),
+			SITE_KEY,
 		);
 	});
 

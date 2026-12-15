@@ -126,6 +126,21 @@ describe("convertHostedProvider (production.json shape)", () => {
 			"https://ipv6.pronode7.prosopo.io",
 		]);
 	});
+
+	it("carries a node's region, and leaves it off a node without one", () => {
+		const providers = convertHostedProvider({
+			pronode6: { ...entry("pronode6"), region: "eu" },
+			pronode7: entry("pronode7"),
+		});
+		expect(providers.map((p) => p.region)).toEqual(["eu", undefined]);
+		expect(providers[1]).not.toHaveProperty("region");
+	});
+
+	it("rejects a region that is not a string", () => {
+		expect(() =>
+			convertHostedProvider({ pronode6: { ...entry("pronode6"), region: 1 } }),
+		).toThrow(/Malformed provider entry/);
+	});
 });
 
 describe("loadBalancer (production.json shape)", () => {

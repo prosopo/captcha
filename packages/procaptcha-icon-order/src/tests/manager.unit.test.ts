@@ -364,6 +364,7 @@ describe("start: getting to a challenge", () => {
 			"production",
 			undefined,
 			{ attempt: 1, excludeUrl: undefined },
+			SITE_KEY,
 		);
 	});
 
@@ -377,6 +378,7 @@ describe("start: getting to a challenge", () => {
 			"production",
 			undefined,
 			expect.objectContaining({ excludeUrl: PROVIDER_URL }),
+			SITE_KEY,
 		);
 	});
 

@@ -62,6 +62,7 @@ describe("providers", () => {
 			expect(getRandomActiveProvider).toHaveBeenCalledWith(
 				"production",
 				undefined,
+				undefined,
 			);
 			expect(result.provider.url).toBe("https://pronode.prosopo.io");
 		});
@@ -76,6 +77,7 @@ describe("providers", () => {
 			expect(getRandomActiveProvider).toHaveBeenCalledWith(
 				"production",
 				"ipv4",
+				undefined,
 			);
 		});
 
@@ -109,9 +111,43 @@ describe("providers", () => {
 				"production",
 				"ipv4",
 				"https://pronode.prosopo.io",
+				Math.random,
+				undefined,
 			);
 			// The mock returns a different url when an excludeUrl is supplied.
 			expect(result.provider.url).toBe("https://provider-from-list-b.io");
+		});
+
+		it("hands the site key to both the first pick and the retry", async () => {
+			const { getRandomActiveProvider, getRandomProviderFromList } =
+				await import("@prosopo/load-balancer");
+			const siteKey = "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw";
+
+			await getProcaptchaRandomActiveProvider(
+				"production",
+				undefined,
+				{ attempt: 1 },
+				siteKey,
+			);
+			await getProcaptchaRandomActiveProvider(
+				"production",
+				undefined,
+				{ attempt: 2 },
+				siteKey,
+			);
+
+			expect(getRandomActiveProvider).toHaveBeenCalledWith(
+				"production",
+				undefined,
+				siteKey,
+			);
+			expect(getRandomProviderFromList).toHaveBeenCalledWith(
+				"production",
+				undefined,
+				undefined,
+				Math.random,
+				siteKey,
+			);
 		});
 	});
 

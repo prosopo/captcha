@@ -60,7 +60,13 @@ const applyIpModeToUrl = (url: string, ipMode?: IpMode): string => {
 type CacheKey = `${EnvironmentTypes}|${IpMode | "dual"}`;
 const cacheKey = (env: EnvironmentTypes, ipMode?: IpMode): CacheKey =>
 	`${env}|${ipMode ?? "dual"}`;
-const pinPromiseCache: Map<CacheKey, Promise<string>> = new Map();
+type PinCacheKey = `${CacheKey}|${string}`;
+const pinCacheKey = (
+	env: EnvironmentTypes,
+	ipMode?: IpMode,
+	siteKey?: string,
+): PinCacheKey => `${cacheKey(env, ipMode)}|${siteKey ?? ""}`;
+const pinPromiseCache: Map<PinCacheKey, Promise<string>> = new Map();
 
 // Healthz retry policy. Healthz is a prerequisite for pinning a session to a
 // specific pronode — without a pinned host the token embeds the load-balanced
@@ -75,8 +81,18 @@ let healthzMaxAttempts = HEALTHZ_MAX_ATTEMPTS;
 let healthzRetryBaseDelayMs = HEALTHZ_RETRY_BASE_DELAY_MS;
 let healthzRetryMaxDelayMs = HEALTHZ_RETRY_MAX_DELAY_MS;
 
-const fetchPinnedHost = async (baseUrl: string): Promise<string> => {
-	const res = await fetch(joinUrl(baseUrl, "healthz"), {
+// The site key lets a node that may not serve the site answer with one that
+// may, so a site restricted to a region is pinned inside it.
+const healthzUrl = (baseUrl: string, siteKey?: string): string => {
+	const url = joinUrl(baseUrl, "healthz");
+	return siteKey ? `${url}?siteKey=${encodeURIComponent(siteKey)}` : url;
+};
+
+const fetchPinnedHost = async (
+	baseUrl: string,
+	siteKey?: string,
+): Promise<string> => {
+	const res = await fetch(healthzUrl(baseUrl, siteKey), {
 		method: "GET",
 		cache: "no-store",
 		credentials: "omit",
@@ -91,8 +107,11 @@ const fetchPinnedHost = async (baseUrl: string): Promise<string> => {
 	return body.host;
 };
 
-const fetchPinnedHostWithRetry = (baseUrl: string): Promise<string> =>
-	retryWithBackoff(() => fetchPinnedHost(baseUrl), {
+const fetchPinnedHostWithRetry = (
+	baseUrl: string,
+	siteKey?: string,
+): Promise<string> =>
+	retryWithBackoff(() => fetchPinnedHost(baseUrl, siteKey), {
 		maxAttempts: healthzMaxAttempts,
 		baseDelayMs: healthzRetryBaseDelayMs,
 		maxDelayMs: healthzRetryMaxDelayMs,
@@ -106,6 +125,7 @@ const resolveBaseUrl = (env: EnvironmentTypes): string => {
 const resolvePinnedUrl = async (
 	env: EnvironmentTypes,
 	ipMode?: IpMode,
+	siteKey?: string,
 ): Promise<string> => {
 	// An overridden list needs no discovery: healthz exists to report which
 	// pronode the DNS layer picked, and an override already names the nodes.
@@ -127,13 +147,13 @@ const resolvePinnedUrl = async (
 	// hardcoded local URL.
 	if (env === "development") return base;
 
-	const key = cacheKey(env, ipMode);
+	const key = pinCacheKey(env, ipMode, siteKey);
 	const cached = pinPromiseCache.get(key);
 	if (cached) return cached;
 
 	const promise = (async () => {
 		try {
-			const host = await fetchPinnedHostWithRetry(base);
+			const host = await fetchPinnedHostWithRetry(base, siteKey);
 			const parsed = new URL(base);
 			// /healthz returns the bare pronodeN.prosopo.io (env.config.host).
 			// Re-apply the ipMode label so the per-pronode URL stays on the same
@@ -296,8 +316,9 @@ export const findProvider = async (
 export const getRandomActiveProvider = async (
 	env: EnvironmentTypes,
 	ipMode?: IpMode,
+	siteKey?: string,
 ): Promise<RandomProvider> => {
-	const url = await resolvePinnedUrl(env, ipMode);
+	const url = await resolvePinnedUrl(env, ipMode, siteKey);
 	return {
 		providerAccount: "dns-routed",
 		provider: { url },
@@ -312,7 +333,7 @@ const sameProviderUrl = (a: string, b: string): boolean =>
 // Weighted random pick — providers advertise a capacity weight (1-100), so
 // fallback traffic is spread in proportion to capacity rather than uniformly.
 // Returns undefined only for an empty list (callers guard against that).
-const pickWeightedProvider = (
+export const pickWeightedProvider = (
 	providers: HardcodedProvider[],
 	random: () => number,
 ): HardcodedProvider | undefined => {
@@ -337,17 +358,24 @@ const pickWeightedProvider = (
  * the pool when other providers remain. In development the list holds only the
  * single local provider, so this naturally degrades to retrying that provider.
  * `random` is injectable so tests can make the pick deterministic.
+ *
+ * With a `siteKey`, the chosen node is asked once, over `/healthz`, which node
+ * should serve the site. A node outside a site's required region answers with
+ * one inside it, so the fallback cannot carry that site out of its region. If
+ * the node does not answer, the pick stands: the node refuses the site's
+ * requests anyway, and the next retry picks again.
  */
 export const getRandomProviderFromList = async (
 	env: EnvironmentTypes,
 	ipMode?: IpMode,
 	excludeUrl?: string,
 	random: () => number = Math.random,
+	siteKey?: string,
 ): Promise<RandomProvider> => {
 	const providers = await getProviders(env);
 	if (providers.length === 0) {
 		// Nothing to choose from — fall back to the DNS-routed endpoint.
-		return getRandomActiveProvider(env, ipMode);
+		return getRandomActiveProvider(env, ipMode, siteKey);
 	}
 
 	// Only exclude the failed provider when at least one other remains, so we
@@ -362,12 +390,30 @@ export const getRandomProviderFromList = async (
 
 	const chosen = pickWeightedProvider(pool, random);
 	if (!chosen) {
-		return getRandomActiveProvider(env, ipMode);
+		return getRandomActiveProvider(env, ipMode, siteKey);
 	}
+	const chosenUrl = applyIpModeToUrl(chosen.url, ipMode);
 	return {
 		providerAccount: chosen.address,
-		provider: { url: applyIpModeToUrl(chosen.url, ipMode) },
+		provider: {
+			url: siteKey ? await steerForSite(chosenUrl, siteKey, ipMode) : chosenUrl,
+		},
 	};
+};
+
+const steerForSite = async (
+	url: string,
+	siteKey: string,
+	ipMode?: IpMode,
+): Promise<string> => {
+	try {
+		const host = await fetchPinnedHost(url, siteKey);
+		const parsed = new URL(url);
+		parsed.hostname = withIpModeLabel(host, ipMode);
+		return stripTrailingSlashes(parsed.toString());
+	} catch {
+		return url;
+	}
 };
 
 // Test-only escape hatch so tests can isolate the healthz cache between

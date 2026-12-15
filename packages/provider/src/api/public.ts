@@ -15,10 +15,21 @@
 import { handleErrors } from "@prosopo/api-express-router";
 import { ProsopoError } from "@prosopo/common";
 import type { ProviderEnvironment } from "@prosopo/env";
-import { type ProviderDetails, PublicApiPaths } from "@prosopo/types";
+import { getProviders } from "@prosopo/load-balancer";
+import {
+	type DataResidency,
+	type ProviderDetails,
+	PublicApiPaths,
+} from "@prosopo/types";
 import { version } from "@prosopo/util";
 import express, { type Router } from "express";
 import { assetDocumentRouter } from "./assetDocument.js";
+import {
+	pickHostInRegion,
+	readProviderRegion,
+	requiredRegionFor,
+	servesRegion,
+} from "./dataResidency.js";
 import { createExternalStoreCompletedAtReader } from "./externalStoreStatus.js";
 import { getHealthzGeoRouter } from "./healthzGeo.js";
 import {
@@ -42,6 +53,19 @@ export function publicRouter(env: ProviderEnvironment): Router {
 	const readExternalStoreCompletedAt = createExternalStoreCompletedAtReader(
 		() => env.getDb(),
 	);
+	const nodeRegion = readProviderRegion();
+	const hostInRegion = async (
+		region: DataResidency,
+	): Promise<string | undefined> => {
+		try {
+			return pickHostInRegion(
+				await getProviders(env.defaultEnvironment),
+				region,
+			);
+		} catch {
+			return undefined;
+		}
+	};
 
 	// The `host` field is the per-pronode identity (e.g. `pronode4.prosopo.io`).
 	// Clients hit `pronode.prosopo.io/healthz` to discover which pronode the
@@ -53,11 +77,27 @@ export function publicRouter(env: ProviderEnvironment): Router {
 	// Optionally the answer is the node the CALLER's country maps to instead —
 	// see `healthzGeo.ts`. Off by default; when off this handler behaves
 	// exactly as it did before, including sending no cache headers.
-	router.get(PublicApiPaths.Healthz, (req, res) => {
+	router.get(PublicApiPaths.Healthz, async (req, res) => {
 		const ownHost =
 			env.config.host && env.config.host.length > 0
 				? env.config.host
 				: req.hostname;
+
+		const siteKey = req.query.siteKey;
+		if (typeof siteKey === "string") {
+			res.set("Cache-Control", "no-store, private");
+			const required = await requiredRegionFor(siteKey, (key: string) =>
+				env.getDb().getClientRecord(key),
+			);
+			if (required !== undefined) {
+				if (servesRegion(required, nodeRegion)) {
+					return res.status(200).json({ ok: true, host: ownHost });
+				}
+				const host = await hostInRegion(required);
+				if (host) return res.status(200).json({ ok: true, host });
+				return res.status(503).json({ ok: false });
+			}
+		}
 
 		if (!geo.enabled) {
 			return res.status(200).json({ ok: true, host: ownHost });

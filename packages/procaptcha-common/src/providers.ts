@@ -53,14 +53,17 @@ export const getProcaptchaRandomActiveProvider = async (
 	defaultEnvironment: EnvironmentTypes,
 	ipMode?: IpMode,
 	retryContext?: ProviderSelectRetryContext,
+	siteKey?: string,
 ): Promise<RandomProvider> => {
 	if (!retryContext || retryContext.attempt <= 1) {
-		return getRandomActiveProvider(defaultEnvironment, ipMode);
+		return getRandomActiveProvider(defaultEnvironment, ipMode, siteKey);
 	}
 	return getRandomProviderFromList(
 		defaultEnvironment,
 		ipMode,
 		retryContext.excludeUrl,
+		Math.random,
+		siteKey,
 	);
 };
 

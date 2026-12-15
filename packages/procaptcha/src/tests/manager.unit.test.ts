@@ -419,6 +419,7 @@ describe("start", () => {
 			"production",
 			undefined,
 			{ attempt: 1, excludeUrl: undefined },
+			SITE_KEY,
 		);
 		expect(mocks.providerApiConstructions).toEqual([
 			{ url: PROVIDER_URL, siteKey: SITE_KEY },

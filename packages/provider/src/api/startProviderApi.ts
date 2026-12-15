@@ -55,6 +55,10 @@ import { getVerdictCache } from "./blacklistRequestInspector.js";
 import { blockMiddleware } from "./block.js";
 import { prosopoRouter } from "./captcha.js";
 import { startCpuProfiler } from "./cpuProfiler.js";
+import {
+	dataResidencyMiddleware,
+	readProviderRegion,
+} from "./dataResidency.js";
 import { detectorPoolBodyParser } from "./detectorPoolBodyParser.js";
 import { domainMiddleware } from "./domainMiddleware.js";
 import { handshakeTimingMiddleware } from "./handshakeTimingMiddleware.js";
@@ -405,6 +409,13 @@ export async function startProviderApi(
 		clientPathsExcludingVerify,
 		redactUrlParametersMiddleware((siteKey: string) =>
 			env.getDb().getClientRecord(siteKey),
+		),
+	);
+	apiApp.use(
+		clientPathsExcludingVerify,
+		dataResidencyMiddleware(
+			(siteKey: string) => env.getDb().getClientRecord(siteKey),
+			readProviderRegion(),
 		),
 	);
 

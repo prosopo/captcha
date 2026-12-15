@@ -1013,6 +1013,12 @@ export const CaptchaTimeoutsSchema = object({
 
 export type ICaptchaTimeouts = output<typeof CaptchaTimeoutsSchema>;
 
+export const DataResidencyRegions = ["eu"] as const;
+
+export const DataResidencySchema = z.enum(DataResidencyRegions);
+
+export type DataResidency = output<typeof DataResidencySchema>;
+
 export const ClientSettingsSchema = object({
 	captchaType: SelectableCaptchaTypeSpec.optional().default(captchaTypeDefault),
 	domains: array(string()).min(1),
@@ -1160,6 +1166,9 @@ export const ClientSettingsSchema = object({
 			"datasetId must be a 32-byte hex hash or empty",
 		)
 		.optional(),
+	// Prosopo-only. Only provider nodes in this region may serve the site key;
+	// nodes elsewhere refuse its requests and steer the widget to one inside.
+	dataResidency: DataResidencySchema.optional(),
 }).refine((v) => v.imageMinRounds <= v.imageMaxRounds, {
 	message: "imageMinRounds must be <= imageMaxRounds",
 	path: ["imageMinRounds"],

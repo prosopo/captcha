@@ -299,6 +299,7 @@ const customDetectBot: BotDetectionFunction = async (
 			config.defaultEnvironment,
 			ipMode,
 			retryContext,
+			config.account.address,
 		));
 
 	const providerApi = new ProviderApi(

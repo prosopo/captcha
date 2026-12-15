@@ -15,6 +15,7 @@
 import { handleErrors } from "@prosopo/api-express-router";
 import { ProsopoError } from "@prosopo/common";
 import type { ProviderEnvironment } from "@prosopo/env";
+import type { HardcodedProvider } from "@prosopo/load-balancer";
 import {
 	type IPInfoResponse,
 	PublicApiPaths,
@@ -47,6 +48,12 @@ vi.mock("@prosopo/api-express-router", async (importActual) => ({
 	sendProsopoError: (
 		await importActual<typeof import("@prosopo/api-express-router")>()
 	).sendProsopoError,
+}));
+
+const getProviders = vi.fn<() => Promise<HardcodedProvider[]>>();
+vi.mock("@prosopo/load-balancer", async (importActual) => ({
+	...(await importActual<typeof import("@prosopo/load-balancer")>()),
+	getProviders: () => getProviders(),
 }));
 
 vi.mock("@prosopo/util", async (importActual) => {
@@ -609,8 +616,8 @@ describe("publicRouter /healthz", () => {
 		};
 	};
 
-	const request = (ip: string): Request =>
-		({ ip, hostname: "lb.example.com" }) as Request;
+	const request = (ip: string, query: Record<string, string> = {}): Request =>
+		({ ip, hostname: "lb.example.com", query }) as unknown as Request;
 
 	const setEnvVars = (vars: Record<string, string | undefined>): void => {
 		for (const [key, value] of Object.entries(vars)) {
@@ -639,6 +646,7 @@ describe("publicRouter /healthz", () => {
 		setEnvVars({
 			PROSOPO_HEALTHZ_GEO_STEERING: undefined,
 			PROSOPO_HEALTHZ_GEO_ROUTES: undefined,
+			PROSOPO_PROVIDER_REGION: undefined,
 		});
 	});
 
@@ -699,6 +707,112 @@ describe("publicRouter /healthz", () => {
 		expect(json).toHaveBeenCalledWith({
 			ok: true,
 			host: "node-a.example.com",
+		});
+	});
+
+	describe("a site restricted to a region", () => {
+		const SITE_KEY = "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw";
+
+		const fleet: HardcodedProvider[] = [
+			{
+				address: "5A",
+				url: "https://node-a.example.com",
+				datasetId: "0x0",
+				weight: 1,
+			},
+			{
+				address: "5B",
+				url: "https://node-b.example.com",
+				datasetId: "0x0",
+				weight: 1,
+				region: "eu",
+			},
+		];
+
+		const restrictedEnv = (
+			host: string,
+			dataResidency: string | undefined,
+		): ProviderEnvironment =>
+			({
+				config: { host },
+				defaultEnvironment: "production",
+				logger: {
+					warn: vi.fn(),
+					info: vi.fn(),
+					error: vi.fn(),
+					debug: vi.fn(),
+				},
+				ipInfoService,
+				getDb: () => ({
+					getClientRecord: vi.fn(async () => ({
+						settings: { dataResidency },
+					})),
+				}),
+			}) as unknown as ProviderEnvironment;
+
+		const callHealthz = async (
+			router: Router,
+			query: Record<string, string>,
+		): Promise<ResponseSpy> => {
+			const spy = responseSpy();
+			await healthzHandler(router)(
+				request("203.0.113.9", query),
+				spy.res,
+				vi.fn() as NextFunction,
+			);
+			return spy;
+		};
+
+		beforeEach(() => {
+			getProviders.mockResolvedValue(fleet);
+		});
+
+		it("is sent to a node in its region by a node outside it", async () => {
+			setEnvVars({ PROSOPO_PROVIDER_REGION: undefined });
+			const { set, json } = await callHealthz(
+				publicRouter(restrictedEnv("node-a.example.com", "eu")),
+				{ siteKey: SITE_KEY },
+			);
+			expect(json).toHaveBeenCalledWith({
+				ok: true,
+				host: "node-b.example.com",
+			});
+			expect(set).toHaveBeenCalledWith("Cache-Control", "no-store, private");
+		});
+
+		it("stays on a node in its region", async () => {
+			setEnvVars({ PROSOPO_PROVIDER_REGION: "eu" });
+			const { json } = await callHealthz(
+				publicRouter(restrictedEnv("node-b.example.com", "eu")),
+				{ siteKey: SITE_KEY },
+			);
+			expect(json).toHaveBeenCalledWith({
+				ok: true,
+				host: "node-b.example.com",
+			});
+			expect(getProviders).not.toHaveBeenCalled();
+		});
+
+		it("is not served at all when no node in its region is listed", async () => {
+			getProviders.mockResolvedValue([fleet[0] as HardcodedProvider]);
+			const { res, json } = await callHealthz(
+				publicRouter(restrictedEnv("node-a.example.com", "eu")),
+				{ siteKey: SITE_KEY },
+			);
+			expect(res.status).toHaveBeenCalledWith(503);
+			expect(json).toHaveBeenCalledWith({ ok: false });
+		});
+
+		it("leaves an unrestricted site on the node DNS picked", async () => {
+			const { json } = await callHealthz(
+				publicRouter(restrictedEnv("node-a.example.com", undefined)),
+				{ siteKey: SITE_KEY },
+			);
+			expect(json).toHaveBeenCalledWith({
+				ok: true,
+				host: "node-a.example.com",
+			});
+			expect(getProviders).not.toHaveBeenCalled();
 		});
 	});
 });

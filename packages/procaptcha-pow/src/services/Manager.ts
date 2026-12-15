@@ -259,6 +259,7 @@ export const Manager = (
 						currentConfig.defaultEnvironment,
 						pickIpMode(currentConfig),
 						{ attempt: state.attemptCount, excludeUrl: previousProviderUrl },
+						currentConfig.account.address,
 					);
 				}
 
