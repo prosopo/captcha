@@ -522,6 +522,16 @@ export const UserSettingsSchema = new Schema({
 					enum: Object.values(DetectionRuleAction),
 					required: false,
 				},
+				browserUiHeightNoGpu: {
+					type: String,
+					enum: Object.values(DetectionRuleAction),
+					required: false,
+				},
+				browserUiHeights: {
+					type: [Number],
+					required: false,
+					default: undefined,
+				},
 			},
 			{ _id: false },
 		),

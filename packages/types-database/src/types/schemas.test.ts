@@ -520,6 +520,8 @@ describe("UserSettingsSchema", () => {
 			protectChallengeReferer: "challenge",
 			fullPathReferer: "challenge",
 			unmanagedWindowNoGpu: "off",
+			browserUiHeightNoGpu: "challenge",
+			browserUiHeights: [81, 85],
 		};
 		expect(
 			settings({ detectionRuleActions }).detectionRuleActions.toObject(),
