@@ -50,6 +50,12 @@ export type SpamEmailDomainChanges = {
 	deletes: string[];
 };
 
+/** What a spam email domain sync needs from the store it keeps in step. */
+export interface SpamEmailDomainSyncStore {
+	getAllSpamEmailDomains(): AsyncIterable<StoredSpamEmailDomain>;
+	writeSpamEmailDomainChanges(changes: SpamEmailDomainChanges): Promise<void>;
+}
+
 export const SpamEmailDomainRecordSchema = new Schema<SpamEmailDomainRecord>({
 	// `unique` already creates the ascending index on `domain`; declaring it
 	// again with `.index()` made mongoose warn about a duplicate on every

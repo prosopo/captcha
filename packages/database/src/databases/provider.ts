@@ -87,11 +87,9 @@ import {
 	ScheduledTaskSchema,
 	SessionRecordSchema,
 	SolutionRecordSchema,
-	type SpamEmailDomain,
 	type SpamEmailDomainChanges,
 	type SpamEmailDomainRecord,
 	SpamEmailDomainRecordSchema,
-	type SpamEmailDomainUpdate,
 	type StoreAudioCaptchaRecordArgs,
 	type StoreCaptchaRecordArgs,
 	type StoreIconOrderCaptchaRecordArgs,
@@ -125,6 +123,10 @@ import type {
 	MarkStoredCallback,
 } from "./centralDbStreamer.js";
 import { clientRecordCache } from "./clientRecordCache.js";
+import {
+	readSpamEmailDomains,
+	writeSpamEmailDomainChanges,
+} from "./spamEmailDomains.js";
 import { submitDetectorDataSets } from "./submitDetectorData.js";
 
 const TWENTY_FOUR_HOURS_IN_MS = 24 * 60 * 60 * 1000;
@@ -151,7 +153,6 @@ const toBytes = (value: unknown): Uint8Array => {
 };
 
 const MAX_DOMAIN_SUFFIX_CANDIDATES = 5;
-const SPAM_EMAIL_DOMAIN_WRITE_BATCH = 1000;
 
 enum TableNames {
 	captcha = "captcha",
@@ -3608,87 +3609,19 @@ export class ProviderDatabase
 			.exec();
 	}
 
-	async *getAllSpamEmailDomains(): AsyncIterable<StoredSpamEmailDomain> {
-		const table = this.spamEmailDomainTable(this.getAllSpamEmailDomains.name);
-		const records = table
-			.find(
-				{},
-				{
-					_id: 1,
-					domain: 1,
-					sources: 1,
-					firstSeenAt: 1,
-					missingSince: 1,
-					manual: 1,
-					allow: 1,
-				},
-			)
-			.lean<SpamEmailDomain & { _id: Types.ObjectId }>()
-			.cursor();
-		for await (const { _id, firstSeenAt, ...record } of records) {
-			// Rows written before firstSeenAt existed were inserted when first seen.
-			yield { ...record, firstSeenAt: firstSeenAt ?? _id.getTimestamp() };
-		}
+	getAllSpamEmailDomains(): AsyncIterable<StoredSpamEmailDomain> {
+		return readSpamEmailDomains(
+			this.spamEmailDomainTable(this.getAllSpamEmailDomains.name),
+		);
 	}
 
-	/**
-	 * Applies a spam email domain sync in small unordered batches, so the first
-	 * sync after a schema change, which touches every row, never holds write
-	 * locks for long. Hand-added rows are excluded in the filter as well, in
-	 * case one was added between planning and writing.
-	 */
 	async writeSpamEmailDomainChanges(
 		changes: SpamEmailDomainChanges,
 	): Promise<void> {
-		const table = this.spamEmailDomainTable(
-			this.writeSpamEmailDomainChanges.name,
+		await writeSpamEmailDomainChanges(
+			this.spamEmailDomainTable(this.writeSpamEmailDomainChanges.name),
+			changes,
 		);
-		const notHandAdded = { manual: { $ne: true }, allow: { $ne: true } };
-		const toOp = (change: SpamEmailDomainUpdate, upsert: boolean) => ({
-			updateOne: {
-				filter: upsert
-					? { domain: change.domain }
-					: { domain: change.domain, ...notHandAdded },
-				update:
-					change.missingSince === null
-						? {
-								$set: {
-									sources: change.sources,
-									firstSeenAt: change.firstSeenAt,
-								},
-								$unset: { missingSince: "" },
-							}
-						: {
-								$set: {
-									sources: change.sources,
-									firstSeenAt: change.firstSeenAt,
-									missingSince: change.missingSince,
-								},
-							},
-				upsert,
-			},
-		});
-		const ops = [
-			...changes.inserts.map((change) => toOp(change, true)),
-			...changes.updates.map((change) => toOp(change, false)),
-		];
-		for (let i = 0; i < ops.length; i += SPAM_EMAIL_DOMAIN_WRITE_BATCH) {
-			await table.bulkWrite(ops.slice(i, i + SPAM_EMAIL_DOMAIN_WRITE_BATCH), {
-				ordered: false,
-			});
-		}
-		for (
-			let i = 0;
-			i < changes.deletes.length;
-			i += SPAM_EMAIL_DOMAIN_WRITE_BATCH
-		) {
-			await table.deleteMany({
-				domain: {
-					$in: changes.deletes.slice(i, i + SPAM_EMAIL_DOMAIN_WRITE_BATCH),
-				},
-				...notHandAdded,
-			});
-		}
 	}
 
 	async setHandAddedSpamEmailDomain(
