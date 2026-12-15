@@ -16,6 +16,7 @@
 // sidebar that links between the demo pages, and a panel for the event log,
 // the code for the current setup and the sign-up call to action.
 import type { IndexHtmlTransformContext, Plugin } from "vite";
+import { feedFooter, feedHeadLinks } from "./feed.js";
 import { prosopoWordmark } from "./logo.js";
 import {
 	type DemoPage,
@@ -66,7 +67,7 @@ const headTags = (prefix: string): string => `
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="${prefix}styles/demo.css">${analyticsTag}`;
+    <link rel="stylesheet" href="${prefix}styles/demo.css">${feedHeadLinks(prefix)}${analyticsTag}`;
 
 const header = `
 <header class="demo-header">
@@ -257,7 +258,7 @@ export default function layoutInjector(): Plugin {
 					)
 					.replace(
 						"</body>",
-						() => `${layoutClose(page)}${keepQueryScript}\n</body>`,
+						() => `${layoutClose(page)}${feedFooter(prefix)}${keepQueryScript}\n</body>`,
 					);
 			},
 		},

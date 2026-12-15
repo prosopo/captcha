@@ -811,3 +811,26 @@ body.demo {
 		display: none;
 	}
 }
+
+/* Footer with the feed link */
+
+.demo-footer {
+	display: flex;
+	justify-content: flex-end;
+	padding: 12px 32px;
+	border-top: 1px solid var(--gray-200);
+}
+
+.demo-footer__feed {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--gray-600);
+	text-decoration: none;
+}
+
+.demo-footer__feed:hover {
+	color: #f26522;
+}

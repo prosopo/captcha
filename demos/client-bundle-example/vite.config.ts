@@ -17,6 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadEnv } from "@prosopo/dotenv";
 import { type UserConfig, defineConfig } from "vite";
+import feedEmitter from "./src/plugins/feed.js";
 import codeSnippetInjector from "./src/plugins/code-snippet-injector.js";
 import formFillerInjector from "./src/plugins/form-filler-injector.js";
 import intentInjector from "./src/plugins/intent-injector.js";
@@ -304,6 +305,7 @@ export default defineConfig(({ command, mode }) => {
 			intentInjector(process.env.VITE_WEBSITE_BASE),
 			placementInjector(),
 			languageInjector(),
+			feedEmitter(),
 			{
 				name: "copy-files",
 				closeBundle() {
