@@ -35,6 +35,7 @@ import {
 	DatasetWithIdsAndTreeSchema,
 	type DecisionMachineArtifact,
 	DecisionMachineKind,
+	type DecisionMachineModule,
 	type DetectorData,
 	type Hash,
 	type IconOrderCaptchaStored,
@@ -65,6 +66,7 @@ import {
 	ClientRecordSchema,
 	DatasetRecordSchema,
 	DecisionMachineArtifactRecordSchema,
+	DecisionMachineModuleRecordSchema,
 	type DecisionMachineTarget,
 	type HandAddedSpamEmailDomainKind,
 	type IProviderDatabase,
@@ -134,6 +136,20 @@ const isDuplicateKeyError = (err: unknown): boolean =>
 	err !== null &&
 	"code" in err &&
 	err.code === MONGO_DUPLICATE_KEY;
+// A lean read returns a Buffer field as a BSON Binary, not a Buffer.
+const toBytes = (value: unknown): Uint8Array => {
+	if (value instanceof Uint8Array) return value;
+	if (
+		typeof value === "object" &&
+		value !== null &&
+		"buffer" in value &&
+		value.buffer instanceof Uint8Array
+	) {
+		return value.buffer;
+	}
+	return new Uint8Array();
+};
+
 const MAX_DOMAIN_SUFFIX_CANDIDATES = 5;
 const SPAM_EMAIL_DOMAIN_WRITE_BATCH = 1000;
 
@@ -153,6 +169,7 @@ enum TableNames {
 	session = "session",
 	detector = "detector",
 	decisionMachine = "decisionMachine",
+	decisionMachineModule = "decisionMachineModule",
 	spamEmailDomain = "spamEmailDomain",
 }
 
@@ -259,6 +276,11 @@ const PROVIDER_TABLES = [
 		collectionName: TableNames.decisionMachine,
 		modelName: "DecisionMachine",
 		schema: DecisionMachineArtifactRecordSchema,
+	},
+	{
+		collectionName: TableNames.decisionMachineModule,
+		modelName: "DecisionMachineModule",
+		schema: DecisionMachineModuleRecordSchema,
 	},
 	{
 		collectionName: TableNames.spamEmailDomain,
@@ -3518,6 +3540,46 @@ export class ProviderDatabase
 	async removeAllDecisionMachineArtifacts(): Promise<number> {
 		const result = await this.tables?.decisionMachine.deleteMany({});
 		return result?.deletedCount ?? 0;
+	}
+
+	async upsertDecisionMachineModule({
+		name,
+		version,
+		sha256,
+		wasm,
+	}: Omit<DecisionMachineModule, "createdAt" | "updatedAt">): Promise<void> {
+		const now = new Date();
+		await this.tables?.decisionMachineModule.updateOne(
+			{ name },
+			{
+				$set: {
+					name,
+					version,
+					sha256,
+					wasm: Buffer.from(wasm),
+					updatedAt: now,
+				},
+				$setOnInsert: { createdAt: now },
+			},
+			{ upsert: true },
+		);
+	}
+
+	async getAllDecisionMachineModules(): Promise<DecisionMachineModule[]> {
+		const docs = await this.tables?.decisionMachineModule
+			.find({}, { _id: 0, __v: 0 })
+			.lean<DecisionMachineModule[]>();
+		return (docs ?? []).map((doc) => ({
+			...doc,
+			wasm: toBytes(doc.wasm),
+		}));
+	}
+
+	async removeDecisionMachineModule(name: string): Promise<boolean> {
+		const result = await this.tables?.decisionMachineModule.deleteOne({
+			name,
+		});
+		return (result?.deletedCount ?? 0) > 0;
 	}
 
 	async getSpamEmailDomain(

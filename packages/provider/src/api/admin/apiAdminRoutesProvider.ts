@@ -16,6 +16,11 @@ import type { ApiRoutes, ApiRoutesProvider } from "@prosopo/api-route";
 import { AdminApiPaths } from "@prosopo/types";
 import type { Tasks } from "../../tasks/index.js";
 import { ApiClearAllCountersEndpoint } from "./apiClearAllCountersEndpoint.js";
+import {
+	ApiGetAllDecisionMachineModulesEndpoint,
+	ApiRemoveDecisionMachineModuleEndpoint,
+	ApiUpdateDecisionMachineModuleEndpoint,
+} from "./apiDecisionMachineModuleEndpoints.js";
 import { ApiDnsEventEndpoint } from "./apiDnsEventEndpoint.js";
 import { ApiGetAllDecisionMachinesEndpoint } from "./apiGetAllDecisionMachinesEndpoint.js";
 import { ApiGetDecisionMachineEndpoint } from "./apiGetDecisionMachineEndpoint.js";
@@ -52,6 +57,18 @@ class ApiAdminRoutesProvider implements ApiRoutesProvider {
 				new ApiRemoveDecisionMachineEndpoint(this.tasks.clientTaskManager),
 			[AdminApiPaths.RemoveAllDecisionMachines]:
 				new ApiRemoveAllDecisionMachinesEndpoint(this.tasks.clientTaskManager),
+			[AdminApiPaths.UpdateDecisionMachineModule]:
+				new ApiUpdateDecisionMachineModuleEndpoint(
+					this.tasks.clientTaskManager,
+				),
+			[AdminApiPaths.GetAllDecisionMachineModules]:
+				new ApiGetAllDecisionMachineModulesEndpoint(
+					this.tasks.clientTaskManager,
+				),
+			[AdminApiPaths.RemoveDecisionMachineModule]:
+				new ApiRemoveDecisionMachineModuleEndpoint(
+					this.tasks.clientTaskManager,
+				),
 			[AdminApiPaths.ClearAllCounters]: new ApiClearAllCountersEndpoint(
 				this.tasks.usageCounters,
 			),

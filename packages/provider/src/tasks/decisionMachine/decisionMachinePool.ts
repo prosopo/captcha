@@ -33,18 +33,107 @@ const numberFromEnv = (name: string, fallback: number): number => {
 
 // Keeps a compiled sandbox per source so a call only pays for the run. Errors
 // are flattened to strings because they do not survive structured clone.
+//
+// Machines reach WebAssembly modules through callModule(name, json,
+// minVersion), which returns a JSON string or undefined. The sandbox has no
+// TextEncoder, so the copying happens out here. A module exports memory,
+// dm_alloc(len), dm_evaluate(ptr, len) returning (ptr << 32 | len) of its
+// output, dm_free(ptr, len) and optionally dm_version(). After a trap its
+// memory can't be trusted, so the instance is rebuilt.
 const WORKER_SOURCE = `
 import { createHash } from "node:crypto";
 import vm from "node:vm";
 import { parentPort, workerData } from "node:worker_threads";
 
 const machines = new Map();
+const modules = new Map();
+let available = new Map();
+const reported = new Set();
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+const report = (name, sha256, message) => {
+	const key = name + ":" + sha256 + ":" + message;
+	if (reported.has(key)) return;
+	reported.add(key);
+	parentPort.postMessage({ moduleError: { name, sha256, message } });
+};
+
+const errorMessage = (err) => (err instanceof Error ? err.message : String(err));
+
+const instantiate = (name, entry) => {
+	entry.exports = undefined;
+	if (!entry.compiled) return;
+	try {
+		const { exports } = new WebAssembly.Instance(entry.compiled, {});
+		entry.version =
+			typeof exports.dm_version === "function" ? exports.dm_version() >>> 0 : 0;
+		entry.exports = exports;
+	} catch (err) {
+		report(name, entry.sha256, errorMessage(err));
+	}
+};
+
+const addModule = ({ name, sha256, wasm }) => {
+	const entry = { sha256, compiled: undefined, exports: undefined, version: 0 };
+	try {
+		entry.compiled = new WebAssembly.Module(wasm);
+	} catch (err) {
+		report(name, sha256, errorMessage(err));
+	}
+	instantiate(name, entry);
+	modules.set(name, entry);
+};
+
+const callModule = (name, input, minVersion) => {
+	const entry = available.get(name);
+	if (!entry) {
+		report(name, "", "not loaded");
+		return undefined;
+	}
+	if (!entry.exports || typeof input !== "string") return undefined;
+	if (typeof minVersion === "number" && entry.version < minVersion) {
+		report(name, entry.sha256, "version " + entry.version + " < " + minVersion);
+		return undefined;
+	}
+	const { memory, dm_alloc, dm_evaluate, dm_free } = entry.exports;
+	try {
+		const bytes = encoder.encode(input);
+		const inPtr = dm_alloc(bytes.length);
+		new Uint8Array(memory.buffer, inPtr, bytes.length).set(bytes);
+		const packed = BigInt(dm_evaluate(inPtr, bytes.length));
+		dm_free(inPtr, bytes.length);
+		const outPtr = Number(packed >> 32n);
+		const outLen = Number(packed & 0xffffffffn);
+		const output = decoder.decode(
+			new Uint8Array(memory.buffer, outPtr, outLen).slice(),
+		);
+		dm_free(outPtr, outLen);
+		return output;
+	} catch (err) {
+		report(name, entry.sha256, errorMessage(err));
+		instantiate(name, entry);
+		return undefined;
+	}
+};
+
+const useModules = (refs) => {
+	const wanted = new Map(refs);
+	for (const name of modules.keys()) {
+		if (!wanted.has(name)) modules.delete(name);
+	}
+	available = new Map();
+	for (const [name, sha256] of wanted) {
+		const entry = modules.get(name);
+		if (entry && entry.sha256 === sha256) available.set(name, entry);
+	}
+};
 
 const load = (source) => {
 	const key = createHash("sha256").update(source).digest("hex");
 	const cached = machines.get(key);
 	if (cached) return cached;
-	const sandbox = { module: { exports: {} }, exports: {} };
+	const sandbox = { module: { exports: {} }, exports: {}, callModule };
 	const script = new vm.Script(source, { filename: "decision-machine.js" });
 	script.runInContext(vm.createContext(sandbox), {
 		timeout: workerData.loadTimeoutMs,
@@ -81,7 +170,12 @@ parentPort.on("message", async (msg) => {
 		machines.clear();
 		return;
 	}
-	const { id, source, exportNames, input } = msg;
+	if (msg.module) {
+		addModule(msg.module);
+		return;
+	}
+	const { id, source, exportNames, input, modules: refs } = msg;
+	useModules(refs);
 	try {
 		const named = find(load(source), exportNames);
 		if (!named) {
@@ -108,17 +202,30 @@ parentPort.on("message", async (msg) => {
 });
 `;
 
+export interface DecisionMachineModuleRef {
+	name: string;
+	sha256: string;
+	wasm: Uint8Array;
+}
+
 export interface DecisionMachineRun {
 	source: string;
 	exportNames: string[];
 	input: unknown;
 	timeoutMs: number;
 	loadTimeoutMs: number;
+	modules?: DecisionMachineModuleRef[];
 }
 
 export type DecisionMachineRunResult =
 	| { found: false }
 	| { found: true; name: string; result: unknown; runMs: number };
+
+interface ModuleError {
+	name: string;
+	sha256: string;
+	message: string;
+}
 
 interface WorkerReply {
 	id: number;
@@ -145,6 +252,34 @@ let workers: Worker[] = [];
 let idle: Worker[] = [];
 const queue: Job[] = [];
 const running = new Map<Worker, Job>();
+const delivered = new Map<Worker, Map<string, string>>();
+const loggedModuleErrors = new Set<string>();
+
+const deliverModules = (
+	worker: Worker,
+	modules: DecisionMachineModuleRef[],
+): void => {
+	let known = delivered.get(worker);
+	if (!known) {
+		known = new Map();
+		delivered.set(worker, known);
+	}
+	for (const { name, sha256, wasm } of modules) {
+		if (known.get(name) === sha256) continue;
+		worker.postMessage({ module: { name, sha256, wasm } });
+		known.set(name, sha256);
+	}
+};
+
+const logModuleError = ({ name, sha256, message }: ModuleError): void => {
+	const key = `${name}:${sha256}:${message}`;
+	if (loggedModuleErrors.has(key)) return;
+	loggedModuleErrors.add(key);
+	logger.warn(() => ({
+		msg: "Decision machine module unavailable",
+		data: { name, sha256, message },
+	}));
+};
 
 const finish = (job: Job): void => {
 	clearTimeout(job.timer);
@@ -162,9 +297,16 @@ const dispatch = (): void => {
 		}
 		job.worker = worker;
 		running.set(worker, job);
-		const { source, exportNames, input } = job.run;
+		const { source, exportNames, input, modules = [] } = job.run;
 		try {
-			worker.postMessage({ id: job.id, source, exportNames, input });
+			deliverModules(worker, modules);
+			worker.postMessage({
+				id: job.id,
+				source,
+				exportNames,
+				input,
+				modules: modules.map(({ name, sha256 }) => [name, sha256]),
+			});
 		} catch (err) {
 			// Input that cannot be cloned is the caller's failure, not the worker's.
 			finish(job);
@@ -198,6 +340,7 @@ const replaceWorker = (worker: Worker): void => {
 	if (!workers.includes(worker)) return;
 	workers = workers.filter((candidate) => candidate !== worker);
 	idle = idle.filter((candidate) => candidate !== worker);
+	delivered.delete(worker);
 	workers.push(spawn());
 	dispatch();
 };
@@ -217,7 +360,11 @@ const spawn = (): Worker => {
 		idle.push(worker);
 		dispatch();
 	});
-	worker.on("message", (reply: WorkerReply) => onReply(worker, reply));
+	worker.on("message", (message: WorkerReply | { moduleError: ModuleError }) =>
+		"moduleError" in message
+			? logModuleError(message.moduleError)
+			: onReply(worker, message),
+	);
 	const lost = (reason: Error): void => {
 		const job = running.get(worker);
 		if (job) {
@@ -290,5 +437,6 @@ export const shutdownDecisionMachinePool = async (): Promise<void> => {
 	const current = workers;
 	workers = [];
 	idle = [];
+	delivered.clear();
 	await Promise.all(current.map((worker) => worker.terminate()));
 };

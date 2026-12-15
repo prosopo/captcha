@@ -44,4 +44,9 @@ export const INPUT_LIMITS = {
 	 * while fills it, and every answer they sent was rejected at TOKEN's size.
 	 */
 	BEHAVIOURAL_DATA: 524288,
+	/**
+	 * A base64 WebAssembly module for decision machines (about 750 KB once
+	 * decoded). It has to fit inside the provider's 1 MB request body.
+	 */
+	WASM_MODULE: 1_000_000,
 } as const;

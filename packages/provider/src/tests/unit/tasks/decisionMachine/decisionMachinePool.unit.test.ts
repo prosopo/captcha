@@ -14,9 +14,12 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	type DecisionMachineModuleRef,
+	type DecisionMachineRunResult,
 	runDecisionMachine,
 	shutdownDecisionMachinePool,
 } from "../../../../tasks/decisionMachine/decisionMachinePool.js";
+import { type TestModuleBody, testModule } from "./testModule.js";
 
 const run = (source: string, timeoutMs = 10_000) =>
 	runDecisionMachine({
@@ -98,5 +101,100 @@ describe("decisionMachinePool", () => {
 			"rejected",
 			"rejected",
 		]);
+	});
+
+	describe("modules", () => {
+		const CALLER =
+			"module.exports.decide = (i) => ({ out: callModule('m', JSON.stringify(i), i.min) ?? null })";
+
+		const moduleRef = (
+			sha256: string,
+			version: number,
+			body: TestModuleBody = "echo",
+		): DecisionMachineModuleRef => ({
+			name: "m",
+			sha256,
+			wasm: testModule({ version, body }),
+		});
+
+		const call = (
+			modules: DecisionMachineModuleRef[],
+			input: { a: number; min?: number } = { a: 1 },
+		): Promise<DecisionMachineRunResult> =>
+			runDecisionMachine({
+				source: CALLER,
+				exportNames: ["decide"],
+				input,
+				timeoutMs: 10_000,
+				loadTimeoutMs: 1000,
+				modules,
+			});
+
+		it("passes the JSON through the module and returns its output", async () => {
+			expect(await call([moduleRef("s1", 1)])).toMatchObject({
+				result: { out: JSON.stringify({ a: 1 }) },
+			});
+		});
+
+		it("returns nothing when no module is loaded", async () => {
+			expect(await call([])).toMatchObject({ result: { out: null } });
+		});
+
+		it("returns nothing when the module is older than the machine needs", async () => {
+			expect(await call([moduleRef("s1", 1)], { a: 1, min: 2 })).toMatchObject({
+				result: { out: null },
+			});
+			expect(await call([moduleRef("s1", 1)], { a: 1, min: 1 })).toMatchObject({
+				result: { out: JSON.stringify({ a: 1, min: 1 }) },
+			});
+		});
+
+		it("returns nothing when the module traps, and the machine still runs", async () => {
+			expect(await call([moduleRef("s2", 1, "trap")])).toMatchObject({
+				result: { out: null },
+			});
+			expect(await call([moduleRef("s2", 1, "trap")])).toMatchObject({
+				result: { out: null },
+			});
+		});
+
+		it("returns nothing when the module does not compile", async () => {
+			const broken: DecisionMachineModuleRef = {
+				name: "m",
+				sha256: "s3",
+				wasm: new Uint8Array([1, 2, 3]),
+			};
+			expect(await call([broken])).toMatchObject({ result: { out: null } });
+		});
+
+		it("returns nothing when the module lacks memory", async () => {
+			const noMemory: DecisionMachineModuleRef = {
+				name: "m",
+				sha256: "s4",
+				wasm: testModule({ version: 1, body: "echo", exportMemory: false }),
+			};
+			expect(await call([noMemory])).toMatchObject({ result: { out: null } });
+		});
+
+		it("follows a replaced or removed module on every worker", async () => {
+			const runs = (modules: DecisionMachineModuleRef[], min: number) =>
+				Promise.all([
+					call(modules, { a: 1, min }),
+					call(modules, { a: 1, min }),
+				]);
+			for (const result of await runs([moduleRef("s1", 1)], 1)) {
+				expect(result).toMatchObject({
+					result: { out: JSON.stringify({ a: 1, min: 1 }) },
+				});
+			}
+			for (const result of await runs([moduleRef("s5", 2)], 2)) {
+				expect(result).toMatchObject({
+					result: { out: JSON.stringify({ a: 1, min: 2 }) },
+				});
+			}
+			for (const result of await runs([], 1)) {
+				expect(result).toMatchObject({ result: { out: null } });
+			}
+		});
 	});
 });

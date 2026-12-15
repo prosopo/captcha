@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { createPrivateKey } from "node:crypto";
+import { createHash, createPrivateKey } from "node:crypto";
 import { ProsopoError } from "@prosopo/common";
 import { CaptchaDatabase, ClientDatabase } from "@prosopo/database";
 import type { Logger } from "@prosopo/logger";
@@ -21,6 +21,7 @@ import {
 	type DecisionMachineCaptchaType,
 	type DecisionMachineKind,
 	type DecisionMachineLanguage,
+	type DecisionMachineModuleSummary,
 	type DecisionMachineRuntime,
 	DecisionMachineScope,
 	type IUserSettings,
@@ -28,6 +29,7 @@ import {
 	ScheduledTaskNames,
 	ScheduledTaskStatus,
 	type Tier,
+	type UpdateDecisionMachineModuleResponseType,
 } from "@prosopo/types";
 import type {
 	AudioCaptchaRecord,
@@ -128,6 +130,33 @@ export const isRecordUpdated = (record: RecordTimestamps): boolean => {
 		lastUpdatedTimestamp.getTime() >
 			storedAtTimestamp.getTime() - CLOCK_SKEW_LEEWAY_SECONDS * 1000
 	);
+};
+
+const REQUIRED_MODULE_EXPORTS: ReadonlyArray<
+	[string, WebAssembly.ImportExportKind]
+> = [
+	["memory", "memory"],
+	["dm_alloc", "function"],
+	["dm_evaluate", "function"],
+	["dm_free", "function"],
+];
+
+/** Why a module can't be called by machines, or undefined if it can. */
+const missingModuleExports = (bytes: Uint8Array): string | undefined => {
+	let compiled: WebAssembly.Module;
+	try {
+		compiled = new WebAssembly.Module(bytes);
+	} catch (error) {
+		return error instanceof Error ? error.message : String(error);
+	}
+	const exported = WebAssembly.Module.exports(compiled);
+	const missing = REQUIRED_MODULE_EXPORTS.filter(
+		([name, kind]) =>
+			!exported.some((entry) => entry.name === name && entry.kind === kind),
+	).map(([name]) => name);
+	return missing.length > 0
+		? `Missing exports: ${missing.join(", ")}`
+		: undefined;
 };
 
 export class ClientTaskManager {
@@ -669,6 +698,67 @@ export class ClientTaskManager {
 			success,
 			deletedId: id,
 		};
+	}
+
+	async updateDecisionMachineModule({
+		name,
+		version,
+		wasm,
+	}: {
+		name: string;
+		version: string;
+		wasm: string;
+	}): Promise<UpdateDecisionMachineModuleResponseType> {
+		const bytes = new Uint8Array(Buffer.from(wasm, "base64"));
+		const missing = missingModuleExports(bytes);
+		if (missing !== undefined) {
+			throw new ProsopoError({
+				code: "INVALID_REQUEST",
+				errorSite: "PROV-104",
+				message: "BadRequest",
+				context: { name, message: missing },
+			});
+		}
+		const sha256 = createHash("sha256").update(bytes).digest("hex");
+		await this.providerDB.upsertDecisionMachineModule({
+			name,
+			version,
+			sha256,
+			wasm: bytes,
+		});
+		invalidateAllDecisionMachineArtifactCaches();
+		return {
+			name,
+			version,
+			sha256,
+			bytes: bytes.byteLength,
+			updatedAt: new Date().toISOString(),
+		};
+	}
+
+	async getAllDecisionMachineModules(): Promise<
+		DecisionMachineModuleSummary[]
+	> {
+		const modules = await this.providerDB.getAllDecisionMachineModules();
+		return modules.map(
+			({ name, version, sha256, wasm, createdAt, updatedAt }) => ({
+				name,
+				version,
+				sha256,
+				bytes: wasm.byteLength,
+				createdAt: createdAt.toISOString(),
+				updatedAt: updatedAt.toISOString(),
+			}),
+		);
+	}
+
+	async removeDecisionMachineModule(name: string): Promise<{
+		success: boolean;
+		name: string;
+	}> {
+		const success = await this.providerDB.removeDecisionMachineModule(name);
+		invalidateAllDecisionMachineArtifactCaches();
+		return { success, name };
 	}
 
 	async removeAllDecisionMachines(): Promise<{

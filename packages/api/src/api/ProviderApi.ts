@@ -71,6 +71,7 @@ import {
 	type Tier,
 	ToggleMaintenanceModeBody,
 	UpdateDecisionMachineBody,
+	UpdateDecisionMachineModuleBody,
 	type UpdateProviderClientsResponse,
 	type VerificationResponse,
 	type VerifySolutionBodyTypeInput,
@@ -78,10 +79,12 @@ import {
 } from "@prosopo/types";
 import {
 	ClearAllCountersBody,
+	GetAllDecisionMachineModulesBody,
 	GetAllDecisionMachinesBody,
 	GetDecisionMachineBody,
 	RemoveAllDecisionMachinesBody,
 	RemoveDecisionMachineBody,
+	RemoveDecisionMachineModuleBody,
 } from "@prosopo/types";
 import { ApiClient } from "./apiClient.js";
 
@@ -942,6 +945,57 @@ export default class ProviderApi
 		return this.post(
 			AdminApiPaths.RemoveAllDecisionMachines,
 			RemoveAllDecisionMachinesBody.parse({}),
+			{
+				headers: {
+					"Prosopo-Site-Key": this.account,
+					Authorization: `Bearer ${jwt}`,
+				},
+			},
+		);
+	}
+
+	public updateDecisionMachineModule(
+		name: string,
+		version: string,
+		wasmBase64: string,
+		jwt: string,
+	): Promise<ApiResponse> {
+		return this.post(
+			AdminApiPaths.UpdateDecisionMachineModule,
+			UpdateDecisionMachineModuleBody.parse({
+				name,
+				version,
+				wasm: wasmBase64,
+			}),
+			{
+				headers: {
+					"Prosopo-Site-Key": this.account,
+					Authorization: `Bearer ${jwt}`,
+				},
+			},
+		);
+	}
+
+	public getAllDecisionMachineModules(jwt: string): Promise<ApiResponse> {
+		return this.post(
+			AdminApiPaths.GetAllDecisionMachineModules,
+			GetAllDecisionMachineModulesBody.parse({}),
+			{
+				headers: {
+					"Prosopo-Site-Key": this.account,
+					Authorization: `Bearer ${jwt}`,
+				},
+			},
+		);
+	}
+
+	public removeDecisionMachineModule(
+		name: string,
+		jwt: string,
+	): Promise<ApiResponse> {
+		return this.post(
+			AdminApiPaths.RemoveDecisionMachineModule,
+			RemoveDecisionMachineModuleBody.parse({ name }),
 			{
 				headers: {
 					"Prosopo-Site-Key": this.account,

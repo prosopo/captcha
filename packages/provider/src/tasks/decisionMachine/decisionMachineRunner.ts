@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Logger } from "@prosopo/logger";
+import { type Logger, getLogger } from "@prosopo/logger";
 import {
 	type CounterSpec,
 	CounterSpecSchema,
@@ -37,6 +37,7 @@ import { z } from "zod";
 import { recordSyncSpan } from "../../api/metrics.js";
 import { isDnsSidecarHealthy } from "../dnsEvent/dnsSidecarHealth.js";
 import {
+	type DecisionMachineModuleRef,
 	clearDecisionMachineWorkers,
 	runDecisionMachine,
 } from "./decisionMachinePool.js";
@@ -105,10 +106,20 @@ type ArtifactCache = {
  */
 const artifactCaches = new WeakMap<IProviderDatabase, ArtifactCache>();
 
+type ModuleCache = {
+	generation: number;
+	cachedAt: number;
+	modules: Promise<DecisionMachineModuleRef[]>;
+};
+
+const moduleCaches = new WeakMap<IProviderDatabase, ModuleCache>();
+
+const moduleLogger = getLogger("info", "provider:decision-machine-modules");
+
 /**
- * Flush every runner's in-memory artifact cache. Companion to
+ * Flush every runner's in-memory artifact and module caches. Companion to
  * {@link invalidateDecisionMachineScriptCache}. Call both after any
- * `upsertDecisionMachineArtifact` upload.
+ * artifact or module upload.
  */
 export const invalidateAllDecisionMachineArtifactCaches = (): void => {
 	artifactCacheGeneration++;
@@ -133,6 +144,39 @@ export class DecisionMachineRunner {
 		};
 		artifactCaches.set(this.db, fresh);
 		return fresh.entries;
+	}
+
+	/**
+	 * Every stored module, read once per cache period. A failed read gives
+	 * none: a machine must never fail because a module is missing.
+	 */
+	private loadModules(): Promise<DecisionMachineModuleRef[]> {
+		const cached = moduleCaches.get(this.db);
+		if (
+			cached &&
+			cached.generation === artifactCacheGeneration &&
+			Date.now() - cached.cachedAt <= ARTIFACT_CACHE_TTL_MS
+		) {
+			return cached.modules;
+		}
+		const modules = Promise.resolve()
+			.then(() => this.db.getAllDecisionMachineModules())
+			.then((stored) =>
+				stored.map(({ name, sha256, wasm }) => ({ name, sha256, wasm })),
+			)
+			.catch((error: unknown) => {
+				moduleLogger.warn(() => ({
+					msg: "Decision machine modules could not be read",
+					err: error,
+				}));
+				return [];
+			});
+		moduleCaches.set(this.db, {
+			generation: artifactCacheGeneration,
+			cachedAt: Date.now(),
+			modules,
+		});
+		return modules;
 	}
 
 	/** Build a cache key for a given scope + kind + dappAccount tuple. */
@@ -500,6 +544,7 @@ export class DecisionMachineRunner {
 			input: options.input,
 			timeoutMs: EXEC_TIMEOUT_MS,
 			loadTimeoutMs: LOAD_TIMEOUT_MS,
+			modules: await this.loadModules(),
 		});
 		if (!run.found) {
 			if (options.optional) return undefined;
