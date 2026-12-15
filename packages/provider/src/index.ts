@@ -13,7 +13,11 @@
 // limitations under the License.
 
 export * from "./tasks/index.js";
-export { updateSpamEmailDomains } from "./tasks/spam/updateSpamEmailDomains.js";
+export {
+	syncSpamEmailDomains,
+	type UpdateSpamEmailDomainsOptions,
+	updateSpamEmailDomains,
+} from "./tasks/spam/updateSpamEmailDomains.js";
 export * from "./util.js";
 export * from "./api/block.js";
 export * from "./api/captcha.js";

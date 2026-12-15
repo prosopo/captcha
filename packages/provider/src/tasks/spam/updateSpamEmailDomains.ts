@@ -16,6 +16,7 @@ import type { Logger } from "@prosopo/logger";
 import { ScheduledTaskNames, ScheduledTaskStatus } from "@prosopo/types";
 import type {
 	IProviderDatabase,
+	SpamEmailDomainSyncStore,
 	StoredSpamEmailDomain,
 } from "@prosopo/types-database";
 import { validateDomain } from "@prosopo/util";
@@ -78,8 +79,12 @@ const summarise = (plan: SpamEmailDomainSyncPlan) => ({
 	shrunkBlocklists: plan.shrunkBlocklists,
 });
 
-export const updateSpamEmailDomains = async (
-	db: IProviderDatabase,
+/**
+ * Brings a spam email domain store in line with the downloaded lists: see
+ * `planSpamEmailDomainSync`. Nothing is written on a dry run.
+ */
+export const syncSpamEmailDomains = async (
+	store: SpamEmailDomainSyncStore,
 	logger: Logger,
 	{
 		blocklistUrls,
@@ -90,7 +95,67 @@ export const updateSpamEmailDomains = async (
 		now = new Date(),
 	}: UpdateSpamEmailDomainsOptions,
 ): Promise<SpamEmailDomainSyncPlan> => {
-	const taskID = dryRun
+	const blocklists = new Map<string, Set<string>>();
+	for (const [index, url] of blocklistUrls.entries()) {
+		blocklists.set(
+			url,
+			await downloadDomainList(
+				url,
+				`spam-email-domains-${index.toString()}-`,
+				cacheDir,
+				logger,
+			),
+		);
+	}
+	const allowlist = new Set<string>();
+	for (const [index, url] of allowlistUrls.entries()) {
+		const domains = await downloadDomainList(
+			url,
+			`spam-email-allowlist-${index.toString()}-`,
+			cacheDir,
+			logger,
+		);
+		for (const domain of domains) {
+			allowlist.add(domain);
+		}
+	}
+
+	const stored: StoredSpamEmailDomain[] = [];
+	for await (const row of store.getAllSpamEmailDomains()) {
+		stored.push(row);
+	}
+	const plan = planSpamEmailDomainSync({
+		stored,
+		blocklists,
+		allowlist,
+		now,
+		expiryDays,
+	});
+
+	if (plan.shrunkBlocklists.length > 0) {
+		logger.warn(() => ({
+			msg: "Spam email blocklist shrank sharply; skipping expiry this run",
+			data: { shrunkBlocklists: plan.shrunkBlocklists },
+		}));
+	}
+	if (!dryRun) {
+		await store.writeSpamEmailDomainChanges(plan);
+	}
+	logger.info(() => ({
+		msg: dryRun
+			? "Spam email domains dry run: no changes written."
+			: "Successfully updated spam email domains.",
+		data: summarise(plan),
+	}));
+	return plan;
+};
+
+export const updateSpamEmailDomains = async (
+	db: IProviderDatabase,
+	logger: Logger,
+	options: UpdateSpamEmailDomainsOptions,
+): Promise<SpamEmailDomainSyncPlan> => {
+	const taskID = options.dryRun
 		? undefined
 		: await db.createScheduledTaskStatus(
 				ScheduledTaskNames.UpdateSpamEmailDomains,
@@ -98,66 +163,14 @@ export const updateSpamEmailDomains = async (
 			);
 
 	try {
-		const blocklists = new Map<string, Set<string>>();
-		for (const [index, url] of blocklistUrls.entries()) {
-			blocklists.set(
-				url,
-				await downloadDomainList(
-					url,
-					`spam-email-domains-${index.toString()}-`,
-					cacheDir,
-					logger,
-				),
-			);
-		}
-		const allowlist = new Set<string>();
-		for (const [index, url] of allowlistUrls.entries()) {
-			const domains = await downloadDomainList(
-				url,
-				`spam-email-allowlist-${index.toString()}-`,
-				cacheDir,
-				logger,
-			);
-			for (const domain of domains) {
-				allowlist.add(domain);
-			}
-		}
-
-		const stored: StoredSpamEmailDomain[] = [];
-		for await (const row of db.getAllSpamEmailDomains()) {
-			stored.push(row);
-		}
-		const plan = planSpamEmailDomainSync({
-			stored,
-			blocklists,
-			allowlist,
-			now,
-			expiryDays,
-		});
-		const summary = summarise(plan);
-
-		if (plan.shrunkBlocklists.length > 0) {
-			logger.warn(() => ({
-				msg: "Spam email blocklist shrank sharply; skipping expiry this run",
-				data: { shrunkBlocklists: plan.shrunkBlocklists },
-			}));
-		}
-
+		const plan = await syncSpamEmailDomains(db, logger, options);
 		if (taskID !== undefined) {
-			await db.writeSpamEmailDomainChanges(plan);
 			await db.updateScheduledTaskStatus(
 				taskID,
 				ScheduledTaskStatus.Completed,
-				{ data: summary },
+				{ data: summarise(plan) },
 			);
 		}
-
-		logger.info(() => ({
-			msg: dryRun
-				? "Spam email domains dry run: no changes written."
-				: "Successfully updated spam email domains.",
-			data: summary,
-		}));
 		return plan;
 	} catch (error) {
 		logger.error(() => ({
