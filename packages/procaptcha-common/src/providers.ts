@@ -19,6 +19,7 @@ import {
 } from "@prosopo/load-balancer";
 import type {
 	EnvironmentTypes,
+	ProviderRegion,
 	ProviderSelectRetryContext,
 	RandomProvider,
 } from "@prosopo/types";
@@ -39,6 +40,12 @@ export const pickIpMode = (
 	return undefined;
 };
 
+// The data-residency region a widget's config holds it to, if any. Takes the
+// whole config like `pickIpMode`, so each widget passes the same object to both.
+export const pickRegion = (
+	flags: { region?: ProviderRegion } | undefined,
+): ProviderRegion | undefined => flags?.region;
+
 // Resolves the provider a widget should talk to. On the first attempt this hits
 // the load-balancer's static-DNS endpoint (the normal, healthy path — keeps
 // session creation and submission pinned to the same backend). On a retry
@@ -53,14 +60,17 @@ export const getProcaptchaRandomActiveProvider = async (
 	defaultEnvironment: EnvironmentTypes,
 	ipMode?: IpMode,
 	retryContext?: ProviderSelectRetryContext,
+	region?: ProviderRegion,
 ): Promise<RandomProvider> => {
 	if (!retryContext || retryContext.attempt <= 1) {
-		return getRandomActiveProvider(defaultEnvironment, ipMode);
+		return getRandomActiveProvider(defaultEnvironment, ipMode, region);
 	}
 	return getRandomProviderFromList(
 		defaultEnvironment,
 		ipMode,
 		retryContext.excludeUrl,
+		undefined,
+		region,
 	);
 };
 

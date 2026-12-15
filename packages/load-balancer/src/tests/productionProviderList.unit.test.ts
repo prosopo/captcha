@@ -118,6 +118,28 @@ describe("convertHostedProvider (production.json shape)", () => {
 		]);
 	});
 
+	it("reads each entry's region, and leaves it off an untagged entry", () => {
+		const providers = convertHostedProvider({
+			pronode6: entry("pronode6"),
+			pronode16: { ...entry("pronode16"), region: "eu" },
+		});
+		expect(
+			providers.map((p) => [p.url, p.region] as [string, string | undefined]),
+		).toEqual([
+			["https://pronode16.prosopo.io", "eu"],
+			["https://pronode6.prosopo.io", undefined],
+		]);
+		expect(Object.keys(providers[1] ?? {})).not.toContain("region");
+	});
+
+	it("rejects an entry whose region is not a string", () => {
+		expect(() =>
+			convertHostedProvider({
+				pronode16: { ...entry("pronode16"), region: 1 },
+			}),
+		).toThrow(/Malformed provider entry/);
+	});
+
 	it("returns the ipv6 single-stack sub-list when ipMode=ipv6", () => {
 		const providers = convertHostedProvider(productionJson, "ipv6");
 		expect(providers.map((p) => p.url)).toEqual([

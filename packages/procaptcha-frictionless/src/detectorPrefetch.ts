@@ -47,6 +47,7 @@ import {
 import type {
 	AssignDetectorBundleResponse,
 	EnvironmentTypes,
+	ProviderRegion,
 	RandomProvider,
 } from "@prosopo/types";
 
@@ -74,7 +75,9 @@ const keyOf = (
 	environment: EnvironmentTypes,
 	ipMode: IpModeParam,
 	siteKey: string,
-): string => `${environment}|${ipMode ?? "auto"}|${siteKey}`;
+	region: ProviderRegion | undefined,
+): string =>
+	`${environment}|${ipMode ?? "auto"}|${region ?? "global"}|${siteKey}`;
 
 const freshEntry = (key: string): PrefetchEntry | undefined => {
 	const entry = inFlight.get(key);
@@ -100,8 +103,9 @@ export const prefetchDetector = (
 	siteKey: string,
 	language?: Language,
 	integration?: string,
+	region?: ProviderRegion,
 ): void => {
-	const key = keyOf(environment, ipMode, siteKey);
+	const key = keyOf(environment, ipMode, siteKey, region);
 	if (freshEntry(key)) return;
 	const startedAt = Date.now();
 
@@ -109,6 +113,8 @@ export const prefetchDetector = (
 		const provider = await getProcaptchaRandomActiveProvider(
 			environment,
 			ipMode,
+			undefined,
+			region,
 		);
 		const providerApi = new ProviderApi(
 			provider.provider.url,
@@ -137,8 +143,9 @@ export const takePrefetchedDetector = (
 	environment: EnvironmentTypes,
 	ipMode: IpModeParam,
 	siteKey: string,
+	region?: ProviderRegion,
 ): Promise<PrefetchedDetector> | undefined =>
-	freshEntry(keyOf(environment, ipMode, siteKey))?.promise;
+	freshEntry(keyOf(environment, ipMode, siteKey, region))?.promise;
 
 /** Test seam — drops any in-flight prefetches. */
 export const clearPrefetchedDetectors = (): void => {

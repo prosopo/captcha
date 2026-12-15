@@ -32,6 +32,7 @@ import {
 	type ProcaptchaCallbacks,
 	type ProcaptchaClientConfigOutput,
 	type ProcaptchaState,
+	type ProviderRegion,
 	type ProviderSelectRetryContext,
 	type RandomProvider,
 	type TouchEventPoint,
@@ -99,6 +100,7 @@ const mocks = vi.hoisted(() => {
 				defaultEnvironment: EnvironmentTypes,
 				ipMode?: IpMode,
 				retryContext?: ProviderSelectRetryContext,
+				region?: ProviderRegion,
 			) => Promise<RandomProvider>
 		>();
 	const sleep = vi.fn<(ms: number) => Promise<void>>();
@@ -419,10 +421,25 @@ describe("start", () => {
 			"production",
 			undefined,
 			{ attempt: 1, excludeUrl: undefined },
+			undefined,
 		);
 		expect(mocks.providerApiConstructions).toEqual([
 			{ url: PROVIDER_URL, siteKey: SITE_KEY },
 		]);
+	});
+
+	test("passes the region through to selection", async () => {
+		const harness = build({
+			withFrictionless: false,
+			configInput: config({ region: "eu" }),
+		});
+		await harness.manager.start();
+		expect(mocks.getProcaptchaRandomActiveProvider).toHaveBeenCalledWith(
+			"production",
+			undefined,
+			expect.anything(),
+			"eu",
+		);
 	});
 
 	test("excludes the previous provider on a retry", async () => {

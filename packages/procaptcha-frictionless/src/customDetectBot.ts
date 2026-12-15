@@ -27,6 +27,7 @@ import {
 	getProcaptchaRandomActiveProvider,
 	mergeBehaviourPoints,
 	pickIpMode,
+	pickRegion,
 	resolveClientSessionId,
 	widgetRequestHeaders,
 } from "@prosopo/procaptcha-common";
@@ -242,6 +243,7 @@ const customDetectBot: BotDetectionFunction = async (
 	}
 
 	const ipMode = pickIpMode(config);
+	const region = pickRegion(config);
 
 	// Start the extension/account module load now rather than after the bundle
 	// assignment. It depends on nothing above, so it overlaps the provider-pin
@@ -278,6 +280,7 @@ const customDetectBot: BotDetectionFunction = async (
 				config.defaultEnvironment,
 				ipMode,
 				config.account.address,
+				region,
 			)
 		: undefined;
 
@@ -299,6 +302,7 @@ const customDetectBot: BotDetectionFunction = async (
 			config.defaultEnvironment,
 			ipMode,
 			retryContext,
+			region,
 		));
 
 	const providerApi = new ProviderApi(

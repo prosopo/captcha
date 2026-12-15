@@ -19,6 +19,7 @@ import {
 	type ProcaptchaAppearance,
 	type ProcaptchaClientConfigOutput,
 	ProcaptchaConfigSchema,
+	type ProviderRegion,
 	resolvePlacement,
 } from "@prosopo/types";
 
@@ -32,6 +33,7 @@ interface CreateConfigOptions extends ProcaptchaAppearance {
 	userAccountAddress?: string;
 	ipv4?: boolean;
 	ipv6?: boolean;
+	region?: ProviderRegion;
 }
 
 function createConfig(
@@ -49,6 +51,7 @@ function createConfig(
 		userAccountAddress,
 		ipv4 = false,
 		ipv6 = false,
+		region,
 	} = options;
 
 	const siteKey = options.siteKey || process.env.PROSOPO_SITE_KEY || "";
@@ -73,6 +76,7 @@ function createConfig(
 		language,
 		ipv4,
 		ipv6,
+		region,
 	});
 }
 

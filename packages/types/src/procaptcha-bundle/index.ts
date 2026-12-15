@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import type { Languages } from "@prosopo/locale";
+import type { ProviderRegion } from "../config/config.js";
 import type { StartMode } from "../config/startMode.js";
 
 export * from "./integration.js";
@@ -108,6 +109,10 @@ export interface ProcaptchaRenderOptions {
 	ipv4?: boolean;
 	// When true, restrict provider DNS resolution to AAAA records only.
 	ipv6?: boolean;
+	// Keep this site's captcha traffic on provider nodes in one region. "eu"
+	// uses only nodes in the EU, including when the widget retries after an
+	// error. Equivalent to the `data-region` attribute.
+	region?: ProviderRegion;
 	// The site's own session identifier for this user (Protect's JTI, or any
 	// per-session id the site already holds). Equivalent to the
 	// `data-sessionid` attribute. The widget attaches it to the captcha

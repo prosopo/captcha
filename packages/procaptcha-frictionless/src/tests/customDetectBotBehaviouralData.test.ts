@@ -44,6 +44,7 @@ vi.mock("@prosopo/procaptcha-common", async (importOriginal) => ({
 	}),
 	getProcaptchaRandomActiveProvider: mocks.getProcaptchaRandomActiveProvider,
 	pickIpMode: vi.fn(() => undefined),
+	pickRegion: vi.fn(() => undefined),
 	resolveClientSessionId: vi.fn(
 		(clientSessionId?: string): string | undefined => clientSessionId,
 	),

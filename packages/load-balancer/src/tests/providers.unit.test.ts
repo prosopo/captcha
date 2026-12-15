@@ -218,6 +218,54 @@ describe("getRandomActiveProvider (single stack ipMode)", () => {
 	});
 });
 
+describe("getRandomActiveProvider (region)", () => {
+	it("hits the region's own name for /healthz and pins to the node it names", async () => {
+		const mocked = mockHealthzFetch("pronode15.prosopo.io");
+		const result = await getRandomActiveProvider("production", undefined, "eu");
+		expect(result.provider.url).toBe("https://pronode15.prosopo.io");
+		expect(mocked).toHaveBeenCalledWith(
+			"https://eu.pronode.prosopo.io/healthz",
+			expect.any(Object),
+		);
+	});
+
+	it("puts the ip-mode label in front of the region's name", async () => {
+		const mocked = mockHealthzFetch("pronode16.prosopo.io");
+		const result = await getRandomActiveProvider("production", "ipv4", "eu");
+		expect(result.provider.url).toBe("https://ipv4.pronode16.prosopo.io");
+		expect(mocked).toHaveBeenCalledWith(
+			"https://ipv4.eu.pronode.prosopo.io/healthz",
+			expect.any(Object),
+		);
+	});
+
+	it("does not share a pin between the region and the whole network", async () => {
+		const mocked = mockHealthzFetch("pronode15.prosopo.io");
+		await getRandomActiveProvider("production");
+		await getRandomActiveProvider("production", undefined, "eu");
+		await getRandomActiveProvider("production");
+		await getRandomActiveProvider("production", undefined, "eu");
+		expect(mocked).toHaveBeenCalledTimes(2);
+		expect(mocked).toHaveBeenCalledWith(
+			"https://pronode.prosopo.io/healthz",
+			expect.any(Object),
+		);
+		expect(mocked).toHaveBeenCalledWith(
+			"https://eu.pronode.prosopo.io/healthz",
+			expect.any(Object),
+		);
+	});
+
+	it("keeps the usual endpoint outside production, which has no regional names", async () => {
+		const mocked = mockHealthzFetch("staging-pronode2.prosopo.io");
+		await getRandomActiveProvider("staging", undefined, "eu");
+		expect(mocked).toHaveBeenCalledWith(
+			"https://staging.pronode.prosopo.io/healthz",
+			expect.any(Object),
+		);
+	});
+});
+
 describe("getProviders", () => {
 	beforeEach(() => {
 		_resetProviderListCache();
@@ -617,6 +665,67 @@ describe("getRandomProviderFromList", () => {
 			() => 0.5,
 		);
 		expect(result.provider.url).toBe("https://b.io");
+	});
+
+	it("only picks providers tagged with the requested region", async () => {
+		loadBalancer.mockResolvedValue([
+			...providerList,
+			{
+				address: "5EU",
+				url: "https://provider-eu.io",
+				datasetId: "0x0",
+				weight: 1,
+				region: "eu",
+			},
+		]);
+		for (const draw of [0, 0.4, 0.99]) {
+			const result = await getRandomProviderFromList(
+				"production",
+				undefined,
+				undefined,
+				() => draw,
+				"eu",
+			);
+			expect(result.provider.url).toBe("https://provider-eu.io");
+		}
+	});
+
+	it("keeps a regional retry on the same node rather than leaving the region", async () => {
+		loadBalancer.mockResolvedValue([
+			...providerList,
+			{
+				address: "5EU",
+				url: "https://provider-eu.io",
+				datasetId: "0x0",
+				weight: 1,
+				region: "eu",
+			},
+		]);
+		const result = await getRandomProviderFromList(
+			"production",
+			undefined,
+			"https://provider-eu.io",
+			() => 0,
+			"eu",
+		);
+		expect(result.provider.url).toBe("https://provider-eu.io");
+	});
+
+	it("goes back to the region's DNS name when no listed provider is in the region", async () => {
+		loadBalancer.mockResolvedValue(providerList);
+		const mocked = mockHealthzFetch("pronode16.prosopo.io");
+		const result = await getRandomProviderFromList(
+			"production",
+			undefined,
+			undefined,
+			() => 0,
+			"eu",
+		);
+		expect(result.provider.url).toBe("https://pronode16.prosopo.io");
+		expect(mocked).toHaveBeenCalledWith(
+			"https://eu.pronode.prosopo.io/healthz",
+			expect.any(Object),
+		);
 	});
 
 	it("falls back to the DNS-routed endpoint when the list is empty", async () => {

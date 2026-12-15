@@ -32,6 +32,7 @@ import {
 	type ProcaptchaClientConfigInput,
 	type ProcaptchaEscalationHandler,
 	type ProcaptchaState,
+	type ProviderRegion,
 	type ProviderSelectRetryContext,
 	type RandomProvider,
 	type TouchEventPoint,
@@ -131,6 +132,7 @@ const mocks = vi.hoisted(() => {
 				defaultEnvironment: EnvironmentTypes,
 				ipMode?: IpMode,
 				retryContext?: ProviderSelectRetryContext,
+				region?: ProviderRegion,
 			) => Promise<RandomProvider>
 		>();
 	const solvePoW =
@@ -473,6 +475,7 @@ describe("start: choosing a provider", () => {
 			"production",
 			undefined,
 			{ attempt: 1, excludeUrl: undefined },
+			undefined,
 		);
 	});
 
@@ -486,6 +489,21 @@ describe("start: choosing a provider", () => {
 			"production",
 			"ipv4",
 			expect.anything(),
+			undefined,
+		);
+	});
+
+	test("passes the region through to selection", async () => {
+		const harness = build({
+			withFrictionless: false,
+			configInput: config({ region: "eu" }),
+		});
+		await harness.manager.start();
+		expect(mocks.getProcaptchaRandomActiveProvider).toHaveBeenCalledWith(
+			"production",
+			undefined,
+			expect.anything(),
+			"eu",
 		);
 	});
 
@@ -499,6 +517,7 @@ describe("start: choosing a provider", () => {
 			"production",
 			"ipv6",
 			expect.anything(),
+			undefined,
 		);
 	});
 

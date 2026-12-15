@@ -25,6 +25,7 @@ import {
 	PROCAPTCHA_START_EVENT,
 	type ProcaptchaRenderOptions,
 	type ProcaptchaStartEventDetail,
+	type ProviderRegion,
 	StartModeEnum,
 } from "@prosopo/types";
 import { at } from "@prosopo/util";
@@ -32,6 +33,7 @@ import type { BundleCaptchaHandle } from "./util/captcha/components/bundleCaptch
 import { extractParams } from "./util/config.js";
 import { siteIntegration } from "./util/integration.js";
 import { siteLanguage } from "./util/language.js";
+import { siteRegion } from "./util/region.js";
 import { resolveStartMode } from "./util/startMode.js";
 import { type CreatedWidget, WidgetFactory } from "./util/widgetFactory.js";
 import { WidgetThemeResolver } from "./util/widgetThemeResolver.js";
@@ -103,7 +105,12 @@ const widgetFactory = new WidgetFactory(new WidgetThemeResolver());
  */
 const startDetectorPrefetch = (
 	siteKey: string | null,
-	flags: { ipv4?: boolean; ipv6?: boolean; startMode?: StartModeEnum },
+	flags: {
+		ipv4?: boolean;
+		ipv6?: boolean;
+		region?: ProviderRegion;
+		startMode?: StartModeEnum;
+	},
 	language: Language | undefined,
 	integration: string | undefined,
 ): void => {
@@ -120,6 +127,7 @@ const startDetectorPrefetch = (
 				siteKey,
 				language,
 				integration,
+				common.pickRegion(flags),
 			);
 		})
 		.catch(() => undefined);
@@ -160,6 +168,7 @@ const implicitRender = async () => {
 		const web3 = firstElement.getAttribute("data-web3");
 		const ipv4 = firstElement.getAttribute("data-ipv4") === "true";
 		const ipv6 = firstElement.getAttribute("data-ipv6") === "true";
+		const region = siteRegion(undefined, firstElement);
 		const startMode = resolveStartMode(undefined, firstElement);
 		if (!siteKey) {
 			console.error("No site key found");
@@ -173,7 +182,7 @@ const implicitRender = async () => {
 		// `customDetectBot` claims the in-flight promise when it eventually runs.
 		startDetectorPrefetch(
 			siteKey,
-			{ ipv4, ipv6, startMode },
+			{ ipv4, ipv6, region, startMode },
 			siteLanguage(undefined, firstElement),
 			siteIntegration(undefined, firstElement),
 		);
@@ -182,6 +191,7 @@ const implicitRender = async () => {
 			siteKey: siteKey,
 			ipv4,
 			ipv6,
+			region,
 			startMode,
 		};
 
@@ -216,11 +226,12 @@ const implicitRender = async () => {
 			const callback = button.getAttribute("data-callback") || "";
 			const ipv4 = button.getAttribute("data-ipv4") === "true";
 			const ipv6 = button.getAttribute("data-ipv6") === "true";
+			const region = siteRegion(undefined, button);
 			const startMode = resolveStartMode(undefined, button);
 
 			startDetectorPrefetch(
 				siteKey,
-				{ ipv4, ipv6, startMode },
+				{ ipv4, ipv6, region, startMode },
 				siteLanguage(undefined, button),
 				siteIntegration(undefined, button),
 			);
@@ -230,6 +241,7 @@ const implicitRender = async () => {
 				callback: callback,
 				ipv4,
 				ipv6,
+				region,
 				startMode,
 			};
 
@@ -271,6 +283,7 @@ export const render = async (
 		renderOptions.siteKey,
 		{
 			...renderOptions,
+			region: siteRegion(renderOptions, element),
 			startMode: resolveStartMode(renderOptions, element),
 		},
 		siteLanguage(renderOptions, element),
