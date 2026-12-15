@@ -1981,6 +1981,182 @@ describe("checkTrafficFilter", () => {
 			});
 		});
 
+		describe("an exception conditioned on isp", () => {
+			const proxyFilter = (
+				action: TrafficFilterAction,
+				exception: ITrafficCategoryException,
+				overrides: Partial<ITrafficFilter> = {},
+			): ITrafficFilter => ({
+				proxy: { action, exceptions: [exception] },
+				abuserScoreThreshold: 0.2,
+				reputationScoreThreshold: 0.2,
+				skipExtrasOnValidDnsPath: true,
+				...overrides,
+			});
+			const ispChallenge: ITrafficCategoryException = {
+				isp: true,
+				action: TrafficFilterAction.Challenge,
+				captchaType: CaptchaType.pow,
+			};
+			const challenged: TrafficFilterMatch[] = [
+				{
+					category: "proxy",
+					policy: {
+						action: TrafficFilterAction.Challenge,
+						captchaType: CaptchaType.pow,
+					},
+				},
+			];
+
+			it("holds for a proxy hit whose provider type is isp", () => {
+				const result = checkTrafficFilter({
+					ipInfo: baseInfo({ isProxy: true, providerType: "isp" }),
+					trafficFilter: proxyFilter(TrafficFilterAction.Block, ispChallenge),
+				});
+				expect(result.isBlocked).toBe(false);
+				expect(result.matches).toEqual(challenged);
+			});
+
+			it("does not hold for a proxy hit on a hosting provider", () => {
+				const result = checkTrafficFilter({
+					ipInfo: baseInfo({
+						isProxy: true,
+						isDatacenter: true,
+						providerType: "hosting",
+					}),
+					trafficFilter: proxyFilter(TrafficFilterAction.Block, ispChallenge),
+				});
+				expect(result).toMatchObject({
+					isBlocked: true,
+					reason: "API.PROXY_BLOCKED",
+				});
+			});
+
+			it("does not hold when the provider type is unknown", () => {
+				const result = checkTrafficFilter({
+					ipInfo: baseInfo({ isProxy: true }),
+					trafficFilter: proxyFilter(TrafficFilterAction.Block, ispChallenge),
+				});
+				expect(result).toMatchObject({
+					isBlocked: true,
+					reason: "API.PROXY_BLOCKED",
+				});
+			});
+
+			it("does not hold for an address that is also VPN-flagged", () => {
+				const filter: ITrafficFilter = {
+					vpn: {
+						action: TrafficFilterAction.Block,
+						exceptions: [ispChallenge],
+					},
+					abuserScoreThreshold: 0.2,
+					reputationScoreThreshold: 0.2,
+					skipExtrasOnValidDnsPath: true,
+				};
+				const result = checkTrafficFilter({
+					ipInfo: baseInfo({ isVPN: true, providerType: "isp" }),
+					trafficFilter: filter,
+				});
+				expect(result).toMatchObject({
+					isBlocked: true,
+					reason: "API.VPN_BLOCKED",
+				});
+			});
+
+			it("does not hold for a name on the datacenter denylist", () => {
+				const result = checkTrafficFilter({
+					ipInfo: baseInfo({
+						isProxy: true,
+						providerType: "isp",
+						asnOrganization: "Example Net",
+					}),
+					trafficFilter: proxyFilter(TrafficFilterAction.Block, ispChallenge, {
+						datacenter: {
+							action: TrafficFilterAction.Challenge,
+							nameDenylist: ["Example Net"],
+						},
+					}),
+				});
+				expect(result).toMatchObject({
+					isBlocked: true,
+					reason: "API.PROXY_BLOCKED",
+				});
+			});
+
+			it("does not hold for a name on the legacy datacenter denylist", () => {
+				const result = checkTrafficFilter({
+					ipInfo: baseInfo({
+						isProxy: true,
+						providerType: "isp",
+						asnOrganization: "Example Net",
+					}),
+					trafficFilter: proxyFilter(TrafficFilterAction.Block, ispChallenge, {
+						datacenterNameDenylist: ["Example Net"],
+					}),
+				});
+				expect(result).toMatchObject({
+					isBlocked: true,
+					reason: "API.PROXY_BLOCKED",
+				});
+			});
+
+			it("leaves an isp address on the category's action under isp: false", () => {
+				const result = checkTrafficFilter({
+					ipInfo: baseInfo({ isProxy: true, providerType: "isp" }),
+					trafficFilter: proxyFilter(TrafficFilterAction.Challenge, {
+						isp: false,
+						action: TrafficFilterAction.Block,
+					}),
+				});
+				expect(result.isBlocked).toBe(false);
+				expect(result.matches).toMatchObject([
+					{
+						category: "proxy",
+						policy: { action: TrafficFilterAction.Challenge },
+					},
+				]);
+			});
+
+			it("applies isp: false to an address that is not on an isp", () => {
+				const result = checkTrafficFilter({
+					ipInfo: baseInfo({ isProxy: true, providerType: "hosting" }),
+					trafficFilter: proxyFilter(TrafficFilterAction.Challenge, {
+						isp: false,
+						action: TrafficFilterAction.Block,
+					}),
+				});
+				expect(result).toMatchObject({
+					isBlocked: true,
+					reason: "API.PROXY_BLOCKED",
+				});
+			});
+
+			it("on proxy does not reach a VPN exit, which the VPN category owns", () => {
+				const result = checkTrafficFilter({
+					ipInfo: baseInfo({
+						isVPN: true,
+						isProxy: true,
+						providerType: "isp",
+					}),
+					trafficFilter: proxyFilter(TrafficFilterAction.Block, ispChallenge, {
+						vpn: { action: TrafficFilterAction.Block },
+					}),
+				});
+				expect(result).toMatchObject({
+					isBlocked: true,
+					reason: "API.VPN_BLOCKED",
+				});
+			});
+
+			it("is dropped from the resolved policy", () => {
+				const result = checkTrafficFilter({
+					ipInfo: baseInfo({ isProxy: true, providerType: "isp" }),
+					trafficFilter: proxyFilter(TrafficFilterAction.Block, ispChallenge),
+				});
+				expect(result.matches[0]?.policy).not.toHaveProperty("isp");
+			});
+		});
+
 		describe("when several exceptions match", () => {
 			// Proxies blocked; in the market, challenged unless the reputation
 			// score is high. Both exceptions match a high-scoring GB proxy.

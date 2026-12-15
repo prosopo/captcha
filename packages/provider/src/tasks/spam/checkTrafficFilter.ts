@@ -234,11 +234,20 @@ const exceptionScoreApplies = (
 	return true;
 };
 
+const isOnAccessNetwork = (
+	ipInfo: IPInfoResult,
+	trafficFilter: Partial<ITrafficFilter>,
+): boolean =>
+	!ipInfo.isVPN &&
+	ipInfo.providerType === "isp" &&
+	!isNameDenylisted(ipInfo, trafficFilter, "datacenter");
+
 const exceptionApplies = (
 	exception: ITrafficCategoryException,
 	ipInfo: IPInfoResult,
-	marketCountries: ReadonlyArray<string>,
+	trafficFilter: Partial<ITrafficFilter>,
 ): boolean => {
+	const marketCountries = trafficFilter.marketCountries ?? [];
 	const countryCode = ipInfo.countryCode?.trim().toUpperCase();
 	if (
 		exception.countries &&
@@ -258,16 +267,22 @@ const exceptionApplies = (
 	) {
 		return false;
 	}
+	if (
+		exception.isp !== undefined &&
+		isOnAccessNetwork(ipInfo, trafficFilter) !== exception.isp
+	) {
+		return false;
+	}
 	return exceptionScoreApplies(exception, ipInfo);
 };
 
 const policyForIp = (
 	policy: ITrafficCategoryPolicy,
 	ipInfo: IPInfoResult,
-	marketCountries: ReadonlyArray<string>,
+	trafficFilter: Partial<ITrafficFilter>,
 ): ITrafficCategoryPolicy => {
 	const applicable = (policy.exceptions ?? []).filter((candidate) =>
-		exceptionApplies(candidate, ipInfo, marketCountries),
+		exceptionApplies(candidate, ipInfo, trafficFilter),
 	);
 	// `pass` is the least harsh action, so it is only chosen when no matching
 	// exception does anything. Ranked here rather than in captcha-severity,
@@ -289,6 +304,7 @@ const policyForIp = (
 		minAbuserScore,
 		minReputationScore,
 		mobile,
+		isp,
 		...exceptionPolicy
 	} = exception;
 	return exceptionPolicy;
@@ -337,8 +353,7 @@ const evaluateIpInfo = (
 	const [category] = owner;
 	const policy = trafficFilter[category];
 	if (!policy) return [];
-	const marketCountries = trafficFilter.marketCountries ?? [];
-	const resolved = policyForIp(policy, ipInfo, marketCountries);
+	const resolved = policyForIp(policy, ipInfo, trafficFilter);
 	// `pass` decides nothing: the IP is treated as if the owning category had
 	// no policy. Lower flags are still not consulted, exactly as for no policy.
 	if (resolved.action === TrafficFilterAction.Pass) return [];

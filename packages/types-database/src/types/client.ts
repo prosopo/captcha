@@ -218,6 +218,7 @@ const TrafficCategoryExceptionSchema = TrafficCategoryActionSchema.clone().add({
 	minAbuserScore: { type: Number, min: 0, max: 1, required: false },
 	minReputationScore: { type: Number, min: 0, max: 1, required: false },
 	mobile: { type: Boolean, required: false },
+	isp: { type: Boolean, required: false },
 });
 
 export const TrafficCategoryPolicySchema =

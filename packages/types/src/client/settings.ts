@@ -863,16 +863,18 @@ export const TrafficCategoryExceptionSchema =
 		minAbuserScore: number().min(0).max(1).optional(),
 		minReputationScore: number().min(0).max(1).optional(),
 		mobile: boolean().optional(),
+		isp: boolean().optional(),
 	}).refine(
 		(exception) =>
 			exception.countries !== undefined ||
 			exception.inMarket !== undefined ||
 			exception.minAbuserScore !== undefined ||
 			exception.minReputationScore !== undefined ||
-			exception.mobile !== undefined,
+			exception.mobile !== undefined ||
+			exception.isp !== undefined,
 		{
 			message:
-				"An exception needs countries, inMarket, minReputationScore or mobile",
+				"An exception needs countries, inMarket, minReputationScore, mobile or isp",
 		},
 	);
 
