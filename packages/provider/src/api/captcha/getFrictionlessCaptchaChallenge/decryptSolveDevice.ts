@@ -16,13 +16,11 @@ import type { PackedBehavioralData, SolveDeviceSignals } from "@prosopo/types";
 import type { BehavioralDataResult } from "../../../tasks/detection/decodeBehavior.js";
 import type { FrictionlessManager } from "../../../tasks/frictionless/frictionlessTasks.js";
 
-/** A packed touch stream is `[baseTimestamp, baseX, baseY, ...one entry per event]`. */
 const PACKED_TOUCH_HEADER_LENGTH = 3;
 
 const packedTouchEventCount = (c2: unknown[]): number =>
 	Math.max(0, c2.length - PACKED_TOUCH_HEADER_LENGTH);
 
-/** The payload arrives either packed (`d`, `c2`) or unpacked (`deviceCapability`, `collector2`). */
 type IncomingBehaviour = Partial<BehavioralDataResult> &
 	Partial<PackedBehavioralData>;
 
