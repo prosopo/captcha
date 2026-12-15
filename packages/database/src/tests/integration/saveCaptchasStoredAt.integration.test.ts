@@ -116,6 +116,19 @@ describe("CaptchaDatabase.saveCaptchas — storedAtTimestamp", () => {
 		}
 	});
 
+	it("does not write the session token to central", async () => {
+		await central.saveCaptchas({
+			sessionEvents: [makeSession("session-token")],
+		});
+
+		await central.connect();
+		const doc = await central.tables.session
+			.findOne({ sessionId: "session-token" })
+			.lean<Record<string, unknown>>();
+		expect(doc?.siteKey).toBe("site-key-1");
+		expect(doc).not.toHaveProperty("token");
+	});
+
 	it("leaves a storedAtTimestamp already on central untouched", async () => {
 		await central.connect();
 		await central.tables.powcaptcha.collection.insertOne({

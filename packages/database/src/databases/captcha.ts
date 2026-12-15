@@ -26,6 +26,7 @@ import {
 	StoredIconOrderCaptchaRecordSchema,
 	StoredPoWCaptchaRecordSchema,
 	StoredPuzzleCaptchaRecordSchema,
+	type StoredSession,
 	StoredSessionRecordSchema,
 	StoredUserCommitmentRecordSchema,
 	type Tables,
@@ -102,6 +103,13 @@ export const toCentralRecord = <
 ): Omit<T, "_id" | "storedAtTimestamp"> => {
 	const { _id, storedAtTimestamp, ...centralRecord } = record;
 	return centralRecord;
+};
+
+export const toCentralSession = (
+	record: StoredSession,
+): Omit<StoredSession, "_id" | "storedAtTimestamp" | "token"> => {
+	const { token, ...centralSession } = toCentralRecord(record);
+	return centralSession;
 };
 
 /**
@@ -313,7 +321,7 @@ export class CaptchaDatabase extends MongoDatabase implements ICaptchaDatabase {
 			const result = await this.tables.session.bulkWrite(
 				sessionEvents.map((document) => {
 					const normalised = CaptchaDatabase.normaliseDocCompositeIps(
-						toCentralRecord(document),
+						toCentralSession(document),
 					);
 					return {
 						updateOne: {

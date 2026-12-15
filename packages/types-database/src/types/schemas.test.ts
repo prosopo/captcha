@@ -873,8 +873,30 @@ describe("UserDataSchema", () => {
 });
 
 describe("the stored-event schemas", () => {
-	it("reuse the session schema verbatim", () => {
-		expect(StoredSessionRecordSchema).toBe(SessionRecordSchema);
+	it("keep every session field on the stored session schema", () => {
+		expect(Object.keys(StoredSessionRecordSchema.paths).sort()).toStrictEqual(
+			Object.keys(SessionRecordSchema.paths).sort(),
+		);
+	});
+
+	it("index the token on the session schema but not the stored one", () => {
+		const indexesToken = (schema: Schema): boolean =>
+			schema.indexes().some(([fields]) => "token" in fields);
+
+		expect(indexesToken(SessionRecordSchema)).toBe(true);
+		expect(indexesToken(StoredSessionRecordSchema)).toBe(false);
+	});
+
+	it("keep the other session indexes on the stored session schema", () => {
+		const keys = (schema: Schema): string[] =>
+			schema
+				.indexes()
+				.map(([fields]) => JSON.stringify(fields))
+				.filter((fields) => fields !== JSON.stringify({ token: 1 }));
+
+		expect(keys(StoredSessionRecordSchema)).toStrictEqual(
+			keys(SessionRecordSchema),
+		);
 	});
 
 	it("index the session id on every stored captcha type", () => {
