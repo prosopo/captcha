@@ -87,11 +87,9 @@ import {
 	ScheduledTaskSchema,
 	SessionRecordSchema,
 	SolutionRecordSchema,
-	type SpamEmailDomain,
 	type SpamEmailDomainChanges,
 	type SpamEmailDomainRecord,
 	SpamEmailDomainRecordSchema,
-	type SpamEmailDomainUpdate,
 	type StoreAudioCaptchaRecordArgs,
 	type StoreCaptchaRecordArgs,
 	type StoreIconOrderCaptchaRecordArgs,
@@ -118,10 +116,6 @@ import { assertCoordsSafe, buildDomainSuffixCandidates } from "@prosopo/util";
 // ObjectId export is the *schema* type, which as of mongoose 8.24 no longer
 // structurally matches it (missing _bsontype/toHexString/...).
 import { Types } from "mongoose";
-import {
-	readSpamEmailDomains,
-	writeSpamEmailDomainChanges,
-} from "./spamEmailDomains.js";
 import { MongoDatabase } from "../base/mongo.js";
 import { reconcileIndexes } from "../base/reconcileIndexes.js";
 import type {
@@ -129,6 +123,10 @@ import type {
 	MarkStoredCallback,
 } from "./centralDbStreamer.js";
 import { clientRecordCache } from "./clientRecordCache.js";
+import {
+	readSpamEmailDomains,
+	writeSpamEmailDomainChanges,
+} from "./spamEmailDomains.js";
 import { submitDetectorDataSets } from "./submitDetectorData.js";
 
 const TWENTY_FOUR_HOURS_IN_MS = 24 * 60 * 60 * 1000;

@@ -73,28 +73,46 @@ const options = (dryRun: boolean) => ({
 });
 
 const rows: StoredSpamEmailDomain[] = [
-	{ domain: "still-listed.test", sources: ["https://lists.test/block"], firstSeenAt: NOW },
+	{
+		domain: "still-listed.test",
+		sources: ["https://lists.test/block"],
+		firstSeenAt: NOW,
+	},
 	{
 		domain: "dropped.test",
 		sources: [],
 		firstSeenAt: NOW,
 		missingSince: new Date(NOW.getTime() - 15 * DAY_MS),
 	},
-	{ domain: "allowed.test", sources: ["https://lists.test/block"], firstSeenAt: NOW },
+	{
+		domain: "allowed.test",
+		sources: ["https://lists.test/block"],
+		firstSeenAt: NOW,
+	},
 ];
 
 describe("syncSpamEmailDomains", () => {
 	it("writes the plan to any store that can read and write its domains", async () => {
 		const store = storeWith(rows);
-		const plan = await syncSpamEmailDomains(store, getLogger("error", import.meta.url), options(false));
+		const plan = await syncSpamEmailDomains(
+			store,
+			getLogger("error", import.meta.url),
+			options(false),
+		);
 		expect(store.written).toHaveLength(1);
-		expect(plan.inserts.map((change) => change.domain)).toEqual(["listed.test"]);
+		expect(plan.inserts.map((change) => change.domain)).toEqual([
+			"listed.test",
+		]);
 		expect([...plan.deletes].sort()).toEqual(["allowed.test", "dropped.test"]);
 	});
 
 	it("writes nothing on a dry run", async () => {
 		const store = storeWith(rows);
-		const plan = await syncSpamEmailDomains(store, getLogger("error", import.meta.url), options(true));
+		const plan = await syncSpamEmailDomains(
+			store,
+			getLogger("error", import.meta.url),
+			options(true),
+		);
 		expect(store.written).toHaveLength(0);
 		expect(plan.deletes).toHaveLength(2);
 	});
