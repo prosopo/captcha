@@ -979,11 +979,19 @@ export type FullPathRefererAction = output<typeof FullPathRefererActionSchema>;
 export const fullPathRefererActionDefault: FullPathRefererAction =
 	DetectionRuleAction.Off;
 
+export const MAX_BROWSER_UI_HEIGHT_PX = 400;
+export const MAX_BROWSER_UI_HEIGHTS = 20;
+
 export const DetectionRuleActionsSchema = object({
 	webRtcCloudBehindResidential: nativeEnum(DetectionRuleAction).optional(),
 	protectChallengeReferer: nativeEnum(DetectionRuleAction).optional(),
 	fullPathReferer: FullPathRefererActionSchema.optional(),
 	unmanagedWindowNoGpu: NonDenyingDetectionRuleActionSchema.optional(),
+	browserUiHeightNoGpu: NonDenyingDetectionRuleActionSchema.optional(),
+	// `outerHeight - innerHeight`, in CSS px.
+	browserUiHeights: array(number().int().min(0).max(MAX_BROWSER_UI_HEIGHT_PX))
+		.max(MAX_BROWSER_UI_HEIGHTS)
+		.optional(),
 });
 
 export type DetectionRuleActions = output<typeof DetectionRuleActionsSchema>;

@@ -31,6 +31,8 @@ import {
 	IPValidationAction,
 	IPValidationRulesSchema,
 	IconOrderSettingsSchema,
+	MAX_BROWSER_UI_HEIGHTS,
+	MAX_BROWSER_UI_HEIGHT_PX,
 	SiteAppearanceSchema,
 	SpamFilterRulesSchema,
 	TrafficCategoryPolicySchema,
@@ -497,6 +499,59 @@ describe("detectionRuleActions", () => {
 			}),
 		).toThrow();
 	});
+
+	it("accepts off, shadow and challenge for the browser UI height rule, never deny", () => {
+		for (const action of [
+			DetectionRuleAction.Off,
+			DetectionRuleAction.Shadow,
+			DetectionRuleAction.Challenge,
+		]) {
+			expect(
+				parse({
+					...minimal,
+					detectionRuleActions: { browserUiHeightNoGpu: action },
+				}).detectionRuleActions,
+			).toEqual({ browserUiHeightNoGpu: action });
+		}
+		expect(() =>
+			parse({
+				...minimal,
+				detectionRuleActions: {
+					browserUiHeightNoGpu: DetectionRuleAction.Deny,
+				},
+			}),
+		).toThrow();
+	});
+
+	it("keeps a list of whole browser UI heights", () => {
+		expect(
+			parse({
+				...minimal,
+				detectionRuleActions: { browserUiHeights: [81, 85] },
+			}).detectionRuleActions,
+		).toEqual({ browserUiHeights: [81, 85] });
+		expect(
+			parse({ ...minimal, detectionRuleActions: { browserUiHeights: [] } })
+				.detectionRuleActions,
+		).toEqual({ browserUiHeights: [] });
+	});
+
+	it.each([
+		["a fraction", [81.5]],
+		["a negative height", [-1]],
+		["a height past the maximum", [MAX_BROWSER_UI_HEIGHT_PX + 1]],
+		[
+			"too many heights",
+			Array.from({ length: MAX_BROWSER_UI_HEIGHTS + 1 }, (_, i: number) => i),
+		],
+	] as [string, number[]][])(
+		"rejects %s in the browser UI heights",
+		(_, browserUiHeights: number[]) => {
+			expect(() =>
+				parse({ ...minimal, detectionRuleActions: { browserUiHeights } }),
+			).toThrow();
+		},
+	);
 });
 
 describe("IPValidationRulesSchema", () => {
