@@ -1,5 +1,23 @@
 # @prosopo/types-database
 
+## 5.25.0
+### Minor Changes
+
+- cd7675f: Decision machines can call WebAssembly modules uploaded through the admin API.
+- 555198b: Traffic filter exceptions can match on the `isp` network type.
+
+### Patch Changes
+
+- 0d590bc: `detectionRuleActions` only declares `protectChallengeReferer`; other keys are passed through unchanged.
+- Updated dependencies [cd7675f]
+- Updated dependencies [dab9014]
+- Updated dependencies [0d590bc]
+- Updated dependencies [555198b]
+- Updated dependencies [7c8754d]
+  - @prosopo/types@5.38.0
+  - @prosopo/common@3.3.2
+  - @prosopo/user-access-policy@3.17.17
+
 ## 5.24.0
 ### Minor Changes
 

@@ -1,5 +1,19 @@
 # @prosopo/types
 
+## 5.38.0
+### Minor Changes
+
+- cd7675f: Decision machines can call WebAssembly modules uploaded through the admin API.
+- 555198b: Traffic filter exceptions can match on the `isp` network type.
+- 7c8754d: Add a `region` widget option (`data-region="eu"`) that keeps a site's captcha traffic on provider nodes in one region.
+  
+  With `region: "eu"` the widget finds its provider through `eu.pronode.prosopo.io`, which only resolves to EU nodes, and a retry after an error picks only from providers the provider list marks as EU. If the list marks none, the retry goes back to the EU name rather than the whole network. The detector prefetch follows the same rule. Without the option nothing changes.
+
+### Patch Changes
+
+- dab9014: Fix the device reading on the frictionless request.
+- 0d590bc: `detectionRuleActions` only declares `protectChallengeReferer`; other keys are passed through unchanged.
+
 ## 5.37.0
 ### Minor Changes
 

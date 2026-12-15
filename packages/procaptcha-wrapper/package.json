@@ -1,6 +1,6 @@
 {
 	"name": "@prosopo/procaptcha-wrapper",
-	"version": "2.7.58",
+	"version": "2.7.59",
 	"type": "module",
 	"engines": {
 		"node": "^24"
