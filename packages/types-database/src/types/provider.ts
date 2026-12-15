@@ -26,6 +26,7 @@ import {
 	type DecisionMachineArtifact,
 	DecisionMachineKind,
 	DecisionMachineLanguage,
+	type DecisionMachineModule,
 	DecisionMachineRuntime,
 	DecisionMachineScope,
 	type DetectorData,
@@ -1259,6 +1260,19 @@ DecisionMachineArtifactRecordSchema.index(
 );
 DecisionMachineArtifactRecordSchema.index({ updatedAt: -1 });
 
+export type DecisionMachineModuleRecord = mongoose.Document &
+	DecisionMachineModule;
+export const DecisionMachineModuleRecordSchema =
+	new Schema<DecisionMachineModuleRecord>({
+		name: { type: String, required: true },
+		version: { type: String, required: true },
+		sha256: { type: String, required: true },
+		wasm: { type: Buffer, required: true },
+		createdAt: { type: Date, required: true },
+		updatedAt: { type: Date, required: true },
+	});
+DecisionMachineModuleRecordSchema.index({ name: 1 }, { unique: true });
+
 export type ClientContextEntropyRecord = mongoose.Document &
 	ClientContextEntropy;
 export const ClientContextEntropyRecordSchema =
@@ -1973,6 +1987,14 @@ export interface IProviderDatabase extends IDatabase {
 	removeDecisionMachineArtifact(id: string): Promise<boolean>;
 
 	removeAllDecisionMachineArtifacts(): Promise<number>;
+
+	upsertDecisionMachineModule(
+		module: Omit<DecisionMachineModule, "createdAt" | "updatedAt">,
+	): Promise<void>;
+
+	getAllDecisionMachineModules(): Promise<DecisionMachineModule[]>;
+
+	removeDecisionMachineModule(name: string): Promise<boolean>;
 
 	getSpamEmailDomain(domain: string): Promise<SpamEmailDomainRecord | null>;
 

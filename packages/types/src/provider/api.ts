@@ -182,6 +182,9 @@ export enum AdminApiPaths {
 	GetDecisionMachine = "/v1/prosopo/provider/admin/decision-machine/get",
 	RemoveDecisionMachine = "/v1/prosopo/provider/admin/decision-machine/remove",
 	RemoveAllDecisionMachines = "/v1/prosopo/provider/admin/decision-machine/remove-all",
+	UpdateDecisionMachineModule = "/v1/prosopo/provider/admin/decision-machine/module/update",
+	GetAllDecisionMachineModules = "/v1/prosopo/provider/admin/decision-machine/module/get-all",
+	RemoveDecisionMachineModule = "/v1/prosopo/provider/admin/decision-machine/module/remove",
 	ClearAllCounters = "/v1/prosopo/provider/admin/counters/clear-all",
 	SiteKeyRemove = "/v1/prosopo/provider/admin/sitekey/remove",
 	SiteKeysRemove = "/v1/prosopo/provider/admin/sitekeys/remove",
@@ -269,6 +272,9 @@ export const ProviderDefaultRateLimits = {
 	[AdminApiPaths.GetDecisionMachine]: { windowMs: 60000, limit: 120 },
 	[AdminApiPaths.RemoveDecisionMachine]: { windowMs: 60000, limit: 10 },
 	[AdminApiPaths.RemoveAllDecisionMachines]: { windowMs: 60000, limit: 10 },
+	[AdminApiPaths.UpdateDecisionMachineModule]: { windowMs: 60000, limit: 10 },
+	[AdminApiPaths.GetAllDecisionMachineModules]: { windowMs: 60000, limit: 120 },
+	[AdminApiPaths.RemoveDecisionMachineModule]: { windowMs: 60000, limit: 10 },
 	[AdminApiPaths.GetSession]: { windowMs: 60000, limit: 120 },
 	[AdminApiPaths.ClearAllCounters]: { windowMs: 60000, limit: 20 },
 	[AdminApiPaths.SiteKeyRemove]: { windowMs: 60000, limit: 10 },
@@ -1290,6 +1296,56 @@ export const RemoveAllDecisionMachinesResponse = object({
 export type RemoveAllDecisionMachinesResponseType = z.infer<
 	typeof RemoveAllDecisionMachinesResponse
 >;
+
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+export const UpdateDecisionMachineModuleBody = object({
+	name: safeLine(INPUT_LIMITS.NAME).min(1),
+	version: boundedString(INPUT_LIMITS.ID).min(1),
+	wasm: string()
+		.min(1)
+		.max(INPUT_LIMITS.WASM_MODULE)
+		.regex(BASE64, "must be base64"),
+});
+
+export type UpdateDecisionMachineModuleBodyType = z.infer<
+	typeof UpdateDecisionMachineModuleBody
+>;
+
+export const GetAllDecisionMachineModulesBody = object({});
+
+export const RemoveDecisionMachineModuleBody = object({
+	name: safeLine(INPUT_LIMITS.NAME).min(1),
+});
+
+export const DecisionMachineModuleSummarySchema = object({
+	name: string(),
+	version: string(),
+	sha256: string(),
+	bytes: number(),
+	createdAt: string(),
+	updatedAt: string(),
+});
+
+export type DecisionMachineModuleSummary = z.infer<
+	typeof DecisionMachineModuleSummarySchema
+>;
+
+export const UpdateDecisionMachineModuleResponse =
+	DecisionMachineModuleSummarySchema.omit({ createdAt: true });
+
+export type UpdateDecisionMachineModuleResponseType = z.infer<
+	typeof UpdateDecisionMachineModuleResponse
+>;
+
+export const GetAllDecisionMachineModulesResponse = array(
+	DecisionMachineModuleSummarySchema,
+);
+
+export const RemoveDecisionMachineModuleResponse = object({
+	success: boolean(),
+	name: string(),
+});
 
 export const ToggleMaintenanceModeBody = object({
 	[ApiParams.enabled]: boolean(),

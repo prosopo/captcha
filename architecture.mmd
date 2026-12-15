@@ -74,7 +74,7 @@ graph TB
             SessionGetEP["POST .../admin/session/get"]
             CountersClearEP["POST .../admin/counters/clear-all"]
             DetectorPoolMgmt["Detector Pool Replace<br/>(hot-swaps the in-memory pool)"]
-            DecisionMachineMgmt["Decision Machine Management<br/>update / get / get-all /<br/>remove / remove-all"]
+            DecisionMachineMgmt["Decision Machine Management<br/>update / get / get-all /<br/>remove / remove-all<br/>+ WASM modules: update / get-all / remove"]
             MaintenanceToggle["Maintenance Mode Toggle"]
             DnsEventEP["POST .../admin/dns/event<br/>(receives DNS event batches from the dns sidecar&#59;<br/>each batch marks the sidecar healthy for 5 min, read<br/>by decision machines as dnsSidecarHealthy)"]
         end

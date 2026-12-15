@@ -1154,6 +1154,19 @@ export type DecisionMachineArtifact = {
 };
 
 /**
+ * A WebAssembly module that decision machines can call. One per name; an
+ * upload under an existing name replaces it.
+ */
+export type DecisionMachineModule = {
+	name: string;
+	version: string;
+	sha256: string;
+	wasm: Uint8Array;
+	createdAt: Date;
+	updatedAt: Date;
+};
+
+/**
  * The baseline for one normalised URL inside a context — "what this page type
  * is expected to look like". Head hashes vary far more between page types
  * than between visitors, so a per-URL baseline is a much tighter comparison
