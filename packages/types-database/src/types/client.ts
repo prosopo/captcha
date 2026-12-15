@@ -499,34 +499,7 @@ export const UserSettingsSchema = new Schema({
 	assetOrigin: { type: String, required: false },
 	mode: { type: String, enum: Object.values(ModeEnum), required: false },
 	siteProfile: { type: Schema.Types.Mixed, required: false },
-	detectionRuleActions: {
-		type: new Schema(
-			{
-				webRtcCloudBehindResidential: {
-					type: String,
-					enum: Object.values(DetectionRuleAction),
-					required: false,
-				},
-				protectChallengeReferer: {
-					type: String,
-					enum: Object.values(DetectionRuleAction),
-					required: false,
-				},
-				fullPathReferer: {
-					type: String,
-					enum: Object.values(DetectionRuleAction),
-					required: false,
-				},
-				unmanagedWindowNoGpu: {
-					type: String,
-					enum: Object.values(DetectionRuleAction),
-					required: false,
-				},
-			},
-			{ _id: false },
-		),
-		required: false,
-	},
+	detectionRuleActions: { type: Schema.Types.Mixed, required: false },
 	clientUrl: { type: String, required: false },
 	datasetId: { type: String, required: false },
 });

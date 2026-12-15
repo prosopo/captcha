@@ -516,14 +516,13 @@ describe("UserSettingsSchema", () => {
 
 	it("keeps every detection rule action on write", () => {
 		const detectionRuleActions = {
-			webRtcCloudBehindResidential: "deny",
 			protectChallengeReferer: "challenge",
-			fullPathReferer: "challenge",
-			unmanagedWindowNoGpu: "off",
+			ruleA: "deny",
+			ruleB: [1, 2],
 		};
-		expect(
-			settings({ detectionRuleActions }).detectionRuleActions.toObject(),
-		).toEqual(detectionRuleActions);
+		expect(settings({ detectionRuleActions }).detectionRuleActions).toEqual(
+			detectionRuleActions,
+		);
 	});
 
 	it("keeps datasetId on write", () => {
