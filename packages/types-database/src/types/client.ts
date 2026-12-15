@@ -16,7 +16,6 @@ import {
 	CaptchaType,
 	DEFAULT_POW_CAPTCHA_SOLUTION_TIMEOUT,
 	DEFAULT_POW_CAPTCHA_VERIFIED_TIMEOUT,
-	DetectionRuleAction,
 	type IUserData,
 	type IUserSettings,
 	MAX_PAD_BYTES,
