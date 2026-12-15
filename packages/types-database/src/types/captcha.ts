@@ -33,7 +33,8 @@ import {
 // StoredSession is now the same as SessionRecord since we merged the schemas
 export type StoredSession = SessionRecord;
 
-export const StoredSessionRecordSchema: Schema = SessionRecordSchema.clone();
+export const StoredSessionRecordSchema: typeof SessionRecordSchema =
+	SessionRecordSchema.clone();
 StoredSessionRecordSchema.removeIndex({ token: 1 });
 
 const ONE_YEAR = 60 * 60 * 24 * 365;
