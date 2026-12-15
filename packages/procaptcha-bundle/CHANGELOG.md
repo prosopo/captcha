@@ -1,5 +1,24 @@
 # @prosopo/procaptcha-bundle
 
+## 4.9.0
+### Minor Changes
+
+- 7c8754d: Add a `region` widget option (`data-region="eu"`) that keeps a site's captcha traffic on provider nodes in one region.
+  
+  With `region: "eu"` the widget finds its provider through `eu.pronode.prosopo.io`, which only resolves to EU nodes, and a retry after an error picks only from providers the provider list marks as EU. If the list marks none, the retry goes back to the EU name rather than the whole network. The detector prefetch follows the same rule. Without the option nothing changes.
+
+### Patch Changes
+
+- Updated dependencies [cd7675f]
+- Updated dependencies [dab9014]
+- Updated dependencies [0d590bc]
+- Updated dependencies [555198b]
+- Updated dependencies [7c8754d]
+  - @prosopo/types@5.38.0
+  - @prosopo/procaptcha-common@2.24.0
+  - @prosopo/procaptcha-frictionless@2.26.20
+  - @prosopo/widget-skeleton@2.11.5
+
 ## 4.8.1
 ### Patch Changes
 

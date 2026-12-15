@@ -1,5 +1,19 @@
 # @prosopo/api
 
+## 4.12.0
+### Minor Changes
+
+- cd7675f: Decision machines can call WebAssembly modules uploaded through the admin API.
+
+### Patch Changes
+
+- Updated dependencies [cd7675f]
+- Updated dependencies [dab9014]
+- Updated dependencies [0d590bc]
+- Updated dependencies [555198b]
+- Updated dependencies [7c8754d]
+  - @prosopo/types@5.38.0
+
 ## 4.11.14
 ### Patch Changes
 
