@@ -425,77 +425,36 @@ describe("ClientSettingsSchema", () => {
 });
 
 describe("detectionRuleActions", () => {
-	it("accepts each action and leaves an unset rule unset", () => {
+	it("accepts each action for the challenge-page referer rule and leaves it unset by default", () => {
 		for (const action of Object.values(DetectionRuleAction)) {
 			expect(
 				parse({
 					...minimal,
-					detectionRuleActions: { webRtcCloudBehindResidential: action },
+					detectionRuleActions: { protectChallengeReferer: action },
 				}).detectionRuleActions,
-			).toEqual({ webRtcCloudBehindResidential: action });
+			).toEqual({ protectChallengeReferer: action });
 		}
 		expect(parse(minimal).detectionRuleActions).toBeUndefined();
 	});
 
-	it("rejects an unknown action", () => {
+	it("rejects an unknown action for the challenge-page referer rule", () => {
 		expect(() =>
 			parse({
 				...minimal,
-				detectionRuleActions: { webRtcCloudBehindResidential: "block" },
+				detectionRuleActions: { protectChallengeReferer: "block" },
 			}),
 		).toThrow();
 	});
-	it("sets the challenge-page referer rule on its own", () => {
+
+	it("keeps the keys it does not declare as they were sent", () => {
+		const detectionRuleActions: Record<string, unknown> = {
+			protectChallengeReferer: DetectionRuleAction.Shadow,
+			ruleA: DetectionRuleAction.Challenge,
+			ruleB: [1, 2],
+		};
 		expect(
-			parse({
-				...minimal,
-				detectionRuleActions: {
-					protectChallengeReferer: DetectionRuleAction.Challenge,
-				},
-			}).detectionRuleActions,
-		).toEqual({ protectChallengeReferer: DetectionRuleAction.Challenge });
-	});
-
-	it("accepts off, shadow and challenge for the full-path referer rule, never deny", () => {
-		for (const action of [
-			DetectionRuleAction.Off,
-			DetectionRuleAction.Shadow,
-			DetectionRuleAction.Challenge,
-		]) {
-			expect(
-				parse({ ...minimal, detectionRuleActions: { fullPathReferer: action } })
-					.detectionRuleActions,
-			).toEqual({ fullPathReferer: action });
-		}
-		expect(() =>
-			parse({
-				...minimal,
-				detectionRuleActions: { fullPathReferer: DetectionRuleAction.Deny },
-			}),
-		).toThrow();
-	});
-
-	it("accepts off, shadow and challenge for the unmanaged-window rule, never deny", () => {
-		for (const action of [
-			DetectionRuleAction.Off,
-			DetectionRuleAction.Shadow,
-			DetectionRuleAction.Challenge,
-		]) {
-			expect(
-				parse({
-					...minimal,
-					detectionRuleActions: { unmanagedWindowNoGpu: action },
-				}).detectionRuleActions,
-			).toEqual({ unmanagedWindowNoGpu: action });
-		}
-		expect(() =>
-			parse({
-				...minimal,
-				detectionRuleActions: {
-					unmanagedWindowNoGpu: DetectionRuleAction.Deny,
-				},
-			}),
-		).toThrow();
+			parse({ ...minimal, detectionRuleActions }).detectionRuleActions,
+		).toEqual(detectionRuleActions);
 	});
 });
 

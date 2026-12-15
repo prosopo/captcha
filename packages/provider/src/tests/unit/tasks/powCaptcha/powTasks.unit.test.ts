@@ -1537,11 +1537,11 @@ describe("PowCaptchaManager", () => {
 				sessionId,
 			};
 			const detectionRuleActions: DetectionRuleActions = {
-				webRtcCloudBehindResidential: DetectionRuleAction.Shadow,
+				ruleA: DetectionRuleAction.Shadow,
 			};
 			const decide = vi.fn().mockResolvedValue({
 				decision: DecisionMachineDecision.Allow,
-				shadowRules: ["webrtc-cloud-behind-residential"],
+				shadowRules: ["rule-a"],
 			});
 			vi.mocked(db.getPowCaptchaRecordByChallenge).mockResolvedValue(
 				challengeRecord as PoWCaptchaRecord,
@@ -1572,7 +1572,7 @@ describe("PowCaptchaManager", () => {
 					sessionId,
 					expect.objectContaining({
 						result: { status: CaptchaStatus.approved },
-						shadowRules: ["webrtc-cloud-behind-residential"],
+						shadowRules: ["rule-a"],
 					}),
 					true,
 				),

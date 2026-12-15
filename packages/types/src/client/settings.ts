@@ -972,19 +972,11 @@ export type NonDenyingDetectionRuleAction = output<
 	typeof NonDenyingDetectionRuleActionSchema
 >;
 
-export const FullPathRefererActionSchema = NonDenyingDetectionRuleActionSchema;
-
-export type FullPathRefererAction = output<typeof FullPathRefererActionSchema>;
-
-export const fullPathRefererActionDefault: FullPathRefererAction =
-	DetectionRuleAction.Off;
-
+// Per-rule actions and parameters for the decision machines, keyed by rule.
+// Only `protectChallengeReferer` is read here; the machines own the rest.
 export const DetectionRuleActionsSchema = object({
-	webRtcCloudBehindResidential: nativeEnum(DetectionRuleAction).optional(),
 	protectChallengeReferer: nativeEnum(DetectionRuleAction).optional(),
-	fullPathReferer: FullPathRefererActionSchema.optional(),
-	unmanagedWindowNoGpu: NonDenyingDetectionRuleActionSchema.optional(),
-});
+}).catchall(unknown());
 
 export type DetectionRuleActions = output<typeof DetectionRuleActionsSchema>;
 

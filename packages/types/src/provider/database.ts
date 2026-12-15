@@ -154,12 +154,6 @@ export const parseMongooseCompositeIpAddress = (
 	};
 };
 
-/**
- * Behavioural data as stored on a captcha record. The collectors are stored
- * unpacked: c1 (mouse moves), c2 (touches), c3 (clicks) and c4 (scroll) are
- * arrays of point objects with an epoch-ms `timestamp`. d is the device
- * capability, "mobile" or "desktop".
- */
 export interface BehavioralDataPacked {
 	c1: unknown[];
 	c2: unknown[];
