@@ -80,6 +80,7 @@ vi.mock("@prosopo/procaptcha-common", () => ({
 		provider: { url: "https://provider.test" },
 	})),
 	pickIpMode: vi.fn(() => undefined),
+	pickRegion: vi.fn(() => undefined),
 	resolveClientSessionId: vi.fn(
 		(clientSessionId?: string): string | undefined => clientSessionId,
 	),

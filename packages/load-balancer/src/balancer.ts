@@ -22,6 +22,9 @@ export interface HardcodedProvider {
 	url: string;
 	datasetId: string;
 	weight: number;
+	// Data-residency region the node is in, when the list says. Read by the
+	// region-held error fallback in `getRandomProviderFromList`.
+	region?: string;
 }
 
 /**
@@ -37,7 +40,8 @@ const parseHardcodedProvider = (value: unknown): HardcodedProvider => {
 		typeof entry.address !== "string" ||
 		typeof entry.url !== "string" ||
 		typeof entry.datasetId !== "string" ||
-		(entry.weight !== undefined && typeof entry.weight !== "number")
+		(entry.weight !== undefined && typeof entry.weight !== "number") ||
+		(entry.region !== undefined && typeof entry.region !== "string")
 	) {
 		// A plain Error, as before: zod threw an untranslated ZodError here,
 		// and a malformed provider list is a deployment fault rather than
@@ -53,6 +57,7 @@ const parseHardcodedProvider = (value: unknown): HardcodedProvider => {
 		datasetId: entry.datasetId,
 		// weight coerced to int 1-100
 		weight: Math.max(1, Math.min(100, Math.round(entry.weight ?? 1))),
+		...(typeof entry.region === "string" ? { region: entry.region } : {}),
 	};
 };
 

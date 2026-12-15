@@ -366,6 +366,11 @@ const PaletteSchema = object({
 
 const ShapeSchema = union([literal("rounded"), literal("square")]);
 
+// Data-residency region a site's captcha traffic is held to. Applies to
+// Prosopo's production network.
+export const ProviderRegionSchema = zEnum(["eu"]);
+export type ProviderRegion = zInfer<typeof ProviderRegionSchema>;
+
 export const ProcaptchaConfigSchema = ProsopoClientConfigSchema.and(
 	object({
 		theme: ThemeType.optional().default("light"),
@@ -380,6 +385,9 @@ export const ProcaptchaConfigSchema = ProsopoClientConfigSchema.and(
 		// dual-stack. `ipv4` wins if both are true.
 		ipv4: boolean().optional(),
 		ipv6: boolean().optional(),
+		// Keep provider selection, including the retry fallback, inside one
+		// region. Unset uses the whole network.
+		region: ProviderRegionSchema.optional(),
 		// Session id the site rendered this widget with, via `data-sessionid` or
 		// `renderOptions.sessionId`. Travels to the provider as
 		// `clientMetaData.clientSessionId` on solution submission so the verify

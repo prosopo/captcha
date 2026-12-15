@@ -12,7 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { EnvironmentTypes, RandomProvider } from "@prosopo/types";
+import type {
+	EnvironmentTypes,
+	ProviderRegion,
+	RandomProvider,
+} from "@prosopo/types";
 import { joinUrl, stripTrailingSlashes } from "@prosopo/util";
 import {
 	type HardcodedProvider,
@@ -36,6 +40,13 @@ const dnsEndpoints = (): Record<EnvironmentTypes, string> => ({
 	production: "https://pronode.prosopo.io",
 });
 
+// Per-region DNS endpoints. Each resolves only to provider nodes in that region,
+// so a widget held to a region cannot be pinned outside it. Production only:
+// the other environments have no regional names and keep their usual endpoint.
+const regionEndpoints: Record<ProviderRegion, string> = {
+	eu: "https://eu.pronode.prosopo.io",
+};
+
 // Apply the `ipv4.` / `ipv6.` DNS label to a hostname. The single-stack
 // sub-zones only resolve to A or AAAA records respectively, so this pins the
 // network path before TLS negotiation. Ansible provisions the matching certs
@@ -57,9 +68,13 @@ const applyIpModeToUrl = (url: string, ipMode?: IpMode): string => {
 // Cached, in-flight pin per (env, ipMode). Keyed so dual-stack and single-stack
 // callers maintain separate stickiness — they hit different /healthz endpoints
 // and shouldn't share each other's resolution.
-type CacheKey = `${EnvironmentTypes}|${IpMode | "dual"}`;
-const cacheKey = (env: EnvironmentTypes, ipMode?: IpMode): CacheKey =>
-	`${env}|${ipMode ?? "dual"}`;
+type CacheKey =
+	`${EnvironmentTypes}|${IpMode | "dual"}|${ProviderRegion | "global"}`;
+const cacheKey = (
+	env: EnvironmentTypes,
+	ipMode?: IpMode,
+	region?: ProviderRegion,
+): CacheKey => `${env}|${ipMode ?? "dual"}|${region ?? "global"}`;
 const pinPromiseCache: Map<CacheKey, Promise<string>> = new Map();
 
 // Healthz retry policy. Healthz is a prerequisite for pinning a session to a
@@ -98,7 +113,11 @@ const fetchPinnedHostWithRetry = (baseUrl: string): Promise<string> =>
 		maxDelayMs: healthzRetryMaxDelayMs,
 	});
 
-const resolveBaseUrl = (env: EnvironmentTypes): string => {
+const resolveBaseUrl = (
+	env: EnvironmentTypes,
+	region?: ProviderRegion,
+): string => {
+	if (region && env === "production") return regionEndpoints[region];
 	const endpoints = dnsEndpoints();
 	return endpoints[env] ?? endpoints.development;
 };
@@ -106,6 +125,7 @@ const resolveBaseUrl = (env: EnvironmentTypes): string => {
 const resolvePinnedUrl = async (
 	env: EnvironmentTypes,
 	ipMode?: IpMode,
+	region?: ProviderRegion,
 ): Promise<string> => {
 	// An overridden list needs no discovery: healthz exists to report which
 	// pronode the DNS layer picked, and an override already names the nodes.
@@ -122,12 +142,12 @@ const resolvePinnedUrl = async (
 	// The base for /healthz already carries the ipv4./ipv6. label when one is
 	// requested, so DNS keeps the discovery request on the same single-stack
 	// path as the captcha calls that follow.
-	const base = applyIpModeToUrl(resolveBaseUrl(env), ipMode);
+	const base = applyIpModeToUrl(resolveBaseUrl(env, region), ipMode);
 	// Development has no global hostname to /healthz against; use the
 	// hardcoded local URL.
 	if (env === "development") return base;
 
-	const key = cacheKey(env, ipMode);
+	const key = cacheKey(env, ipMode, region);
 	const cached = pinPromiseCache.get(key);
 	if (cached) return cached;
 
@@ -296,8 +316,9 @@ export const findProvider = async (
 export const getRandomActiveProvider = async (
 	env: EnvironmentTypes,
 	ipMode?: IpMode,
+	region?: ProviderRegion,
 ): Promise<RandomProvider> => {
-	const url = await resolvePinnedUrl(env, ipMode);
+	const url = await resolvePinnedUrl(env, ipMode, region);
 	return {
 		providerAccount: "dns-routed",
 		provider: { url },
@@ -337,17 +358,25 @@ const pickWeightedProvider = (
  * the pool when other providers remain. In development the list holds only the
  * single local provider, so this naturally degrades to retrying that provider.
  * `random` is injectable so tests can make the pick deterministic.
+ *
+ * With a `region`, only providers the list tags with that region are eligible.
+ * If none are, the pick goes back to the region's own DNS endpoint rather than
+ * widening to the whole list, so a retry can never leave the region.
  */
 export const getRandomProviderFromList = async (
 	env: EnvironmentTypes,
 	ipMode?: IpMode,
 	excludeUrl?: string,
 	random: () => number = Math.random,
+	region?: ProviderRegion,
 ): Promise<RandomProvider> => {
-	const providers = await getProviders(env);
+	const listed = await getProviders(env);
+	const providers = region
+		? listed.filter((provider) => provider.region === region)
+		: listed;
 	if (providers.length === 0) {
 		// Nothing to choose from — fall back to the DNS-routed endpoint.
-		return getRandomActiveProvider(env, ipMode);
+		return getRandomActiveProvider(env, ipMode, region);
 	}
 
 	// Only exclude the failed provider when at least one other remains, so we
@@ -362,7 +391,7 @@ export const getRandomProviderFromList = async (
 
 	const chosen = pickWeightedProvider(pool, random);
 	if (!chosen) {
-		return getRandomActiveProvider(env, ipMode);
+		return getRandomActiveProvider(env, ipMode, region);
 	}
 	return {
 		providerAccount: chosen.address,

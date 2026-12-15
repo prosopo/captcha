@@ -28,6 +28,7 @@ import {
 	getProcaptchaRandomActiveProvider,
 	getSimdReadingsForSubmit,
 	pickIpMode,
+	pickRegion,
 	providerRetry,
 	widgetRequestHeaders,
 } from "@prosopo/procaptcha-common";
@@ -259,6 +260,7 @@ export const Manager = (
 						currentConfig.defaultEnvironment,
 						pickIpMode(currentConfig),
 						{ attempt: state.attemptCount, excludeUrl: previousProviderUrl },
+						pickRegion(currentConfig),
 					);
 				}
 

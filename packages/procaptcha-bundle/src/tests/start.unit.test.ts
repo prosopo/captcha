@@ -34,6 +34,7 @@ vi.mock("@prosopo/procaptcha-common", () => ({
 	startPageBehaviourCapture: vi.fn(),
 	getWindowCallback: vi.fn(),
 	pickIpMode: vi.fn(() => undefined),
+	pickRegion: vi.fn(() => undefined),
 }));
 
 vi.mock("../util/widgetFactory.js", () => ({

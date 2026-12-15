@@ -24,6 +24,7 @@ import {
 	getSimdReadingsForSubmit,
 	handOffEscalation,
 	pickIpMode,
+	pickRegion,
 	providerRetry,
 	toCallbackError,
 	widgetRequestHeaders,
@@ -186,6 +187,7 @@ export function Manager(
 							currentConfig.defaultEnvironment,
 							pickIpMode(currentConfig),
 							{ attempt: state.attemptCount, excludeUrl: previousProviderUrl },
+							pickRegion(currentConfig),
 						);
 
 					const providerUrl = getRandomProviderResponse.provider.url;

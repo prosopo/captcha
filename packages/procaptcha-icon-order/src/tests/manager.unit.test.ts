@@ -29,6 +29,7 @@ import {
 	type ProcaptchaClientConfigInput,
 	type ProcaptchaEscalationHandler,
 	type ProcaptchaState,
+	type ProviderRegion,
 	type ProviderSelectRetryContext,
 	type RandomProvider,
 	decodeProcaptchaOutput,
@@ -125,6 +126,7 @@ const mocks = vi.hoisted(() => {
 				defaultEnvironment: EnvironmentTypes,
 				ipMode?: IpMode,
 				retryContext?: ProviderSelectRetryContext,
+				region?: ProviderRegion,
 			) => Promise<RandomProvider>
 		>();
 	const getSimdReadingsForSubmit =
@@ -364,6 +366,21 @@ describe("start: getting to a challenge", () => {
 			"production",
 			undefined,
 			{ attempt: 1, excludeUrl: undefined },
+			undefined,
+		);
+	});
+
+	test("passes the region through to selection", async () => {
+		const harness = build({
+			frictionlessState: frictionless({ provider: undefined }),
+			configInput: config({ region: "eu" }),
+		});
+		await harness.manager.start();
+		expect(mocks.getProcaptchaRandomActiveProvider).toHaveBeenCalledWith(
+			"production",
+			undefined,
+			expect.anything(),
+			"eu",
 		);
 	});
 
@@ -377,6 +394,7 @@ describe("start: getting to a challenge", () => {
 			"production",
 			undefined,
 			expect.objectContaining({ excludeUrl: PROVIDER_URL }),
+			undefined,
 		);
 	});
 

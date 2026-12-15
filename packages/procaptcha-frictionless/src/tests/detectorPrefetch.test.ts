@@ -14,7 +14,7 @@
 
 import type { ProviderApi } from "@prosopo/api";
 import { LANGUAGE_HEADER, widgetLanguageHeaders } from "@prosopo/locale";
-import type { EnvironmentTypes } from "@prosopo/types";
+import type { EnvironmentTypes, ProviderRegion } from "@prosopo/types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const assignDetectorBundle = vi.fn();
@@ -35,7 +35,12 @@ vi.mock("@prosopo/procaptcha-common", () => ({
 		siteLanguage: string | undefined,
 	): Record<string, string> => widgetLanguageHeaders(siteLanguage),
 	getProcaptchaRandomActiveProvider: (
-		...args: [EnvironmentTypes, string | undefined]
+		...args: [
+			EnvironmentTypes,
+			string | undefined,
+			undefined,
+			ProviderRegion | undefined,
+		]
 	) => getProcaptchaRandomActiveProvider(...args),
 }));
 
@@ -163,6 +168,35 @@ describe("detectorPrefetch", () => {
 		expect(takePrefetchedDetector(ENV, undefined, SITE_KEY)).toBeUndefined();
 		expect(takePrefetchedDetector(ENV, "ipv4", "other-key")).toBeUndefined();
 		expect(takePrefetchedDetector(ENV, "ipv4", SITE_KEY)).toBeDefined();
+	});
+
+	it("keys on region, so a widget held to a region never claims a global pin", () => {
+		getProcaptchaRandomActiveProvider.mockResolvedValue(provider);
+		assignDetectorBundle.mockResolvedValue({ useProviderBundle: true });
+
+		prefetchDetector(ENV, undefined, SITE_KEY);
+
+		expect(
+			takePrefetchedDetector(ENV, undefined, SITE_KEY, "eu"),
+		).toBeUndefined();
+		expect(takePrefetchedDetector(ENV, undefined, SITE_KEY)).toBeDefined();
+	});
+
+	it("resolves the provider within the region it was asked for", () => {
+		getProcaptchaRandomActiveProvider.mockResolvedValue(provider);
+		assignDetectorBundle.mockResolvedValue({ useProviderBundle: true });
+
+		prefetchDetector(ENV, undefined, SITE_KEY, undefined, undefined, "eu");
+
+		expect(getProcaptchaRandomActiveProvider).toHaveBeenCalledWith(
+			ENV,
+			undefined,
+			undefined,
+			"eu",
+		);
+		expect(
+			takePrefetchedDetector(ENV, undefined, SITE_KEY, "eu"),
+		).toBeDefined();
 	});
 
 	it("surfaces failure to the claimant without an unhandled rejection", async () => {
