@@ -25,6 +25,7 @@ import {
 	CaptchaDatabase,
 	interactiveRecordWrites,
 	toCentralRecord,
+	toCentralSession,
 } from "./captcha.js";
 
 /**
@@ -338,7 +339,7 @@ export class CentralDbStreamer {
 		const timestamp = this.getRecordTimestamp(record);
 		this.ensureConnected()
 			.then(() => {
-				const safeDoc = toCentralRecord(record);
+				const safeDoc = toCentralSession(record);
 				return this.db.tables.session.updateOne(
 					{ sessionId: safeDoc.sessionId },
 					{ $set: safeDoc },

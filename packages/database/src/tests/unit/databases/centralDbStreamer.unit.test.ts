@@ -459,6 +459,24 @@ describe("CentralDbStreamer", () => {
 			// Session has no lastUpdatedTimestamp, falls back to createdAt
 			expect(markStored).toHaveBeenCalledWith(record.createdAt);
 		});
+
+		it("does not send the token to central DB", async () => {
+			const record = {
+				sessionId: "session-with-token",
+				createdAt: new Date("2026-01-20T00:00:00Z"),
+				token: "tokenA",
+			} as unknown as StoredSession;
+
+			streamer.streamSessionRecord(record);
+			await flush();
+
+			const [, update] = mockSessionUpdateOne.mock.calls[0] as [
+				unknown,
+				{ $set: Record<string, unknown> },
+			];
+			expect(update.$set).not.toHaveProperty("token");
+			expect(update.$set.sessionId).toBe("session-with-token");
+		});
 	});
 
 	describe("connection management", () => {
