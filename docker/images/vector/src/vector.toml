@@ -6,15 +6,13 @@
 # The pipeline consists of:
 # 1. Sources: Collect logs from Docker containers and events
 # 2. Transforms: Process and format the collected data
-# 3. Sinks: Forward processed data to OpenObserve instances
+# 3. Sinks: Forward processed data to OpenObserve
 #
 # Environment Variables Required:
 # - OO_HOST: Host identifier for the machine
 # - NODE_ENV: Environment (staging, production, etc.)
-# - OO_USERNAME: OpenObserve authentication username
-# - OO_PASSWORD: OpenObserve authentication password
-# - OO2_USERNAME: Secondary OpenObserve authentication username
-# - OO2_PASSWORD: Secondary OpenObserve authentication password
+# - OO2_USERNAME: OpenObserve authentication username
+# - OO2_PASSWORD: OpenObserve authentication password
 # - MONGO_INITDB_ROOT_USERNAME: MongoDB root username
 # - MONGO_INITDB_ROOT_PASSWORD: MongoDB root password
 
@@ -22,9 +20,8 @@
 # CONFIGURATION NOTES
 # =============================================================================
 #
-# Both OpenObserve instances (oo, oo2) are best effort: no sink may block the
-# pipeline, so every buffer is bounded and drops new events when full. One
-# instance being down never stalls delivery to the other.
+# OpenObserve delivery is best effort: no sink may block the pipeline, so
+# every buffer is bounded and drops new events when full.
 #
 # Rate Limiting: 10 requests per second per sink to avoid overwhelming the API
 # Batch: sent every 15s, or sooner at 5MB (logs) / 10k events (metrics). At
@@ -89,44 +86,7 @@ output.source_type=.source_type
 .=output
 '''
 
-# Sink: Forward provider logs to primary OpenObserve instance (oo.prosopo.io)
-# Configuration includes authentication, batching, rate limiting, and buffering
-[sinks.oo_provider]
-type = "http"
-inputs = ["provider_format"]
-uri = "https://oo.prosopo.io/api/dev_organization_29569_u24VnjrjN7XrP35/${NODE_ENV:?err}_provider_node/_json"
-method = "post"
-compression = "gzip"
-
-[sinks.oo_provider.auth]
-strategy = "basic"
-user = "${OO_USERNAME:?err}"
-password = "${OO_PASSWORD:?err}"
-
-[sinks.oo_provider.encoding]
-codec = "json"
-timestamp_format = "rfc3339"
-
-[sinks.oo_provider.healthcheck]
-enabled = true
-
-[sinks.oo_provider.batch]
-timeout_secs = 15
-max_bytes = 5000000
-
-[sinks.oo_provider.request]
-rate_limit_duration_secs = 1
-rate_limit_num = 10
-retry_initial_backoff_secs = 1
-retry_max_duration_secs = 60
-
-[sinks.oo_provider.buffer]
-type = "disk"
-max_size = 268435488
-when_full = "drop_newest"
-
-# Sink: Forward provider logs to secondary OpenObserve instance (oo2.prosopo.io)
-# Backup/fallback logging destination for redundancy
+# Sink: Forward provider logs to OpenObserve
 [sinks.oo2_provider]
 type = "http"
 inputs = ["provider_format"]
@@ -200,40 +160,6 @@ output.source_type=.source_type
 .=output
 '''
 
-[sinks.oo_runner]
-type = "http"
-inputs = ["runner_format"]
-uri = "https://oo.prosopo.io/api/dev_organization_29569_u24VnjrjN7XrP35/${NODE_ENV:?err}_jobrunner_node/_json"
-method = "post"
-compression = "gzip"
-
-[sinks.oo_runner.auth]
-strategy = "basic"
-user = "${OO_USERNAME:?err}"
-password = "${OO_PASSWORD:?err}"
-
-[sinks.oo_runner.encoding]
-codec = "json"
-timestamp_format = "rfc3339"
-
-[sinks.oo_runner.healthcheck]
-enabled = true
-
-[sinks.oo_runner.batch]
-timeout_secs = 15
-max_bytes = 5000000
-
-[sinks.oo_runner.request]
-rate_limit_duration_secs = 1
-rate_limit_num = 10
-retry_initial_backoff_secs = 1
-retry_max_duration_secs = 60
-
-[sinks.oo_runner.buffer]
-type = "disk"
-max_size = 268435488
-when_full = "drop_newest"
-
 [sinks.oo2_runner]
 type = "http"
 inputs = ["runner_format"]
@@ -295,40 +221,6 @@ output.stream=.stream
 output.source_type=.source_type
 .=output
 '''
-
-[sinks.oo_orchestrator]
-type = "http"
-inputs = ["orchestrator_format"]
-uri = "https://oo.prosopo.io/api/dev_organization_29569_u24VnjrjN7XrP35/${NODE_ENV:?err}_orchestrator_node/_json"
-method = "post"
-compression = "gzip"
-
-[sinks.oo_orchestrator.auth]
-strategy = "basic"
-user = "${OO_USERNAME:?err}"
-password = "${OO_PASSWORD:?err}"
-
-[sinks.oo_orchestrator.encoding]
-codec = "json"
-timestamp_format = "rfc3339"
-
-[sinks.oo_orchestrator.healthcheck]
-enabled = true
-
-[sinks.oo_orchestrator.batch]
-timeout_secs = 15
-max_bytes = 5000000
-
-[sinks.oo_orchestrator.request]
-rate_limit_duration_secs = 1
-rate_limit_num = 10
-retry_initial_backoff_secs = 1
-retry_max_duration_secs = 60
-
-[sinks.oo_orchestrator.buffer]
-type = "disk"
-max_size = 268435488
-when_full = "drop_newest"
 
 [sinks.oo2_orchestrator]
 type = "http"
@@ -396,44 +288,7 @@ output.source_type=.source_type
 .=output
 '''
 
-# Sink: Forward mongo logs to primary OpenObserve instance (oo.prosopo.io)
-# Configuration includes authentication, batching, rate limiting, and buffering
-[sinks.oo_mongo]
-type = "http"
-inputs = ["mongo_format"]
-uri = "https://oo.prosopo.io/api/dev_organization_29569_u24VnjrjN7XrP35/${NODE_ENV:?err}_provider_mongo/_json"
-method = "post"
-compression = "gzip"
-
-[sinks.oo_mongo.auth]
-strategy = "basic"
-user = "${OO_USERNAME:?err}"
-password = "${OO_PASSWORD:?err}"
-
-[sinks.oo_mongo.encoding]
-codec = "json"
-timestamp_format = "rfc3339"
-
-[sinks.oo_mongo.healthcheck]
-enabled = true
-
-[sinks.oo_mongo.batch]
-timeout_secs = 15
-max_bytes = 5000000
-
-[sinks.oo_mongo.request]
-rate_limit_duration_secs = 1
-rate_limit_num = 10
-retry_initial_backoff_secs = 1
-retry_max_duration_secs = 60
-
-[sinks.oo_mongo.buffer]
-type = "disk"
-max_size = 268435488
-when_full = "drop_newest"
-
-# Sink: Forward mongo logs to secondary OpenObserve instance (oo2.prosopo.io)
-# Backup/fallback logging destination for redundancy
+# Sink: Forward mongo logs to OpenObserve
 [sinks.oo2_mongo]
 type = "http"
 inputs = ["mongo_format"]
@@ -517,42 +372,7 @@ output.name=.Actor.Attributes.name
 .=output
 '''
 
-# Sink: Forward Docker events to primary OpenObserve instance
-[sinks.oo_docker]
-type = "http"
-inputs = ["docker_format"]
-uri = "https://oo.prosopo.io/api/dev_organization_29569_u24VnjrjN7XrP35/${NODE_ENV:?err}_provider_docker/_json"
-method = "post"
-compression = "gzip"
-
-[sinks.oo_docker.auth]
-strategy = "basic"
-user = "${OO_USERNAME:?err}"
-password = "${OO_PASSWORD:?err}"
-
-[sinks.oo_docker.encoding]
-codec = "json"
-timestamp_format = "rfc3339"
-
-[sinks.oo_docker.healthcheck]
-enabled = true
-
-[sinks.oo_docker.batch]
-timeout_secs = 15
-max_bytes = 5000000
-
-[sinks.oo_docker.request]
-rate_limit_duration_secs = 1
-rate_limit_num = 10
-retry_initial_backoff_secs = 1
-retry_max_duration_secs = 60
-
-[sinks.oo_docker.buffer]
-type = "memory"
-max_events = 10000
-when_full = "drop_newest"
-
-# Sink: Forward Docker events to secondary OpenObserve instance
+# Sink: Forward Docker events to OpenObserve
 [sinks.oo2_docker]
 type = "http"
 inputs = ["docker_format"]
@@ -621,42 +441,7 @@ output.request_id = get(.resp_headers, ["X-Request-Id"])[0] ?? null
 .=output
 '''
 
-# Sink: Forward Caddy logs to primary OpenObserve instance
-[sinks.oo_caddy]
-type = "http"
-inputs = ["caddy_format"]
-uri = "https://oo.prosopo.io/api/dev_organization_29569_u24VnjrjN7XrP35/${NODE_ENV:?err}_provider_caddy/_json"
-method = "post"
-compression = "gzip"
-
-[sinks.oo_caddy.auth]
-strategy = "basic"
-user = "${OO_USERNAME:?err}"
-password = "${OO_PASSWORD:?err}"
-
-[sinks.oo_caddy.encoding]
-codec = "json"
-timestamp_format = "rfc3339"
-
-[sinks.oo_caddy.healthcheck]
-enabled = true
-
-[sinks.oo_caddy.batch]
-timeout_secs = 15
-max_bytes = 5000000
-
-[sinks.oo_caddy.request]
-rate_limit_duration_secs = 1
-rate_limit_num = 10
-retry_initial_backoff_secs = 1
-retry_max_duration_secs = 60
-
-[sinks.oo_caddy.buffer]
-type = "disk"
-max_size = 268435488
-when_full = "drop_newest"
-
-# Sink: Forward Caddy logs to secondary OpenObserve instance
+# Sink: Forward Caddy logs to OpenObserve
 [sinks.oo2_caddy]
 type = "http"
 inputs = ["caddy_format"]
@@ -708,42 +493,7 @@ source = '''
 .host=get_env_var!("OO_HOST")
 '''
 
-# Sink: Forward Vector logs to primary OpenObserve instance
-[sinks.oo_vector]
-type = "http"
-inputs = ["vector_format"]
-uri = "https://oo.prosopo.io/api/dev_organization_29569_u24VnjrjN7XrP35/${NODE_ENV:?err}_provider_vector/_json"
-method = "post"
-compression = "gzip"
-
-[sinks.oo_vector.auth]
-strategy = "basic"
-user = "${OO_USERNAME:?err}"
-password = "${OO_PASSWORD:?err}"
-
-[sinks.oo_vector.encoding]
-codec = "json"
-timestamp_format = "rfc3339"
-
-[sinks.oo_vector.healthcheck]
-enabled = true
-
-[sinks.oo_vector.batch]
-timeout_secs = 15
-max_bytes = 5000000
-
-[sinks.oo_vector.request]
-rate_limit_duration_secs = 1
-rate_limit_num = 10
-retry_initial_backoff_secs = 1
-retry_max_duration_secs = 60
-
-[sinks.oo_vector.buffer]
-type = "memory"
-max_events = 10000
-when_full = "drop_newest"
-
-# Sink: Forward Vector logs to secondary OpenObserve instance
+# Sink: Forward Vector logs to OpenObserve
 [sinks.oo2_vector]
 type = "http"
 inputs = ["vector_format"]
@@ -827,42 +577,7 @@ ts_str = string(match.day) + " " + string(match.mon) + " " + string(match.year) 
 .host=get_env_var!("OO_HOST")
 '''
 
-# Sink: Forward Redis logs to primary OpenObserve instance
-[sinks.oo_redis]
-type = "http"
-inputs = ["redis_format"]
-uri = "https://oo.prosopo.io/api/dev_organization_29569_u24VnjrjN7XrP35/${NODE_ENV:?err}_provider_redis/_json"
-method = "post"
-compression = "gzip"
-
-[sinks.oo_redis.auth]
-strategy = "basic"
-user = "${OO_USERNAME:?err}"
-password = "${OO_PASSWORD:?err}"
-
-[sinks.oo_redis.encoding]
-codec = "json"
-timestamp_format = "rfc3339"
-
-[sinks.oo_redis.healthcheck]
-enabled = true
-
-[sinks.oo_redis.batch]
-timeout_secs = 15
-max_bytes = 5000000
-
-[sinks.oo_redis.request]
-rate_limit_duration_secs = 1
-rate_limit_num = 10
-retry_initial_backoff_secs = 1
-retry_max_duration_secs = 60
-
-[sinks.oo_redis.buffer]
-type = "memory"
-max_events = 10000
-when_full = "drop_newest"
-
-# Sink: Forward Redis logs to secondary OpenObserve instance
+# Sink: Forward Redis logs to OpenObserve
 [sinks.oo2_redis]
 type = "http"
 inputs = ["redis_format"]
@@ -1061,38 +776,7 @@ source = '''
 # METRICS SINKS
 # =============================================================================
 
-# Sink: Forward all metrics to primary OpenObserve instance
-# Uses Prometheus Remote Write protocol for efficient metric transmission
-[sinks.oo_metrics]
-type = "prometheus_remote_write"
-inputs = ["host_metrics_format", "vector_metrics_format", "cadvisor_metrics_format", "mongodb_metrics_format", "redis_metrics_format", "caddy_metrics_format"]
-endpoint = "https://oo.prosopo.io/api/dev_organization_29569_u24VnjrjN7XrP35/prometheus/api/v1/write"
-
-[sinks.oo_metrics.auth]
-strategy = "basic"
-user = "${OO_USERNAME:?err}"
-password = "${OO_PASSWORD:?err}"
-
-[sinks.oo_metrics.healthcheck]
-enabled = false
-
-[sinks.oo_metrics.batch]
-timeout_secs = 15
-max_events = 10000
-
-[sinks.oo_metrics.request]
-rate_limit_duration_secs = 1
-rate_limit_num = 10
-retry_initial_backoff_secs = 1
-retry_max_duration_secs = 60
-
-[sinks.oo_metrics.buffer]
-type = "memory"
-max_events = 10000
-when_full = "drop_newest"
-
-# Sink: Forward all metrics to secondary OpenObserve instance
-# Backup destination for metrics redundancy and disaster recovery
+# Sink: Forward all metrics to OpenObserve
 [sinks.oo2_metrics]
 type = "prometheus_remote_write"
 inputs = ["host_metrics_format", "vector_metrics_format", "cadvisor_metrics_format", "mongodb_metrics_format", "redis_metrics_format", "caddy_metrics_format"]

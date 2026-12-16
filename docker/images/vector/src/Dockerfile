@@ -6,7 +6,7 @@
 # (behind --dangerously-allow-env-var-interpolation), so under 0.57 every
 # ${VAR} in vector.toml below is sent verbatim: the sink URI becomes the
 # literal `${NODE_ENV:?err}_provider_node` stream and basic auth puts
-# `${OO_USERNAME:?err}` in the Authorization header, so every write 401s.
+# `${OO2_USERNAME:?err}` in the Authorization header, so every write 401s.
 # Vector still starts and reports healthchecks passing, so the only symptom is
 # that nothing reaches OpenObserve. The floating tag meant a rebuild alone was
 # enough to trigger it. 0.55 interpolates by default and fails loudly on an
