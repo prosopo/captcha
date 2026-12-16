@@ -24,9 +24,9 @@ export { ProviderDatabase } from "./provider.js";
 export * from "./spamEmailDomains.js";
 export * from "./submitDetectorData.js";
 export const Databases = {
-	[DatabaseTypes.Values.mongo]: MongoDatabase,
-	[DatabaseTypes.Values.provider]: ProviderDatabase,
-	[DatabaseTypes.Values.client]: ClientDatabase,
-	[DatabaseTypes.Values.captcha]: CaptchaDatabase,
-	[DatabaseTypes.Values.mongoMemory]: MongoMemoryDatabase,
+	[DatabaseTypes.enum.mongo]: MongoDatabase,
+	[DatabaseTypes.enum.provider]: ProviderDatabase,
+	[DatabaseTypes.enum.client]: ClientDatabase,
+	[DatabaseTypes.enum.captcha]: CaptchaDatabase,
+	[DatabaseTypes.enum.mongoMemory]: MongoMemoryDatabase,
 };

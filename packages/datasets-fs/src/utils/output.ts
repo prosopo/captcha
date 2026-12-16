@@ -15,7 +15,7 @@ import { boolean, object, string, type infer as zInfer } from "zod";
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-import { CliCommand } from "../cli/cliCommand.js";
+import { type CliArgs, CliCommand } from "../cli/cliCommand.js";
 
 export const OutputArgsSchema = object({
 	output: string(),
@@ -54,7 +54,7 @@ export class OutputCliCommand<
 		});
 	}
 
-	public override async _check(args: OutputArgs) {
+	public override async _check(args: CliArgs<T>) {
 		this.logger.debug(() => ({ msg: "Output _check" }));
 		await super._check(args);
 
@@ -73,7 +73,7 @@ export class OutputCliCommand<
 		}
 	}
 
-	public override async _run(args: OutputArgs) {
+	public override async _run(args: CliArgs<T>) {
 		this.logger.debug(() => ({ msg: "Output run" }));
 		await super._run(args);
 		if (args.overwrite && this.outputExists()) {

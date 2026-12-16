@@ -17,7 +17,9 @@ import { kebabCase } from "@prosopo/util";
 import type { Options } from "yargs";
 import type * as z from "zod";
 
-export abstract class CliCommand<T extends z.ZodTypeAny> {
+export type CliArgs<T extends z.ZodType> = T["_zod"]["output"];
+
+export abstract class CliCommand<T extends z.ZodType> {
 	logger = getLogger("info", "datasets-fs:cli");
 
 	// get the options for the CLI
@@ -32,7 +34,7 @@ export abstract class CliCommand<T extends z.ZodTypeAny> {
 
 	// parse args using the schema
 	// use this when you have an args object but not sure if it's in the right format / contains the correct fields, e.g. args from cmdline
-	public async parse(args: unknown): Promise<z.infer<T>> {
+	public async parse(args: unknown): Promise<CliArgs<T>> {
 		const argsSchema = this.getArgSchema();
 		const parsed = await argsSchema.parse(args);
 		this.logger.debug(() => ({ data: { parsed }, msg: "parsed args:" }));
@@ -40,17 +42,17 @@ export abstract class CliCommand<T extends z.ZodTypeAny> {
 	}
 
 	// run any checks before the main run function. This function should have no side effects, i.e. not write to disk. It's purely for conducting checks / setting up
-	public async _check(args: z.infer<T>) {
+	public async _check(args: CliArgs<T>) {
 		this.logger.debug(() => ({ msg: "runChecks", args }));
 	}
 
 	// the main run function. This should be the function that does the work
-	public async _run(args: z.infer<T>) {
+	public async _run(args: CliArgs<T>) {
 		this.logger.debug(() => ({ msg: "run", args }));
 	}
 
 	// exec is a public facing function that should be called by the CLI. It will run the preRun, run, and postRun functions in order
-	public async exec(args: z.infer<T>) {
+	public async exec(args: CliArgs<T>) {
 		this.logger.debug(() => ({ msg: "exec", args }));
 		// run any checks
 		await this._check(args);
@@ -65,4 +67,4 @@ export abstract class CliCommand<T extends z.ZodTypeAny> {
 	public abstract getDescription(): string;
 }
 
-export type CliCommandAny = CliCommand<z.ZodTypeAny>;
+export type CliCommandAny = CliCommand<z.ZodType>;

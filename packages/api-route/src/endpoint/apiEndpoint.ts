@@ -16,10 +16,14 @@ import type { Logger } from "@prosopo/logger";
 import type { ZodType, z } from "zod";
 import type { ApiEndpointResponse } from "./apiEndpointResponse.js";
 
+type ProcessRequestParams<T extends ZodType | undefined> = T extends ZodType
+	? [args: z.infer<T>, logger?: Logger]
+	: [logger?: Logger];
+
 interface ApiEndpoint<T extends ZodType | undefined> {
-	processRequest: T extends ZodType
-		? (args: z.infer<T>, logger?: Logger) => Promise<ApiEndpointResponse>
-		: (logger?: Logger) => Promise<ApiEndpointResponse>;
+	processRequest(
+		...params: ProcessRequestParams<T>
+	): Promise<ApiEndpointResponse>;
 
 	getRequestArgsSchema(): T;
 }

@@ -15,7 +15,6 @@
 import { parseBigInt } from "@prosopo/util";
 import {
 	type ZodType,
-	type ZodTypeDef,
 	any,
 	array,
 	bigint,
@@ -367,7 +366,7 @@ const CaptchaResultSchema = object({
 		.optional()
 		.transform((v) => v as ResultReason | undefined),
 	error: string().optional(),
-}) satisfies ZodType<CaptchaResult, ZodTypeDef, unknown>;
+}) satisfies ZodType<CaptchaResult>;
 
 // Zod schema for BehavioralDataPacked
 const BehavioralDataPackedSchema = object({
@@ -381,12 +380,12 @@ const BehavioralDataPackedSchema = object({
 export const StoredCaptchaMetadataSchema = object({
 	email: string().optional(),
 	emailNormalised: string().optional(),
-}) satisfies ZodType<StoredCaptchaMetadata, ZodTypeDef, unknown>;
+}) satisfies ZodType<StoredCaptchaMetadata>;
 
 export const ClientMetaDataDbSchema = object({
 	hp: string().optional(),
 	clientSessionId: string().optional(),
-}) satisfies ZodType<ClientMetaData, ZodTypeDef, unknown>;
+}) satisfies ZodType<ClientMetaData>;
 
 export const UserCommitmentSchema = object({
 	userAccount: string(),
@@ -436,7 +435,7 @@ export const UserCommitmentSchema = object({
 	labelledBy: string().optional(),
 	labelledAt: date().optional(),
 	fingerprintSummary: FingerprintSummarySchema.optional(),
-}) satisfies ZodType<UserCommitment, ZodTypeDef, unknown>;
+}) satisfies ZodType<UserCommitment>;
 
 // Zod schema for ScoreComponents
 export const ScoreComponentsSchema = object({
@@ -692,7 +691,7 @@ export const SessionSchema = object({
 	webrtc: WebRtcSignalSchema.optional(),
 	// See Session.webBotAuthAgent.
 	webBotAuthAgent: string().optional(),
-}) satisfies ZodType<Session, ZodTypeDef, unknown>;
+}) satisfies ZodType<Session>;
 
 // Session now includes all frictionless token fields
 /** What a solve's behavioural payload says about the input device. */
@@ -972,7 +971,7 @@ export const PoWCaptchaStoredSchema = object({
 	labelReason: string().optional(),
 	labelledBy: string().optional(),
 	labelledAt: date().optional(),
-}) satisfies ZodType<PoWCaptchaStored, ZodTypeDef, unknown>;
+}) satisfies ZodType<PoWCaptchaStored>;
 
 export type PendingImageCaptchaRequest = {
 	dappAccount: string;
