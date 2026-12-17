@@ -35,6 +35,7 @@ import {
 	type IPAddress,
 	type IPInfoResponse,
 	type ImageVerificationResponse,
+	type InputBatch,
 	type PendingImageCaptchaRequest,
 	type ProsopoCaptchaCountConfigSchemaOutput,
 	type RequestHeaders,
@@ -43,6 +44,7 @@ import {
 	SimdReadingsStage,
 	type UserCommitment,
 	isBlockingCaptchaResult,
+	isInputBatch,
 } from "@prosopo/types";
 import { describeMatchedRule } from "@prosopo/user-access-policy";
 import { at, extractData } from "@prosopo/util";
@@ -431,6 +433,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 
 			// Process behavioral data if provided
 			let behavioralDataPacked: BehavioralDataPacked | undefined;
+			let input: InputBatch | undefined;
 			let deviceCapability: string | undefined;
 			if (behavioralData) {
 				try {
@@ -462,6 +465,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 						};
 
 						deviceCapability = decryptedData.deviceCapability;
+						if (isInputBatch(decryptedData.input)) input = decryptedData.input;
 					}
 				} catch (error) {
 					this.logger?.error(() => ({
@@ -495,6 +499,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 				threshold: pendingRecord.threshold,
 				deadlineTimestamp: pendingRecord.deadlineTimestamp,
 				...(behavioralDataPacked && { behavioralDataPacked }),
+				...(input && { input }),
 				...(deviceCapability && { deviceCapability }),
 				...(storedClientMetaData && {
 					clientMetaData: storedClientMetaData,
@@ -594,6 +599,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 								userAccount,
 								solvedType: CaptchaType.image,
 								behavioralDataPacked,
+								input,
 							},
 						})
 					: undefined;
@@ -1255,6 +1261,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 				headers: solution.headers,
 				captchaType: CaptchaType.image,
 				behavioralDataPacked: solution.behavioralDataPacked,
+				...(solution.input && { input: solution.input }),
 				deviceCapability: solution.deviceCapability,
 				countryCode: solution.ipInfo?.isValid
 					? solution.ipInfo.countryCode

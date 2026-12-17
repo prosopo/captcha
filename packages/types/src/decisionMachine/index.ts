@@ -32,6 +32,7 @@ import {
 } from "../client/settings.js";
 import type { Tier } from "../client/user.js";
 import type { ModeEnum } from "../config/mode.js";
+import type { InputBatch } from "../procaptcha/inputBatch.js";
 import type {
 	AudioEvent,
 	IconClick,
@@ -147,6 +148,8 @@ export type DecisionMachineInput = {
 	headers: Record<string, string | string[] | undefined>;
 	captchaType?: ChallengeCaptchaType;
 	behavioralDataPacked?: DecisionMachineBehavioralDataPacked;
+	/** The solve's input as one batch, when the widget sent one. */
+	input?: InputBatch;
 	deviceCapability?: string;
 	countryCode?: string;
 	// Full ipinfo payload. `countryCode` is kept as a separate top-level
@@ -425,6 +428,8 @@ export interface RoutingMachineRawSignals {
 	userAgent: string;
 	ja4?: string;
 	behavioralDataPacked?: DecisionMachineBehavioralDataPacked;
+	/** The solve's input as one batch, when the widget sent one. */
+	input?: InputBatch;
 	fingerprintProof?: string;
 	// The verified proof above, reduced to the fields a rule can use: the
 	// commitment root, the disclosed values, and the device bucket. Present

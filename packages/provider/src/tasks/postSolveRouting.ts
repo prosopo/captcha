@@ -18,6 +18,7 @@ import {
 	type CaptchaSolutionEscalation,
 	CaptchaStatus,
 	type CaptchaType,
+	type InputBatch,
 	ResultReason,
 	type RoutingMachineBaseline,
 	type RoutingMachineOutput,
@@ -104,6 +105,7 @@ export interface PostSolveSubject {
 	// the baseline only for audio, which is judged on its session's type.
 	solvedType: CaptchaType;
 	behavioralDataPacked?: BehavioralDataPacked;
+	input?: InputBatch;
 }
 
 /**
@@ -137,7 +139,7 @@ export const runPostSolveRouting = async ({
 		const baseline = postSolve.baselineFor(sessionRecord);
 		if (!baseline) return undefined;
 		const { context } = postSolve;
-		const { behavioralDataPacked } = subject;
+		const { behavioralDataPacked, input } = subject;
 		const device = deriveDevice({
 			...context.device,
 			webView: sessionRecord.webView,
@@ -161,6 +163,7 @@ export const runPostSolveRouting = async ({
 					...sessionRoutingSignals(sessionRecord),
 					...postSolve.raw,
 					...(behavioralDataPacked && { behavioralDataPacked }),
+					...(input && { input }),
 					...(behavioralDataPacked?.d && {
 						deviceCapability: behavioralDataPacked.d,
 					}),

@@ -702,6 +702,87 @@ describe("PuzzleCaptchaManager", () => {
 			).toBe(true);
 		});
 
+		it.each([
+			[
+				"stores the input batch beside c1–c4",
+				{
+					v: 2,
+					movements: [
+						{ x: 10, y: 20, t: 100, dx: [], dy: [], dt: [], pk: 0, sr: 0 },
+					],
+					events: [{ x: 15, y: 25, t: 200, e: "mousedown0", b: 0 }],
+				},
+				true,
+			],
+			[
+				"stores no input batch that is not one",
+				{ v: 1, movements: "junk", events: [] },
+				false,
+			],
+		])("%s", async (_label: string, input: unknown, stored: boolean) => {
+			const a = buildArgs();
+			vi.mocked(db.getPuzzleCaptchaRecordByChallenge).mockResolvedValue(
+				asPuzzleRecord({
+					challenge: a.challenge,
+					dappAccount: a.dappAccount,
+					userAccount: a.userAccount,
+					targetX: 100,
+					targetY: 100,
+					tolerance: 15,
+					ipAddress: getCompositeIpAddress(a.ipAddress),
+					result: { status: CaptchaStatus.pending },
+					sessionId: "session-1",
+				}),
+			);
+			vi.mocked(verifyRecency).mockImplementation(() => true);
+			vi.mocked(validatePuzzleSolution).mockReturnValue(true);
+			vi.spyOn(
+				puzzleCaptchaManager,
+				"resolveBundleBySessionId",
+			).mockResolvedValue({
+				key: "test-key",
+				innerConfig: {},
+			} as unknown as Awaited<
+				ReturnType<typeof puzzleCaptchaManager.resolveBundleBySessionId>
+			>);
+			vi.spyOn(puzzleCaptchaManager, "decryptBehavioralData").mockResolvedValue(
+				{
+					collector1: [{ x: 10, y: 20, timestamp: 100 }],
+					collector2: [],
+					collector3: [{ x: 15, y: 25, timestamp: 200 }],
+					collector4: [],
+					deviceCapability: "desktop",
+					input,
+				} as unknown as Awaited<
+					ReturnType<typeof puzzleCaptchaManager.decryptBehavioralData>
+				>,
+			);
+
+			await puzzleCaptchaManager.verifyPuzzleCaptchaSolution({
+				challenge: a.challenge,
+				providerChallengeSignature: a.providerSignature,
+				finalX: 102,
+				finalY: 101,
+				puzzleEvents: [{ x: 5, y: 5, t: 5 }],
+				timeout: 1000,
+				userTimestampSignature: a.userSignature,
+				ipAddress: a.ipAddress,
+				behavioralData: "encrypted-blob",
+			});
+
+			const patches = vi
+				.mocked(db.updatePuzzleCaptchaRecord)
+				.mock.calls.filter(([challenge]) => challenge === a.challenge)
+				.map(([, patch]) => patch);
+			expect(
+				patches.some((patch) => patch.behavioralDataPacked !== undefined),
+			).toBe(true);
+			expect(patches.some((patch) => patch.input !== undefined)).toBe(stored);
+			if (stored) {
+				expect(patches.find((patch) => patch.input)?.input).toEqual(input);
+			}
+		});
+
 		// Regression: puzzleEvents must persist even when a behavioural payload
 		// was sent but decryption returns null (e.g. resolveBundleBySessionId
 		// can't find the bundleId promoted onto the session record). The old

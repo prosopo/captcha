@@ -43,7 +43,7 @@
 		"@types/node": "22.10.2",
 		"del-cli": "6.0.0",
 		"typescript": "5.6.2",
-		"vite": "8.1.6",
+		"vite": "8.1.7",
 		"vitest": "5.0.4"
 	},
 	"author": "PROSOPO LIMITED <info@prosopo.io>",

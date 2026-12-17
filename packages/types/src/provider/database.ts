@@ -20,6 +20,7 @@ import {
 	array,
 	bigint,
 	boolean,
+	custom,
 	date,
 	literal,
 	nativeEnum,
@@ -57,6 +58,7 @@ import type {
 	DecisionMachineRuntime,
 	DecisionMachineScope,
 } from "../decisionMachine/index.js";
+import { type InputBatch, isInputBatch } from "../procaptcha/inputBatch.js";
 import type {
 	AudioEvent,
 	IconClick,
@@ -326,6 +328,8 @@ export interface StoredCaptcha {
 	// Current behavioral data storage format (packed)
 	deviceCapability?: string;
 	behavioralDataPacked?: BehavioralDataPacked;
+	/** The solve's input as one batch. Stored beside c1–c4 while their readers move to it. */
+	input?: InputBatch;
 	// Internal ML labelling, written by superadmins via the audit page. Not part
 	// of the captcha verification flow; used to build supervised training sets.
 	// See `CaptchaLabel`.
@@ -368,6 +372,8 @@ const CaptchaResultSchema = object({
 		.transform((v) => v as ResultReason | undefined),
 	error: string().optional(),
 }) satisfies ZodType<CaptchaResult, ZodTypeDef, unknown>;
+
+const InputBatchSchema = custom<InputBatch>(isInputBatch);
 
 // Zod schema for BehavioralDataPacked
 const BehavioralDataPackedSchema = object({
@@ -430,6 +436,7 @@ export const UserCommitmentSchema = object({
 	// Behavioral data fields
 	deviceCapability: string().optional(),
 	behavioralDataPacked: BehavioralDataPackedSchema.optional(),
+	input: InputBatchSchema.optional(),
 	// Internal ML labelling (see StoredCaptcha.label)
 	label: CaptchaLabelSchema.optional(),
 	labelReason: string().optional(),
@@ -967,6 +974,7 @@ export const PoWCaptchaStoredSchema = object({
 	clickEvents: array(object({}).catchall(any())).optional(),
 	deviceCapability: string().optional(),
 	behavioralDataPacked: BehavioralDataPackedSchema.optional(),
+	input: InputBatchSchema.optional(),
 	// Internal ML labelling (see StoredCaptcha.label)
 	label: CaptchaLabelSchema.optional(),
 	labelReason: string().optional(),

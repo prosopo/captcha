@@ -1014,6 +1014,7 @@ export class ProviderDatabase
 						ipInfo: 1,
 						deviceCapability: 1,
 						behavioralDataPacked: 1,
+						input: 1,
 						serverChecked: 1,
 						userSubmitted: 1,
 						coords: 1,
@@ -1461,6 +1462,7 @@ export class ProviderDatabase
 						ipInfo: 1,
 						deviceCapability: 1,
 						behavioralDataPacked: 1,
+						input: 1,
 						serverChecked: 1,
 						userSubmitted: 1,
 						coords: 1,
@@ -2991,6 +2993,7 @@ export class ProviderDatabase
 		headers: 1,
 		ipInfo: 1,
 		behavioralDataPacked: 1,
+		input: 1,
 		deviceCapability: 1,
 		coords: 1,
 		// Read by `verifyImageCaptchaSolution` for the client-session
