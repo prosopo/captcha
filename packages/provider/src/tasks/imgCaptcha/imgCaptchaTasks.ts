@@ -72,6 +72,7 @@ import {
 	toStoredClientMetaData,
 } from "../../utils/clientMetaData.js";
 import { deriveTrafficPolicies } from "../../utils/devicePlatform.js";
+import { storedBehaviour } from "../../utils/storedBehaviour.js";
 import {
 	CaptchaManager,
 	type CaptchaManagerDeps,
@@ -498,8 +499,9 @@ export class ImgCaptchaManager extends CaptchaManager {
 				requestHash: pendingRecord[ApiParams.requestHash],
 				threshold: pendingRecord.threshold,
 				deadlineTimestamp: pendingRecord.deadlineTimestamp,
-				...(behavioralDataPacked && { behavioralDataPacked }),
-				...(input && { input }),
+				...(input
+					? { input }
+					: behavioralDataPacked && { behavioralDataPacked }),
 				...(deviceCapability && { deviceCapability }),
 				...(storedClientMetaData && {
 					clientMetaData: storedClientMetaData,
@@ -1260,7 +1262,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 				captchaResult: "passed",
 				headers: solution.headers,
 				captchaType: CaptchaType.image,
-				behavioralDataPacked: solution.behavioralDataPacked,
+				behavioralDataPacked: storedBehaviour(solution, sessionRecord),
 				...(solution.input && { input: solution.input }),
 				deviceCapability: solution.deviceCapability,
 				countryCode: solution.ipInfo?.isValid

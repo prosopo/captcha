@@ -30,6 +30,7 @@ import type { NextFunction, Request, Response } from "express";
 import type { AugmentedRequest } from "../../express.js";
 import { Tasks } from "../../tasks/tasks.js";
 import type { DeviceVerdict } from "../../utils/devicePlatform.js";
+import { storedBehaviour } from "../../utils/storedBehaviour.js";
 import { getMaintenanceMode } from "../admin/apiToggleMaintenanceModeEndpoint.js";
 import { forceAlwaysPass } from "../alwaysPass.js";
 import type { RawTlsSignals } from "../rawTlsSignalsMiddleware.js";
@@ -283,7 +284,7 @@ export const buildEscalation = async ({
 			sessionId: powRecord.sessionId,
 			dappAccount: powRecord.dappAccount,
 			captchaType: CaptchaType.pow,
-			behavioralDataPacked: powRecord.behavioralDataPacked,
+			behavioralDataPacked: storedBehaviour(powRecord),
 			fingerprintSummary: powRecord.fingerprintSummary,
 		},
 		device: result.device,

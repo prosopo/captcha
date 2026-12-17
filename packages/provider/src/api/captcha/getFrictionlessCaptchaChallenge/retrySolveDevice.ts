@@ -20,6 +20,7 @@ import {
 import type { IProviderDatabase } from "@prosopo/types-database";
 import { getIpAddressFromComposite } from "../../../compositeIpAddress.js";
 import { solveDeviceSignals } from "../../../utils/devicePlatform.js";
+import { storedBehaviour } from "../../../utils/storedBehaviour.js";
 
 export interface RetryRequest {
 	/** The challenge of the failed puzzle, as the client reported it. */
@@ -99,7 +100,7 @@ export const resolveRetrySolveDevice = async (
 		return undefined;
 	}
 
-	const solveDevice = solveDeviceSignals(record.behavioralDataPacked);
+	const solveDevice = solveDeviceSignals(storedBehaviour(record));
 	if (!solveDevice) return undefined;
 
 	// Checked before claiming, so a request that fails the checks above cannot
