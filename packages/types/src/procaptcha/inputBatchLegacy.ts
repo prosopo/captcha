@@ -77,9 +77,20 @@ const TOUCH_TYPES: Readonly<Record<string, TouchEventPoint["eventType"]>> = {
 	touchcancel: "touchcancel",
 };
 
-/** `mousedown0` → `mousedown`; the button is its own field. */
+/** `mousedown0` → `["mousedown", "0"]`: the name and the button it ends with. */
+const splitButton = (name: string): [string, string] => {
+	let end = name.length;
+	while (
+		end > 0 &&
+		name.charCodeAt(end - 1) >= 48 &&
+		name.charCodeAt(end - 1) <= 57
+	)
+		end -= 1;
+	return [name.slice(0, end), name.slice(end)];
+};
+
 const pressType = (name: string): ClickEventPoint["eventType"] | undefined =>
-	PRESS_TYPES[name.replace(/\d+$/, "")];
+	PRESS_TYPES[splitButton(name)[0]];
 
 const latest = <T>(points: T[], limit: number): T[] =>
 	points.length > limit ? points.slice(points.length - limit) : points;
@@ -115,7 +126,7 @@ const pressesOf = (events: BatchEvent[]): ClickEventPoint[] => {
 			y: event.y,
 			timestamp: event.t,
 			eventType,
-			button: event.b ?? Number(event.e.match(/\d+$/)?.[0] ?? 0),
+			button: event.b ?? Number(splitButton(event.e)[1] || 0),
 			...(event.tgt !== undefined && { targetElement: event.tgt }),
 			ctrlKey: (modifiers & MODIFIER_CTRL) !== 0,
 			shiftKey: (modifiers & MODIFIER_SHIFT) !== 0,
