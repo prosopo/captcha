@@ -1,5 +1,22 @@
 # @prosopo/database
 
+## 4.8.1
+### Patch Changes
+
+- 262ec41: Central session records no longer store the session token, and the central session schema no longer declares a token index.
+- a7b2c42: The spam email domain sync can now run against any store with a small read/write interface (`syncSpamEmailDomains` and `SpamEmailDomainSyncStore`), and the Mongo read and write it uses are exported (`readSpamEmailDomains`, `writeSpamEmailDomainChanges`), as are the default allowlist URLs (`SPAM_EMAIL_DOMAINS_DEFAULT_ALLOWLIST_URLS`).
+- 9aca715: Store a solve's input batch beside its behavioural data.
+  
+  The behaviour decoder can now return the solve's input as one batch (`InputBatch`: pointer, touch and scroll paths, and discrete events). When it does, the provider stores it as `input` on the PoW, image and interactive captcha records, next to `behavioralDataPacked`, and passes it to the decision machines and post-solve routing. A decoder result without one, or with something that is not a batch, is stored as before.
+- Updated dependencies [262ec41]
+- Updated dependencies [a7b2c42]
+- Updated dependencies [f5d1c3d]
+- Updated dependencies [9aca715]
+  - @prosopo/types-database@5.26.0
+  - @prosopo/types@5.39.0
+  - @prosopo/common@3.3.2
+  - @prosopo/user-access-policy@3.17.18
+
 ## 4.8.0
 ### Minor Changes
 
