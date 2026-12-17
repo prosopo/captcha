@@ -46,3 +46,4 @@ export {
 	persistDetectorBundlePool,
 } from "./tasks/detection/bundlePool.js";
 export { decodeOpenPayload } from "./tasks/detection/openPayload.js";
+export * from "./decisionMachine.js";

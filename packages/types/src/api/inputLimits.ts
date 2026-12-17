@@ -33,8 +33,14 @@ export const INPUT_LIMITS = {
 	URL: 2048,
 	/** General short freetext. Default for `boundedString` / `safeText`. */
 	TEXT: 16384,
-	/** Longer freetext: messages, descriptions, decision-machine source. */
+	/** Longer freetext: messages, descriptions. */
 	LONG_TEXT: 65536,
+	/**
+	 * A JavaScript decision machine's compiled source. Every stored machine
+	 * comes back in one admin listing, so this bounds that response as well as
+	 * the upload.
+	 */
+	DECISION_MACHINE_SOURCE: 65536,
 	/** Tokens, signatures, base64 payloads, simd readings. */
 	TOKEN: 131072,
 	/**
@@ -45,7 +51,7 @@ export const INPUT_LIMITS = {
 	 */
 	BEHAVIOURAL_DATA: 524288,
 	/**
-	 * A base64 WebAssembly module for decision machines (about 750 KB once
+	 * A base64 WebAssembly module or `wasm` decision machine (about 750 KB once
 	 * decoded). It has to fit inside the provider's 1 MB request body.
 	 */
 	WASM_MODULE: 1_000_000,

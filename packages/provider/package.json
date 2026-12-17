@@ -104,6 +104,10 @@
 			"types": "./dist/types/index.d.ts",
 			"import": "./dist/esm/index.js",
 			"require": "./dist/cjs/index.cjs"
+		},
+		"./decisionMachine": {
+			"types": "./dist/types/decisionMachine.d.ts",
+			"import": "./dist/esm/decisionMachine.js"
 		}
 	}
 }

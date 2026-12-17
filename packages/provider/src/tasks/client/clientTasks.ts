@@ -22,7 +22,7 @@ import {
 	type DecisionMachineKind,
 	type DecisionMachineLanguage,
 	type DecisionMachineModuleSummary,
-	type DecisionMachineRuntime,
+	DecisionMachineRuntime,
 	DecisionMachineScope,
 	type IUserSettings,
 	type ProsopoConfigOutput,
@@ -46,6 +46,7 @@ import {
 	invalidateAllDecisionMachineArtifactCaches,
 	invalidateDecisionMachineScriptCache,
 } from "../decisionMachine/decisionMachineRunner.js";
+import { wasmMachineProblem } from "../decisionMachine/wasmMachine.js";
 
 /**
  * How far back the sweep looks for interactive captcha records the streamer
@@ -575,6 +576,20 @@ export class ClientTaskManager {
 		kind?: DecisionMachineKind;
 		updatedAt: string;
 	}> {
+		if (runtime === DecisionMachineRuntime.Wasm) {
+			const problem = wasmMachineProblem(
+				new Uint8Array(Buffer.from(source, "base64")),
+				kind,
+			);
+			if (problem !== undefined) {
+				throw new ProsopoError({
+					code: "INVALID_REQUEST",
+					errorSite: "PROV-105",
+					message: "BadRequest",
+					context: { scope, dappAccount, message: problem },
+				});
+			}
+		}
 		const now = new Date();
 		await this.providerDB.upsertDecisionMachineArtifact({
 			scope,

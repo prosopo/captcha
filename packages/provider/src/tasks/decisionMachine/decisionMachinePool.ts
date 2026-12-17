@@ -14,6 +14,7 @@
 
 import { Worker } from "node:worker_threads";
 import { getLogger } from "@prosopo/logger";
+import type { WasmMachineRef } from "./wasmMachine.js";
 
 // Machines are uploaded code and run synchronously. A timer on
 // the main thread can never interrupt them, so a slow machine used to hold up
@@ -40,12 +41,16 @@ const numberFromEnv = (name: string, fallback: number): number => {
 // dm_alloc(len), dm_evaluate(ptr, len) returning (ptr << 32 | len) of its
 // output, dm_free(ptr, len) and optionally dm_version(). After a trap its
 // memory can't be trusted, so the instance is rebuilt.
+//
+// \`wasm\` machines are delivered once per worker, already memory-capped, and
+// called through the ABI in wasmMachine.ts.
 const WORKER_SOURCE = `
 import { createHash } from "node:crypto";
 import vm from "node:vm";
 import { parentPort, workerData } from "node:worker_threads";
 
 const machines = new Map();
+const wasmMachines = new Map();
 const modules = new Map();
 let available = new Map();
 const reported = new Set();
@@ -117,6 +122,42 @@ const callModule = (name, input, minVersion) => {
 	}
 };
 
+const addWasmMachine = ({ sha256, bytes }) => {
+	try {
+		const compiled = new WebAssembly.Module(bytes);
+		if (WebAssembly.Module.imports(compiled).length > 0) {
+			throw new Error("wasm machine must not import anything");
+		}
+		const entryPoints = new Set(
+			WebAssembly.Module.exports(compiled)
+				.filter((entry) => entry.kind === "function")
+				.map((entry) => entry.name),
+		);
+		wasmMachines.set(sha256, { compiled, entryPoints });
+	} catch (err) {
+		wasmMachines.set(sha256, { error: errorMessage(err) });
+	}
+};
+
+const runWasm = (sha256, names, input) => {
+	const machine = wasmMachines.get(sha256);
+	if (!machine) throw new Error("wasm machine not loaded");
+	if (machine.error) throw new Error(machine.error);
+	const name = names.find((candidate) => machine.entryPoints.has(candidate));
+	if (!name) return undefined;
+	const { exports } = new WebAssembly.Instance(machine.compiled, {});
+	const bytes = encoder.encode(JSON.stringify(input));
+	const inPtr = exports.dm_alloc(bytes.length) >>> 0;
+	new Uint8Array(exports.memory.buffer, inPtr, bytes.length).set(bytes);
+	const packed = BigInt.asUintN(64, BigInt(exports[name](inPtr, bytes.length)));
+	const outPtr = Number(packed >> 32n);
+	const outLen = Number(packed & 0xffffffffn);
+	const output = decoder.decode(
+		new Uint8Array(exports.memory.buffer, outPtr, outLen),
+	);
+	return { name, fn: () => JSON.parse(output) };
+};
+
 const useModules = (refs) => {
 	const wanted = new Map(refs);
 	for (const name of modules.keys()) {
@@ -168,21 +209,29 @@ const find = ({ exported, exportsObj }, names) => {
 parentPort.on("message", async (msg) => {
 	if (msg.clear) {
 		machines.clear();
+		wasmMachines.clear();
 		return;
 	}
 	if (msg.module) {
 		addModule(msg.module);
 		return;
 	}
-	const { id, source, exportNames, input, modules: refs } = msg;
+	if (msg.wasmMachine) {
+		addWasmMachine(msg.wasmMachine);
+		return;
+	}
+	const { id, source, wasm, exportNames, input, modules: refs } = msg;
 	useModules(refs);
 	try {
-		const named = find(load(source), exportNames);
+		const loaded = wasm === undefined ? load(source) : undefined;
+		const started = performance.now();
+		const named = loaded
+			? find(loaded, exportNames)
+			: runWasm(wasm, exportNames, input);
 		if (!named) {
 			parentPort.postMessage({ id, ok: true, found: false });
 			return;
 		}
-		const started = performance.now();
 		const result = await named.fn(input);
 		parentPort.postMessage({
 			id,
@@ -208,14 +257,20 @@ export interface DecisionMachineModuleRef {
 	wasm: Uint8Array;
 }
 
-export interface DecisionMachineRun {
-	source: string;
+interface DecisionMachineRunBase {
 	exportNames: string[];
 	input: unknown;
 	timeoutMs: number;
 	loadTimeoutMs: number;
 	modules?: DecisionMachineModuleRef[];
 }
+
+/** A JS machine's source, or a loaded `wasm` machine. */
+export type DecisionMachineCode =
+	| { source: string; wasm?: undefined }
+	| { wasm: WasmMachineRef; source?: undefined };
+
+export type DecisionMachineRun = DecisionMachineRunBase & DecisionMachineCode;
 
 export type DecisionMachineRunResult =
 	| { found: false }
@@ -253,6 +308,7 @@ let idle: Worker[] = [];
 const queue: Job[] = [];
 const running = new Map<Worker, Job>();
 const delivered = new Map<Worker, Map<string, string>>();
+const deliveredWasm = new Map<Worker, Set<string>>();
 const loggedModuleErrors = new Set<string>();
 
 const deliverModules = (
@@ -269,6 +325,17 @@ const deliverModules = (
 		worker.postMessage({ module: { name, sha256, wasm } });
 		known.set(name, sha256);
 	}
+};
+
+const deliverWasmMachine = (worker: Worker, machine: WasmMachineRef): void => {
+	let known = deliveredWasm.get(worker);
+	if (!known) {
+		known = new Set();
+		deliveredWasm.set(worker, known);
+	}
+	if (known.has(machine.sha256)) return;
+	worker.postMessage({ wasmMachine: machine });
+	known.add(machine.sha256);
 };
 
 const logModuleError = ({ name, sha256, message }: ModuleError): void => {
@@ -297,12 +364,14 @@ const dispatch = (): void => {
 		}
 		job.worker = worker;
 		running.set(worker, job);
-		const { source, exportNames, input, modules = [] } = job.run;
+		const { source, wasm, exportNames, input, modules = [] } = job.run;
 		try {
 			deliverModules(worker, modules);
+			if (wasm) deliverWasmMachine(worker, wasm);
 			worker.postMessage({
 				id: job.id,
 				source,
+				wasm: wasm?.sha256,
 				exportNames,
 				input,
 				modules: modules.map(({ name, sha256 }) => [name, sha256]),
@@ -341,6 +410,7 @@ const replaceWorker = (worker: Worker): void => {
 	workers = workers.filter((candidate) => candidate !== worker);
 	idle = idle.filter((candidate) => candidate !== worker);
 	delivered.delete(worker);
+	deliveredWasm.delete(worker);
 	workers.push(spawn());
 	dispatch();
 };
@@ -430,6 +500,7 @@ export const runDecisionMachine = (
 /** Drop compiled sandboxes, so a deleted machine's memory is released. */
 export const clearDecisionMachineWorkers = (): void => {
 	for (const worker of workers) worker.postMessage({ clear: true });
+	deliveredWasm.clear();
 };
 
 /** Test seam, and a clean shutdown path. */
@@ -438,5 +509,6 @@ export const shutdownDecisionMachinePool = async (): Promise<void> => {
 	workers = [];
 	idle = [];
 	delivered.clear();
+	deliveredWasm.clear();
 	await Promise.all(current.map((worker) => worker.terminate()));
 };

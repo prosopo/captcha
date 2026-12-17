@@ -12,12 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 import { describe, expect, it } from "vitest";
+import { INPUT_LIMITS } from "../api/inputLimits.js";
 import { ApiParams } from "../api/params.js";
 import { InputMethod } from "../datasets/captcha.js";
+import {
+	DecisionMachineRuntime,
+	DecisionMachineScope,
+} from "../decisionMachine/index.js";
 import {
 	CaptchaSolutionBody,
 	type ProviderDetails,
 	ReplaceDetectorPoolBody,
+	UpdateDecisionMachineBody,
 	providerDetailsSchema,
 } from "./api.js";
 
@@ -120,5 +126,54 @@ describe("ReplaceDetectorPoolBody", () => {
 		});
 
 		expect(result.success).toBe(true);
+	});
+});
+
+describe("UpdateDecisionMachineBody source", () => {
+	const body = (runtime: DecisionMachineRuntime, source: string) => ({
+		[ApiParams.decisionMachineScope]: DecisionMachineScope.Global,
+		[ApiParams.decisionMachineRuntime]: runtime,
+		[ApiParams.decisionMachineSource]: source,
+	});
+	const accepts = (runtime: DecisionMachineRuntime, source: string): boolean =>
+		UpdateDecisionMachineBody.safeParse(body(runtime, source)).success;
+
+	it("holds JavaScript source to the decision machine source limit", () => {
+		const atLimit = "x".repeat(INPUT_LIMITS.DECISION_MACHINE_SOURCE);
+		expect(accepts(DecisionMachineRuntime.Node, atLimit)).toBe(true);
+		expect(accepts(DecisionMachineRuntime.Node, `${atLimit}x`)).toBe(false);
+	});
+
+	it("allows a wasm module up to the module limit, base64 only", () => {
+		const large = "A".repeat(INPUT_LIMITS.WASM_MODULE);
+		expect(accepts(DecisionMachineRuntime.Wasm, large)).toBe(true);
+		expect(accepts(DecisionMachineRuntime.Wasm, `${large}A`)).toBe(false);
+		expect(accepts(DecisionMachineRuntime.Wasm, "")).toBe(false);
+		expect(accepts(DecisionMachineRuntime.Wasm, "module.exports = 1")).toBe(
+			false,
+		);
+	});
+
+	it("reports the source field as the problem", () => {
+		const parsed = UpdateDecisionMachineBody.safeParse(
+			body(DecisionMachineRuntime.Wasm, "not base64!"),
+		);
+		expect(parsed.success).toBe(false);
+		expect(parsed.error?.issues[0]?.path).toEqual([
+			ApiParams.decisionMachineSource,
+		]);
+	});
+});
+
+describe("providerDetailsSchema decision machine runtimes", () => {
+	it("keeps a runtime this version does not know", () => {
+		expect(
+			providerDetailsSchema.parse({
+				version: "1.0.0",
+				message: "Provider online",
+				redis: [],
+				decisionMachineRuntimes: ["node", "wasm", "future"],
+			}).decisionMachineRuntimes,
+		).toEqual(["node", "wasm", "future"]);
 	});
 });

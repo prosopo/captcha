@@ -18,6 +18,7 @@ import type { ProviderEnvironment } from "@prosopo/env";
 import { type ProviderDetails, PublicApiPaths } from "@prosopo/types";
 import { version } from "@prosopo/util";
 import express, { type Router } from "express";
+import { SUPPORTED_DECISION_MACHINE_RUNTIMES } from "../tasks/decisionMachine/decisionMachineRunner.js";
 import { assetDocumentRouter } from "./assetDocument.js";
 import { createExternalStoreCompletedAtReader } from "./externalStoreStatus.js";
 import { getHealthzGeoRouter } from "./healthzGeo.js";
@@ -119,6 +120,7 @@ export function publicRouter(env: ProviderEnvironment): Router {
 						),
 					},
 				],
+				decisionMachineRuntimes: [...SUPPORTED_DECISION_MACHINE_RUNTIMES],
 				...(env.config.mongoCaptchaUri && {
 					externalStoreCompletedAt: await readExternalStoreCompletedAt(),
 				}),
