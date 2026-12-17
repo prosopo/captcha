@@ -341,6 +341,8 @@ export const PoWCaptchaRecordSchema = new Schema<PoWCaptchaRecord>({
 		},
 		required: false,
 	},
+	// The solve's input as one batch. Stored beside c1–c4 while their readers move to it.
+	input: { type: Schema.Types.Mixed, required: false },
 	providerSignature: { type: String, required: true },
 	fingerprintSummary: fingerprintSummaryField,
 	// Internal ML labelling applied by superadmins via the audit page.
@@ -487,6 +489,8 @@ const interactiveCaptchaRecordFields = {
 		},
 		required: false,
 	},
+	// The solve's input as one batch. Stored beside c1–c4 while their readers move to it.
+	input: { type: Schema.Types.Mixed, required: false },
 	providerSignature: { type: String, required: true },
 };
 
@@ -755,6 +759,8 @@ export const UserCommitmentRecordSchema = new Schema<UserCommitmentRecord>({
 		},
 		required: false,
 	},
+	// The solve's input as one batch. Stored beside c1–c4 while their readers move to it.
+	input: { type: Schema.Types.Mixed, required: false },
 	// Internal ML labelling applied by superadmins via the audit page.
 	label: { type: String, enum: Object.values(CaptchaLabel), required: false },
 	labelReason: { type: String, required: false },

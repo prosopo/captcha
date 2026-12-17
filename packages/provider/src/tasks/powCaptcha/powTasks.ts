@@ -33,6 +33,7 @@ import {
 	type FingerprintSummaryStored,
 	FrictionlessReason,
 	type IPAddress,
+	type InputBatch,
 	POW_SEPARATOR,
 	type PoWCaptcha,
 	type PoWChallengeId,
@@ -44,6 +45,7 @@ import {
 	SimdReadingsStage,
 	type Tier,
 	isBlockingCaptchaResult,
+	isInputBatch,
 } from "@prosopo/types";
 import type { PoWCaptchaRecord } from "@prosopo/types-database";
 import { describeMatchedRule } from "@prosopo/user-access-policy";
@@ -403,6 +405,7 @@ export class PowCaptchaManager extends CaptchaManager {
 		let decryptedBehavioralDataPacked:
 			| DecisionMachineBehavioralDataPacked
 			| undefined;
+		let decryptedInput: InputBatch | undefined;
 		// Both payloads were encrypted by this session's detector pool bundle, so
 		// they share one bundle lookup and decode together — see
 		// decodeSubmissionPayloads.
@@ -445,8 +448,14 @@ export class PowCaptchaManager extends CaptchaManager {
 					behavioralUpdates = {
 						behavioralDataPacked: packedData,
 						deviceCapability: decryptedData.deviceCapability,
+						...(isInputBatch(decryptedData.input) && {
+							input: decryptedData.input,
+						}),
 					};
 					decryptedBehavioralDataPacked = packedData;
+					decryptedInput = isInputBatch(decryptedData.input)
+						? decryptedData.input
+						: undefined;
 				}
 			} catch (error) {
 				this.logger?.error(() => ({
@@ -561,6 +570,7 @@ export class PowCaptchaManager extends CaptchaManager {
 					challengeRecord,
 					challengeSplit,
 					behavioralDataPacked: decryptedBehavioralDataPacked,
+					input: decryptedInput,
 					coords,
 				})
 			: undefined;
@@ -596,14 +606,20 @@ export class PowCaptchaManager extends CaptchaManager {
 		challengeRecord: PoWCaptchaRecord;
 		challengeSplit: string[];
 		behavioralDataPacked?: DecisionMachineBehavioralDataPacked;
+		input?: InputBatch;
 		coords?: [number, number][][];
 	}): Promise<
 		{ routingOutput?: RoutingMachineOutput; device: DeviceVerdict } | undefined
 	> {
 		if (!this.postPowContext) return undefined;
 
-		const { challengeRecord, challengeSplit, behavioralDataPacked, coords } =
-			args;
+		const {
+			challengeRecord,
+			challengeSplit,
+			behavioralDataPacked,
+			input,
+			coords,
+		} = args;
 
 		if (!challengeRecord.sessionId) {
 			this.logger.debug(() => ({
@@ -654,6 +670,7 @@ export class PowCaptchaManager extends CaptchaManager {
 			raw: {
 				...this.postPowContext.raw,
 				...(behavioralDataPacked && { behavioralDataPacked }),
+				...(input && { input }),
 				coordsAllZero: isCoordsAllZero(coords),
 				...(coords && { coords }),
 				// SIMD readings are decrypted and attached to the session above
@@ -1099,6 +1116,7 @@ export class PowCaptchaManager extends CaptchaManager {
 					headers: challengeRecord.headers,
 					captchaType: CaptchaType.pow,
 					behavioralDataPacked: challengeRecord.behavioralDataPacked,
+					...(challengeRecord.input && { input: challengeRecord.input }),
 					deviceCapability: challengeRecord.deviceCapability,
 					countryCode: challengeRecord.ipInfo?.isValid
 						? challengeRecord.ipInfo.countryCode

@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { InputBatch } from "@prosopo/types";
+
 export interface BehavioralDataResult {
 	collector1: Array<Record<string, unknown>>;
 	collector2: Array<Record<string, unknown>>;
@@ -21,6 +23,8 @@ export interface BehavioralDataResult {
 	timestamp: number;
 	/** Detector data taken when the behaviour data was packed, at submit. */
 	l?: Record<string, unknown>;
+	/** The solve's input as one batch, from widgets that send one; c1–c4 are then worked out from it. */
+	input?: InputBatch;
 }
 
 export default function decryptBehavioralData(

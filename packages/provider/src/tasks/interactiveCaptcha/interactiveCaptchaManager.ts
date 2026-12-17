@@ -27,6 +27,7 @@ import {
 	DecisionMachineDecision,
 	type DecisionMachineInput,
 	type IPAddress,
+	type InputBatch,
 	type InteractiveCaptchaStored,
 	POW_SEPARATOR,
 	type PoWChallengeId,
@@ -35,6 +36,7 @@ import {
 	type Session,
 	SimdReadingsStage,
 	isBlockingCaptchaResult,
+	isInputBatch,
 	resolveVerifiedTimeout,
 } from "@prosopo/types";
 import type { ProviderEnvironment } from "@prosopo/types-env";
@@ -92,6 +94,7 @@ export type InteractiveCaptchaRecordUpdate = Partial<
 		| "providedIp"
 		| "metadata"
 		| "behavioralDataPacked"
+		| "input"
 		| "deviceCapability"
 		| "clientMetaData"
 	>
@@ -345,6 +348,7 @@ export abstract class InteractiveCaptchaManager<
 		);
 
 		let behavioralDataPacked: BehavioralDataPacked | undefined;
+		let input: InputBatch | undefined;
 		if (behavioralData) {
 			try {
 				const decryptedData = decodedPayloads.behavioural;
@@ -373,8 +377,11 @@ export abstract class InteractiveCaptchaManager<
 						d: decryptedData.deviceCapability,
 					};
 
+					if (isInputBatch(decryptedData.input)) input = decryptedData.input;
+
 					await this.updateRecord(challenge, {
 						behavioralDataPacked,
+						...(input && { input }),
 						deviceCapability: decryptedData.deviceCapability,
 					});
 				}
@@ -421,6 +428,7 @@ export abstract class InteractiveCaptchaManager<
 							userAccount: challengeRecord.userAccount,
 							solvedType: this.captchaType,
 							behavioralDataPacked,
+							input,
 						},
 					})
 				: undefined;
@@ -914,6 +922,7 @@ export abstract class InteractiveCaptchaManager<
 				headers: challengeRecord.headers,
 				captchaType: this.captchaType,
 				behavioralDataPacked: challengeRecord.behavioralDataPacked,
+				...(challengeRecord.input && { input: challengeRecord.input }),
 				deviceCapability: challengeRecord.deviceCapability,
 				countryCode: challengeRecord.ipInfo?.isValid
 					? challengeRecord.ipInfo.countryCode
