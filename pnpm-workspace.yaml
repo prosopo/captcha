@@ -26,6 +26,10 @@ overrides:
   # GHSA-ghv9-86vm-4v8m
   "cross-spawn@<6.0.7": 6.0.10
   "cross-spawn@>=7.0.0 <7.1.0": 7.1.2
+  # GHSA-p4f5-76q4-ffq7: a network-exposed vite dev server allows remote code
+  # execution. Critical in both majors the workspace resolves.
+  "vite@<6.4.6": 6.4.6
+  "vite@>=8.0.0 <8.1.7": 8.1.7
 
 allowBuilds:
   "@biomejs/biome": true
