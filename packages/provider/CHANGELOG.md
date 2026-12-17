@@ -1,5 +1,36 @@
 # @prosopo/provider
 
+## 5.39.0
+### Minor Changes
+
+- f5d1c3d: A solve that sends its input as a batch stores only the batch, no longer the c1–c4 behavioural streams beside it. Wherever the provider hands a stored solve to code that reads c1–c4 (decision machines, post-PoW escalation, puzzle retries), it works them out from the batch with the new `legacyCollectors` in `@prosopo/types`. Solves stored before the batch keep their c1–c4 and are read as before.
+- 9aca715: Store a solve's input batch beside its behavioural data.
+  
+  The behaviour decoder can now return the solve's input as one batch (`InputBatch`: pointer, touch and scroll paths, and discrete events). When it does, the provider stores it as `input` on the PoW, image and interactive captcha records, next to `behavioralDataPacked`, and passes it to the decision machines and post-solve routing. A decoder result without one, or with something that is not a batch, is stored as before.
+
+### Patch Changes
+
+- a7b2c42: The spam email domain sync can now run against any store with a small read/write interface (`syncSpamEmailDomains` and `SpamEmailDomainSyncStore`), and the Mongo read and write it uses are exported (`readSpamEmailDomains`, `writeSpamEmailDomainChanges`), as are the default allowlist URLs (`SPAM_EMAIL_DOMAINS_DEFAULT_ALLOWLIST_URLS`).
+- 9aca715: Raise vite to 8.1.7, and pin any vite 6 the workspace resolves to 6.4.6, for GHSA-p4f5-76q4-ffq7 (a network-exposed dev server allowed remote code execution). The audit gate fails on it.
+- Updated dependencies [262ec41]
+- Updated dependencies [a7b2c42]
+- Updated dependencies [f5d1c3d]
+- Updated dependencies [9aca715]
+  - @prosopo/database@4.8.1
+  - @prosopo/types-database@5.26.0
+  - @prosopo/types@5.39.0
+  - @prosopo/env@3.7.15
+  - @prosopo/types-env@2.12.24
+  - @prosopo/api@4.12.1
+  - @prosopo/api-express-router@3.3.38
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.45
+  - @prosopo/fingerprint@2.8.37
+  - @prosopo/ipinfo@0.7.23
+  - @prosopo/keyring@2.10.45
+  - @prosopo/load-balancer@2.13.1
+  - @prosopo/user-access-policy@3.17.18
+
 ## 5.38.0
 ### Minor Changes
 

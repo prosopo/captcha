@@ -1,5 +1,10 @@
 # @prosopo/vector-docker
 
+## 3.1.6
+### Patch Changes
+
+- f1941f8: Remove the log and metrics sinks for a retired OpenObserve instance.
+
 ## 3.1.5
 ### Patch Changes
 
