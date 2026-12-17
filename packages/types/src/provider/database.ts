@@ -20,6 +20,7 @@ import {
 	array,
 	bigint,
 	boolean,
+	custom,
 	date,
 	literal,
 	nativeEnum,
@@ -57,7 +58,7 @@ import type {
 	DecisionMachineRuntime,
 	DecisionMachineScope,
 } from "../decisionMachine/index.js";
-import { type InputBatch, InputBatchSchema } from "../procaptcha/inputBatch.js";
+import { type InputBatch, isInputBatch } from "../procaptcha/inputBatch.js";
 import type {
 	AudioEvent,
 	IconClick,
@@ -371,6 +372,8 @@ const CaptchaResultSchema = object({
 		.transform((v) => v as ResultReason | undefined),
 	error: string().optional(),
 }) satisfies ZodType<CaptchaResult, ZodTypeDef, unknown>;
+
+const InputBatchSchema = custom<InputBatch>(isInputBatch);
 
 // Zod schema for BehavioralDataPacked
 const BehavioralDataPackedSchema = object({

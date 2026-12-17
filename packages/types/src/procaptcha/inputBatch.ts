@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { custom } from "zod";
-
 /**
  * One session's input as a batch: pointer, touch and scroll paths, and
  * discrete events. The format both Prosopo products send.
@@ -103,8 +101,6 @@ export const isInputBatch = (value: unknown): value is InputBatch =>
 	isRecordArray(value.movements) &&
 	"events" in value &&
 	isRecordArray(value.events);
-
-export const InputBatchSchema = custom<InputBatch>(isInputBatch);
 
 export interface PathPoint {
 	x: number;
