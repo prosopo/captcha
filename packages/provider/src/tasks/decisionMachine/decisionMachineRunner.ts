@@ -37,10 +37,42 @@ import { z } from "zod";
 import { recordSyncSpan } from "../../api/metrics.js";
 import { isDnsSidecarHealthy } from "../dnsEvent/dnsSidecarHealth.js";
 import {
+	type DecisionMachineCode,
 	type DecisionMachineModuleRef,
 	clearDecisionMachineWorkers,
 	runDecisionMachine,
 } from "./decisionMachinePool.js";
+import { type WasmMachineRef, loadWasmMachine } from "./wasmMachine.js";
+
+/** The runtimes this provider runs. It reports them in its public details. */
+export const SUPPORTED_DECISION_MACHINE_RUNTIMES: readonly DecisionMachineRuntime[] =
+	[DecisionMachineRuntime.Node, DecisionMachineRuntime.Wasm];
+
+const isSupportedRuntime = (artifact: DecisionMachineArtifact): boolean =>
+	SUPPORTED_DECISION_MACHINE_RUNTIMES.includes(artifact.runtime);
+
+/**
+ * Decoded once per cached artifact, so a call doesn't decode and hash the
+ * whole module again. A module that can't be loaded keeps its error.
+ */
+const wasmMachines = new WeakMap<
+	DecisionMachineArtifact,
+	WasmMachineRef | Error
+>();
+
+const wasmMachineFor = (artifact: DecisionMachineArtifact): WasmMachineRef => {
+	let machine = wasmMachines.get(artifact);
+	if (!machine) {
+		try {
+			machine = loadWasmMachine(artifact.source);
+		} catch (error) {
+			machine = error instanceof Error ? error : new Error(String(error));
+		}
+		wasmMachines.set(artifact, machine);
+	}
+	if (machine instanceof Error) throw machine;
+	return machine;
+};
 
 // Unset, malformed or non-positive values fall back to the default; a
 // negative timeout would make vm abort every run.
@@ -245,7 +277,7 @@ export class DecisionMachineRunner {
 				return DEFAULT_DECISION;
 			}
 
-			if (artifact.runtime !== DecisionMachineRuntime.Node) {
+			if (!isSupportedRuntime(artifact)) {
 				logger?.warn?.(() => ({
 					msg: "Unsupported decision machine runtime, defaulting to allow",
 					data: { runtime: artifact.runtime },
@@ -301,7 +333,7 @@ export class DecisionMachineRunner {
 				DecisionMachineKind.Decision,
 				input.captchaType,
 			);
-			if (!artifact || artifact.runtime !== DecisionMachineRuntime.Node) {
+			if (!artifact || !isSupportedRuntime(artifact)) {
 				return NO_REQUIREMENTS;
 			}
 			const counters = await this.runArtifactExport(
@@ -347,7 +379,7 @@ export class DecisionMachineRunner {
 				DecisionMachineKind.Routing,
 			);
 			if (!artifact) return undefined;
-			if (artifact.runtime !== DecisionMachineRuntime.Node) {
+			if (!isSupportedRuntime(artifact)) {
 				logger?.warn?.(() => ({
 					msg: "Unsupported routing machine runtime, falling back to baseline",
 					data: { runtime: artifact.runtime },
@@ -385,7 +417,7 @@ export class DecisionMachineRunner {
 				DecisionMachineKind.Routing,
 			);
 			if (!artifact) return [];
-			if (artifact.runtime !== DecisionMachineRuntime.Node) return [];
+			if (!isSupportedRuntime(artifact)) return [];
 			const specs = await this.runArtifactExport(
 				artifact,
 				["requiredCounters"],
@@ -538,8 +570,12 @@ export class DecisionMachineRunner {
 		// produces T from unknown input", which is what the caller wants.
 		schema: z.ZodType<T, z.ZodTypeDef, unknown>,
 	): Promise<T | undefined> {
+		const machine: DecisionMachineCode =
+			artifact.runtime === DecisionMachineRuntime.Wasm
+				? { wasm: wasmMachineFor(artifact) }
+				: { source: artifact.source };
 		const run = await runDecisionMachine({
-			source: artifact.source,
+			...machine,
 			exportNames,
 			input: options.input,
 			timeoutMs: EXEC_TIMEOUT_MS,

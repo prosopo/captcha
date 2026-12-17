@@ -59,6 +59,7 @@ export type EnrichedDnsEvent = {
 
 export enum DecisionMachineRuntime {
 	Node = "node",
+	Wasm = "wasm",
 }
 
 export enum DecisionMachineKind {

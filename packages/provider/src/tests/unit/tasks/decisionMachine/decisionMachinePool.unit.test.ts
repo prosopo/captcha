@@ -19,6 +19,12 @@ import {
 	runDecisionMachine,
 	shutdownDecisionMachinePool,
 } from "../../../../tasks/decisionMachine/decisionMachinePool.js";
+import { loadWasmMachine } from "../../../../tasks/decisionMachine/wasmMachine.js";
+import {
+	type TestMachineOptions,
+	testMachine,
+	toBase64,
+} from "./testMachine.js";
 import { type TestModuleBody, testModule } from "./testModule.js";
 
 const run = (source: string, timeoutMs = 10_000) =>
@@ -195,6 +201,75 @@ describe("decisionMachinePool", () => {
 			for (const result of await runs([], 1)) {
 				expect(result).toMatchObject({ result: { out: null } });
 			}
+		});
+	});
+	describe("wasm machines", () => {
+		const runWasm = (
+			options: TestMachineOptions,
+			timeoutMs = 10_000,
+			exportNames: string[] = ["decide", "default"],
+		): Promise<DecisionMachineRunResult> =>
+			runDecisionMachine({
+				wasm: loadWasmMachine(toBase64(testMachine(options))),
+				exportNames,
+				input: { value: 2, text: "naïve" },
+				timeoutMs,
+				loadTimeoutMs: 1000,
+			});
+
+		it("passes the input in as JSON and parses the output", async () => {
+			expect(await runWasm({ body: { kind: "respond" } })).toMatchObject({
+				found: true,
+				name: "decide",
+				result: { decision: "deny", reason: "WASM_TEST" },
+			});
+			expect(await runWasm({ body: { kind: "echo" } })).toMatchObject({
+				result: { value: 2, text: "naïve" },
+			});
+		});
+
+		it("reports a missing entry point", async () => {
+			expect(
+				await runWasm({ body: { kind: "respond" } }, 10_000, ["route"]),
+			).toEqual({ found: false });
+		});
+
+		it("stops a machine that loops forever, then recovers", async () => {
+			const started = Date.now();
+			await expect(runWasm({ body: { kind: "loop" } }, 200)).rejects.toThrow(
+				"Decision machine timeout",
+			);
+			expect(Date.now() - started).toBeLessThan(1000);
+			expect(await runWasm({ body: { kind: "respond" } })).toMatchObject({
+				result: { reason: "WASM_TEST" },
+			});
+		});
+
+		it("traps a machine that grows past the memory limit", async () => {
+			await expect(
+				runWasm({ body: { kind: "grow", pages: 2048 } }),
+			).rejects.toThrow("unreachable");
+			expect(
+				await runWasm({ body: { kind: "grow", pages: 16 } }),
+			).toMatchObject({ result: { reason: "WASM_TEST" } });
+		});
+
+		it("rejects output that is not JSON", async () => {
+			await expect(
+				runWasm({ body: { kind: "respond" }, output: "not json" }),
+			).rejects.toThrow();
+		});
+
+		it("rejects a module the worker cannot compile", async () => {
+			await expect(
+				runDecisionMachine({
+					wasm: { sha256: "broken", bytes: new Uint8Array([0, 1, 2]) },
+					exportNames: ["decide"],
+					input: {},
+					timeoutMs: 10_000,
+					loadTimeoutMs: 1000,
+				}),
+			).rejects.toThrow();
 		});
 	});
 });

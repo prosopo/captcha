@@ -49,8 +49,8 @@ import {
 	PUZZLE_KEY_HEADER,
 	type PowCaptchaSolutionResponse,
 	type ProcaptchaToken,
-	type Provider,
 	type ProviderApiInterface,
+	type ProviderDetails,
 	type ProviderRegistered,
 	PublicApiPaths,
 	type PuzzleCaptchaSolutionResponse,
@@ -715,7 +715,7 @@ export default class ProviderApi
 		});
 	}
 
-	public getProviderDetails(): Promise<Provider> {
+	public getProviderDetails(): Promise<ProviderDetails> {
 		return this.fetch(PublicApiPaths.GetProviderDetails, {
 			headers: {
 				"Prosopo-Site-Key": this.account,

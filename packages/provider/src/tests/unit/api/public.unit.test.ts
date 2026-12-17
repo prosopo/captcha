@@ -16,6 +16,7 @@ import { handleErrors } from "@prosopo/api-express-router";
 import { ProsopoError } from "@prosopo/common";
 import type { ProviderEnvironment } from "@prosopo/env";
 import {
+	DecisionMachineRuntime,
 	type IPInfoResponse,
 	PublicApiPaths,
 	providerDetailsSchema,
@@ -540,6 +541,17 @@ describe("publicRouter", () => {
 			);
 
 			expect(body).not.toHaveProperty("externalStoreCompletedAt");
+		});
+
+		it("reports the decision machine runtimes it can run", async () => {
+			const body = await callDetails(
+				envWithConfiguredHost("provider.example.com"),
+				"proxied.example.com",
+			);
+
+			expect(providerDetailsSchema.parse(body).decisionMachineRuntimes).toEqual(
+				[DecisionMachineRuntime.Node, DecisionMachineRuntime.Wasm],
+			);
 		});
 
 		it("returns a body the shared schema still accepts", async () => {

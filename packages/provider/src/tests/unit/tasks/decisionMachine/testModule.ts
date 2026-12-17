@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-const leb = (value: number): number[] => {
+export const leb = (value: number): number[] => {
 	const out: number[] = [];
 	let rest = value;
 	do {
@@ -23,14 +23,17 @@ const leb = (value: number): number[] => {
 	return out;
 };
 
-const vector = (items: number[][]): number[] => [
+export const vector = (items: number[][]): number[] => [
 	...leb(items.length),
 	...items.flat(),
 ];
 
-const sized = (bytes: number[]): number[] => [...leb(bytes.length), ...bytes];
+export const sized = (bytes: number[]): number[] => [
+	...leb(bytes.length),
+	...bytes,
+];
 
-const name = (text: string): number[] =>
+export const name = (text: string): number[] =>
 	sized([...new TextEncoder().encode(text)]);
 
 const I32 = 0x7f;

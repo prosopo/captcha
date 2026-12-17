@@ -151,6 +151,10 @@ export const providerDetailsSchema = object({
 	// database; null if it never has. Absent on nodes that do not send any,
 	// and on older nodes.
 	externalStoreCompletedAt: string().nullable().optional(),
+	// The decision machine runtimes this node can run. Strings rather than the
+	// enum so a newer node's runtime still parses. Older nodes omit it and run
+	// `node` only.
+	decisionMachineRuntimes: string().array().optional(),
 });
 
 export type ProviderDetails = output<typeof providerDetailsSchema>;
@@ -1198,10 +1202,20 @@ export const RemoveSitekeysBody = array(
 	}),
 );
 
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+const JavaScriptMachineSource = safeText(INPUT_LIMITS.DECISION_MACHINE_SOURCE);
+
+const WasmMachineSource = string()
+	.min(1)
+	.max(INPUT_LIMITS.WASM_MODULE)
+	.regex(BASE64, "must be base64");
+
 export const UpdateDecisionMachineBody = object({
 	[ApiParams.decisionMachineScope]: nativeEnum(DecisionMachineScope),
 	[ApiParams.decisionMachineRuntime]: nativeEnum(DecisionMachineRuntime),
-	[ApiParams.decisionMachineSource]: safeText(INPUT_LIMITS.LONG_TEXT),
+	// A `wasm` machine's source is its module, base64-encoded.
+	[ApiParams.decisionMachineSource]: string(),
 	[ApiParams.decisionMachineLanguage]: nativeEnum(
 		DecisionMachineLanguage,
 	).optional(),
@@ -1210,6 +1224,19 @@ export const UpdateDecisionMachineBody = object({
 	[ApiParams.decisionMachineCaptchaType]: ChallengeCaptchaTypeSchema.optional(),
 	[ApiParams.decisionMachineKind]: nativeEnum(DecisionMachineKind).optional(),
 	[ApiParams.dapp]: boundedString(INPUT_LIMITS.ID).optional(),
+}).superRefine((body, ctx) => {
+	const schema =
+		body[ApiParams.decisionMachineRuntime] === DecisionMachineRuntime.Wasm
+			? WasmMachineSource
+			: JavaScriptMachineSource;
+	const parsed = schema.safeParse(body[ApiParams.decisionMachineSource]);
+	if (parsed.success) return;
+	for (const issue of parsed.error.issues) {
+		ctx.addIssue({
+			...issue,
+			path: [ApiParams.decisionMachineSource, ...issue.path],
+		});
+	}
 });
 
 export const GetDecisionMachineBody = object({
@@ -1296,8 +1323,6 @@ export const RemoveAllDecisionMachinesResponse = object({
 export type RemoveAllDecisionMachinesResponseType = z.infer<
 	typeof RemoveAllDecisionMachinesResponse
 >;
-
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 export const UpdateDecisionMachineModuleBody = object({
 	name: safeLine(INPUT_LIMITS.NAME).min(1),
