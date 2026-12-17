@@ -1,0 +1,56 @@
+---
+"@prosopo/account": patch
+"@prosopo/api": patch
+"@prosopo/api-express-router": patch
+"@prosopo/api-route": patch
+"@prosopo/audio-assets": patch
+"@prosopo/better-auth-procaptcha-plugin": patch
+"@prosopo/captcha-severity": patch
+"@prosopo/cli": patch
+"@prosopo/client-bundle-example": patch
+"@prosopo/client-example-server": patch
+"@prosopo/common": patch
+"@prosopo/config": patch
+"@prosopo/database": patch
+"@prosopo/datasets": patch
+"@prosopo/datasets-fs": patch
+"@prosopo/detector": patch
+"@prosopo/dotenv": patch
+"@prosopo/env": patch
+"@prosopo/fingerprint": patch
+"@prosopo/icon-order-assets": patch
+"@prosopo/ipinfo": patch
+"@prosopo/keyring": patch
+"@prosopo/load-balancer": patch
+"@prosopo/locale": patch
+"@prosopo/logger": patch
+"@prosopo/procaptcha": patch
+"@prosopo/procaptcha-audio": patch
+"@prosopo/procaptcha-bundle": patch
+"@prosopo/procaptcha-common": patch
+"@prosopo/procaptcha-frictionless": patch
+"@prosopo/procaptcha-icon-order": patch
+"@prosopo/procaptcha-integration-build-config": patch
+"@prosopo/procaptcha-pow": patch
+"@prosopo/procaptcha-puzzle": patch
+"@prosopo/procaptcha-react": patch
+"@prosopo/procaptcha-wrapper": patch
+"@prosopo/provider": patch
+"@prosopo/provider-mock": patch
+"@prosopo/puzzle-assets": patch
+"@prosopo/redis-client": patch
+"@prosopo/scripts": patch
+"@prosopo/server": patch
+"@prosopo/types": patch
+"@prosopo/types-database": patch
+"@prosopo/types-env": patch
+"@prosopo/user-access-policy": patch
+"@prosopo/util": patch
+"@prosopo/util-crypto": patch
+"@prosopo/web-bot-auth": patch
+"@prosopo/widget-appearance": patch
+"@prosopo/widget-skeleton": patch
+"@prosopo/workspace": patch
+---
+
+Bump vite from 8.1.6 to 8.1.7
