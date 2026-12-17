@@ -64,6 +64,7 @@ import {
 	toStoredClientMetaData,
 } from "../../utils/clientMetaData.js";
 import { deriveTrafficPolicies } from "../../utils/devicePlatform.js";
+import { storedBehaviour } from "../../utils/storedBehaviour.js";
 import { CaptchaManager, type CaptchaManagerDeps } from "../captchaManager.js";
 import { DecisionMachineRunner } from "../decisionMachine/decisionMachineRunner.js";
 import {
@@ -380,8 +381,7 @@ export abstract class InteractiveCaptchaManager<
 					if (isInputBatch(decryptedData.input)) input = decryptedData.input;
 
 					await this.updateRecord(challenge, {
-						behavioralDataPacked,
-						...(input && { input }),
+						...(input ? { input } : { behavioralDataPacked }),
 						deviceCapability: decryptedData.deviceCapability,
 					});
 				}
@@ -921,7 +921,7 @@ export abstract class InteractiveCaptchaManager<
 				captchaResult: "passed",
 				headers: challengeRecord.headers,
 				captchaType: this.captchaType,
-				behavioralDataPacked: challengeRecord.behavioralDataPacked,
+				behavioralDataPacked: storedBehaviour(challengeRecord, sessionRecord),
 				...(challengeRecord.input && { input: challengeRecord.input }),
 				deviceCapability: challengeRecord.deviceCapability,
 				countryCode: challengeRecord.ipInfo?.isValid

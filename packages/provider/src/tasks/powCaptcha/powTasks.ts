@@ -78,6 +78,7 @@ import {
 	deriveTrafficPolicies,
 	solveDeviceSignals,
 } from "../../utils/devicePlatform.js";
+import { storedBehaviour } from "../../utils/storedBehaviour.js";
 import { CaptchaManager, type CaptchaManagerDeps } from "../captchaManager.js";
 import { DecisionMachineRunner } from "../decisionMachine/decisionMachineRunner.js";
 import {
@@ -445,12 +446,13 @@ export class PowCaptchaManager extends CaptchaManager {
 						d: decryptedData.deviceCapability,
 					};
 
+					// A solve that sent its input as a batch stores only the batch: its c1–c4
+					// are worked out from it, and every reader reads the batch.
 					behavioralUpdates = {
-						behavioralDataPacked: packedData,
 						deviceCapability: decryptedData.deviceCapability,
-						...(isInputBatch(decryptedData.input) && {
-							input: decryptedData.input,
-						}),
+						...(isInputBatch(decryptedData.input)
+							? { input: decryptedData.input }
+							: { behavioralDataPacked: packedData }),
 					};
 					decryptedBehavioralDataPacked = packedData;
 					decryptedInput = isInputBatch(decryptedData.input)
@@ -1115,7 +1117,7 @@ export class PowCaptchaManager extends CaptchaManager {
 					captchaResult: "passed",
 					headers: challengeRecord.headers,
 					captchaType: CaptchaType.pow,
-					behavioralDataPacked: challengeRecord.behavioralDataPacked,
+					behavioralDataPacked: storedBehaviour(challengeRecord, sessionRecord),
 					...(challengeRecord.input && { input: challengeRecord.input }),
 					deviceCapability: challengeRecord.deviceCapability,
 					countryCode: challengeRecord.ipInfo?.isValid

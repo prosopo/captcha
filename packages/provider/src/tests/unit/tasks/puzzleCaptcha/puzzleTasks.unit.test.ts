@@ -704,7 +704,7 @@ describe("PuzzleCaptchaManager", () => {
 
 		it.each([
 			[
-				"stores the input batch beside c1–c4",
+				"stores the input batch in place of c1–c4",
 				{
 					v: 2,
 					movements: [
@@ -715,7 +715,7 @@ describe("PuzzleCaptchaManager", () => {
 				true,
 			],
 			[
-				"stores no input batch that is not one",
+				"stores c1–c4, and no batch, when what came is not a batch",
 				{ v: 1, movements: "junk", events: [] },
 				false,
 			],
@@ -776,7 +776,7 @@ describe("PuzzleCaptchaManager", () => {
 				.map(([, patch]) => patch);
 			expect(
 				patches.some((patch) => patch.behavioralDataPacked !== undefined),
-			).toBe(true);
+			).toBe(!stored);
 			expect(patches.some((patch) => patch.input !== undefined)).toBe(stored);
 			if (stored) {
 				expect(patches.find((patch) => patch.input)?.input).toEqual(input);
