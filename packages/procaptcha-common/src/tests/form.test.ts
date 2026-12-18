@@ -14,7 +14,11 @@
 
 import { ApiParams } from "@prosopo/types";
 import { beforeEach, describe, expect, it } from "vitest";
-import { getParentForm, removeProcaptchaResponse } from "../elements/form.js";
+import {
+	getParentForm,
+	getResponseInputHost,
+	removeProcaptchaResponse,
+} from "../elements/form.js";
 
 describe("elements/form", () => {
 	describe("getParentForm", () => {
@@ -149,6 +153,42 @@ describe("elements/form", () => {
 			expect(
 				document.getElementsByName(ApiParams.procaptchaResponse).length,
 			).toBe(0);
+		});
+
+		it("should remove only the widget's own response when it has no parent form", () => {
+			const widget: HTMLDivElement = document.createElement("div");
+			const ownInput: HTMLInputElement = document.createElement("input");
+			ownInput.name = ApiParams.procaptchaResponse;
+			widget.appendChild(ownInput);
+
+			const otherForm: HTMLFormElement = document.createElement("form");
+			const otherInput: HTMLInputElement = document.createElement("input");
+			otherInput.name = ApiParams.procaptchaResponse;
+			otherForm.appendChild(otherInput);
+
+			document.body.append(widget, otherForm);
+
+			removeProcaptchaResponse(widget);
+
+			expect(widget.contains(ownInput)).toBe(false);
+			expect(otherForm.contains(otherInput)).toBe(true);
+		});
+	});
+
+	describe("getResponseInputHost", () => {
+		it("should be the parent form when there is one", () => {
+			const form: HTMLFormElement = document.createElement("form");
+			const widget: HTMLDivElement = document.createElement("div");
+			form.appendChild(widget);
+
+			expect(getResponseInputHost(widget)).toBe(form);
+		});
+
+		it("should be the widget element when there is no parent form", () => {
+			const widget: HTMLDivElement = document.createElement("div");
+			document.body.appendChild(widget);
+
+			expect(getResponseInputHost(widget)).toBe(widget);
 		});
 	});
 });
