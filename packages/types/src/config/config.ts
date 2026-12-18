@@ -113,7 +113,7 @@ export type DatabaseConfigOutput = output<typeof DatabaseConfigSchema>;
 export const ProsopoBaseConfigSchema = object({
 	logLevel: LogLevel.optional().default(LogLevel.enum.info),
 	defaultEnvironment: EnvironmentTypesSchema.default(
-		EnvironmentTypesSchema.Values.production,
+		EnvironmentTypesSchema.enum.production,
 	),
 	// The account with which to query the contract.merge sign transactions
 	account: object({
@@ -151,7 +151,7 @@ export type ProsopoBasicConfigOutput = output<typeof ProsopoBasicConfigSchema>;
 export const ProsopoApiConfigSchema = object({
 	baseURL: string().url(),
 	port: number().optional().default(9229),
-}).default({
+}).prefault({
 	baseURL: "http://localhost",
 	port: 9229,
 });
@@ -236,7 +236,7 @@ export const CaptchaTimeoutSchema = object({
 			.positive()
 			.optional()
 			.default(DEFAULT_IMAGE_MAX_VERIFIED_TIME_CACHED),
-	}).default(defaultImageCaptchaTimeouts),
+	}).prefault(defaultImageCaptchaTimeouts),
 	pow: object({
 		verifiedTimeout: number()
 			.positive()
@@ -250,7 +250,7 @@ export const CaptchaTimeoutSchema = object({
 			.positive()
 			.optional()
 			.default(DEFAULT_POW_CAPTCHA_CACHED_TIMEOUT),
-	}).default(defaultPoWCaptchaTimeouts),
+	}).prefault(defaultPoWCaptchaTimeouts),
 	puzzle: object({
 		verifiedTimeout: number()
 			.positive()
@@ -264,7 +264,7 @@ export const CaptchaTimeoutSchema = object({
 			.positive()
 			.optional()
 			.default(DEFAULT_PUZZLE_CAPTCHA_CACHED_TIMEOUT),
-	}).default(defaultPuzzleCaptchaTimeouts),
+	}).prefault(defaultPuzzleCaptchaTimeouts),
 	audio: object({
 		verifiedTimeout: number()
 			.positive()
@@ -278,7 +278,7 @@ export const CaptchaTimeoutSchema = object({
 			.positive()
 			.optional()
 			.default(DEFAULT_AUDIO_CAPTCHA_CACHED_TIMEOUT),
-	}).default(defaultAudioCaptchaTimeouts),
+	}).prefault(defaultAudioCaptchaTimeouts),
 	iconOrder: object({
 		verifiedTimeout: number()
 			.positive()
@@ -292,14 +292,14 @@ export const CaptchaTimeoutSchema = object({
 			.positive()
 			.optional()
 			.default(DEFAULT_ICON_ORDER_CAPTCHA_CACHED_TIMEOUT),
-	}).default(defaultIconOrderCaptchaTimeouts),
+	}).prefault(defaultIconOrderCaptchaTimeouts),
 	contract: object({
 		maxVerifiedTime: number()
 			.positive()
 			.optional()
 			.default(DEFAULT_MAX_VERIFIED_TIME_CONTRACT),
-	}).default(defaultContractCaptchaTimeouts),
-}).default(defaultCaptchaTimeouts);
+	}).prefault(defaultContractCaptchaTimeouts),
+}).prefault(defaultCaptchaTimeouts);
 
 export type CaptchaTimeoutInput = input<typeof CaptchaTimeoutSchema>;
 
@@ -308,7 +308,7 @@ export type CaptchaTimeoutOutput = output<typeof CaptchaTimeoutSchema>;
 export const ProsopoServerConfigSchema = ProsopoClientConfigSchema.merge(
 	object({
 		serverUrl: string().url().optional(),
-		timeouts: CaptchaTimeoutSchema.optional().default(defaultCaptchaTimeouts),
+		timeouts: CaptchaTimeoutSchema.prefault(defaultCaptchaTimeouts),
 		// How long a verify call to the provider may take before it fails, so a
 		// stalled provider cannot hold the site owner's request open.
 		providerRequestTimeoutMs: number()
@@ -382,7 +382,7 @@ export const ProcaptchaConfigSchema = ProsopoClientConfigSchema.and(
 		palette: PaletteSchema.optional(),
 		shape: ShapeSchema.optional(),
 		font: string().optional(),
-		captchas: CaptchaTimeoutSchema.optional().default(defaultCaptchaTimeouts),
+		captchas: CaptchaTimeoutSchema.prefault(defaultCaptchaTimeouts),
 		language: LanguageSchema.optional(),
 		mode: Mode.optional().default(ModeEnum.visible),
 		placement: Placement.optional().default(PlacementEnum.popup),
@@ -421,11 +421,11 @@ export type IpApiService = zInfer<typeof IpApiServiceSpec>;
 export const ProsopoConfigSchema = ProsopoBasicConfigSchema.merge(
 	object({
 		host: string(),
-		captchas: ProsopoCaptchaCountConfigSchema.optional().default({
+		captchas: ProsopoCaptchaCountConfigSchema.prefault({
 			solved: { count: DEFAULT_SOLVED_COUNT },
 			unsolved: { count: DEFAULT_UNSOLVED_COUNT },
 		}),
-		penalties: FrictionlessPenalties.optional().default({
+		penalties: FrictionlessPenalties.prefault({
 			PENALTY_OLD_TIMESTAMP: PENALTY_OLD_TIMESTAMP_DEFAULT,
 			PENALTY_ACCESS_RULE: PENALTY_ACCESS_RULE_DEFAULT,
 			PENALTY_UNVERIFIED_HOST: PENALTY_UNVERIFIED_HOST_DEFAULT,
@@ -462,11 +462,11 @@ export const ProsopoConfigSchema = ProsopoBasicConfigSchema.merge(
 			url: string(),
 			password: string(),
 			indexName: string().optional(),
-		}).default({
+		}).prefault({
 			url: "redis://localhost:6379",
 			password: "root",
 		}),
-		rateLimits: ApiPathRateLimits.default(ProviderDefaultRateLimits),
+		rateLimits: ApiPathRateLimits.prefault(ProviderDefaultRateLimits),
 		proxyCount: number().optional().default(0),
 		lRules: record(string(), number()).optional(),
 		maxmindDbPath: string().optional(),
