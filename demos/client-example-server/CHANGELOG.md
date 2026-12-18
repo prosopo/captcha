@@ -1,5 +1,15 @@
 # @prosopo/client-example-server
 
+## 2.7.220
+### Patch Changes
+
+- Updated dependencies [7737f83]
+  - @prosopo/types@5.40.0
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.8.2
+  - @prosopo/keyring@2.10.46
+  - @prosopo/server@2.15.7
+
 ## 2.7.219
 ### Patch Changes
 

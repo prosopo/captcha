@@ -1,5 +1,10 @@
 # @prosopo/types
 
+## 5.40.0
+### Minor Changes
+
+- 7737f83: Providers run `wasm` decision machines and report which runtimes they support.
+
 ## 5.39.0
 ### Minor Changes
 

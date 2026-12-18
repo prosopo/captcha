@@ -1,5 +1,12 @@
 # @prosopo/keyring
 
+## 2.10.46
+### Patch Changes
+
+- Updated dependencies [7737f83]
+  - @prosopo/types@5.40.0
+  - @prosopo/common@3.3.2
+
 ## 2.10.45
 ### Patch Changes
 

@@ -1,5 +1,15 @@
 # @prosopo/api
 
+## 4.13.0
+### Minor Changes
+
+- 7737f83: Providers run `wasm` decision machines and report which runtimes they support.
+
+### Patch Changes
+
+- Updated dependencies [7737f83]
+  - @prosopo/types@5.40.0
+
 ## 4.12.1
 ### Patch Changes
 

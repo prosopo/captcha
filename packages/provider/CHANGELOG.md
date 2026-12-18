@@ -1,5 +1,28 @@
 # @prosopo/provider
 
+## 5.40.0
+### Minor Changes
+
+- 7737f83: Providers run `wasm` decision machines and report which runtimes they support.
+
+### Patch Changes
+
+- Updated dependencies [7737f83]
+  - @prosopo/types@5.40.0
+  - @prosopo/api@4.13.0
+  - @prosopo/api-express-router@3.3.39
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.8.2
+  - @prosopo/datasets@3.2.46
+  - @prosopo/env@3.7.16
+  - @prosopo/fingerprint@2.8.38
+  - @prosopo/ipinfo@0.7.24
+  - @prosopo/keyring@2.10.46
+  - @prosopo/load-balancer@2.13.2
+  - @prosopo/types-database@5.26.1
+  - @prosopo/types-env@2.12.25
+  - @prosopo/user-access-policy@3.17.19
+
 ## 5.39.0
 ### Minor Changes
 

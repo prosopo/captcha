@@ -1,5 +1,11 @@
 # @prosopo/widget-skeleton
 
+## 2.11.7
+### Patch Changes
+
+- Updated dependencies [7737f83]
+  - @prosopo/types@5.40.0
+
 ## 2.11.6
 ### Patch Changes
 
