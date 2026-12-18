@@ -21,7 +21,10 @@ import {
 	clearFailureNotice,
 	showFailureNotice,
 } from "../elements/failureNotice.js";
-import { getParentForm, removeProcaptchaResponse } from "../elements/form.js";
+import {
+	getResponseInputHost,
+	removeProcaptchaResponse,
+} from "../elements/form.js";
 import { getWindowCallback } from "../elements/window.js";
 
 export const FAILED_NOTICE_FALLBACK =
@@ -212,17 +215,10 @@ const handleOnHuman = (token: ProcaptchaToken, element?: Element) => {
 	removeProcaptchaResponse(element);
 	if (element) {
 		clearFailureNotice(element);
-		const form = getParentForm(element);
-
-		if (!form) {
-			console.error("Parent form not found for the element:", element);
-			return;
-		}
-
 		const input = document.createElement("input");
 		input.type = "hidden";
 		input.name = ApiParams.procaptchaResponse;
 		input.value = token;
-		form.appendChild(input);
+		getResponseInputHost(element).appendChild(input);
 	}
 };

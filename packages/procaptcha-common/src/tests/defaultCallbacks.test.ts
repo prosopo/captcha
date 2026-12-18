@@ -74,25 +74,40 @@ describe("callbacks/defaultCallbacks", () => {
 			expect((inputs[0] as HTMLInputElement).type).toBe("hidden");
 		});
 
-		it("onHuman should handle missing parent form gracefully", () => {
-			const widget = document.createElement("div");
+		it("onHuman should store the token in the widget element when there is no parent form", () => {
+			const widget: HTMLDivElement = document.createElement("div");
 			document.body.appendChild(widget);
-
 			const consoleErrorSpy = vi
 				.spyOn(console, "error")
 				.mockImplementation(() => {});
 
 			const callbacks = getDefaultCallbacks(widget);
-			const token = "test-token-123" as ProcaptchaToken;
+			callbacks.onHuman("test-token-123" as ProcaptchaToken);
 
-			callbacks.onHuman(token);
-
-			expect(consoleErrorSpy).toHaveBeenCalledWith(
-				"Parent form not found for the element:",
-				widget,
+			const inputs: NodeListOf<HTMLInputElement> = widget.querySelectorAll(
+				`input[name="${ApiParams.procaptchaResponse}"]`,
 			);
+			expect(inputs.length).toBe(1);
+			expect(inputs[0]?.value).toBe("test-token-123");
+			expect(inputs[0]?.type).toBe("hidden");
+			expect(consoleErrorSpy).not.toHaveBeenCalled();
 
 			consoleErrorSpy.mockRestore();
+		});
+
+		it("onHuman should replace the previous token in a widget element with no parent form", () => {
+			const widget: HTMLDivElement = document.createElement("div");
+			document.body.appendChild(widget);
+
+			const callbacks = getDefaultCallbacks(widget);
+			callbacks.onHuman("first-token" as ProcaptchaToken);
+			callbacks.onHuman("second-token" as ProcaptchaToken);
+
+			const inputs: NodeListOf<HTMLInputElement> = widget.querySelectorAll(
+				`input[name="${ApiParams.procaptchaResponse}"]`,
+			);
+			expect(inputs.length).toBe(1);
+			expect(inputs[0]?.value).toBe("second-token");
 		});
 
 		it("onChallengeExpired should remove procaptcha response", () => {
