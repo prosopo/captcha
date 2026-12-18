@@ -1,5 +1,18 @@
 # @prosopo/cli
 
+## 3.12.8
+### Patch Changes
+
+- b4f189f: Release the provider with wasm decision machine support.
+- Updated dependencies [7737f83]
+  - @prosopo/types@5.40.0
+  - @prosopo/api@4.13.0
+  - @prosopo/provider@5.40.0
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.16
+  - @prosopo/keyring@2.10.46
+  - @prosopo/types-database@5.26.1
+
 ## 3.12.7
 ### Patch Changes
 

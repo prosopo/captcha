@@ -1,5 +1,11 @@
 # @prosopo/fingerprint
 
+## 2.8.38
+### Patch Changes
+
+- Updated dependencies [7737f83]
+  - @prosopo/types@5.40.0
+
 ## 2.8.37
 ### Patch Changes
 
