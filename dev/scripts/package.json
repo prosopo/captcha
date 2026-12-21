@@ -1,6 +1,6 @@
 {
 	"name": "@prosopo/scripts",
-	"version": "3.1.258",
+	"version": "3.1.259",
 	"description": "Dev scripts for working with prosopo packages",
 	"main": "dist/esm/index.js",
 	"types": "dist/types/index.d.ts",

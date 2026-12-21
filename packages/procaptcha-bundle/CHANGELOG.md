@@ -1,5 +1,16 @@
 # @prosopo/procaptcha-bundle
 
+## 4.9.3
+### Patch Changes
+
+- 8ca5d33: A widget that is not inside a `<form>` no longer logs "Parent form not found" after a solve. It keeps the `procaptcha-response` input in its own element instead, so the token can still be read from the page. Widgets inside a form behave as before.
+- b97a415: The puzzle and icon-order captchas now fire `open-callback` when a challenge opens, as the image captcha already did. In invisible mode they also ignore `execute()` while a challenge is on screen.
+  
+  Pages that call `execute()` repeatedly until `open-callback` fires used to get a new puzzle every time, so users saw it swap out under them and could never finish it.
+- Updated dependencies [8ca5d33]
+  - @prosopo/procaptcha-common@2.24.3
+  - @prosopo/procaptcha-frictionless@2.26.23
+
 ## 4.9.2
 ### Patch Changes
 

@@ -1,5 +1,11 @@
 # @prosopo/procaptcha
 
+## 2.12.32
+### Patch Changes
+
+- Updated dependencies [8ca5d33]
+  - @prosopo/procaptcha-common@2.24.3
+
 ## 2.12.31
 ### Patch Changes
 

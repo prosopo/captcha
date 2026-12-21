@@ -1,5 +1,17 @@
 # @prosopo/procaptcha-frictionless
 
+## 2.26.23
+### Patch Changes
+
+- Updated dependencies [8ca5d33]
+- Updated dependencies [b97a415]
+  - @prosopo/procaptcha-common@2.24.3
+  - @prosopo/procaptcha-puzzle@2.18.32
+  - @prosopo/procaptcha-icon-order@0.4.22
+  - @prosopo/procaptcha-audio@0.3.32
+  - @prosopo/procaptcha-pow@2.14.40
+  - @prosopo/procaptcha-react@2.14.51
+
 ## 2.26.22
 ### Patch Changes
 

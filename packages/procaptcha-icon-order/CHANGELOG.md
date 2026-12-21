@@ -1,5 +1,14 @@
 # @prosopo/procaptcha-icon-order
 
+## 0.4.22
+### Patch Changes
+
+- b97a415: The puzzle and icon-order captchas now fire `open-callback` when a challenge opens, as the image captcha already did. In invisible mode they also ignore `execute()` while a challenge is on screen.
+  
+  Pages that call `execute()` repeatedly until `open-callback` fires used to get a new puzzle every time, so users saw it swap out under them and could never finish it.
+- Updated dependencies [8ca5d33]
+  - @prosopo/procaptcha-common@2.24.3
+
 ## 0.4.21
 ### Patch Changes
 

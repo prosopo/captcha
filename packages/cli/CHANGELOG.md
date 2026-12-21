@@ -1,5 +1,15 @@
 # @prosopo/cli
 
+## 3.12.9
+### Patch Changes
+
+- b97a415: The puzzle and icon-order captchas now fire `open-callback` when a challenge opens, as the image captcha already did. In invisible mode they also ignore `execute()` while a challenge is on screen.
+  
+  Pages that call `execute()` repeatedly until `open-callback` fires used to get a new puzzle every time, so users saw it swap out under them and could never finish it.
+- 016e6ba: Rebuild the payload decoder.
+- Updated dependencies [016e6ba]
+  - @prosopo/provider@5.40.1
+
 ## 3.12.8
 ### Patch Changes
 
