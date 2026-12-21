@@ -1,5 +1,10 @@
 # @prosopo/provider
 
+## 5.40.1
+### Patch Changes
+
+- 016e6ba: Rebuild the payload decoder.
+
 ## 5.40.0
 ### Minor Changes
 
