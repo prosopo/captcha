@@ -194,6 +194,7 @@ interface Harness {
 		onFailed: Mock<() => void>;
 		onExpired: Mock<() => void>;
 		onReset: Mock<() => void>;
+		onOpen: Mock<() => void>;
 	};
 	restart: Mock<() => void>;
 }
@@ -215,6 +216,7 @@ const build = (options: HarnessOptions = {}): Harness => {
 		onFailed: vi.fn<() => void>(),
 		onExpired: vi.fn<() => void>(),
 		onReset: vi.fn<() => void>(),
+		onOpen: vi.fn<() => void>(),
 	};
 	const restart = vi.fn<() => void>();
 	const callbackInput: ProcaptchaCallbacks = callbacks(events);
@@ -304,6 +306,14 @@ describe("start: the cases it refuses to run", () => {
 });
 
 describe("start: getting to a challenge", () => {
+	// Host pages poll execute() until open-callback fires, as they do for the
+	// image captcha; without it they never stop asking for a new challenge.
+	test("tells the host page the challenge is opening", async () => {
+		const harness = build();
+		await harness.manager.start();
+		expect(harness.events.onOpen).toHaveBeenCalledTimes(1);
+	});
+
 	test("resets the widget first, so a stale challenge cannot linger", async () => {
 		const harness = build({ initialState: { index: 3, showModal: true } });
 		await harness.manager.start();

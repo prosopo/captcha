@@ -776,6 +776,15 @@ describe("invisible mode", () => {
 		await settle();
 	};
 
+	test("a repeated execute leaves the open puzzle in place", async () => {
+		render(props({ config: config({ mode: ModeEnum.invisible }) }));
+		await execute();
+		await execute();
+		await execute();
+		expect(mocks.start).toHaveBeenCalledTimes(1);
+		expect(canvas()).not.toBeNull();
+	});
+
 	test("an execute event fetches a challenge and opens the puzzle", async () => {
 		render(props({ config: config({ mode: ModeEnum.invisible }) }));
 		await execute();
