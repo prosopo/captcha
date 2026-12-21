@@ -387,9 +387,11 @@ export const mountProcaptchaPuzzleWidget = (
 	// mode, which is what lets a bound button drive a visible widget. Either
 	// way it fetches a challenge and drives the puzzle UI through the same
 	// phase transitions as the visible checkbox flow.
+	// Host pages that poll execute() until open-callback fires would otherwise
+	// swap the puzzle out from under a user who is still dragging it.
 	const handleExecute = () => {
 		void (async () => {
-			if (loading) {
+			if (loading || "checkbox" !== puzzlePhase) {
 				return;
 			}
 			loading = true;

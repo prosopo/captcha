@@ -202,6 +202,7 @@ export const Manager = (
 		x = 0,
 		y = 0,
 	): Promise<PuzzleChallengeWithPiece | undefined> => {
+		events.onOpen();
 		await providerRetry(
 			async () => {
 				if (state.loading) {

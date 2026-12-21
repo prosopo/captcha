@@ -317,7 +317,12 @@ export const mountProcaptchaIconOrderWidget = (
 
 	// A bare execute() reaches every invisible widget via document; a targeted
 	// one is dispatched on this widget's container and works in either mode.
+	// Host pages that poll execute() until open-callback fires would otherwise
+	// swap the challenge out from under a user who is still answering it.
 	const handleExecute = () => {
+		if ("checkbox" !== iconOrderPhase) {
+			return;
+		}
 		void beginChallenge();
 	};
 
