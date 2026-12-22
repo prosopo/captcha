@@ -29,9 +29,12 @@ use crate::jwks_resolver::{
 };
 use crate::parse_signature_agent::{normalise_signature_agent_url, parse_signature_agent_header};
 use crate::signature_base::{build_signature_base, SignatureBaseInput};
-use crate::structured_fields::{parse_signature, parse_signature_input, ParamValue};
+use crate::structured_fields::{
+    get_dictionary_member, parse_signature, parse_signature_input, CoveredComponent, ParamValue,
+    Params,
+};
 use crate::tests::support::{FakeClock, MockFetch};
-use crate::verify::{VerifiableRequest, VerifyError, VerifyResult};
+use crate::verify::{VerifiableRequest, VerifyResult};
 
 const VECTORS: &str = include_str!("equivalence/vectors.json");
 
@@ -76,10 +79,17 @@ enum ParamJson {
 }
 
 #[derive(Deserialize)]
+struct CoveredComponentJson {
+    name: String,
+    params: Vec<(String, ParamJson)>,
+    identifier: String,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SignatureInputJson {
     label: String,
-    covered_components: Vec<String>,
+    covered_components: Vec<CoveredComponentJson>,
     params: Vec<(String, ParamJson)>,
     serialised_value: String,
 }
@@ -112,11 +122,22 @@ struct NormaliseVector {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SignatureBaseVector {
-    covered: Vec<String>,
+    covered: String,
+    components: Vec<CoveredComponentJson>,
     authority: String,
+    method: String,
+    target_uri: String,
+    path: String,
     signature_agent: String,
     params: String,
     result: Outcome<String>,
+}
+
+#[derive(Deserialize)]
+struct DictionaryMemberVector {
+    header: String,
+    key: String,
+    result: Option<String>,
 }
 
 #[derive(Deserialize, Clone)]
@@ -250,6 +271,7 @@ enum VerifyResultJson {
 struct VerifyVector {
     name: String,
     now_ms: f64,
+    method: String,
     url: String,
     headers: HashMap<String, String>,
     allow_local_signers: bool,
@@ -268,6 +290,7 @@ struct Vectors {
     parse_signature_agent_header: Vec<SignatureAgentVector>,
     normalise_signature_agent_url: Vec<NormaliseVector>,
     build_signature_base: Vec<SignatureBaseVector>,
+    get_dictionary_member: Vec<DictionaryMemberVector>,
     resolve_jwks: Vec<JwksVector>,
     ed25519_sign: Vec<SignVector>,
     ed25519_verify: Vec<RawVerifyVector>,
@@ -315,6 +338,45 @@ fn param_matches(expected: &ParamJson, actual: &ParamValue) -> bool {
     }
 }
 
+fn params_match(expected: &[(String, ParamJson)], actual: &Params) -> Result<(), String> {
+    let actual_params: Vec<(&str, &ParamValue)> = actual.iter().collect();
+    if actual_params.len() != expected.len() {
+        return Err(format!("{actual_params:?}"));
+    }
+    for ((ek, ev), (ak, av)) in expected.iter().zip(&actual_params) {
+        if ek != ak || !param_matches(ev, av) {
+            return Err(format!("param {ek} = {ak} {av:?}"));
+        }
+    }
+    Ok(())
+}
+
+fn param_value(json: &ParamJson) -> ParamValue {
+    match json {
+        ParamJson::String(s) => ParamValue::String(s.clone()),
+        ParamJson::Boolean(b) => ParamValue::Boolean(*b),
+        ParamJson::Bytes(h) => ParamValue::Bytes(unhex(h)),
+        ParamJson::Number(Value::Number(n)) => ParamValue::Number(n.as_f64().expect("f64")),
+        ParamJson::Number(Value::String(s)) => {
+            ParamValue::Number(s.parse::<f64>().unwrap_or(f64::NAN))
+        }
+        ParamJson::Number(other) => panic!("not a number: {other}"),
+    }
+}
+
+fn covered_component(json: &CoveredComponentJson) -> CoveredComponent {
+    CoveredComponent {
+        name: json.name.clone(),
+        params: Params::from_entries(
+            json.params
+                .iter()
+                .map(|(k, v)| (k.clone(), param_value(v)))
+                .collect(),
+        ),
+        identifier: json.identifier.clone(),
+    }
+}
+
 #[test]
 fn equivalence_decode_base64() {
     let v: Vectors = vectors();
@@ -344,29 +406,30 @@ fn equivalence_parse_signature_input() {
             (Some(expected), Some(actual)) => {
                 assert_eq!(actual.label, expected.label, "{:?}", vector.header);
                 assert_eq!(
-                    actual.covered_components, expected.covered_components,
-                    "{:?}",
-                    vector.header
+                    actual.covered_components.len(),
+                    expected.covered_components.len(),
+                    "{:?}: {:?}",
+                    vector.header,
+                    actual.covered_components
                 );
+                for (e, a) in expected
+                    .covered_components
+                    .iter()
+                    .zip(&actual.covered_components)
+                {
+                    assert_eq!(a.name, e.name, "{:?}", vector.header);
+                    assert_eq!(a.identifier, e.identifier, "{:?}", vector.header);
+                    if let Err(diff) = params_match(&e.params, &a.params) {
+                        panic!("{:?}: component {}: {diff}", vector.header, e.name);
+                    }
+                }
                 assert_eq!(
                     actual.serialised_value, expected.serialised_value,
                     "{:?}",
                     vector.header
                 );
-                let actual_params: Vec<(&str, &ParamValue)> = actual.params.iter().collect();
-                assert_eq!(
-                    actual_params.len(),
-                    expected.params.len(),
-                    "{:?}: {actual_params:?}",
-                    vector.header
-                );
-                for ((ek, ev), (ak, av)) in expected.params.iter().zip(&actual_params) {
-                    assert_eq!(ek, ak, "{:?}", vector.header);
-                    assert!(
-                        param_matches(ev, av),
-                        "{:?}: param {ek} = {av:?}",
-                        vector.header
-                    );
+                if let Err(diff) = params_match(&expected.params, &actual.params) {
+                    panic!("{:?}: {diff}", vector.header);
                 }
             }
             _ => panic!(
@@ -396,7 +459,7 @@ fn equivalence_parse_signature_agent_header() {
     let v: Vectors = vectors();
     for vector in v.parse_signature_agent_header {
         assert_eq!(
-            outcome(parse_signature_agent_header(&vector.header)),
+            Outcome::Ok(parse_signature_agent_header(&vector.header)),
             vector.result,
             "{:?}",
             vector.header
@@ -415,10 +478,15 @@ fn equivalence_parse_signature_agent_header() {
 #[test]
 fn equivalence_build_signature_base() {
     for vector in vectors().build_signature_base {
+        let components: Vec<CoveredComponent> =
+            vector.components.iter().map(covered_component).collect();
         let actual = build_signature_base(
-            &vector.covered,
+            &components,
             &SignatureBaseInput {
                 authority: vector.authority.clone(),
+                method: vector.method.clone(),
+                target_uri: vector.target_uri.clone(),
+                path: vector.path.clone(),
                 signature_agent: vector.signature_agent.clone(),
             },
             &vector.params,
@@ -427,11 +495,23 @@ fn equivalence_build_signature_base() {
     }
 }
 
-fn jwks_error_text(error: &JwksError) -> String {
-    match error {
-        JwksError::InvalidJson(_) => "SyntaxError".to_string(),
-        other => other.to_string(),
+#[test]
+fn equivalence_get_dictionary_member() {
+    let vectors: Vec<DictionaryMemberVector> = vectors().get_dictionary_member;
+    assert!(!vectors.is_empty());
+    for vector in vectors {
+        assert_eq!(
+            get_dictionary_member(&vector.header, &vector.key),
+            vector.result.as_deref(),
+            "{:?} / {:?}",
+            vector.header,
+            vector.key
+        );
     }
+}
+
+fn jwks_error_text(error: &JwksError) -> String {
+    error.to_string()
 }
 
 #[tokio::test]
@@ -527,7 +607,7 @@ async fn equivalence_verify_web_bot_auth() {
         let resolver = FakeClock::new(vector.now_ms).resolver();
         let fetch: Arc<MockFetch> = mock_fetch(vector.response.clone());
         let request: VerifiableRequest<HashMap<String, String>> = VerifiableRequest {
-            method: "GET".to_string(),
+            method: vector.method.clone(),
             url: vector.url.clone(),
             headers: vector.headers.clone(),
         };
@@ -539,7 +619,7 @@ async fn equivalence_verify_web_bot_auth() {
         let actual: Outcome<VerifyResultJson> =
             match resolver.verify_web_bot_auth(&request, &options).await {
                 Ok(result) => Outcome::Ok(verify_result_json(result)),
-                Err(error) => Outcome::Error(VerifyError::to_string(&error)),
+                Err(error) => match error {},
             };
         assert_eq!(actual, vector.result, "{}", vector.name);
         assert_eq!(fetch.seen_urls(), vector.fetched_urls, "{}", vector.name);

@@ -465,8 +465,16 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority",
-					"signature-agent"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					},
+					{
+						"name": "signature-agent",
+						"params": [],
+						"identifier": "\"signature-agent\""
+					}
 				],
 				"params": [
 					[
@@ -541,7 +549,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -601,9 +613,29 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"a",
-					"b",
-					"c"
+					{
+						"name": "a",
+						"params": [],
+						"identifier": "\"a\""
+					},
+					{
+						"name": "b",
+						"params": [
+							[
+								"x",
+								{
+									"type": "number",
+									"value": 1
+								}
+							]
+						],
+						"identifier": "\"b\";x=1"
+					},
+					{
+						"name": "c",
+						"params": [],
+						"identifier": "c"
+					}
 				],
 				"params": [
 					[
@@ -622,8 +654,16 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"a",
-					"b"
+					{
+						"name": "a",
+						"params": [],
+						"identifier": "\"a\""
+					},
+					{
+						"name": "b",
+						"params": [],
+						"identifier": "\"b\""
+					}
 				],
 				"params": [],
 				"serialisedValue": "( \"a\"   \"b\" )"
@@ -634,7 +674,19 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"a"
+					{
+						"name": "a",
+						"params": [
+							[
+								"\"b\"",
+								{
+									"type": "boolean",
+									"value": true
+								}
+							]
+						],
+						"identifier": "\"a\"\"b\""
+					}
 				],
 				"params": [],
 				"serialisedValue": "(\"a\"\"b\")"
@@ -645,8 +697,24 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"a\\",
-					"c"
+					{
+						"name": "a\\",
+						"params": [
+							[
+								"b\"",
+								{
+									"type": "boolean",
+									"value": true
+								}
+							]
+						],
+						"identifier": "\"a\\\"b\""
+					},
+					{
+						"name": "c",
+						"params": [],
+						"identifier": "\"c\""
+					}
 				],
 				"params": [],
 				"serialisedValue": "(\"a\\\"b\" \"c\")"
@@ -657,7 +725,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"a\\b"
+					{
+						"name": "a\\b",
+						"params": [],
+						"identifier": "\"a\\\\b\""
+					}
 				],
 				"params": [],
 				"serialisedValue": "(\"a\\\\b\")"
@@ -668,9 +740,21 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"tok1",
-					"tok2",
-					"q"
+					{
+						"name": "tok1",
+						"params": [],
+						"identifier": "tok1"
+					},
+					{
+						"name": "tok2",
+						"params": [],
+						"identifier": "tok2"
+					},
+					{
+						"name": "q",
+						"params": [],
+						"identifier": "\"q\""
+					}
 				],
 				"params": [],
 				"serialisedValue": "(tok1 tok2 \"q\")"
@@ -689,7 +773,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"a\tb"
+					{
+						"name": "a\tb",
+						"params": [],
+						"identifier": "\"a\tb\""
+					}
 				],
 				"params": [],
 				"serialisedValue": "(\"a\tb\")"
@@ -700,8 +788,16 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"a",
-					"b"
+					{
+						"name": "a",
+						"params": [],
+						"identifier": "\"a\""
+					},
+					{
+						"name": "b",
+						"params": [],
+						"identifier": "\"b\""
+					}
 				],
 				"params": [],
 				"serialisedValue": "( \"a\"　\"b\"﻿)"
@@ -712,7 +808,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -738,7 +838,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -764,7 +868,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -783,7 +891,11 @@
 			"result": {
 				"label": "sig2",
 				"coveredComponents": [
-					"x"
+					{
+						"name": "x",
+						"params": [],
+						"identifier": "\"x\""
+					}
 				],
 				"params": [
 					[
@@ -802,7 +914,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -821,7 +937,11 @@
 			"result": {
 				"label": "\"quoted\"",
 				"coveredComponents": [
-					"a"
+					{
+						"name": "a",
+						"params": [],
+						"identifier": "\"a\""
+					}
 				],
 				"params": [],
 				"serialisedValue": "(\"a\")"
@@ -832,7 +952,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -879,7 +1003,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -898,7 +1026,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -945,7 +1077,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -992,7 +1128,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1037,7 +1177,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1056,7 +1200,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1075,7 +1223,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1101,7 +1253,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1162,7 +1318,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1181,7 +1341,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1229,7 +1393,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1255,7 +1423,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1281,7 +1453,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1307,7 +1483,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1326,7 +1506,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1345,7 +1529,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1364,7 +1552,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"a)b"
+					{
+						"name": "a)b",
+						"params": [],
+						"identifier": "\"a)b\""
+					}
 				],
 				"params": [
 					[
@@ -1383,8 +1575,16 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"a",
-					"(nested"
+					{
+						"name": "a",
+						"params": [],
+						"identifier": "\"a\""
+					},
+					{
+						"name": "(nested",
+						"params": [],
+						"identifier": "(nested"
+					}
 				],
 				"params": [
 					[
@@ -1411,7 +1611,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1437,7 +1641,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1463,7 +1671,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1482,7 +1694,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1501,7 +1717,11 @@
 			"result": {
 				"label": "ünicode",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1520,7 +1740,11 @@
 			"result": {
 				"label": "sig1",
 				"coveredComponents": [
-					"@authority"
+					{
+						"name": "@authority",
+						"params": [],
+						"identifier": "\"@authority\""
+					}
 				],
 				"params": [
 					[
@@ -1546,6 +1770,372 @@
 					]
 				],
 				"serialisedValue": "(\"@authority\");x=1e3;y=0x10;z=Infinity"
+			}
+		},
+		{
+			"header": "g=(\"@target-uri\" \"@method\" \"signature-agent\";key=\"g\");keyid=\"k\"",
+			"result": {
+				"label": "g",
+				"coveredComponents": [
+					{
+						"name": "@target-uri",
+						"params": [],
+						"identifier": "\"@target-uri\""
+					},
+					{
+						"name": "@method",
+						"params": [],
+						"identifier": "\"@method\""
+					},
+					{
+						"name": "signature-agent",
+						"params": [
+							[
+								"key",
+								{
+									"type": "string",
+									"value": "g"
+								}
+							]
+						],
+						"identifier": "\"signature-agent\";key=\"g\""
+					}
+				],
+				"params": [
+					[
+						"keyid",
+						{
+							"type": "string",
+							"value": "k"
+						}
+					]
+				],
+				"serialisedValue": "(\"@target-uri\" \"@method\" \"signature-agent\";key=\"g\");keyid=\"k\""
+			}
+		},
+		{
+			"header": "sig1=(\"signature-agent\";key=\"g\";x=1 \"@method\";a;b=?0);keyid=\"k\"",
+			"result": {
+				"label": "sig1",
+				"coveredComponents": [
+					{
+						"name": "signature-agent",
+						"params": [
+							[
+								"key",
+								{
+									"type": "string",
+									"value": "g"
+								}
+							],
+							[
+								"x",
+								{
+									"type": "number",
+									"value": 1
+								}
+							]
+						],
+						"identifier": "\"signature-agent\";key=\"g\";x=1"
+					},
+					{
+						"name": "@method",
+						"params": [
+							[
+								"a",
+								{
+									"type": "boolean",
+									"value": true
+								}
+							],
+							[
+								"b",
+								{
+									"type": "boolean",
+									"value": false
+								}
+							]
+						],
+						"identifier": "\"@method\";a;b=?0"
+					}
+				],
+				"params": [
+					[
+						"keyid",
+						{
+							"type": "string",
+							"value": "k"
+						}
+					]
+				],
+				"serialisedValue": "(\"signature-agent\";key=\"g\";x=1 \"@method\";a;b=?0);keyid=\"k\""
+			}
+		},
+		{
+			"header": "sig1=(tok;key=\"g\" tok2;bare);keyid=\"k\"",
+			"result": {
+				"label": "sig1",
+				"coveredComponents": [
+					{
+						"name": "tok",
+						"params": [
+							[
+								"key",
+								{
+									"type": "string",
+									"value": "g"
+								}
+							]
+						],
+						"identifier": "tok;key=\"g\""
+					},
+					{
+						"name": "tok2",
+						"params": [
+							[
+								"bare",
+								{
+									"type": "boolean",
+									"value": true
+								}
+							]
+						],
+						"identifier": "tok2;bare"
+					}
+				],
+				"params": [
+					[
+						"keyid",
+						{
+							"type": "string",
+							"value": "k"
+						}
+					]
+				],
+				"serialisedValue": "(tok;key=\"g\" tok2;bare);keyid=\"k\""
+			}
+		},
+		{
+			"header": "sig1=(\"a\";;key=\"g\";;);keyid=\"k\"",
+			"result": {
+				"label": "sig1",
+				"coveredComponents": [
+					{
+						"name": "a",
+						"params": [
+							[
+								"key",
+								{
+									"type": "string",
+									"value": "g"
+								}
+							]
+						],
+						"identifier": "\"a\";;key=\"g\";;"
+					}
+				],
+				"params": [
+					[
+						"keyid",
+						{
+							"type": "string",
+							"value": "k"
+						}
+					]
+				],
+				"serialisedValue": "(\"a\";;key=\"g\";;);keyid=\"k\""
+			}
+		},
+		{
+			"header": "sig1=(\"a\";key=\"x;y\" \"b\");keyid=\"k\"",
+			"result": null
+		},
+		{
+			"header": "sig1=(\"a\";key=:AQID: \"b\";key=7);keyid=\"k\"",
+			"result": {
+				"label": "sig1",
+				"coveredComponents": [
+					{
+						"name": "a",
+						"params": [
+							[
+								"key",
+								{
+									"type": "bytes",
+									"value": "010203"
+								}
+							]
+						],
+						"identifier": "\"a\";key=:AQID:"
+					},
+					{
+						"name": "b",
+						"params": [
+							[
+								"key",
+								{
+									"type": "number",
+									"value": 7
+								}
+							]
+						],
+						"identifier": "\"b\";key=7"
+					}
+				],
+				"params": [
+					[
+						"keyid",
+						{
+							"type": "string",
+							"value": "k"
+						}
+					]
+				],
+				"serialisedValue": "(\"a\";key=:AQID: \"b\";key=7);keyid=\"k\""
+			}
+		},
+		{
+			"header": "sig1=(\"a\";__proto__=:AQID:;length=1);keyid=\"k\"",
+			"result": null
+		},
+		{
+			"header": "sig1=(\"a\";__proto__=:AQID:;0=x;9=y);keyid=\"k\"",
+			"result": {
+				"label": "sig1",
+				"coveredComponents": [
+					{
+						"name": "a",
+						"params": [
+							[
+								"0",
+								{
+									"type": "string",
+									"value": "x"
+								}
+							]
+						],
+						"identifier": "\"a\";__proto__=:AQID:;0=x;9=y"
+					}
+				],
+				"params": [
+					[
+						"keyid",
+						{
+							"type": "string",
+							"value": "k"
+						}
+					]
+				],
+				"serialisedValue": "(\"a\";__proto__=:AQID:;0=x;9=y);keyid=\"k\""
+			}
+		},
+		{
+			"header": "sig1=(\"a\";k=\"unterminated);keyid=\"k\"",
+			"result": null
+		},
+		{
+			"header": "sig1=(\"a\"x;y=1);keyid=\"k\"",
+			"result": {
+				"label": "sig1",
+				"coveredComponents": [
+					{
+						"name": "a",
+						"params": [
+							[
+								"x",
+								{
+									"type": "boolean",
+									"value": true
+								}
+							],
+							[
+								"y",
+								{
+									"type": "number",
+									"value": 1
+								}
+							]
+						],
+						"identifier": "\"a\"x;y=1"
+					}
+				],
+				"params": [
+					[
+						"keyid",
+						{
+							"type": "string",
+							"value": "k"
+						}
+					]
+				],
+				"serialisedValue": "(\"a\"x;y=1);keyid=\"k\""
+			}
+		},
+		{
+			"header": "sig1=(;key=\"g\");keyid=\"k\"",
+			"result": {
+				"label": "sig1",
+				"coveredComponents": [
+					{
+						"name": "",
+						"params": [
+							[
+								"key",
+								{
+									"type": "string",
+									"value": "g"
+								}
+							]
+						],
+						"identifier": ";key=\"g\""
+					}
+				],
+				"params": [
+					[
+						"keyid",
+						{
+							"type": "string",
+							"value": "k"
+						}
+					]
+				],
+				"serialisedValue": "(;key=\"g\");keyid=\"k\""
+			}
+		},
+		{
+			"header": "sig1=(\"a\" ;key=\"g\");keyid=\"k\"",
+			"result": {
+				"label": "sig1",
+				"coveredComponents": [
+					{
+						"name": "a",
+						"params": [],
+						"identifier": "\"a\""
+					},
+					{
+						"name": "",
+						"params": [
+							[
+								"key",
+								{
+									"type": "string",
+									"value": "g"
+								}
+							]
+						],
+						"identifier": ";key=\"g\""
+					}
+				],
+				"params": [
+					[
+						"keyid",
+						{
+							"type": "string",
+							"value": "k"
+						}
+					]
+				],
+				"serialisedValue": "(\"a\" ;key=\"g\");keyid=\"k\""
 			}
 		}
 	],
@@ -1762,19 +2352,19 @@
 		{
 			"header": "\"https://exa mple.com\"",
 			"result": {
-				"error": "Invalid URL"
+				"ok": null
 			}
 		},
 		{
 			"header": "\"https://[::1\"",
 			"result": {
-				"error": "Invalid URL"
+				"ok": null
 			}
 		},
 		{
 			"header": "\"http://a:99999\"",
 			"result": {
-				"error": "Invalid URL"
+				"ok": null
 			}
 		},
 		{
@@ -1858,7 +2448,7 @@
 		{
 			"header": "g=\"https://exa mple.com\"",
 			"result": {
-				"error": "Invalid URL"
+				"ok": null
 			}
 		},
 		{
@@ -1888,7 +2478,7 @@
 		{
 			"header": "\"https://chatgpt.com//\"",
 			"result": {
-				"ok": "https://chatgpt.com/"
+				"ok": "https://chatgpt.com"
 			}
 		},
 		{
@@ -1919,6 +2509,36 @@
 			"header": "\"http://chatgpt.com.\"",
 			"result": {
 				"ok": "http://chatgpt.com."
+			}
+		},
+		{
+			"header": "\"https://[signer\"",
+			"result": {
+				"ok": null
+			}
+		},
+		{
+			"header": "g=\"https://[signer\"",
+			"result": {
+				"ok": null
+			}
+		},
+		{
+			"header": "\"https://chatgpt.com///\"",
+			"result": {
+				"ok": "https://chatgpt.com"
+			}
+		},
+		{
+			"header": "\"https://chatgpt.com/a//\"",
+			"result": {
+				"ok": "https://chatgpt.com/a"
+			}
+		},
+		{
+			"header": "g=\"http://a:99999\", o=\"https://chatgpt.com\"",
+			"result": {
+				"ok": null
 			}
 		}
 	],
@@ -2010,7 +2630,7 @@
 		{
 			"input": "https://a.com//",
 			"result": {
-				"ok": "https://a.com/"
+				"ok": "https://a.com"
 			}
 		},
 		{
@@ -2030,87 +2650,811 @@
 			"result": {
 				"ok": "https://a.com"
 			}
+		},
+		{
+			"input": "https://a.com///",
+			"result": {
+				"ok": "https://a.com"
+			}
+		},
+		{
+			"input": "https://a.com/b///",
+			"result": {
+				"ok": "https://a.com/b"
+			}
+		},
+		{
+			"input": "foo://",
+			"result": {
+				"ok": "foo://"
+			}
+		},
+		{
+			"input": "foo:///",
+			"result": {
+				"ok": "foo://"
+			}
+		},
+		{
+			"input": "foo:////",
+			"result": {
+				"ok": "foo:"
+			}
+		},
+		{
+			"input": "https://a.com/?x=/",
+			"result": {
+				"ok": "https://a.com/?x="
+			}
+		},
+		{
+			"input": "https://a.com/#/",
+			"result": {
+				"ok": "https://a.com/#"
+			}
 		}
 	],
 	"buildSignatureBase": [
 		{
-			"covered": [
-				"@authority",
-				"signature-agent"
-			],
+			"covered": "(\"@authority\" \"signature-agent\")",
 			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
 			"signatureAgent": "\"https://chatgpt.com\"",
 			"params": "(\"@authority\" \"signature-agent\");created=1735689600;expires=1735693200;keyid=\"abc\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+			"components": [
+				{
+					"name": "@authority",
+					"params": [],
+					"identifier": "\"@authority\""
+				},
+				{
+					"name": "signature-agent",
+					"params": [],
+					"identifier": "\"signature-agent\""
+				}
+			],
 			"result": {
 				"ok": "\"@authority\": example.com\n\"signature-agent\": \"https://chatgpt.com\"\n\"@signature-params\": (\"@authority\" \"signature-agent\");created=1735689600;expires=1735693200;keyid=\"abc\";alg=\"ed25519\";tag=\"web-bot-auth\""
 			}
 		},
 		{
-			"covered": [
-				"signature-agent",
-				"@authority"
-			],
+			"covered": "(\"signature-agent\" \"@authority\")",
 			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
 			"signatureAgent": "g=\"https://agent.bot.goog\"",
 			"params": "(\"signature-agent\" \"@authority\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "signature-agent",
+					"params": [],
+					"identifier": "\"signature-agent\""
+				},
+				{
+					"name": "@authority",
+					"params": [],
+					"identifier": "\"@authority\""
+				}
+			],
 			"result": {
 				"ok": "\"signature-agent\": g=\"https://agent.bot.goog\"\n\"@authority\": example.com\n\"@signature-params\": (\"signature-agent\" \"@authority\");keyid=\"k\""
 			}
 		},
 		{
-			"covered": [],
+			"covered": "()",
 			"authority": "x",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
 			"signatureAgent": "y",
 			"params": "()",
+			"components": [],
 			"result": {
 				"ok": "\"@signature-params\": ()"
 			}
 		},
 		{
-			"covered": [
-				"@authority",
-				"@authority"
-			],
+			"covered": "(\"@authority\" \"@authority\")",
 			"authority": "a:8080",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
 			"signatureAgent": "",
 			"params": "",
+			"components": [
+				{
+					"name": "@authority",
+					"params": [],
+					"identifier": "\"@authority\""
+				},
+				{
+					"name": "@authority",
+					"params": [],
+					"identifier": "\"@authority\""
+				}
+			],
 			"result": {
 				"ok": "\"@authority\": a:8080\n\"@authority\": a:8080\n\"@signature-params\": "
 			}
 		},
 		{
-			"covered": [
-				"@method"
-			],
+			"covered": "(\"@method\")",
 			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
 			"signatureAgent": "\"\"",
 			"params": "()",
+			"components": [
+				{
+					"name": "@method",
+					"params": [],
+					"identifier": "\"@method\""
+				}
+			],
 			"result": {
-				"error": "unsupported covered component \"@method\" for Web Bot Auth"
+				"ok": "\"@method\": POST\n\"@signature-params\": ()"
 			}
 		},
 		{
-			"covered": [
-				"@authority",
-				"Signature-Agent"
-			],
+			"covered": "(\"@authority\" \"Signature-Agent\")",
 			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
 			"signatureAgent": "x",
-			"params": "()",
+			"params": "(\"@authority\" \"Signature-Agent\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "@authority",
+					"params": [],
+					"identifier": "\"@authority\""
+				},
+				{
+					"name": "Signature-Agent",
+					"params": [],
+					"identifier": "\"Signature-Agent\""
+				}
+			],
 			"result": {
 				"error": "unsupported covered component \"Signature-Agent\" for Web Bot Auth"
 			}
 		},
 		{
-			"covered": [
-				""
-			],
+			"covered": "(\"\")",
 			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
 			"signatureAgent": "x",
-			"params": "()",
+			"params": "(\"\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "",
+					"params": [],
+					"identifier": "\"\""
+				}
+			],
 			"result": {
 				"error": "unsupported covered component \"\" for Web Bot Auth"
 			}
+		},
+		{
+			"covered": "(\"@target-uri\" \"@method\" \"@path\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "\"https://chatgpt.com\"",
+			"params": "(\"@target-uri\" \"@method\" \"@path\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "@target-uri",
+					"params": [],
+					"identifier": "\"@target-uri\""
+				},
+				{
+					"name": "@method",
+					"params": [],
+					"identifier": "\"@method\""
+				},
+				{
+					"name": "@path",
+					"params": [],
+					"identifier": "\"@path\""
+				}
+			],
+			"result": {
+				"ok": "\"@target-uri\": https://example.com/v1/thing?q=1\n\"@method\": POST\n\"@path\": /v1/thing\n\"@signature-params\": (\"@target-uri\" \"@method\" \"@path\");keyid=\"k\""
+			}
+		},
+		{
+			"covered": "(\"@query\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "\"https://chatgpt.com\"",
+			"params": "(\"@query\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "@query",
+					"params": [],
+					"identifier": "\"@query\""
+				}
+			],
+			"result": {
+				"error": "unsupported covered component \"@query\" for Web Bot Auth"
+			}
+		},
+		{
+			"covered": "(\"@request-target\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "\"https://chatgpt.com\"",
+			"params": "(\"@request-target\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "@request-target",
+					"params": [],
+					"identifier": "\"@request-target\""
+				}
+			],
+			"result": {
+				"error": "unsupported covered component \"@request-target\" for Web Bot Auth"
+			}
+		},
+		{
+			"covered": "(\"@METHOD\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "\"https://chatgpt.com\"",
+			"params": "(\"@METHOD\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "@METHOD",
+					"params": [],
+					"identifier": "\"@METHOD\""
+				}
+			],
+			"result": {
+				"error": "unsupported covered component \"@METHOD\" for Web Bot Auth"
+			}
+		},
+		{
+			"covered": "(@method \"@path\")",
+			"authority": "example.com",
+			"method": "get",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "",
+			"signatureAgent": "\"https://chatgpt.com\"",
+			"params": "(@method \"@path\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "@method",
+					"params": [],
+					"identifier": "@method"
+				},
+				{
+					"name": "@path",
+					"params": [],
+					"identifier": "\"@path\""
+				}
+			],
+			"result": {
+				"ok": "@method: get\n\"@path\": \n\"@signature-params\": (@method \"@path\");keyid=\"k\""
+			}
+		},
+		{
+			"covered": "(\"@authority\" \"@method\" \"signature-agent\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "\"https://chatgpt.com\"",
+			"params": "(\"@authority\" \"@method\" \"signature-agent\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "@authority",
+					"params": [],
+					"identifier": "\"@authority\""
+				},
+				{
+					"name": "@method",
+					"params": [],
+					"identifier": "\"@method\""
+				},
+				{
+					"name": "signature-agent",
+					"params": [],
+					"identifier": "\"signature-agent\""
+				}
+			],
+			"result": {
+				"ok": "\"@authority\": example.com\n\"@method\": POST\n\"signature-agent\": \"https://chatgpt.com\"\n\"@signature-params\": (\"@authority\" \"@method\" \"signature-agent\");keyid=\"k\""
+			}
+		},
+		{
+			"covered": "(\"@target-uri\" \"@method\" \"signature-agent\";key=\"g\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "g=\"https://agent.bot.goog\"",
+			"params": "(\"@target-uri\" \"@method\" \"signature-agent\";key=\"g\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "@target-uri",
+					"params": [],
+					"identifier": "\"@target-uri\""
+				},
+				{
+					"name": "@method",
+					"params": [],
+					"identifier": "\"@method\""
+				},
+				{
+					"name": "signature-agent",
+					"params": [
+						[
+							"key",
+							{
+								"type": "string",
+								"value": "g"
+							}
+						]
+					],
+					"identifier": "\"signature-agent\";key=\"g\""
+				}
+			],
+			"result": {
+				"ok": "\"@target-uri\": https://example.com/v1/thing?q=1\n\"@method\": POST\n\"signature-agent\";key=\"g\": \"https://agent.bot.goog\"\n\"@signature-params\": (\"@target-uri\" \"@method\" \"signature-agent\";key=\"g\");keyid=\"k\""
+			}
+		},
+		{
+			"covered": "(\"signature-agent\";key=\"g\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "a=\"https://other.example\", g=\"https://agent.bot.goog\"",
+			"params": "(\"signature-agent\";key=\"g\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "signature-agent",
+					"params": [
+						[
+							"key",
+							{
+								"type": "string",
+								"value": "g"
+							}
+						]
+					],
+					"identifier": "\"signature-agent\";key=\"g\""
+				}
+			],
+			"result": {
+				"ok": "\"signature-agent\";key=\"g\": \"https://agent.bot.goog\"\n\"@signature-params\": (\"signature-agent\";key=\"g\");keyid=\"k\""
+			}
+		},
+		{
+			"covered": "(\"signature-agent\";key=\"g\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": " a=\"x\" ,, g = \"y\";p=1 , g=\"z\"",
+			"params": "(\"signature-agent\";key=\"g\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "signature-agent",
+					"params": [
+						[
+							"key",
+							{
+								"type": "string",
+								"value": "g"
+							}
+						]
+					],
+					"identifier": "\"signature-agent\";key=\"g\""
+				}
+			],
+			"result": {
+				"ok": "\"signature-agent\";key=\"g\": \"y\";p=1\n\"@signature-params\": (\"signature-agent\";key=\"g\");keyid=\"k\""
+			}
+		},
+		{
+			"covered": "(\"signature-agent\";key=\"g\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "a=\"x,g=\"y\"\", g=z",
+			"params": "(\"signature-agent\";key=\"g\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "signature-agent",
+					"params": [
+						[
+							"key",
+							{
+								"type": "string",
+								"value": "g"
+							}
+						]
+					],
+					"identifier": "\"signature-agent\";key=\"g\""
+				}
+			],
+			"result": {
+				"ok": "\"signature-agent\";key=\"g\": z\n\"@signature-params\": (\"signature-agent\";key=\"g\");keyid=\"k\""
+			}
+		},
+		{
+			"covered": "(\"signature-agent\";key=\"g\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "g",
+			"params": "(\"signature-agent\";key=\"g\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "signature-agent",
+					"params": [
+						[
+							"key",
+							{
+								"type": "string",
+								"value": "g"
+							}
+						]
+					],
+					"identifier": "\"signature-agent\";key=\"g\""
+				}
+			],
+			"result": {
+				"error": "\"signature-agent\" has no member \"g\""
+			}
+		},
+		{
+			"covered": "(\"signature-agent\";key=\"x\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "\"https://chatgpt.com\"",
+			"params": "(\"signature-agent\";key=\"x\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "signature-agent",
+					"params": [
+						[
+							"key",
+							{
+								"type": "string",
+								"value": "x"
+							}
+						]
+					],
+					"identifier": "\"signature-agent\";key=\"x\""
+				}
+			],
+			"result": {
+				"error": "\"signature-agent\" has no member \"x\""
+			}
+		},
+		{
+			"covered": "(\"signature-agent\";key=\"\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "=\"empty label\"",
+			"params": "(\"signature-agent\";key=\"\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "signature-agent",
+					"params": [
+						[
+							"key",
+							{
+								"type": "string",
+								"value": ""
+							}
+						]
+					],
+					"identifier": "\"signature-agent\";key=\"\""
+				}
+			],
+			"result": {
+				"ok": "\"signature-agent\";key=\"\": \"empty label\"\n\"@signature-params\": (\"signature-agent\";key=\"\");keyid=\"k\""
+			}
+		},
+		{
+			"covered": "(\"signature-agent\";key=1)",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "1=\"one\"",
+			"params": "(\"signature-agent\";key=1);keyid=\"k\"",
+			"components": [
+				{
+					"name": "signature-agent",
+					"params": [
+						[
+							"key",
+							{
+								"type": "number",
+								"value": 1
+							}
+						]
+					],
+					"identifier": "\"signature-agent\";key=1"
+				}
+			],
+			"result": {
+				"error": "invalid key parameter on \"signature-agent\""
+			}
+		},
+		{
+			"covered": "(\"signature-agent\";key)",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "\"https://chatgpt.com\"",
+			"params": "(\"signature-agent\";key);keyid=\"k\"",
+			"components": [
+				{
+					"name": "signature-agent",
+					"params": [
+						[
+							"key",
+							{
+								"type": "boolean",
+								"value": true
+							}
+						]
+					],
+					"identifier": "\"signature-agent\";key"
+				}
+			],
+			"result": {
+				"error": "invalid key parameter on \"signature-agent\""
+			}
+		},
+		{
+			"covered": "(\"signature-agent\";key=:AQID:)",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "\"https://chatgpt.com\"",
+			"params": "(\"signature-agent\";key=:AQID:);keyid=\"k\"",
+			"components": [
+				{
+					"name": "signature-agent",
+					"params": [
+						[
+							"key",
+							{
+								"type": "bytes",
+								"value": "010203"
+							}
+						]
+					],
+					"identifier": "\"signature-agent\";key=:AQID:"
+				}
+			],
+			"result": {
+				"error": "invalid key parameter on \"signature-agent\""
+			}
+		},
+		{
+			"covered": "(\"signature-agent\";key=\"g\";key=\"h\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "g=\"1\", h=\"2\"",
+			"params": "(\"signature-agent\";key=\"g\";key=\"h\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "signature-agent",
+					"params": [
+						[
+							"key",
+							{
+								"type": "string",
+								"value": "h"
+							}
+						]
+					],
+					"identifier": "\"signature-agent\";key=\"g\";key=\"h\""
+				}
+			],
+			"result": {
+				"ok": "\"signature-agent\";key=\"g\";key=\"h\": \"2\"\n\"@signature-params\": (\"signature-agent\";key=\"g\";key=\"h\");keyid=\"k\""
+			}
+		},
+		{
+			"covered": "(\"signature-agent\";other=\"g\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "\"https://chatgpt.com\"",
+			"params": "(\"signature-agent\";other=\"g\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "signature-agent",
+					"params": [
+						[
+							"other",
+							{
+								"type": "string",
+								"value": "g"
+							}
+						]
+					],
+					"identifier": "\"signature-agent\";other=\"g\""
+				}
+			],
+			"result": {
+				"ok": "\"signature-agent\";other=\"g\": \"https://chatgpt.com\"\n\"@signature-params\": (\"signature-agent\";other=\"g\");keyid=\"k\""
+			}
+		},
+		{
+			"covered": "(\"@authority\";key=\"g\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "\"https://chatgpt.com\"",
+			"params": "(\"@authority\";key=\"g\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "@authority",
+					"params": [
+						[
+							"key",
+							{
+								"type": "string",
+								"value": "g"
+							}
+						]
+					],
+					"identifier": "\"@authority\";key=\"g\""
+				}
+			],
+			"result": {
+				"ok": "\"@authority\";key=\"g\": example.com\n\"@signature-params\": (\"@authority\";key=\"g\");keyid=\"k\""
+			}
+		},
+		{
+			"covered": "(\"signature-agent\";key=\"G\")",
+			"authority": "example.com",
+			"method": "POST",
+			"targetUri": "https://example.com/v1/thing?q=1",
+			"path": "/v1/thing",
+			"signatureAgent": "g=\"lower\"",
+			"params": "(\"signature-agent\";key=\"G\");keyid=\"k\"",
+			"components": [
+				{
+					"name": "signature-agent",
+					"params": [
+						[
+							"key",
+							{
+								"type": "string",
+								"value": "G"
+							}
+						]
+					],
+					"identifier": "\"signature-agent\";key=\"G\""
+				}
+			],
+			"result": {
+				"error": "\"signature-agent\" has no member \"G\""
+			}
+		}
+	],
+	"getDictionaryMember": [
+		{
+			"header": "g=\"https://agent.bot.goog\"",
+			"key": "g",
+			"result": "\"https://agent.bot.goog\""
+		},
+		{
+			"header": "a=\"1\", g=\"2\"",
+			"key": "g",
+			"result": "\"2\""
+		},
+		{
+			"header": "a=\"1\", g=\"2\", g=\"3\"",
+			"key": "g",
+			"result": "\"2\""
+		},
+		{
+			"header": "a=\"1\",g=\"2\"",
+			"key": "a",
+			"result": "\"1\""
+		},
+		{
+			"header": " g = \"x\" ;p=1 ",
+			"key": "g",
+			"result": "\"x\" ;p=1"
+		},
+		{
+			"header": "a=\"g=1\"",
+			"key": "g",
+			"result": null
+		},
+		{
+			"header": "a=\"x,g=2\"",
+			"key": "g",
+			"result": null
+		},
+		{
+			"header": "g",
+			"key": "g",
+			"result": null
+		},
+		{
+			"header": "g=",
+			"key": "g",
+			"result": ""
+		},
+		{
+			"header": "=v",
+			"key": "",
+			"result": "v"
+		},
+		{
+			"header": "G=\"1\"",
+			"key": "g",
+			"result": null
+		},
+		{
+			"header": "",
+			"key": "g",
+			"result": null
+		},
+		{
+			"header": ",,",
+			"key": "g",
+			"result": null
+		},
+		{
+			"header": "a=(1 2);x, g=:AQID:",
+			"key": "g",
+			"result": ":AQID:"
+		},
+		{
+			"header": "a=(1 2);x, g=:AQID:",
+			"key": "a",
+			"result": "(1 2);x"
+		},
+		{
+			"header": "\"g\"=\"q\"",
+			"key": "g",
+			"result": null
+		},
+		{
+			"header": "\"g\"=\"q\"",
+			"key": "\"g\"",
+			"result": "\"q\""
 		}
 	],
 	"resolveJwks": [
@@ -2211,7 +3555,7 @@
 						]
 					},
 					"fetchedUrls": [
-						"https://signer.example.com/.well-known/http-message-signatures-directory"
+						"https://signer.example.com/sub/.well-known/http-message-signatures-directory"
 					]
 				}
 			]
@@ -3616,7 +4960,7 @@
 				{
 					"nowMs": 1767225600000,
 					"result": {
-						"error": "SyntaxError"
+						"error": "JWKS body at https://s.example.com/.well-known/http-message-signatures-directory is not JSON"
 					},
 					"fetchedUrls": [
 						"https://s.example.com/.well-known/http-message-signatures-directory"
@@ -3643,7 +4987,7 @@
 				{
 					"nowMs": 1767225600000,
 					"result": {
-						"error": "Cannot read properties of null (reading 'keys')"
+						"ok": []
 					},
 					"fetchedUrls": [
 						"https://s.example.com/.well-known/http-message-signatures-directory"
@@ -3887,9 +5231,6 @@
 					"nowMs": 1767225600000,
 					"result": {
 						"ok": [
-							1,
-							null,
-							"x",
 							{
 								"kid": "a"
 							}
@@ -4019,7 +5360,7 @@
 				{
 					"nowMs": 1767225600000,
 					"result": {
-						"error": "SyntaxError"
+						"error": "JWKS body at https://s.example.com/.well-known/http-message-signatures-directory is not JSON"
 					},
 					"fetchedUrls": [
 						"https://s.example.com/.well-known/http-message-signatures-directory"
@@ -4046,7 +5387,7 @@
 				{
 					"nowMs": 1767225600000,
 					"result": {
-						"error": "SyntaxError"
+						"error": "JWKS body at https://s.example.com/.well-known/http-message-signatures-directory is not JSON"
 					},
 					"fetchedUrls": [
 						"https://s.example.com/.well-known/http-message-signatures-directory"
@@ -4136,7 +5477,7 @@
 				{
 					"nowMs": 1767225600000,
 					"result": {
-						"error": "SyntaxError"
+						"error": "JWKS body at https://s.example.com/.well-known/http-message-signatures-directory is not JSON"
 					},
 					"fetchedUrls": [
 						"https://s.example.com/.well-known/http-message-signatures-directory"
@@ -5098,6 +6439,386 @@
 					"fetchedUrls": []
 				}
 			]
+		},
+		{
+			"name": "signer https://signer.example.com///",
+			"signerUrl": "https://signer.example.com///",
+			"options": {},
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k\",\"x\":\"AAAA\"}]}"
+				]
+			},
+			"stepTimesMs": [
+				1767225600000
+			],
+			"steps": [
+				{
+					"nowMs": 1767225600000,
+					"result": {
+						"ok": [
+							{
+								"kty": "OKP",
+								"crv": "Ed25519",
+								"kid": "k",
+								"x": "AAAA"
+							}
+						]
+					},
+					"fetchedUrls": [
+						"https://signer.example.com/.well-known/http-message-signatures-directory"
+					]
+				}
+			]
+		},
+		{
+			"name": "signer https://signer.example.com/agent",
+			"signerUrl": "https://signer.example.com/agent",
+			"options": {},
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k\",\"x\":\"AAAA\"}]}"
+				]
+			},
+			"stepTimesMs": [
+				1767225600000
+			],
+			"steps": [
+				{
+					"nowMs": 1767225600000,
+					"result": {
+						"ok": [
+							{
+								"kty": "OKP",
+								"crv": "Ed25519",
+								"kid": "k",
+								"x": "AAAA"
+							}
+						]
+					},
+					"fetchedUrls": [
+						"https://signer.example.com/agent/.well-known/http-message-signatures-directory"
+					]
+				}
+			]
+		},
+		{
+			"name": "signer https://signer.example.com/agent/",
+			"signerUrl": "https://signer.example.com/agent/",
+			"options": {},
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k\",\"x\":\"AAAA\"}]}"
+				]
+			},
+			"stepTimesMs": [
+				1767225600000
+			],
+			"steps": [
+				{
+					"nowMs": 1767225600000,
+					"result": {
+						"ok": [
+							{
+								"kty": "OKP",
+								"crv": "Ed25519",
+								"kid": "k",
+								"x": "AAAA"
+							}
+						]
+					},
+					"fetchedUrls": [
+						"https://signer.example.com/agent/.well-known/http-message-signatures-directory"
+					]
+				}
+			]
+		},
+		{
+			"name": "signer https://signer.example.com/agent//",
+			"signerUrl": "https://signer.example.com/agent//",
+			"options": {},
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k\",\"x\":\"AAAA\"}]}"
+				]
+			},
+			"stepTimesMs": [
+				1767225600000
+			],
+			"steps": [
+				{
+					"nowMs": 1767225600000,
+					"result": {
+						"ok": [
+							{
+								"kty": "OKP",
+								"crv": "Ed25519",
+								"kid": "k",
+								"x": "AAAA"
+							}
+						]
+					},
+					"fetchedUrls": [
+						"https://signer.example.com/agent/.well-known/http-message-signatures-directory"
+					]
+				}
+			]
+		},
+		{
+			"name": "signer https://signer.example.com//agent",
+			"signerUrl": "https://signer.example.com//agent",
+			"options": {},
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k\",\"x\":\"AAAA\"}]}"
+				]
+			},
+			"stepTimesMs": [
+				1767225600000
+			],
+			"steps": [
+				{
+					"nowMs": 1767225600000,
+					"result": {
+						"ok": [
+							{
+								"kty": "OKP",
+								"crv": "Ed25519",
+								"kid": "k",
+								"x": "AAAA"
+							}
+						]
+					},
+					"fetchedUrls": [
+						"https://signer.example.com//agent/.well-known/http-message-signatures-directory"
+					]
+				}
+			]
+		},
+		{
+			"name": "signer https://signer.example.com?q=1",
+			"signerUrl": "https://signer.example.com?q=1",
+			"options": {},
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k\",\"x\":\"AAAA\"}]}"
+				]
+			},
+			"stepTimesMs": [
+				1767225600000
+			],
+			"steps": [
+				{
+					"nowMs": 1767225600000,
+					"result": {
+						"ok": [
+							{
+								"kty": "OKP",
+								"crv": "Ed25519",
+								"kid": "k",
+								"x": "AAAA"
+							}
+						]
+					},
+					"fetchedUrls": [
+						"https://signer.example.com/.well-known/http-message-signatures-directory"
+					]
+				}
+			]
+		},
+		{
+			"name": "signer https://signer.example.com/agent?q=1",
+			"signerUrl": "https://signer.example.com/agent?q=1",
+			"options": {},
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k\",\"x\":\"AAAA\"}]}"
+				]
+			},
+			"stepTimesMs": [
+				1767225600000
+			],
+			"steps": [
+				{
+					"nowMs": 1767225600000,
+					"result": {
+						"ok": [
+							{
+								"kty": "OKP",
+								"crv": "Ed25519",
+								"kid": "k",
+								"x": "AAAA"
+							}
+						]
+					},
+					"fetchedUrls": [
+						"https://signer.example.com/.well-known/http-message-signatures-directory"
+					]
+				}
+			]
+		},
+		{
+			"name": "signer https://",
+			"signerUrl": "https://",
+			"options": {},
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k\",\"x\":\"AAAA\"}]}"
+				]
+			},
+			"stepTimesMs": [
+				1767225600000
+			],
+			"steps": [
+				{
+					"nowMs": 1767225600000,
+					"result": {
+						"error": "Invalid URL"
+					},
+					"fetchedUrls": []
+				}
+			]
+		},
+		{
+			"name": "body <html>",
+			"signerUrl": "https://s.example.com",
+			"options": {},
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"<html>"
+				]
+			},
+			"stepTimesMs": [
+				1767225600000
+			],
+			"steps": [
+				{
+					"nowMs": 1767225600000,
+					"result": {
+						"error": "JWKS body at https://s.example.com/.well-known/http-message-signatures-directory is not JSON"
+					},
+					"fetchedUrls": [
+						"https://s.example.com/.well-known/http-message-signatures-directory"
+					]
+				}
+			]
+		},
+		{
+			"name": "body {\"keys\":[[1],{\"kid\":\"a\"},true,{}]}",
+			"signerUrl": "https://s.example.com",
+			"options": {},
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[[1],{\"kid\":\"a\"},true,{}]}"
+				]
+			},
+			"stepTimesMs": [
+				1767225600000
+			],
+			"steps": [
+				{
+					"nowMs": 1767225600000,
+					"result": {
+						"ok": [
+							{
+								"kid": "a"
+							},
+							{}
+						]
+					},
+					"fetchedUrls": [
+						"https://s.example.com/.well-known/http-message-signatures-directory"
+					]
+				}
+			]
+		},
+		{
+			"name": "body {\"keys\":[null]}",
+			"signerUrl": "https://s.example.com",
+			"options": {},
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[null]}"
+				]
+			},
+			"stepTimesMs": [
+				1767225600000
+			],
+			"steps": [
+				{
+					"nowMs": 1767225600000,
+					"result": {
+						"ok": []
+					},
+					"fetchedUrls": [
+						"https://s.example.com/.well-known/http-message-signatures-directory"
+					]
+				}
+			]
+		},
+		{
+			"name": "body {\"keys\":[{\"kid\":\"a\"}],\"x\":null}",
+			"signerUrl": "https://s.example.com",
+			"options": {},
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kid\":\"a\"}],\"x\":null}"
+				]
+			},
+			"stepTimesMs": [
+				1767225600000
+			],
+			"steps": [
+				{
+					"nowMs": 1767225600000,
+					"result": {
+						"ok": [
+							{
+								"kid": "a"
+							}
+						]
+					},
+					"fetchedUrls": [
+						"https://s.example.com/.well-known/http-message-signatures-directory"
+					]
+				}
+			]
 		}
 	],
 	"ed25519Sign": [
@@ -5516,6 +7237,7 @@
 		{
 			"name": "valid bare-string agent",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -5545,6 +7267,7 @@
 		{
 			"name": "valid dictionary agent, components reversed",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "g=\"https://agent.bot.goog\"",
@@ -5574,6 +7297,7 @@
 		{
 			"name": "valid with unquoted alg token",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -5603,6 +7327,7 @@
 		{
 			"name": "valid without alg",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -5632,6 +7357,7 @@
 		{
 			"name": "valid with extra params",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -5661,6 +7387,7 @@
 		{
 			"name": "valid with uppercase agent host",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://SIGNER.example.com/\"",
@@ -5690,6 +7417,7 @@
 		{
 			"name": "valid with port in authority",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com:8443/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -5719,6 +7447,7 @@
 		{
 			"name": "valid with default port in url",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com:443/x",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -5748,6 +7477,7 @@
 		{
 			"name": "uppercase url host signed lowercase",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://TARGET.example.com/x",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -5777,6 +7507,7 @@
 		{
 			"name": "valid with label sig2",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -5806,6 +7537,7 @@
 		{
 			"name": "valid with created at skew limit",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -5835,6 +7567,7 @@
 		{
 			"name": "valid expiring now",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -5864,6 +7597,7 @@
 		{
 			"name": "valid 24h window",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -5893,6 +7627,7 @@
 		{
 			"name": "validity just over 24h",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -5919,6 +7654,7 @@
 		{
 			"name": "fractional times",
 			"nowMs": 1767225600700,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -5948,6 +7684,7 @@
 		{
 			"name": "fractional expired",
 			"nowMs": 1767225600751,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -5974,6 +7711,7 @@
 		{
 			"name": "infinite times",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6000,6 +7738,7 @@
 		{
 			"name": "tampered signature",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6028,6 +7767,7 @@
 		{
 			"name": "tampered authority",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://evil.example.com/api",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6056,6 +7796,7 @@
 		{
 			"name": "signed with a different key",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6084,6 +7825,7 @@
 		{
 			"name": "wrong key published under kid",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6112,6 +7854,7 @@
 		{
 			"name": "no matching kid",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6140,6 +7883,7 @@
 		{
 			"name": "second key matches",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6169,6 +7913,7 @@
 		{
 			"name": "first of duplicate kids is wrong",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6197,6 +7942,7 @@
 		{
 			"name": "null jwk before match throws",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6213,7 +7959,11 @@
 				]
 			},
 			"result": {
-				"error": "Cannot read properties of null (reading 'kid')"
+				"ok": {
+					"verified": true,
+					"signerUrl": "https://signer.example.com",
+					"keyid": "test-key-1"
+				}
 			},
 			"fetchedUrls": [
 				"https://signer.example.com/.well-known/http-message-signatures-directory"
@@ -6222,6 +7972,7 @@
 		{
 			"name": "null jwk after match",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6251,6 +8002,7 @@
 		{
 			"name": "non-object jwks entries",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6280,6 +8032,7 @@
 		{
 			"name": "rsa key",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6308,6 +8061,7 @@
 		{
 			"name": "wrong curve",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6336,6 +8090,7 @@
 		{
 			"name": "missing x",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6364,6 +8119,7 @@
 		{
 			"name": "numeric x",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6392,6 +8148,7 @@
 		{
 			"name": "short x",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6420,6 +8177,7 @@
 		{
 			"name": "invalid base64url x",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6448,6 +8206,7 @@
 		{
 			"name": "padded base64url x",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6477,6 +8236,7 @@
 		{
 			"name": "plain base64 x",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6506,6 +8266,7 @@
 		{
 			"name": "numeric kid does not match",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6534,6 +8295,7 @@
 		{
 			"name": "jwks 500",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6562,6 +8324,7 @@
 		{
 			"name": "jwks throws",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6586,6 +8349,7 @@
 		{
 			"name": "jwks invalid json",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6614,6 +8378,7 @@
 		{
 			"name": "jwks null",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6632,7 +8397,7 @@
 			"result": {
 				"ok": {
 					"verified": false,
-					"reason": "jwks-fetch-failed"
+					"reason": "no-matching-key"
 				}
 			},
 			"fetchedUrls": [
@@ -6642,6 +8407,7 @@
 		{
 			"name": "jwks without keys",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6670,6 +8436,7 @@
 		{
 			"name": "http signer refused",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"http://signer.example.com\"",
@@ -6696,6 +8463,7 @@
 		{
 			"name": "localhost signer refused",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://localhost\"",
@@ -6722,6 +8490,7 @@
 		{
 			"name": "localhost signer allowed",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"http://localhost:1234\"",
@@ -6751,6 +8520,7 @@
 		{
 			"name": "agent with path",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com/bots/\"",
@@ -6774,12 +8544,13 @@
 				}
 			},
 			"fetchedUrls": [
-				"https://signer.example.com/.well-known/http-message-signatures-directory"
+				"https://signer.example.com/bots/.well-known/http-message-signatures-directory"
 			]
 		},
 		{
 			"name": "unsupported alg",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6806,6 +8577,7 @@
 		{
 			"name": "boolean alg",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6832,6 +8604,7 @@
 		{
 			"name": "uppercase alg",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6858,6 +8631,7 @@
 		{
 			"name": "missing keyid",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6884,6 +8658,7 @@
 		{
 			"name": "empty keyid",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6910,6 +8685,7 @@
 		{
 			"name": "numeric keyid",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6936,6 +8712,7 @@
 		{
 			"name": "token keyid",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6965,6 +8742,7 @@
 		{
 			"name": "expired",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -6991,6 +8769,7 @@
 		{
 			"name": "expired by a second",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7017,6 +8796,7 @@
 		{
 			"name": "not yet valid",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7043,6 +8823,7 @@
 		{
 			"name": "missing created",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7069,6 +8850,7 @@
 		{
 			"name": "missing expires",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7095,6 +8877,7 @@
 		{
 			"name": "string created",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7121,6 +8904,7 @@
 		{
 			"name": "boolean expires",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7147,6 +8931,7 @@
 		{
 			"name": "missing tag",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7173,6 +8958,7 @@
 		{
 			"name": "token tag",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7202,6 +8988,7 @@
 		{
 			"name": "wrong tag",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7228,6 +9015,7 @@
 		{
 			"name": "expired and wrong tag",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7254,6 +9042,7 @@
 		{
 			"name": "bad alg and wrong tag",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7280,6 +9069,7 @@
 		{
 			"name": "proto bytes param",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7309,6 +9099,7 @@
 		{
 			"name": "proto bytes then length",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7335,6 +9126,7 @@
 		{
 			"name": "signature label mismatch",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7361,6 +9153,7 @@
 		{
 			"name": "signature not base64",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7387,6 +9180,7 @@
 		{
 			"name": "empty signature bytes",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7415,6 +9209,7 @@
 		{
 			"name": "colon-only signature",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7443,6 +9238,7 @@
 		{
 			"name": "signature quoted",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7469,6 +9265,7 @@
 		{
 			"name": "unsupported component",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7497,6 +9294,7 @@
 		{
 			"name": "no covered components",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7526,6 +9324,7 @@
 		{
 			"name": "unparseable url",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "not a url",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7554,6 +9353,7 @@
 		{
 			"name": "non-special url",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "foo://target.example.com/x",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7583,6 +9383,7 @@
 		{
 			"name": "unparseable signature input",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7609,6 +9410,7 @@
 		{
 			"name": "signature input not a list",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7635,6 +9437,7 @@
 		{
 			"name": "unparseable signature agent",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "https://signer.example.com",
@@ -7661,6 +9464,7 @@
 		{
 			"name": "signature agent ftp",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"ftp://signer.example.com\"",
@@ -7687,6 +9491,7 @@
 		{
 			"name": "signature agent invalid url throws",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://exa mple.com\"",
@@ -7703,13 +9508,17 @@
 				]
 			},
 			"result": {
-				"error": "Invalid URL"
+				"ok": {
+					"verified": false,
+					"reason": "unparseable-signature-agent"
+				}
 			},
 			"fetchedUrls": []
 		},
 		{
 			"name": "missing signature-agent",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-input": "sig1=(\"@authority\" \"signature-agent\");created=1767225600;expires=1767225660;keyid=\"test-key-1\";alg=\"ed25519\";tag=\"web-bot-auth\"",
@@ -7735,6 +9544,7 @@
 		{
 			"name": "missing signature-input",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7760,6 +9570,7 @@
 		{
 			"name": "missing signature",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7785,6 +9596,7 @@
 		{
 			"name": "empty signature header",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/api/thing",
 			"headers": {
 				"signature-agent": "\"https://signer.example.com\"",
@@ -7811,6 +9623,7 @@
 		{
 			"name": "unsigned",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/",
 			"headers": {},
 			"allowLocalSigners": false,
@@ -7833,6 +9646,7 @@
 		{
 			"name": "uppercase header names are not found",
 			"nowMs": 1767225600000,
+			"method": "GET",
 			"url": "https://target.example.com/",
 			"headers": {
 				"Signature-Agent": "\"https://signer.example.com\"",
@@ -7852,6 +9666,676 @@
 				"ok": {
 					"verified": false,
 					"reason": "no-signature-headers"
+				}
+			},
+			"fetchedUrls": []
+		},
+		{
+			"name": "captured ChatGPT agent POST https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"nowMs": 1793096048000,
+			"method": "POST",
+			"url": "https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"headers": {
+				"signature-agent": "\"https://chatgpt.com\"",
+				"signature-input": "sig1=(\"@authority\" \"@method\" \"signature-agent\");created=1793096046;keyid=\"ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY\";alg=\"ed25519\";expires=1793099646;nonce=\"s80YihcxjXBtgoFHk3IWCEkE9QT1FqnPC5sf1cNW_Nb-_gyi3kjyXGG9NOP5l3_hJ8yG4bzwnC8cRjj7AKU_OQ\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:zGfxBgX2xnFbbdGgsGqKS7Ek4EIX4P3qSm/DdTCMghRaTFClH5TQypxF5ga4C+joP5uHdYoLxOjmZZ6KgmmZDQ==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY\",\"x\":\"P_1c4SX6fCavDcq6FRegWcVvaOKsp_aXHPEN1FcKDIA\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": true,
+					"signerUrl": "https://chatgpt.com",
+					"keyid": "ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY"
+				}
+			},
+			"fetchedUrls": [
+				"https://chatgpt.com/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "captured ChatGPT agent GET https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"nowMs": 1793096048000,
+			"method": "GET",
+			"url": "https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"headers": {
+				"signature-agent": "\"https://chatgpt.com\"",
+				"signature-input": "sig1=(\"@authority\" \"@method\" \"signature-agent\");created=1793096046;keyid=\"ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY\";alg=\"ed25519\";expires=1793099646;nonce=\"s80YihcxjXBtgoFHk3IWCEkE9QT1FqnPC5sf1cNW_Nb-_gyi3kjyXGG9NOP5l3_hJ8yG4bzwnC8cRjj7AKU_OQ\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:zGfxBgX2xnFbbdGgsGqKS7Ek4EIX4P3qSm/DdTCMghRaTFClH5TQypxF5ga4C+joP5uHdYoLxOjmZZ6KgmmZDQ==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY\",\"x\":\"P_1c4SX6fCavDcq6FRegWcVvaOKsp_aXHPEN1FcKDIA\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": false,
+					"reason": "bad-signature"
+				}
+			},
+			"fetchedUrls": [
+				"https://chatgpt.com/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "captured ChatGPT agent post https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"nowMs": 1793096048000,
+			"method": "post",
+			"url": "https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"headers": {
+				"signature-agent": "\"https://chatgpt.com\"",
+				"signature-input": "sig1=(\"@authority\" \"@method\" \"signature-agent\");created=1793096046;keyid=\"ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY\";alg=\"ed25519\";expires=1793099646;nonce=\"s80YihcxjXBtgoFHk3IWCEkE9QT1FqnPC5sf1cNW_Nb-_gyi3kjyXGG9NOP5l3_hJ8yG4bzwnC8cRjj7AKU_OQ\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:zGfxBgX2xnFbbdGgsGqKS7Ek4EIX4P3qSm/DdTCMghRaTFClH5TQypxF5ga4C+joP5uHdYoLxOjmZZ6KgmmZDQ==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY\",\"x\":\"P_1c4SX6fCavDcq6FRegWcVvaOKsp_aXHPEN1FcKDIA\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": false,
+					"reason": "bad-signature"
+				}
+			},
+			"fetchedUrls": [
+				"https://chatgpt.com/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "captured ChatGPT agent POST https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless?x=1",
+			"nowMs": 1793096048000,
+			"method": "POST",
+			"url": "https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless?x=1",
+			"headers": {
+				"signature-agent": "\"https://chatgpt.com\"",
+				"signature-input": "sig1=(\"@authority\" \"@method\" \"signature-agent\");created=1793096046;keyid=\"ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY\";alg=\"ed25519\";expires=1793099646;nonce=\"s80YihcxjXBtgoFHk3IWCEkE9QT1FqnPC5sf1cNW_Nb-_gyi3kjyXGG9NOP5l3_hJ8yG4bzwnC8cRjj7AKU_OQ\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:zGfxBgX2xnFbbdGgsGqKS7Ek4EIX4P3qSm/DdTCMghRaTFClH5TQypxF5ga4C+joP5uHdYoLxOjmZZ6KgmmZDQ==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY\",\"x\":\"P_1c4SX6fCavDcq6FRegWcVvaOKsp_aXHPEN1FcKDIA\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": true,
+					"signerUrl": "https://chatgpt.com",
+					"keyid": "ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY"
+				}
+			},
+			"fetchedUrls": [
+				"https://chatgpt.com/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "captured ChatGPT agent POST https://PRONODE12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"nowMs": 1793096048000,
+			"method": "POST",
+			"url": "https://PRONODE12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"headers": {
+				"signature-agent": "\"https://chatgpt.com\"",
+				"signature-input": "sig1=(\"@authority\" \"@method\" \"signature-agent\");created=1793096046;keyid=\"ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY\";alg=\"ed25519\";expires=1793099646;nonce=\"s80YihcxjXBtgoFHk3IWCEkE9QT1FqnPC5sf1cNW_Nb-_gyi3kjyXGG9NOP5l3_hJ8yG4bzwnC8cRjj7AKU_OQ\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:zGfxBgX2xnFbbdGgsGqKS7Ek4EIX4P3qSm/DdTCMghRaTFClH5TQypxF5ga4C+joP5uHdYoLxOjmZZ6KgmmZDQ==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY\",\"x\":\"P_1c4SX6fCavDcq6FRegWcVvaOKsp_aXHPEN1FcKDIA\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": true,
+					"signerUrl": "https://chatgpt.com",
+					"keyid": "ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY"
+				}
+			},
+			"fetchedUrls": [
+				"https://chatgpt.com/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "captured Google agent POST https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"nowMs": 1793094580000,
+			"method": "POST",
+			"url": "https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"headers": {
+				"signature-agent": "g=\"https://agent.bot.goog\"",
+				"signature-input": "g=(\"@target-uri\" \"@method\" \"signature-agent\";key=\"g\");created=1793094577;expires=1793094877;keyid=\"DYiMjA\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "g=:tAIAbJkdRHeFhPSlvjf2oIbSQt89dxpiwclp90TZR66bd78TeYlh/oXuXrW+2hGVlVVAwRRarTGUU6cbLaivBg==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"DYiMjA\",\"x\":\"0cFRtAeGOa46EsjXFVKw1o_pMPFBGq4ReeznYs_RBrs\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": true,
+					"signerUrl": "https://agent.bot.goog",
+					"keyid": "DYiMjA"
+				}
+			},
+			"fetchedUrls": [
+				"https://agent.bot.goog/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "captured Google agent GET https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"nowMs": 1793094580000,
+			"method": "GET",
+			"url": "https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"headers": {
+				"signature-agent": "g=\"https://agent.bot.goog\"",
+				"signature-input": "g=(\"@target-uri\" \"@method\" \"signature-agent\";key=\"g\");created=1793094577;expires=1793094877;keyid=\"DYiMjA\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "g=:tAIAbJkdRHeFhPSlvjf2oIbSQt89dxpiwclp90TZR66bd78TeYlh/oXuXrW+2hGVlVVAwRRarTGUU6cbLaivBg==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"DYiMjA\",\"x\":\"0cFRtAeGOa46EsjXFVKw1o_pMPFBGq4ReeznYs_RBrs\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": false,
+					"reason": "bad-signature"
+				}
+			},
+			"fetchedUrls": [
+				"https://agent.bot.goog/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "captured Google agent post https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"nowMs": 1793094580000,
+			"method": "post",
+			"url": "https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"headers": {
+				"signature-agent": "g=\"https://agent.bot.goog\"",
+				"signature-input": "g=(\"@target-uri\" \"@method\" \"signature-agent\";key=\"g\");created=1793094577;expires=1793094877;keyid=\"DYiMjA\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "g=:tAIAbJkdRHeFhPSlvjf2oIbSQt89dxpiwclp90TZR66bd78TeYlh/oXuXrW+2hGVlVVAwRRarTGUU6cbLaivBg==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"DYiMjA\",\"x\":\"0cFRtAeGOa46EsjXFVKw1o_pMPFBGq4ReeznYs_RBrs\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": false,
+					"reason": "bad-signature"
+				}
+			},
+			"fetchedUrls": [
+				"https://agent.bot.goog/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "captured Google agent POST https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless?x=1",
+			"nowMs": 1793094580000,
+			"method": "POST",
+			"url": "https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless?x=1",
+			"headers": {
+				"signature-agent": "g=\"https://agent.bot.goog\"",
+				"signature-input": "g=(\"@target-uri\" \"@method\" \"signature-agent\";key=\"g\");created=1793094577;expires=1793094877;keyid=\"DYiMjA\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "g=:tAIAbJkdRHeFhPSlvjf2oIbSQt89dxpiwclp90TZR66bd78TeYlh/oXuXrW+2hGVlVVAwRRarTGUU6cbLaivBg==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"DYiMjA\",\"x\":\"0cFRtAeGOa46EsjXFVKw1o_pMPFBGq4ReeznYs_RBrs\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": false,
+					"reason": "bad-signature"
+				}
+			},
+			"fetchedUrls": [
+				"https://agent.bot.goog/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "captured Google agent POST https://PRONODE12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"nowMs": 1793094580000,
+			"method": "POST",
+			"url": "https://PRONODE12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless",
+			"headers": {
+				"signature-agent": "g=\"https://agent.bot.goog\"",
+				"signature-input": "g=(\"@target-uri\" \"@method\" \"signature-agent\";key=\"g\");created=1793094577;expires=1793094877;keyid=\"DYiMjA\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "g=:tAIAbJkdRHeFhPSlvjf2oIbSQt89dxpiwclp90TZR66bd78TeYlh/oXuXrW+2hGVlVVAwRRarTGUU6cbLaivBg==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"DYiMjA\",\"x\":\"0cFRtAeGOa46EsjXFVKw1o_pMPFBGq4ReeznYs_RBrs\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": false,
+					"reason": "bad-signature"
+				}
+			},
+			"fetchedUrls": [
+				"https://agent.bot.goog/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "unparseable Signature-Agent URL is a failure",
+			"nowMs": 1767225600000,
+			"method": "GET",
+			"url": "https://target.example.com/api/thing",
+			"headers": {
+				"signature-agent": "\"https://[signer\"",
+				"signature-input": "sig1=(\"@authority\" \"signature-agent\");created=1767225600;expires=1767225660;keyid=\"test-key-1\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:w7jZMhDe6TeF8VfzUSk/WyvRS8SiVEFql8jTlHG19cA2sSiMtHOnzB2TS2dIEeEql1OyE90OD1qJgnjA0kfJCg==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"alg\":\"EdDSA\",\"kid\":\"test-key-1\",\"x\":\"siEsjjVfqZoNk7XREdrKbkLlgIfNuSkIfgaKkyHnWNY\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": false,
+					"reason": "unparseable-signature-agent"
+				}
+			},
+			"fetchedUrls": []
+		},
+		{
+			"name": "unparseable dictionary Signature-Agent URL is a failure",
+			"nowMs": 1767225600000,
+			"method": "GET",
+			"url": "https://target.example.com/api/thing",
+			"headers": {
+				"signature-agent": "g=\"https://[signer\"",
+				"signature-input": "sig1=(\"@authority\" \"signature-agent\");created=1767225600;expires=1767225660;keyid=\"test-key-1\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:URHyhtTg1Po+KaoIw2/ndN3EN/9MchAjoW5d6bLK/GMxejDIQ5ttqizAnhMWAzQXK1H0PomS0J1GMJ2uiJWEAQ==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"alg\":\"EdDSA\",\"kid\":\"test-key-1\",\"x\":\"siEsjjVfqZoNk7XREdrKbkLlgIfNuSkIfgaKkyHnWNY\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": false,
+					"reason": "unparseable-signature-agent"
+				}
+			},
+			"fetchedUrls": []
+		},
+		{
+			"name": "null and scalar JWKS entries before the key are skipped",
+			"nowMs": 1767225600000,
+			"method": "GET",
+			"url": "https://target.example.com/api/thing",
+			"headers": {
+				"signature-agent": "\"https://signer.example.com\"",
+				"signature-input": "sig1=(\"@authority\" \"signature-agent\");created=1767225600;expires=1767225660;keyid=\"test-key-1\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:w7jZMhDe6TeF8VfzUSk/WyvRS8SiVEFql8jTlHG19cA2sSiMtHOnzB2TS2dIEeEql1OyE90OD1qJgnjA0kfJCg==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[null,7,\"x\",[],{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"alg\":\"EdDSA\",\"kid\":\"test-key-1\",\"x\":\"siEsjjVfqZoNk7XREdrKbkLlgIfNuSkIfgaKkyHnWNY\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": true,
+					"signerUrl": "https://signer.example.com",
+					"keyid": "test-key-1"
+				}
+			},
+			"fetchedUrls": [
+				"https://signer.example.com/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "only null JWKS entries",
+			"nowMs": 1767225600000,
+			"method": "GET",
+			"url": "https://target.example.com/api/thing",
+			"headers": {
+				"signature-agent": "\"https://signer.example.com\"",
+				"signature-input": "sig1=(\"@authority\" \"signature-agent\");created=1767225600;expires=1767225660;keyid=\"test-key-1\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:w7jZMhDe6TeF8VfzUSk/WyvRS8SiVEFql8jTlHG19cA2sSiMtHOnzB2TS2dIEeEql1OyE90OD1qJgnjA0kfJCg==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[null]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": false,
+					"reason": "no-matching-key"
+				}
+			},
+			"fetchedUrls": [
+				"https://signer.example.com/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "@query cannot be reconstructed",
+			"nowMs": 1767225600000,
+			"method": "GET",
+			"url": "https://target.example.com/api/thing",
+			"headers": {
+				"signature-agent": "\"https://signer.example.com\"",
+				"signature-input": "sig1=(\"@authority\" \"signature-agent\" \"@query\");created=1767225600;expires=1767225660;keyid=\"test-key-1\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:RIsO7tXiiNrXTy9D+LPpuFZ5Z69tP1bmEn9u1VBj/fMiWfhnWuxnlFvSvJKUL8OJi30QD4hKJhhdWTP+6Gz0DQ==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"alg\":\"EdDSA\",\"kid\":\"test-key-1\",\"x\":\"siEsjjVfqZoNk7XREdrKbkLlgIfNuSkIfgaKkyHnWNY\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": false,
+					"reason": "unsupported-component"
+				}
+			},
+			"fetchedUrls": [
+				"https://signer.example.com/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "@method signed and matching",
+			"nowMs": 1767225600000,
+			"method": "POST",
+			"url": "https://target.example.com/api/thing",
+			"headers": {
+				"signature-agent": "\"https://signer.example.com\"",
+				"signature-input": "sig1=(\"@authority\" \"@method\" \"signature-agent\");created=1767225600;expires=1767225660;keyid=\"test-key-1\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:F6OI836BEFMTJHNisOBZ62l2UgrwNd8F1/tA3QmyOA7NHlqkeDw4K/hZ6WZFdatu3l3piSghMcnSLTKupWJTCg==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"alg\":\"EdDSA\",\"kid\":\"test-key-1\",\"x\":\"siEsjjVfqZoNk7XREdrKbkLlgIfNuSkIfgaKkyHnWNY\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": true,
+					"signerUrl": "https://signer.example.com",
+					"keyid": "test-key-1"
+				}
+			},
+			"fetchedUrls": [
+				"https://signer.example.com/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "@method signed for another method",
+			"nowMs": 1767225600000,
+			"method": "GET",
+			"url": "https://target.example.com/api/thing",
+			"headers": {
+				"signature-agent": "\"https://signer.example.com\"",
+				"signature-input": "sig1=(\"@authority\" \"@method\" \"signature-agent\");created=1767225600;expires=1767225660;keyid=\"test-key-1\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:F6OI836BEFMTJHNisOBZ62l2UgrwNd8F1/tA3QmyOA7NHlqkeDw4K/hZ6WZFdatu3l3piSghMcnSLTKupWJTCg==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"alg\":\"EdDSA\",\"kid\":\"test-key-1\",\"x\":\"siEsjjVfqZoNk7XREdrKbkLlgIfNuSkIfgaKkyHnWNY\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": false,
+					"reason": "bad-signature"
+				}
+			},
+			"fetchedUrls": [
+				"https://signer.example.com/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "@target-uri and @path signed",
+			"nowMs": 1767225600000,
+			"method": "GET",
+			"url": "https://target.example.com/a/b%20c?x=1&y=2#frag",
+			"headers": {
+				"signature-agent": "\"https://signer.example.com\"",
+				"signature-input": "sig1=(\"@target-uri\" \"@path\" \"signature-agent\");created=1767225600;expires=1767225660;keyid=\"test-key-1\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:CJBISmaT9G9vGCrtaUv75w1qCxgh0s6AXdmmGEaXoIWE8F9ywZUKYWt7Y8USQauR6X5SmCqT6OZNrUghQtiZDw==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"alg\":\"EdDSA\",\"kid\":\"test-key-1\",\"x\":\"siEsjjVfqZoNk7XREdrKbkLlgIfNuSkIfgaKkyHnWNY\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": true,
+					"signerUrl": "https://signer.example.com",
+					"keyid": "test-key-1"
+				}
+			},
+			"fetchedUrls": [
+				"https://signer.example.com/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "@path of an unnormalised url",
+			"nowMs": 1767225600000,
+			"method": "GET",
+			"url": "https://target.example.com/a/../b/./c",
+			"headers": {
+				"signature-agent": "\"https://signer.example.com\"",
+				"signature-input": "sig1=(\"@path\");created=1767225600;expires=1767225660;keyid=\"test-key-1\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:vnq3v00gv6DLQZHj6/AbUN896/q3WN8OO0+kkDDODQwqZpRdcSYDEBnO00zthSSY5N6iLuXJSudpjfJAJWywAQ==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"alg\":\"EdDSA\",\"kid\":\"test-key-1\",\"x\":\"siEsjjVfqZoNk7XREdrKbkLlgIfNuSkIfgaKkyHnWNY\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": true,
+					"signerUrl": "https://signer.example.com",
+					"keyid": "test-key-1"
+				}
+			},
+			"fetchedUrls": [
+				"https://signer.example.com/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "keyed signature-agent member",
+			"nowMs": 1767225600000,
+			"method": "GET",
+			"url": "https://target.example.com/api/thing",
+			"headers": {
+				"signature-agent": "a=\"https://other.example\", g=\"https://agent.bot.goog\"",
+				"signature-input": "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1767225600;expires=1767225660;keyid=\"test-key-1\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:dLAuaeWIqwODGQGuhEHRiaX7OXWgftSiZnh9EwSUZwEkX8h5pPYTNiwrpTbGxv8U3Ng9FidUMI6T1f45dR1uAQ==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"alg\":\"EdDSA\",\"kid\":\"test-key-1\",\"x\":\"siEsjjVfqZoNk7XREdrKbkLlgIfNuSkIfgaKkyHnWNY\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": true,
+					"signerUrl": "https://other.example",
+					"keyid": "test-key-1"
+				}
+			},
+			"fetchedUrls": [
+				"https://other.example/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "keyed signature-agent member missing",
+			"nowMs": 1767225600000,
+			"method": "GET",
+			"url": "https://target.example.com/api/thing",
+			"headers": {
+				"signature-agent": "g=\"https://agent.bot.goog\"",
+				"signature-input": "sig1=(\"@authority\" \"signature-agent\";key=\"x\");created=1767225600;expires=1767225660;keyid=\"test-key-1\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:1f2vZie7CPrSIw/M8oIun/Fl2BenwjV85RyYQJ0c7+Jn1H/rKfLIv0Hw2qeowXCP6iVDYbQPEhccSE2/0yyfCw==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"alg\":\"EdDSA\",\"kid\":\"test-key-1\",\"x\":\"siEsjjVfqZoNk7XREdrKbkLlgIfNuSkIfgaKkyHnWNY\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": false,
+					"reason": "unsupported-component"
+				}
+			},
+			"fetchedUrls": [
+				"https://agent.bot.goog/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "keyed signature-agent with a numeric key",
+			"nowMs": 1767225600000,
+			"method": "GET",
+			"url": "https://target.example.com/api/thing",
+			"headers": {
+				"signature-agent": "g=\"https://agent.bot.goog\"",
+				"signature-input": "sig1=(\"@authority\" \"signature-agent\";key=1);created=1767225600;expires=1767225660;keyid=\"test-key-1\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:cquLveaSuz9FeGx/WqfKyyKYONW0wuB9DkCQznHPPeqxD+D/7Rm52G2sUFDp06RiH9voKQHyFN6gxi6Ly1kQAw==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"alg\":\"EdDSA\",\"kid\":\"test-key-1\",\"x\":\"siEsjjVfqZoNk7XREdrKbkLlgIfNuSkIfgaKkyHnWNY\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": false,
+					"reason": "unsupported-component"
+				}
+			},
+			"fetchedUrls": [
+				"https://agent.bot.goog/.well-known/http-message-signatures-directory"
+			]
+		},
+		{
+			"name": "created at the leeway edge plus one",
+			"nowMs": 1767225600000,
+			"method": "GET",
+			"url": "https://target.example.com/api/thing",
+			"headers": {
+				"signature-agent": "\"https://signer.example.com\"",
+				"signature-input": "sig1=(\"@authority\" \"signature-agent\");created=1767225606;expires=1767225666;keyid=\"test-key-1\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+				"signature": "sig1=:oCkeVR9lVr/FGYcXNYyUbNs5RAdVWOEY0Wv2HPoR6WWspz+nE7Ve2Xz3qxSBMUaAZ+okm/4K3gl+52639SNcBg==:"
+			},
+			"allowLocalSigners": false,
+			"response": {
+				"kind": "response",
+				"status": 200,
+				"headers": [],
+				"chunks": [
+					"{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"alg\":\"EdDSA\",\"kid\":\"test-key-1\",\"x\":\"siEsjjVfqZoNk7XREdrKbkLlgIfNuSkIfgaKkyHnWNY\"}]}"
+				]
+			},
+			"result": {
+				"ok": {
+					"verified": false,
+					"reason": "not-yet-valid"
 				}
 			},
 			"fetchedUrls": []

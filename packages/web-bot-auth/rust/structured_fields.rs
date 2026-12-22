@@ -66,6 +66,15 @@ impl Params {
             .chain(other_keys)
     }
 
+    #[cfg(test)]
+    pub(crate) fn from_entries(entries: Vec<(String, ParamValue)>) -> Params {
+        let mut params: Params = Params::default();
+        for (key, value) in entries {
+            params.insert(key, value);
+        }
+        params
+    }
+
     fn insert(&mut self, key: String, value: ParamValue) {
         match self.entries.iter_mut().find(|(k, _)| *k == key) {
             Some(entry) => entry.1 = value,
@@ -133,11 +142,20 @@ fn canonical_numeric_index(key: &str) -> Option<f64> {
     (js_number_to_string(n) == key).then_some(n)
 }
 
+/// One entry of the covered-components inner list. `identifier` is the item exactly as the
+/// signer serialised it (`"signature-agent";key="g"`), which RFC 9421 §2.5 puts on the left
+/// of each signature-base line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CoveredComponent {
+    pub name: String,
+    pub params: Params,
+    pub identifier: String,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SignatureInputEntry {
     pub label: String,
-    /// Covered component identifiers in the signer's order, quotes stripped.
-    pub covered_components: Vec<String>,
+    pub covered_components: Vec<CoveredComponent>,
     pub params: Params,
     /// The raw `(...);params` text, reused verbatim as the `@signature-params`
     /// line of the signature base.
@@ -311,33 +329,45 @@ fn parse_params(entries: &[String]) -> Result<Params, ParseError> {
     Ok(builder.params)
 }
 
-fn parse_covered_components(inner_list: &str) -> Result<Vec<String>, ParseError> {
+fn parse_covered_components(inner_list: &str) -> Result<Vec<CoveredComponent>, ParseError> {
     let trimmed: &str = js_trim(inner_list);
     let without_open: &str = trimmed.strip_prefix('(').unwrap_or(trimmed);
     let inside: &str = without_open.strip_suffix(')').unwrap_or(without_open);
-    let mut items: Vec<String> = Vec::new();
-    let skip_while = |from: usize, whitespace: bool| -> usize {
+    let mut items: Vec<CoveredComponent> = Vec::new();
+    let skip_until = |from: usize, stop: &dyn Fn(char) -> bool| -> usize {
         inside[from..]
             .char_indices()
-            .find(|(_, c)| is_js_whitespace(*c) != whitespace)
+            .find(|(_, c)| stop(*c))
             .map_or(inside.len(), |(i, _)| from + i)
     };
     let mut i: usize = 0;
     while i < inside.len() {
-        i = skip_while(i, true);
+        i = skip_until(i, &|c: char| !is_js_whitespace(c));
         if i >= inside.len() {
             break;
         }
-        if inside.as_bytes()[i] == b'"' {
+        let start: usize = i;
+        let name: String = if inside.as_bytes()[i] == b'"' {
             let end: usize =
                 find_from(inside, '"', i + 1).ok_or(ParseError::UnterminatedQuotedItem)?;
-            items.push(unquote(&inside[i..=end])?);
-            i = skip_while(end + 1, false);
+            i = end + 1;
+            unquote(&inside[start..=end])?
         } else {
-            let end: usize = skip_while(i, false);
-            items.push(inside[i..end].to_string());
-            i = end;
-        }
+            i = skip_until(i, &|c: char| is_js_whitespace(c) || c == ';');
+            inside[start..i].to_string()
+        };
+        let params_start: usize = i;
+        i = skip_until(i, &is_js_whitespace);
+        let param_entries: Vec<String> = inside[params_start..i]
+            .split(';')
+            .filter(|entry: &&str| !entry.is_empty())
+            .map(str::to_string)
+            .collect();
+        items.push(CoveredComponent {
+            name,
+            params: parse_params(&param_entries)?,
+            identifier: inside[start..i].to_string(),
+        });
     }
     Ok(items)
 }
@@ -356,10 +386,23 @@ fn split_dict_entries(header: &str) -> Vec<&str> {
     entries
 }
 
+fn split_dict_entry(entry: &str) -> Option<(&str, &str)> {
+    let eq: usize = find_unquoted(entry, b'=', 0)?;
+    Some((js_trim(&entry[..eq]), js_trim(&entry[eq + 1..])))
+}
+
 fn parse_first_dict_entry(header: &str) -> Option<(&str, &str)> {
-    let first: &str = split_dict_entries(header).first()?;
-    let eq: usize = find_unquoted(first, b'=', 0)?;
-    Some((js_trim(&first[..eq]), js_trim(&first[eq + 1..])))
+    split_dict_entry(split_dict_entries(header).first()?)
+}
+
+/// RFC 9421 §2.1.2: a component carrying `;key="x"` covers only that member of a dictionary
+/// header, serialised on its own.
+pub fn get_dictionary_member<'a>(header: &'a str, key: &str) -> Option<&'a str> {
+    split_dict_entries(header)
+        .into_iter()
+        .filter_map(split_dict_entry)
+        .find(|(label, _)| *label == key)
+        .map(|(_, raw_value)| raw_value)
 }
 
 /// Parses the first entry of a `Signature-Input` header. `None` when the

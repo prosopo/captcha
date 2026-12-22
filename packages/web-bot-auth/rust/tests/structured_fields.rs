@@ -14,17 +14,21 @@
 
 // Ported from src/tests/structuredFields.test.ts
 
-use crate::structured_fields::{parse_signature, parse_signature_input, ParamValue};
+use crate::structured_fields::{
+    parse_signature, parse_signature_input, CoveredComponent, ParamValue, Params,
+};
 
 #[test]
 fn parses_a_web_bot_auth_signature_input_header() {
     let header: &str = "sig1=(\"@authority\" \"signature-agent\");created=1735689600;expires=1735693200;keyid=\"abc\";alg=\"ed25519\";tag=\"web-bot-auth\"";
     let entry = parse_signature_input(header).expect("entry");
     assert_eq!(entry.label, "sig1");
-    assert_eq!(
-        entry.covered_components,
-        vec!["@authority", "signature-agent"]
-    );
+    let names: Vec<&str> = entry
+        .covered_components
+        .iter()
+        .map(|c: &CoveredComponent| c.name.as_str())
+        .collect();
+    assert_eq!(names, vec!["@authority", "signature-agent"]);
     assert_eq!(
         entry.params.get("created"),
         Some(&ParamValue::Number(1735689600.0))
@@ -68,6 +72,30 @@ fn tolerates_unquoted_alg_tokens() {
     assert_eq!(
         entry.params.get("alg"),
         Some(&ParamValue::String("ed25519".into()))
+    );
+}
+
+#[test]
+fn keeps_per_component_parameters_and_the_verbatim_identifier() {
+    let header: &str = "g=(\"@target-uri\" \"@method\" \"signature-agent\";key=\"g\");keyid=\"k\"";
+    let component = |name: &str, params: Params, identifier: &str| CoveredComponent {
+        name: name.into(),
+        params,
+        identifier: identifier.into(),
+    };
+    assert_eq!(
+        parse_signature_input(header)
+            .expect("entry")
+            .covered_components,
+        vec![
+            component("@target-uri", Params::default(), "\"@target-uri\""),
+            component("@method", Params::default(), "\"@method\""),
+            component(
+                "signature-agent",
+                Params::from_entries(vec![("key".into(), ParamValue::String("g".into()))]),
+                "\"signature-agent\";key=\"g\"",
+            ),
+        ]
     );
 }
 
