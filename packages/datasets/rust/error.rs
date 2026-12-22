@@ -12,9 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use prosopo_common::{
-    ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError, ThrownError, ZodLikeError,
-};
+use prosopo_common::coded::{ErrorCode, ErrorSite, JsError, ProsopoError, Thrown};
 use prosopo_logger::{ErrorObject, LogErr};
 use prosopo_util::UtilError;
 use serde_json::{Map, Value};
@@ -30,37 +28,31 @@ pub enum DatasetsError {
 pub type Result<T> = std::result::Result<T, DatasetsError>;
 
 impl DatasetsError {
-    pub(crate) fn new(
-        class: ErrorClass,
-        key: &str,
-        context: Option<ErrorContext>,
-    ) -> DatasetsError {
-        DatasetsError::Prosopo(Box::new(ProsopoError::new(
-            class,
-            ErrorSource::key(key),
-            ErrorOptions {
-                context,
-                ..ErrorOptions::default()
-            },
-        )))
+    pub(crate) fn coded(code: ErrorCode, site: ErrorSite, message: &str) -> ProsopoError {
+        ProsopoError::new(code, site).with_message(message)
     }
 
-    /// `new Class(key, { context: { error } })`: this error wrapped in another.
-    pub(crate) fn wrap(self, class: ErrorClass, key: &str) -> DatasetsError {
-        DatasetsError::new(class, key, Some(ErrorContext::new().with_error(self)))
+    /// The `catch (err)` that rethrows `err` as the cause of a new error.
+    pub(crate) fn caused(self, code: ErrorCode, site: ErrorSite, message: &str) -> DatasetsError {
+        DatasetsError::coded(code, site, message)
+            .with_cause(self)
+            .into()
     }
 
+    /// A schema failure: the cause is the zod error the TS schema throws.
     pub(crate) fn zod(
-        class: ErrorClass,
-        key: &str,
+        code: ErrorCode,
+        site: ErrorSite,
+        message: &str,
         issues: Vec<Map<String, Value>>,
     ) -> DatasetsError {
         let issues: Vec<Value> = issues.into_iter().map(Value::Object).collect();
-        let zod: ZodLikeError = ZodLikeError {
-            message: serde_json::to_string_pretty(&issues).unwrap_or_default(),
-            issues,
-        };
-        DatasetsError::new(class, key, Some(ErrorContext::new().with_error(zod)))
+        let zod: JsError = JsError::new(serde_json::to_string_pretty(&issues).unwrap_or_default())
+            .with_name("ZodError")
+            .with_prop("issues", Value::Array(issues));
+        DatasetsError::coded(code, site, message)
+            .with_cause(zod)
+            .into()
     }
 
     pub fn prosopo(&self) -> Option<&ProsopoError> {
@@ -71,17 +63,25 @@ impl DatasetsError {
     }
 }
 
+impl From<ProsopoError> for DatasetsError {
+    fn from(error: ProsopoError) -> DatasetsError {
+        DatasetsError::Prosopo(Box::new(error))
+    }
+}
+
 impl From<UtilError> for DatasetsError {
     fn from(error: UtilError) -> DatasetsError {
         DatasetsError::Plain(ErrorObject::new("Error", error.message()))
     }
 }
 
-impl From<DatasetsError> for ThrownError {
-    fn from(error: DatasetsError) -> ThrownError {
+impl From<DatasetsError> for Thrown {
+    fn from(error: DatasetsError) -> Thrown {
         match error {
-            DatasetsError::Prosopo(error) => ThrownError::Prosopo(error),
-            DatasetsError::Plain(error) => ThrownError::Other(error),
+            DatasetsError::Prosopo(error) => Thrown::Prosopo(error),
+            DatasetsError::Plain(error) => {
+                JsError::builtin(error.name.clone(), plain_message(&error)).into()
+            }
         }
     }
 }

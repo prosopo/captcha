@@ -982,6 +982,18 @@ mod asset_token {
         }
     }
 
+    #[test]
+    fn falls_back_to_the_default_ttl_rather_than_a_partial_or_expired_one() {
+        for ttl in ["30s", "1.5", "0", "-5", ""] {
+            let options = asset_token_options_from(env(Some(KEY), Some(ttl))).expect("options");
+            assert_eq!(
+                options.ttl_seconds,
+                Some(DEFAULT_ASSET_TOKEN_TTL_SECONDS),
+                "{ttl:?}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn fetches_the_bare_url_when_no_key_is_configured() {
         let fetch: FixedFetch = FixedFetch::ok();
@@ -1032,8 +1044,8 @@ mod asset_token {
             .await
             .expect_err("fails");
         assert_eq!(
-            error.prosopo().and_then(|e| e.translation_key()),
-            Some("DATABASE.IMAGE_GET_FAILED")
+            error.prosopo().map(|e| e.error_id()).as_deref(),
+            Some("DB_QUERY_FAILED:DSET-16")
         );
     }
 }
@@ -1071,7 +1083,7 @@ mod http_fetch {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn a_failure_status_becomes_a_bad_request_wrapped_in_image_get_failed() {
+    async fn a_failure_status_becomes_a_bad_request_caused_failure_to_get_the_image() {
         let url: String =
             serve("HTTP/1.1 404 Not Found\r\ncontent-length: 4\r\nconnection: close\r\n\r\nnope")
                 .await;
@@ -1079,14 +1091,13 @@ mod http_fetch {
             .await
             .expect_err("fails");
         let error = error.prosopo().expect("a prosopo error");
-        assert_eq!(error.translation_key(), Some("DATABASE.IMAGE_GET_FAILED"));
-        let wrapped: &prosopo_common::ContextValue =
-            error.context().and_then(|c| c.get("error")).expect("wraps");
-        assert!(
-            wrapped.to_json().to_string().contains("API.BAD_REQUEST"),
-            "{}",
-            wrapped.to_json()
-        );
+        assert_eq!(error.error_id(), "DB_QUERY_FAILED:DSET-16");
+        match error.cause() {
+            Some(prosopo_common::coded::Thrown::Prosopo(cause)) => {
+                assert_eq!(cause.error_id(), "INVALID_REQUEST:DSET-15")
+            }
+            other => panic!("wraps the bad request, not {other:?}"),
+        }
     }
 
     #[tokio::test]
