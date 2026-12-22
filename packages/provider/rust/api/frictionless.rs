@@ -27,7 +27,11 @@ use crate::device_platform::derive_platform;
 use crate::mobile_signals::MobileSignals;
 use crate::tasks::captcha_type_selection::{coerce_to_enabled_captcha_type, resolve_site_allowed_captcha_types, switch_type_after_refreshes, switch_type_on_user_request, allowed_types_json};
 use crate::tasks::detection::{get_bot_score, resolve_bundle_by_id, DecodedDetectorPayload, DetectionServices, DetectorBundlePool, PoolBundleDecrypt};
-use crate::tasks::frictionless::{tag_fresh_address, check_lang_rules, is_image_switch_request_valid, lean_json, rounds_from_triggered_detectors, timestamp_decay_function, LangScore, SessionStores};
+use crate::tasks::decision::{RoutingBaseline, RoutingContext};
+use crate::tasks::decision_machine::output::RoutingOutput;
+use crate::tasks::frictionless::{js_truthy, stringified_json, tag_fresh_address, check_lang_rules, is_image_switch_request_valid, lean_json, rounds_from_triggered_detectors, timestamp_decay_function, LangScore, SessionStores};
+use crate::tasks::post_solve_routing::{connection_signals, ip_info_json};
+use crate::tasks::traffic::derive_traffic_policies_json;
 use crate::tasks::usage_counters::build_all_window_increments;
 use crate::tasks::verify::VerifyServices;
 use axum::extract::Request;
@@ -135,17 +139,74 @@ impl Components {
     }
 }
 
-/// `RoutingContext`, as far as the Rust reads it: the router gate, the served counters and the
-/// sizing of what is minted.
+/// `RoutingContext`: what the router reads, and the site's bounds on what it may mint.
 struct Routing {
-    dapp: String,
-    user: String,
-    ip: String,
+    context: RoutingContext,
     image_max_rounds: Option<f64>,
     image_min_rounds: Option<f64>,
     base_image_rounds: f64,
     puzzle_max_difficulty: Option<f64>,
-    is_mobile: bool,
+}
+
+impl Routing {
+    fn is_mobile(&self) -> bool {
+        self.context.platform.get("isMobile").and_then(Value::as_bool) == Some(true)
+    }
+}
+
+/// `{ ...base, ...over }` of two settings objects; a key `base` has keeps its place.
+fn spread(base: Option<&Value>, over: Option<&Value>) -> Value {
+    let mut out: Map<String, Value> = base.and_then(Value::as_object).cloned().unwrap_or_default();
+    for (key, value) in over.and_then(Value::as_object).into_iter().flatten() {
+        out.insert(key.clone(), value.clone());
+    }
+    Value::Object(out)
+}
+
+/// The site's setting `key` as the TS reads it off a lean client record, unless falsy.
+fn site_setting(settings: Option<&Document>, key: &str) -> Option<Value> {
+    settings.and_then(|settings| settings.get(key)).map(stringified_json).filter(js_truthy)
+}
+
+/// The request's half of a routing machine's `raw`: its headers, user agent, JA4, the
+/// connection's signals and a lookup that succeeded.
+fn request_raw(headers: &Document, user_agent: &str, signals: Option<&RequestSignals>) -> Map<String, Value> {
+    let mut raw: Map<String, Value> = Map::new();
+    raw.insert("headers".to_string(), lean_json(&Bson::Document(headers.clone())));
+    raw.insert("userAgent".to_string(), json!(user_agent));
+    if let Some(ja4) = signals.map(|signals| signals.ja4.as_str()).filter(|ja4| !ja4.is_empty()) {
+        raw.insert("ja4".to_string(), json!(ja4));
+    }
+    raw.extend(connection_signals(signals));
+    if let Some(info) = ip_info_json(signals.and_then(|signals| signals.ip_info.as_ref())) {
+        raw.insert("ipInfo".to_string(), info);
+    }
+    raw
+}
+
+/// `currentUrl` and `iframeUrl`, then the site's `trafficPolicies` and `detectionRuleActions`.
+fn page_and_site_raw(raw: &mut Map<String, Value>, current_url: Option<&str>, iframe_url: Option<&str>, settings: Option<&Document>) {
+    for (key, url) in [("currentUrl", current_url), ("iframeUrl", iframe_url)] {
+        if let Some(url) = url.filter(|url| !url.is_empty()) {
+            raw.insert(key.to_string(), json!(url));
+        }
+    }
+    if let Some(policies) = derive_traffic_policies_json(site_setting(settings, "trafficFilter").as_ref()) {
+        raw.insert("trafficPolicies".to_string(), policies);
+    }
+    if let Some(actions) = site_setting(settings, "detectionRuleActions") {
+        raw.insert("detectionRuleActions".to_string(), actions);
+    }
+}
+
+/// The site's widget `mode` as `siteMode`, then its `siteProfile`.
+fn site_mode_and_profile(raw: &mut Map<String, Value>, settings: Option<&Document>) {
+    if let Some(mode) = site_setting(settings, "mode") {
+        raw.insert("siteMode".to_string(), mode);
+    }
+    if let Some(profile) = site_setting(settings, "siteProfile") {
+        raw.insert("siteProfile".to_string(), profile);
+    }
 }
 
 /// `GetFrictionlessCaptchaResponse`.
@@ -207,25 +268,33 @@ impl Manager<'_> {
         stores.create_session(session_id, self.now, fields, true).await
     }
 
-    /// `sendCaptcha`.
-    async fn send_captcha(&self, captcha_type: CaptchaType, over: &[(&str, Option<Bson>)]) -> Result<Value, String> {
+    /// `sendCaptcha`, and with `route` false `sendAccessRuleCaptcha`, which leaves the type the
+    /// rule named to the router.
+    async fn send_captcha_routed(&self, captcha_type: CaptchaType, over: &[(&str, Option<Bson>)], route: bool) -> Result<Value, String> {
         let effective: SessionParams = self.params.clone().unwrap_or_default().overlaid(over);
         let present = |key: &str| effective.0.get(key).is_some();
         if effective.text("token").is_none_or(str::is_empty) || !present("score") || !present("threshold") || !present("scoreComponents") || !present("ipAddress") || !present("siteKey") {
             return Err(format!("Session parameters must be set before sending a {} captcha", captcha_type.as_str()));
         }
-        if let Some(routing) = &self.routing {
-            self.services.decisions.route(&routing.dapp, self.logger).await.map_err(|error| error.to_string())?;
-        }
+        let baseline: RoutingBaseline = RoutingBaseline {
+            captcha_type,
+            solved_images_count: if captcha_type == CaptchaType::Image { effective.number("solvedImagesCount") } else { None },
+            pow_difficulty: if captcha_type == CaptchaType::Pow { effective.number("powDifficulty") } else { None },
+        };
+        let routed: RoutingOutput = match self.routing.as_ref().filter(|_| route) {
+            Some(routing) => {
+                let counters = self.services.usage_counters().map(|counters| counters.as_ref());
+                self.services.decisions.apply_router(counters, &baseline, &routing.context, "route", self.logger).await
+            }
+            None => baseline.output(),
+        };
         let allowed: Option<Value> = self.allowed.map(allowed_types_json);
-        let enabled: CaptchaType = coerce_to_enabled_captcha_type(captcha_type, self.allowed, Some(self.logger));
+        let enabled: CaptchaType = coerce_to_enabled_captcha_type(routed.captcha_type, self.allowed, Some(self.logger));
         let user_switched: CaptchaType = switch_type_on_user_request(enabled, self.image_switch, allowed.as_ref());
         let switched_by_user: bool = user_switched != enabled;
         let final_type: CaptchaType = switch_type_after_refreshes(user_switched, effective.number("refreshCount"), allowed.as_ref());
         let switched_by_refreshes: bool = final_type != user_switched;
-        // The router's own count when it gives one; without a router the baseline carries
-        // the session's count for an image and none otherwise, so both fall back to it.
-        let requested_rounds: Option<f64> = effective.number("solvedImagesCount");
+        let requested_rounds: Option<f64> = routed.solved_images_count.or_else(|| effective.number("solvedImagesCount"));
         let final_rounds: Option<f64> = if final_type == CaptchaType::Image {
             requested_rounds.map(|rounds| match &self.routing {
                 Some(routing) => clamp_image_rounds(rounds, routing.image_min_rounds, routing.image_max_rounds),
@@ -234,19 +303,19 @@ impl Manager<'_> {
         } else {
             None
         };
-        let final_pow: Option<f64> = if final_type == CaptchaType::Pow { effective.number("powDifficulty") } else { None };
+        let final_pow: Option<f64> = if final_type == CaptchaType::Pow { routed.pow_difficulty.or_else(|| effective.number("powDifficulty")) } else { None };
         let final_reason: Option<String> = if switched_by_user {
             Some(FrictionlessReason::PuzzleUserSwitch.as_str().to_string())
         } else if switched_by_refreshes {
             Some(FrictionlessReason::PuzzleRefreshLimit.as_str().to_string())
         } else {
-            effective.text("reason").map(str::to_string)
+            routed.reason.clone().or_else(|| effective.text("reason").map(str::to_string))
         };
         let mut puzzle_fields: Vec<(&str, Option<Bson>)> = vec![("puzzleTolerance", None), ("puzzle", None), ("puzzleLevel", None)];
         if final_type == CaptchaType::Puzzle {
             let max_level: f64 = resolve_max_escalation_level(
                 Some(self.routing.as_ref().and_then(|routing| routing.puzzle_max_difficulty).unwrap_or(prosopo_types::settings::PUZZLE_MAX_DIFFICULTY_DEFAULT)),
-                self.routing.as_ref().is_some_and(|routing| routing.is_mobile),
+                self.routing.as_ref().is_some_and(Routing::is_mobile),
             );
             let ceiling: f64 = if final_reason.as_deref() == Some(FrictionlessReason::OldTimestamp.as_str()) { max_level.min(MAX_STALE_PAYLOAD_LEVEL) } else { max_level };
             let no_measurement: bool = final_reason.as_deref().is_some_and(|reason| NO_MEASUREMENT_REASONS.iter().any(|known| known.as_str() == reason));
@@ -256,15 +325,24 @@ impl Manager<'_> {
                 let base: f64 = self.routing.as_ref().map_or(self.state.captcha_counts.solved.count.get(), |routing| routing.base_image_rounds);
                 severity_to_puzzle_difficulty(requested_rounds, base, Some(ceiling))
             };
-            if level > 0.0 {
-                let sampled = self.state.puzzle.difficulty.sample(level, prosopo_puzzle_assets::DEFAULT_RENDER_SETTINGS.hole_darken, Some(ceiling));
-                puzzle_fields = vec![
-                    ("puzzleTolerance", Some(Bson::Double(sampled.tolerance))),
-                    ("puzzle", Some(prosopo_types_database::number::json_to_bson(&sampled.puzzle_settings()))),
-                    ("puzzleLevel", Some(Bson::Double(sampled.level))),
-                ];
-            }
+            let sampled = (level > 0.0).then(|| self.state.puzzle.difficulty.sample(level, prosopo_puzzle_assets::DEFAULT_RENDER_SETTINGS.hole_darken, Some(ceiling)));
+            let tolerance: Option<f64> = routed.puzzle_tolerance.or(sampled.as_ref().map(|sampled| sampled.tolerance));
+            let settings: Option<Value> = sampled.as_ref().map(|sampled| sampled.puzzle_settings());
+            let puzzle: Option<Value> = (routed.puzzle.is_some() || sampled.is_some()).then(|| spread(settings.as_ref(), routed.puzzle.as_ref()));
+            puzzle_fields = vec![
+                ("puzzleTolerance", tolerance.map(Bson::Double)),
+                ("puzzle", puzzle.as_ref().map(prosopo_types_database::number::json_to_bson)),
+                ("puzzleLevel", sampled.as_ref().map(|sampled| Bson::Double(sampled.level))),
+            ];
         }
+        let icon_order_fields: Vec<(&str, Option<Bson>)> = if final_type == CaptchaType::IconOrder {
+            vec![
+                ("iconOrderTolerance", routed.icon_order_tolerance.map(Bson::Double)),
+                ("iconOrder", routed.icon_order.as_ref().map(prosopo_types_database::number::json_to_bson)),
+            ]
+        } else {
+            vec![("iconOrderTolerance", None), ("iconOrder", None)]
+        };
         let blocked: Option<Bson> = if final_type == CaptchaType::Image { effective.0.get("blocked").cloned() } else { None };
         let mut fields: SessionParams = effective.overlaid(&[
             ("captchaType", Some(Bson::String(final_type.as_str().to_string()))),
@@ -272,20 +350,24 @@ impl Manager<'_> {
             ("powDifficulty", final_pow.map(Bson::Double)),
             ("reason", final_reason.map(Bson::String)),
             ("blocked", blocked),
-            ("iconOrderTolerance", None),
-            ("iconOrder", None),
             ("deleted", None),
             ("isEscalation", None),
             ("originSessionId", None),
         ]);
-        for (key, value) in puzzle_fields {
+        for (key, value) in puzzle_fields.into_iter().chain(icon_order_fields) {
             fields.put(key, value);
         }
         let session: Session = self.create_session(&fields.0).await?;
         if let (Some(routing), Some(counters)) = (&self.routing, self.services.usage_counters()) {
-            counters.incr_many_async(&routing.dapp, build_all_window_increments(CounterKind::Served, CounterCaptchaType::Type(final_type), &routing.ip, &routing.user, None, None));
+            let context: &RoutingContext = &routing.context;
+            counters.incr_many_async(&context.dapp_account, build_all_window_increments(CounterKind::Served, CounterCaptchaType::Type(final_type), &context.ip, &context.user_account, None, None));
         }
         Ok(session_answer(final_type, &session.session_id, &|name: &str| self.env(name), self.audio_alternative))
+    }
+
+    /// `sendCaptcha`.
+    async fn send_captcha(&self, captcha_type: CaptchaType, over: &[(&str, Option<Bson>)]) -> Result<Value, String> {
+        self.send_captcha_routed(captcha_type, over, true).await
     }
 
     /// `registerBlockedSession`.
@@ -672,16 +754,16 @@ impl Manager<'_> {
                     Some(count) => clamp(count, settings),
                     None => max_rounds(settings),
                 };
-                self.send_captcha(CaptchaType::Image, &base(vec![("solvedImagesCount", rounds(count))])).await.map(|answer| Ok(Outcome::Json(answer)))
+                self.send_captcha_routed(CaptchaType::Image, &base(vec![("solvedImagesCount", rounds(count))]), false).await.map(|answer| Ok(Outcome::Json(answer)))
             }
             Some(CaptchaType::Pow) => {
                 self.decision("user_access_policy", typed(CaptchaType::Pow));
-                self.send_captcha(CaptchaType::Pow, &base(Vec::new())).await.map(|answer| Ok(Outcome::Json(answer)))
+                self.send_captcha_routed(CaptchaType::Pow, &base(Vec::new()), false).await.map(|answer| Ok(Outcome::Json(answer)))
             }
             Some(CaptchaType::Puzzle) => {
                 self.decision("user_access_policy", typed(CaptchaType::Puzzle));
                 let extra = solved.map(|count| vec![("solvedImagesCount", rounds(count))]).unwrap_or_default();
-                self.send_captcha(CaptchaType::Puzzle, &base(extra)).await.map(|answer| Ok(Outcome::Json(answer)))
+                self.send_captcha_routed(CaptchaType::Puzzle, &base(extra), false).await.map(|answer| Ok(Outcome::Json(answer)))
             }
             _ => Ok(Err((score, components))),
         }
@@ -941,11 +1023,36 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
         let conflicts_with_policy: bool = policy.is_some_and(|rule| {
             matches!(rule.policy.kind, AccessPolicyType::Block | AccessPolicyType::Allow) || rule.policy.captcha_type.is_some_and(|captcha_type| captcha_type != cached_type)
         });
-        if !normalized_ip.is_empty() {
-            services.decisions.route(dapp, logger).await.map_err(|error| thrown(error.to_string()))?;
-        }
-        let conflicts_with_routing: bool = coerce_to_enabled_captcha_type(cached_type, Some(allowed), None) != cached_type;
-        let conflicts_with_allowed: bool = conflicts_with_routing;
+        let routed_type: CaptchaType = if normalized_ip.is_empty() {
+            cached_type
+        } else {
+            let baseline: RoutingBaseline = RoutingBaseline { captcha_type: cached_type, solved_images_count: dedup.solved_images_count, pow_difficulty: dedup.pow_difficulty };
+            let mut raw: Map<String, Value> = request_raw(&flat_headers, &user_agent_header, signals.as_ref());
+            page_and_site_raw(&mut raw, dedup.current_url.as_deref(), dedup.iframe_url.as_deref(), client.settings.as_ref());
+            raw.insert("mode".to_string(), json!(dedup.mode.map_or(mode, |mode| mode.as_str())));
+            site_mode_and_profile(&mut raw, client.settings.as_ref());
+            if let Some(triggered) = dedup.score_components.triggered_detectors.as_ref().filter(|triggered| !triggered.is_empty()) {
+                raw.insert("triggeredDetectors".to_string(), json!(triggered));
+            }
+            let context: RoutingContext = RoutingContext {
+                dapp_account: dapp.to_string(),
+                user_account: user.to_string(),
+                tier: None,
+                ip: normalized_ip.clone(),
+                country_code: country_code.clone().filter(|code| !code.is_empty()),
+                score: dedup.score,
+                platform: platform(dedup.web_view).to_json(),
+                raw,
+                d: dedup.d.as_ref().map(stringified_json),
+                refresh: None,
+            };
+            let counters = services.usage_counters().map(|counters| counters.as_ref());
+            services.decisions.apply_router(counters, &baseline, &context, "route", logger).await.captcha_type
+        };
+        let policy_names_type: bool =
+            policy.and_then(|rule| rule.policy.captcha_type).is_some_and(|captcha_type| matches!(captcha_type, CaptchaType::Pow | CaptchaType::Image | CaptchaType::Puzzle | CaptchaType::IconOrder));
+        let conflicts_with_routing: bool = !policy_names_type && coerce_to_enabled_captcha_type(routed_type, Some(allowed), None) != cached_type;
+        let conflicts_with_allowed: bool = coerce_to_enabled_captcha_type(cached_type, Some(allowed), None) != cached_type;
         let mut bundle_conflict: Option<String> = None;
         if let (Some(_), Some(cached_bundle)) = (detector_session_id.filter(|id| !id.is_empty()), dedup.bundle_id.as_deref()) {
             if let Some((incoming, _)) = manager.resolve_bundle_by_detector_session(&pool, detector_session_id).await {
@@ -965,7 +1072,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
                     data.insert("policyCaptchaType".to_string(), json!(policy.and_then(|rule| rule.policy.captcha_type).map(CaptchaType::as_str)));
                 }
                 if conflicts_with_routing {
-                    data.insert("routedCaptchaType".to_string(), json!(cached_type.as_str()));
+                    data.insert("routedCaptchaType".to_string(), json!(routed_type.as_str()));
                 }
                 if conflicts_with_allowed {
                     data.insert("allowedCaptchaTypes".to_string(), allowed_types_json(allowed));
@@ -1202,15 +1309,30 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     }
     manager.params = Some(params);
     let (image_min, image_max) = bounds(settings.as_ref());
+    let mut raw: Map<String, Value> = request_raw(&flat_headers, &user_agent_header, signals.as_ref());
+    page_and_site_raw(&mut raw, current_url.as_deref(), iframe_url.as_deref(), client.settings.as_ref());
+    if let Some(triggered) = decrypted.triggered_detectors.as_ref().filter(|triggered| !triggered.is_empty()) {
+        raw.insert("triggeredDetectors".to_string(), json!(triggered));
+    }
+    raw.insert("mode".to_string(), json!(mode));
+    site_mode_and_profile(&mut raw, client.settings.as_ref());
     manager.routing = Some(Routing {
-        dapp: dapp.to_string(),
-        user: user.to_string(),
-        ip: normalized_ip.clone(),
+        context: RoutingContext {
+            dapp_account: dapp.to_string(),
+            user_account: user.to_string(),
+            tier: Some(client.tier.as_str().to_string()),
+            ip: normalized_ip.clone(),
+            country_code: country_code.clone(),
+            score: score.number(),
+            platform: platform(decrypted.web_view).to_json(),
+            raw,
+            d: decrypted.d.clone().map(Value::Object),
+            refresh: refresh.as_ref().map(|(_, count, after, _)| json!({ "count": count, "afterMs": after })),
+        },
         image_max_rounds: image_max,
         image_min_rounds: image_min,
         base_image_rounds: state.captcha_counts.solved.count.get(),
         puzzle_max_difficulty: settings.as_ref().and_then(|settings| settings.get("puzzleMaxDifficulty")).and_then(Value::as_f64),
-        is_mobile: platform(decrypted.web_view).is_mobile,
     });
     let policy: Option<&AccessRule> = rules.iter().find(|rule| !(rule.policy.defer_to_verify == Some(true) && rule.policy.kind == AccessPolicyType::Block));
     let (score, components) = match manager.handle_access_policy(policy, &common, settings.as_ref(), score, components, &scope).await.map_err(thrown)? {

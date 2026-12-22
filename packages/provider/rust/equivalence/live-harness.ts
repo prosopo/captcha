@@ -14,7 +14,7 @@
 
 // What the live equivalence generators share: a provider environment on the local MongoDB
 // (127.0.0.1:${PROSOPO_TEST_MONGO_PORT:-27999}, user root/root) and Redis Stack
-// (localhost:6379, password root), both emptied first; a stand-in for ipapi.is answering from a
+// (localhost:${PROSOPO_TEST_REDIS_PORT:-6379}, password root), both emptied first; a stand-in for ipapi.is answering from a
 // table; the stores dumped so the Rust side can start from the same state; and raw HTTP.
 import dgram from "node:dgram";
 import http from "node:http";
@@ -37,13 +37,15 @@ export const MNEMONIC = "bottom drive obey lake curtain smoke basket hold race l
 export const ADMIN = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
 export const MONGO_PORT = process.env.PROSOPO_TEST_MONGO_PORT ?? "27999";
 export const MONGO_URL = `mongodb://root:root@127.0.0.1:${MONGO_PORT}/?authSource=admin`;
-export const REDIS_URL = process.env.PROSOPO_TEST_REDIS_URL ?? "redis://localhost:6379";
+export const REDIS_PORT = process.env.PROSOPO_TEST_REDIS_PORT ?? "6379";
+export const REDIS_URL = process.env.PROSOPO_TEST_REDIS_URL ?? `redis://localhost:${REDIS_PORT}`;
+/** `REDIS_URL` as the vectors record it, whichever store the run used. */
+export const RECORDED_REDIS_URL = "redis://localhost:6379";
 export const REDIS_PASSWORD = "root";
 
 // The vectors record the default store addresses, so they do not change with the stores a run
 // used; the live tests on both sides swap in the stores they were given.
 export const RECORDED_MONGO_PORT = "27999";
-const RECORDED_REDIS_URL = "redis://localhost:6379";
 
 /** `variables` pointed at the stores this run uses. */
 export const withStores = (variables: Record<string, string>): Record<string, string> =>

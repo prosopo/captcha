@@ -26,10 +26,13 @@ pub mod ip_comparison;
 pub mod ip_validation;
 pub mod mobile_signals;
 pub mod pairs;
+pub mod stored_behaviour;
 pub mod util;
 
 #[cfg(any(test, feature = "testing"))]
 pub mod http_replay;
+#[cfg(test)]
+mod decision_machine_equivalence;
 #[cfg(test)]
 mod metrics_equivalence;
 #[cfg(test)]

@@ -149,11 +149,10 @@ pub struct PublicState {
     pub external_store: Option<Arc<ExternalStoreCompletedAtReader>>,
 }
 
-/// The decision machine runtimes the Rust provider runs: none yet, as a `node` machine is
-/// JavaScript it cannot run and the wasm runtime has not landed. The TS reports `node` and
-/// `wasm`; reporting what this build can run keeps a fleet from routing a machine to a node
-/// that would refuse it.
-pub const SUPPORTED_DECISION_MACHINE_RUNTIMES: [&str; 0] = [];
+/// The decision machine runtimes the Rust provider runs, as the details route reports them.
+pub fn supported_decision_machine_runtimes() -> Vec<String> {
+    crate::tasks::decision::SUPPORTED_DECISION_MACHINE_RUNTIMES.iter().map(|runtime| runtime.as_str().to_string()).collect()
+}
 
 impl PublicState {
     /// The node's own name, or the request's host when none is configured.

@@ -107,6 +107,39 @@ impl UsageCounters {
         }
     }
 
+    /// `batchGet`: each read's count keyed by its Redis key, a missing key as 0; `None` when
+    /// Redis is not there, or the read fails or holds a value that is not an integer.
+    pub async fn batch_get(&self, dapp_account: &str, reads: &[CounterIncrement]) -> Option<serde_json::Map<String, serde_json::Value>> {
+        if reads.is_empty() {
+            return Some(serde_json::Map::new());
+        }
+        if !self.connection.is_ready() {
+            return None;
+        }
+        let mut client = self.connection.get_client().await.ok()?;
+        let keys: Vec<String> = reads.iter().map(|read| encode_counter_key(dapp_account, &read.spec, &read.value)).collect();
+        let fetched: Result<serde_json::Map<String, serde_json::Value>, String> = async {
+            let values: Vec<Option<String>> = redis::cmd("MGET").arg(&keys).query_async(&mut client).await.map_err(|error| error.to_string())?;
+            let mut out: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
+            for (key, raw) in keys.iter().zip(values.into_iter().chain(std::iter::repeat(None))) {
+                let count: f64 = match raw {
+                    None => 0.0,
+                    Some(raw) => crate::tasks::decision_machine::parse_integer(&raw, f64::MIN).ok_or_else(|| format!("counter {key}: not a base-10 integer"))?,
+                };
+                out.insert(key.clone(), crate::tasks::decision_machine::output::json_number(count));
+            }
+            Ok(out)
+        }
+        .await;
+        match fetched {
+            Ok(out) => Some(out),
+            Err(error) => {
+                self.logger.warn(|| LogRecord::msg("Counter batchGet failed").with_err(error).with_data(json!({ "keyCount": keys.len() })));
+                None
+            }
+        }
+    }
+
     /// `incrManyAsync`: each increment in the background.
     pub fn incr_many_async(self: &Arc<Self>, dapp_account: &str, increments: Vec<CounterIncrement>) {
         for increment in increments {

@@ -200,3 +200,6 @@ id_ed25519*
 
 # Cargo workspace build output (see /Cargo.toml).
 /target
+
+# Decision machines built from the private repo for the Rust equivalence proof
+packages/provider/fixtures/decision-machines/

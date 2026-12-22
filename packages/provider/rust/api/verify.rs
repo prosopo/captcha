@@ -48,7 +48,8 @@ use prosopo_types::keyring::KeyringOptions;
 use prosopo_types::provider_api::{server_captcha_verify_request_body, verify_solution_body, ClientApiPaths};
 use prosopo_types::{decode_procaptcha_output, ProcaptchaOutput};
 use prosopo_util_crypto::u8a::U8aLike;
-use serde_json::{json, Value};
+use crate::tasks::frictionless::stringified_json;
+use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
 /// `MAINTENANCE_VERIFY_SCORE`.
@@ -347,6 +348,10 @@ async fn verify(state: &VerifyState, route: VerifyRoute, asked: &Asked, body: &V
         return Ok(Answer::Json(json!({ "verified": verified, "status": status })));
     }
     let settings: VerifySettings = verify_settings(&client)?;
+    let stored_settings: Option<Map<String, Value>> = client.settings.as_ref().and_then(|settings| match stringified_json(&bson::Bson::Document(settings.clone())) {
+        Value::Object(settings) => Some(settings),
+        _ => None,
+    });
     let verify_request: ServerVerifyRequest = ServerVerifyRequest {
         dapp: &token.dapp,
         challenge,
@@ -358,6 +363,7 @@ async fn verify(state: &VerifyState, route: VerifyRoute, asked: &Asked, body: &V
         traffic_filter: settings.traffic_filter,
         store_metadata: settings.store_metadata,
         client_session_id: text("clientSessionId"),
+        stored_settings: stored_settings.as_ref(),
     };
     let (outcome, commitment_id): (VerifyOutcome, Option<String>) = match route {
         VerifyRoute::Image => {

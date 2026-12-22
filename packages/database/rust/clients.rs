@@ -81,6 +81,31 @@ pub struct DecisionMachineArtifact {
     pub updated_at: DateTime,
 }
 
+/// `DecisionMachineModule`: a WebAssembly module decision machines call through `callModule`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DecisionMachineModule {
+    pub name: String,
+    pub version: String,
+    pub sha256: String,
+    pub wasm: Vec<u8>,
+}
+
+impl DecisionMachineModule {
+    /// A stored module as the lean read gives it; one missing a field the pool needs is left out.
+    fn from_document(document: &Document) -> Option<DecisionMachineModule> {
+        let wasm: Vec<u8> = match document.get("wasm")? {
+            Bson::Binary(binary) => binary.bytes.clone(),
+            _ => return None,
+        };
+        Some(DecisionMachineModule {
+            name: document.get_str("name").ok()?.to_string(),
+            version: document.get_str("version").unwrap_or_default().to_string(),
+            sha256: document.get_str("sha256").ok()?.to_string(),
+            wasm,
+        })
+    }
+}
+
 /// `SpamEmailDomain`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct SpamEmailDomain {
@@ -242,6 +267,12 @@ impl ProviderDatabase {
             .into_iter()
             .next()
             .and_then(decode))
+    }
+
+    /// `getAllDecisionMachineModules`.
+    pub async fn get_all_decision_machine_modules(&self) -> Result<Vec<DecisionMachineModule>, ProsopoError> {
+        let documents: Vec<Document> = self.find(Operation::find(collections::DECISION_MACHINE_MODULE, Document::new())).await?;
+        Ok(documents.iter().filter_map(DecisionMachineModule::from_document).collect())
     }
 
     /// `getAllDecisionMachineArtifacts`.
