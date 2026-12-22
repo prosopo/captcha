@@ -15,6 +15,7 @@
 //! `@prosopo/cli`: the provider's entry point: its config from the environment, and the API
 //! started from it (the `prosopo-provider` binary).
 
+mod cli;
 pub mod commands;
 mod config;
 mod dataset;
@@ -25,7 +26,8 @@ mod start;
 pub use config::{get_config, ConfigError, Environment};
 pub use process_env::{get_address, get_db, get_password, get_secret};
 pub use rate_limiter::get_rate_limit_config;
-pub use start::{app_parts, locales, provider_router, start, version, AppParts};
+pub use cli::main_with;
+pub use start::{app_parts, app_parts_with, locales, provider_router, start, start_with, version, AppParts};
 
 #[cfg(test)]
 mod config_equivalence;

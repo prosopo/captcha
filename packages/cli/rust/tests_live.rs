@@ -29,7 +29,7 @@ use axum::routing::post;
 use axum::Router;
 use base64::Engine;
 use bson::{Bson, Document};
-use prosopo_cli::{app_parts, get_config, provider_router, AppParts, Environment};
+use prosopo_cli::{app_parts_with, get_config, provider_router, AppParts, Environment};
 use prosopo_env::{Environment as BaseEnvironment, ProviderEnvironment};
 use prosopo_keyring::{get_pair, KeyringPair, Secret};
 use prosopo_util_crypto::jwt::JwtIssueOptions;
@@ -287,10 +287,9 @@ async fn live_app_with(
         env: Arc::new(move |name: &str| reader.get(name).cloned()),
         probe,
         version: "dev".to_string(),
-        decoder,
         seeds: seeds.unwrap_or_else(|| Arc::new(prosopo_provider::api::challenge::FreshSeeds)),
         dataset_id,
-        ..app_parts(env.clone())
+        ..app_parts_with(env.clone(), decoder)
     };
     (provider_router(parts).0, env)
 }
