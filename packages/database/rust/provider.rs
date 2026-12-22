@@ -15,6 +15,7 @@
 //! `ProviderDatabase` (src/databases/provider.ts): the provider's own records. Each method sends
 //! the commands mongoose sends for it and reads the replies as the TS reads them.
 
+use crate::client_record_cache::ClientRecordCache;
 use crate::captcha::StoredKind;
 use crate::mongo::MongoDatabase;
 use crate::operation::{Executor, MongoExecutor, Operation, Reply, UpdateStatement};
@@ -23,13 +24,14 @@ use crate::streamer::{CentralDbStreamer, FetchRecord, MarkStored};
 use bson::{doc, Bson, DateTime, Document};
 use prosopo_redis_client::{connect_to_redis, setup_redis_index, RedisConnection, RedisOptions};
 use prosopo_user_access_policy::redis::{access_rules_redis_index, RedisAccessRulesStorage};
-use prosopo_common::{ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError};
+use crate::errors::{db_error, raw, thrown_message, ErrorCode, ErrorRecord, MongooseMessage, Thrown};
+use crate::reconcile::{reconcile_indexes, IndexReconciliation, ReconcileOptions};
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::datasets::{dataset_with_ids_and_tree_schema, CaptchaItem, CaptchaStates};
 use prosopo_types_database::number::{js_number, json_to_bson};
 use prosopo_types_database::provider::{CAPTCHA_RECORD, DATASET_RECORD, SOLUTION_RECORD};
 use prosopo_types_database::schema::{Index, Schema};
-use prosopo_types_database::update::{cast_filter, cast_update, UpdateMethod};
+use prosopo_types_database::update::{cast_filter, cast_filter_for, cast_update, UpdateMethod};
 use prosopo_util_crypto::u8a::is_hex;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -54,6 +56,7 @@ pub mod collections {
     pub const DECISION_MACHINE: &str = "decisionmachines";
     pub const DECISION_MACHINE_MODULE: &str = "decisionmachinemodules";
     pub const SPAM_EMAIL_DOMAIN: &str = "spamemaildomains";
+    pub const SCHEDULER_LEASE: &str = "schedulerleases";
 }
 
 /// A stored solution (`SolutionRecord`), as the dataset reads return it.
@@ -150,6 +153,9 @@ pub struct ProviderDatabase {
     /// The connection [`Self::connect`] opens, when the database has one of its own.
     mongo: Option<Arc<MongoDatabase>>,
     redis_settings: Option<RedisSettings>,
+    client_record_cache: Arc<ClientRecordCache>,
+    /// `this.url`, which keys the client record cache.
+    url: String,
 }
 
 /// `ProviderDatabaseOptions.redis`.
@@ -171,7 +177,7 @@ struct ProviderRedis {
 }
 
 /// `PROVIDER_TABLES`: each collection and the schema of its records, in the TS order.
-pub fn provider_tables() -> [(&'static str, &'static Schema); 14] {
+pub fn provider_tables() -> [(&'static str, &'static Schema); 16] {
     use prosopo_types_database::provider::*;
     [
         (collections::CAPTCHA, &CAPTCHA_RECORD),
@@ -184,9 +190,11 @@ pub fn provider_tables() -> [(&'static str, &'static Schema); 14] {
         (collections::COMMITMENT, &USER_COMMITMENT_RECORD),
         (collections::USER_SOLUTION, &USER_SOLUTION_RECORD),
         (collections::SCHEDULER, &SCHEDULED_TASK_RECORD),
+        (collections::SCHEDULER_LEASE, &SCHEDULED_TASK_LEASE_RECORD),
         (collections::CLIENT, &CLIENT_RECORD),
         (collections::SESSION, &SESSION_RECORD),
         (collections::DECISION_MACHINE, &DECISION_MACHINE_ARTIFACT_RECORD),
+        (collections::DECISION_MACHINE_MODULE, &DECISION_MACHINE_MODULE_RECORD),
         (collections::SPAM_EMAIL_DOMAIN, &SPAM_EMAIL_DOMAIN_RECORD),
     ]
 }
@@ -205,16 +213,25 @@ pub fn create_index_command(collection: &str, index: &Index) -> Document {
     doc! { "createIndexes": collection, "indexes": [spec] }
 }
 
-pub(crate) fn db_error(key: &str, context: ErrorContext, logger: Option<&Logger>) -> ProsopoError {
-    ProsopoError::new(
-        ErrorClass::Db,
-        ErrorSource::key(key),
-        ErrorOptions {
-            context: Some(context),
-            logger,
-            ..ErrorOptions::default()
-        },
-    )
+/// The `ensureIndexes` log line of one collection's reconciliation.
+pub(crate) fn log_reconciliation(logger: &Logger, collection: &str, outcome: Result<IndexReconciliation, crate::mongo::MongoError>) {
+    match outcome {
+        Ok(result) => {
+            let data: Value = json!({
+                "collection": result.collection,
+                "dropped": result.dropped,
+                "created": result.created,
+                "restored": result.restored,
+                "failed": result.failed.iter().map(|(name, error)| json!({ "name": name, "error": error })).collect::<Vec<Value>>(),
+            });
+            if result.failed.is_empty() {
+                logger.info(|| LogRecord::msg(format!("Indexes ensured for collection {collection}")).with_data(data));
+            } else {
+                logger.warn(|| LogRecord::msg(format!("Error creating indexes for collection {collection}")).with_data(data));
+            }
+        }
+        Err(error) => logger.warn(|| LogRecord::msg(format!("Error creating indexes for collection {collection}")).with_err(error.to_string())),
+    }
 }
 
 pub(crate) fn decode<T: DeserializeOwned>(document: Document) -> Option<T> {
@@ -237,6 +254,8 @@ impl ProviderDatabase {
             redis: RwLock::new(None),
             mongo: None,
             redis_settings: None,
+            client_record_cache: Arc::new(ClientRecordCache::default()),
+            url: String::new(),
         }
     }
 
@@ -244,6 +263,8 @@ impl ProviderDatabase {
     /// Redis [`Self::connect`] sets up, if any.
     pub fn with_mongo(mongo: Arc<MongoDatabase>, redis: Option<RedisSettings>, source: Arc<dyn Source>, logger: Logger) -> ProviderDatabase {
         ProviderDatabase {
+            client_record_cache: ClientRecordCache::shared(),
+            url: mongo.url().to_string(),
             mongo: Some(mongo.clone()),
             redis_settings: redis,
             ..ProviderDatabase::new(Arc::new(MongoExecutor::new(mongo)), source, logger)
@@ -252,6 +273,23 @@ impl ProviderDatabase {
 
     pub fn mongo(&self) -> Option<&Arc<MongoDatabase>> {
         self.mongo.as_ref()
+    }
+
+    /// The database with `cache` for its client records, which is the process's by default for
+    /// a database on a connection of its own.
+    pub fn with_client_record_cache(mut self, cache: Arc<ClientRecordCache>) -> ProviderDatabase {
+        self.client_record_cache = cache;
+        self
+    }
+
+    /// The client record cache: the process's for a database on a connection of its own, its
+    /// own for one on a fixed executor.
+    pub fn client_record_cache(&self) -> &Arc<ClientRecordCache> {
+        &self.client_record_cache
+    }
+
+    pub(crate) fn url(&self) -> &str {
+        &self.url
     }
 
     pub fn redis_settings(&self) -> Option<&RedisSettings> {
@@ -265,12 +303,12 @@ impl ProviderDatabase {
 
     /// `connect`: opens the connection, indexes the collections as mongoose's autoIndex does
     /// when the TS loads its models, and sets up Redis.
-    pub async fn connect(&self) -> Result<(), ProsopoError> {
+    pub async fn connect(&self) -> Result<(), Thrown> {
         if let Some(mongo) = &self.mongo {
             mongo
                 .connect()
                 .await
-                .map_err(|error| ProsopoError::new(ErrorClass::Db, ErrorSource::message(error.to_string()), ErrorOptions { silent: true, ..ErrorOptions::default() }))?;
+                .map_err(raw)?;
         }
         self.auto_index().await;
         if let Some(settings) = &self.redis_settings {
@@ -279,10 +317,17 @@ impl ProviderDatabase {
         Ok(())
     }
 
-    /// mongoose's autoIndex: every declared index created (an existing one is left as it is). A
-    /// collection whose indexes fail is logged and the rest carry on.
+    /// mongoose's autoCreate then autoIndex: each collection created (one that exists is left as
+    /// it is, so a collection with no declared index still exists), then every declared index
+    /// created. A collection whose creation fails is not indexed, as `Model.init` stops there; one
+    /// whose indexes fail is logged and the rest carry on.
     pub async fn auto_index(&self) {
         for (collection, schema) in provider_tables() {
+            if let Err(error) = self.executor.run(Operation::Command(doc! { "create": collection })).await {
+                if error.code_name() != Some("NamespaceExists") {
+                    continue;
+                }
+            }
             for index in schema.indexes() {
                 if let Err(error) = self.executor.run(Operation::Command(create_index_command(collection, &index))).await {
                     self.logger.error(|| LogRecord::msg(format!("Error creating index on {collection}")).with_err(error.to_string()));
@@ -292,24 +337,22 @@ impl ProviderDatabase {
         }
     }
 
-    /// `ensureIndexes`, once: every collection's indexes dropped and created again from its
-    /// schema, so an index changed in the schema changes in the database. A collection that fails
-    /// is logged and the rest carry on. The TS does the collections concurrently, these go one at
-    /// a time.
+    /// `ensureIndexes`, once: every collection's indexes reconciled with its schema, undeclared
+    /// ones dropped. A collection that fails is logged and the rest carry on. The TS does the
+    /// collections concurrently, these go one at a time.
     pub async fn ensure_indexes(&self) {
         if self.indexes_ensured.load(Ordering::SeqCst) {
             return;
         }
-        for (collection, schema) in provider_tables() {
-            let mut commands: Vec<Document> = vec![doc! { "dropIndexes": collection, "index": "*" }];
-            commands.extend(schema.indexes().iter().map(|index| create_index_command(collection, index)));
-            for command in commands {
-                if let Err(error) = self.executor.run(Operation::Command(command)).await {
-                    self.logger.warn(|| {
-                        LogRecord::msg(format!("Error creating indexes for collection {collection}")).with_err(error.to_string())
-                    });
-                    break;
-                }
+        if !self.connected() {
+            self.logger.info(|| LogRecord::msg("Skipping index creation as not connected"));
+        } else {
+            let options: ReconcileOptions = ReconcileOptions {
+                drop_undeclared: true,
+                ..ReconcileOptions::default()
+            };
+            for (collection, schema) in provider_tables() {
+                log_reconciliation(&self.logger, collection, reconcile_indexes(self.executor.as_ref(), collection, schema, &options).await);
             }
         }
         self.indexes_ensured.store(true, Ordering::SeqCst);
@@ -318,13 +361,13 @@ impl ProviderDatabase {
     /// `setupRedis`, which the TS runs as the last step of `connect`: connects in the
     /// background, sets up the access rules index once connected, and keeps the access rules
     /// there. Must be called within a tokio runtime.
-    pub fn setup_redis(&self, settings: &RedisSettings) -> Result<(), ProsopoError> {
+    pub fn setup_redis(&self, settings: &RedisSettings) -> Result<(), Thrown> {
         let connection: RedisConnection = connect_to_redis(RedisOptions {
             url: settings.url.clone(),
             password: settings.password.clone(),
             logger: self.logger.clone(),
         })
-        .map_err(|error| ProsopoError::new(ErrorClass::Db, ErrorSource::message(error.to_string()), ErrorOptions::default()))?;
+        .map_err(raw)?;
         let mut index = access_rules_redis_index();
         if let Some(name) = settings.index_name.as_ref().filter(|name| !name.is_empty()) {
             index.name = name.clone();
@@ -335,28 +378,28 @@ impl ProviderDatabase {
         Ok(())
     }
 
-    fn redis_part<T>(&self, part: impl FnOnce(&ProviderRedis) -> T, key: &str) -> Result<T, ProsopoError> {
+    fn redis_part<T>(&self, part: impl FnOnce(&ProviderRedis) -> T, site: u32, message: &str) -> Result<T, Thrown> {
         self.redis
             .read()
             .expect("lock")
             .as_ref()
             .map(part)
-            .ok_or_else(|| ProsopoError::new(ErrorClass::Db, ErrorSource::key(key), ErrorOptions::default()))
+            .ok_or_else(|| db_error(ErrorCode::DbUnavailable, site, message).into())
     }
 
     /// `getRedisConnection`.
-    pub fn get_redis_connection(&self) -> Result<RedisConnection, ProsopoError> {
-        self.redis_part(|redis| redis.connection.clone(), "DATABASE.REDIS_ACCESS_RULES_CONNECTION_UNDEFINED")
+    pub fn get_redis_connection(&self) -> Result<RedisConnection, Thrown> {
+        self.redis_part(|redis| redis.connection.clone(), 7, "Redis connection undefined")
     }
 
     /// `getRedisAccessRulesConnection`.
-    pub fn get_redis_access_rules_connection(&self) -> Result<RedisConnection, ProsopoError> {
-        self.redis_part(|redis| redis.access_rules.clone(), "DATABASE.REDIS_ACCESS_RULES_CONNECTION_UNDEFINED")
+    pub fn get_redis_access_rules_connection(&self) -> Result<RedisConnection, Thrown> {
+        self.redis_part(|redis| redis.access_rules.clone(), 6, "Redis access rules connection undefined")
     }
 
     /// `getUserAccessRulesStorage`.
-    pub fn get_user_access_rules_storage(&self) -> Result<RedisAccessRulesStorage, ProsopoError> {
-        self.redis_part(|redis| redis.storage.clone(), "DATABASE.USER_ACCESS_RULES_STORAGE_UNDEFINED")
+    pub fn get_user_access_rules_storage(&self) -> Result<RedisAccessRulesStorage, Thrown> {
+        self.redis_part(|redis| redis.storage.clone(), 8, "User access rules storage undefined")
     }
 
     /// `setCentralDbStreamer`: from now on, each record written is also sent to the central
@@ -386,10 +429,8 @@ impl ProviderDatabase {
             let executor: Arc<dyn Executor> = self.executor.clone();
             let logger: Logger = self.logger.clone();
             let fetch: FetchRecord = Box::pin(async move {
-                let reply: Reply = executor
-                    .run(read)
-                    .await
-                    .map_err(|error| db_error("DATABASE.QUERY_ERROR", ErrorContext::new().with("error", error.to_string()), Some(&logger)))?;
+                let _ = &logger;
+                let reply: Reply = executor.run(read).await.map_err(raw)?;
                 Ok(reply.documents().into_iter().next())
             });
             streamer.stream_update(kind, fetch, Some(mark_stored));
@@ -420,8 +461,8 @@ impl ProviderDatabase {
                     update.insert("$unset", doc! { "pendingStage": 1 });
                 }
                 let mut ids: SourceIds = SourceIds(source.as_ref());
-                let q: Document = cast_filter(schema, &filter, false, &mut ids).map_err(|error| error.to_string())?;
-                let u: Document = cast_update(schema, UpdateMethod::UpdateOne, &update, &q, false, &mut ids).map_err(|error| error.to_string())?;
+                let q: Document = cast_filter(schema, &filter, false, &mut ids).map_err(|error| error.mongoose_message(schema))?;
+                let u: Document = cast_update(schema, UpdateMethod::UpdateOne, &update, &q, false, &mut ids).map_err(|error| error.mongoose_message(schema))?;
                 executor.run(Operation::update(collection, vec![UpdateStatement::one(q, u)])).await.map_err(|error| error.to_string())?;
                 Ok(())
             })
@@ -441,17 +482,11 @@ impl ProviderDatabase {
         &self.logger
     }
 
-    pub(crate) async fn run(&self, operation: Operation) -> Result<Reply, ProsopoError> {
+    pub(crate) async fn run(&self, operation: Operation) -> Result<Reply, Thrown> {
         if let Some(nothing) = Self::not_sent(&operation) {
             return Ok(nothing);
         }
-        self.executor.run(operation).await.map_err(|error| {
-            db_error(
-                "DATABASE.QUERY_ERROR",
-                ErrorContext::new().with("error", error.to_string()),
-                Some(&self.logger),
-            )
-        })
+        self.executor.run(operation).await.map_err(raw)
     }
 
     /// An update cast to nothing, which mongoose does not send: an `updateOne` or `updateMany`
@@ -472,7 +507,12 @@ impl ProviderDatabase {
         }
     }
 
-    pub(crate) async fn find(&self, operation: Operation) -> Result<Vec<Document>, ProsopoError> {
+    /// The executor's own result, for a caller that tells the server's errors apart.
+    pub(crate) async fn executor_run(&self, operation: Operation) -> Result<Reply, crate::mongo::MongoError> {
+        self.executor.run(operation).await
+    }
+
+    pub(crate) async fn find(&self, operation: Operation) -> Result<Vec<Document>, Thrown> {
         Ok(self.run(operation).await?.documents())
     }
 
@@ -491,21 +531,20 @@ impl ProviderDatabase {
         upsert: bool,
     ) -> Result<UpdateStatement, String> {
         let mut ids: SourceIds = SourceIds(self.source.as_ref());
-        let q: Document = cast_filter(schema, &filter, upsert, &mut ids).map_err(|error| error.to_string())?;
-        let u: Document = cast_update(schema, method, &update, &q, upsert, &mut ids).map_err(|error| error.to_string())?;
+        let q: Document = cast_filter_for(schema, method, &filter, upsert, &mut ids).map_err(|error| error.mongoose_message(schema))?;
+        let u: Document = cast_update(schema, method, &update, &q, upsert, &mut ids).map_err(|error| error.mongoose_message(schema))?;
         let statement: UpdateStatement = UpdateStatement::one(q, u).upsert(upsert);
         Ok(if method == UpdateMethod::UpdateMany { statement.many() } else { statement })
     }
 
     /// `storeDataset`: the dataset, its captchas (each given a `randomKey` on first insert) and
     /// the solutions of the solved ones, each upserted.
-    pub async fn store_dataset(&self, dataset: &Value) -> Result<(), ProsopoError> {
-        let failed = |error: String| {
-            db_error(
-                "DATABASE.DATASET_LOAD_FAILED",
-                ErrorContext::new().with("failedFuncName", "storeDataset").with("error", error),
-                Some(&self.logger),
-            )
+    pub async fn store_dataset(&self, dataset: &Value) -> Result<(), Thrown> {
+        let failed = |error: String| -> Thrown {
+            db_error(ErrorCode::DbQueryFailed, 9, "Data set load failed")
+                .with_cause(raw(error))
+                .with_context(ErrorRecord::new().with("failedFuncName", "storeDataset"))
+                .into()
         };
         let parsed: Value = dataset_with_ids_and_tree_schema()
             .validate(Some(dataset))
@@ -535,7 +574,7 @@ impl ProviderDatabase {
                 true,
             )
             .map_err(failed)?;
-        let load_failed = |error: ProsopoError| failed(error.to_string());
+        let load_failed = |error: Thrown| failed(thrown_message(&error));
         self.run(Operation::update(collections::DATASET, vec![statement])).await.map_err(load_failed)?;
 
         let captchas: Vec<Value> = parsed["captchas"].as_array().cloned().unwrap_or_default();
@@ -596,21 +635,21 @@ impl ProviderDatabase {
     }
 
     /// `getSolutions`.
-    pub async fn get_solutions(&self, dataset_id: &str) -> Result<Vec<StoredSolution>, ProsopoError> {
+    pub async fn get_solutions(&self, dataset_id: &str) -> Result<Vec<StoredSolution>, Thrown> {
         let filter: Document = self.filter(&SOLUTION_RECORD, doc! { "datasetId": dataset_id });
         let documents: Vec<Document> = self.find(Operation::find(collections::SOLUTION, filter)).await?;
         Ok(documents.into_iter().filter_map(decode).collect())
     }
 
     /// `getSolutionByCaptchaId`.
-    pub async fn get_solution_by_captcha_id(&self, captcha_id: &str) -> Result<Option<StoredSolution>, ProsopoError> {
+    pub async fn get_solution_by_captcha_id(&self, captcha_id: &str) -> Result<Option<StoredSolution>, Thrown> {
         let filter: Document = self.filter(&SOLUTION_RECORD, doc! { "captchaId": captcha_id });
         let documents: Vec<Document> = self.find(Operation::find(collections::SOLUTION, filter).with_limit(1)).await?;
         Ok(documents.into_iter().next().and_then(decode))
     }
 
     /// `getDataset`: the dataset with every captcha, each with its solution if it is solved.
-    pub async fn get_dataset(&self, dataset_id: &str) -> Result<DatasetWithCaptchas, ProsopoError> {
+    pub async fn get_dataset(&self, dataset_id: &str) -> Result<DatasetWithCaptchas, Thrown> {
         let filter: Document = self.filter(&DATASET_RECORD, doc! { "datasetId": dataset_id });
         let found: Option<Document> = self
             .find(Operation::find(collections::DATASET, filter.clone()).with_limit(1))
@@ -618,11 +657,9 @@ impl ProviderDatabase {
             .into_iter()
             .next();
         let Some(dataset) = found else {
-            return Err(db_error(
-                "DATABASE.DATASET_GET_FAILED",
-                ErrorContext::new().with("failedFuncName", "getDataset").with("datasetId", dataset_id),
-                None,
-            ));
+            return Err(db_error(ErrorCode::DbQueryFailed, 10, "Failed to get dataset")
+                .with_context(ErrorRecord::new().with("failedFuncName", "getDataset").with("datasetId", dataset_id))
+                .into());
         };
         let captchas: Vec<Document> = self.find(Operation::find(collections::CAPTCHA, filter.clone())).await?;
         let solutions: Vec<Document> = self.find(Operation::find(collections::SOLUTION, filter)).await?;
@@ -677,12 +714,10 @@ impl ProviderDatabase {
         })
     }
 
-    fn invalid_hash(&self, func: &str, key: &str, value: &str) -> ProsopoError {
-        db_error(
-            "DATABASE.INVALID_HASH",
-            ErrorContext::new().with("failedFuncName", func).with(key, value),
-            None,
-        )
+    fn invalid_hash(&self, site: u32, func: &str, key: &str, value: &str) -> Thrown {
+        db_error(ErrorCode::InvalidData, site, "Invalid hash")
+            .with_context(ErrorRecord::new().with("failedFuncName", func).with(key, value))
+            .into()
     }
 
     /// `getRandomCaptcha`: up to `size` captchas from a random point of the `randomKey` index,
@@ -693,9 +728,9 @@ impl ProviderDatabase {
         solved: bool,
         dataset_id: &str,
         size: Option<f64>,
-    ) -> Result<Vec<Document>, ProsopoError> {
+    ) -> Result<Vec<Document>, Thrown> {
         if !is_hex(dataset_id) {
-            return Err(self.invalid_hash("getRandomCaptcha", "datasetId", dataset_id));
+            return Err(self.invalid_hash(11, "getRandomCaptcha", "datasetId", dataset_id));
         }
         let sample_size: i64 = match size {
             Some(size) if size != 0.0 && !size.is_nan() => size.trunc().abs() as i64,
@@ -744,18 +779,18 @@ impl ProviderDatabase {
         if !documents.is_empty() {
             return Ok(documents);
         }
-        let mut context: ErrorContext = ErrorContext::new()
+        let mut context: ErrorRecord = ErrorRecord::new()
             .with("failedFuncName", "getRandomCaptcha")
             .with("solved", solved)
             .with("datasetId", dataset_id);
         if let Some(size) = size {
             context = context.with("size", size);
         }
-        Err(db_error("DATABASE.CAPTCHA_GET_FAILED", context, None))
+        Err(db_error(ErrorCode::DbQueryFailed, 12, "Failed to get captcha").with_context(context).into())
     }
 
     /// `getCaptchaById`.
-    pub async fn get_captcha_by_id(&self, captcha_ids: &[String]) -> Result<Vec<CaptchaItems>, ProsopoError> {
+    pub async fn get_captcha_by_id(&self, captcha_ids: &[String]) -> Result<Vec<CaptchaItems>, Thrown> {
         let filter: Document = self.filter(&CAPTCHA_RECORD, doc! { "captchaId": { "$in": captcha_ids } });
         let documents: Vec<Document> = self
             .find(
@@ -764,17 +799,15 @@ impl ProviderDatabase {
             )
             .await?;
         if documents.is_empty() {
-            return Err(db_error(
-                "DATABASE.CAPTCHA_GET_FAILED",
-                ErrorContext::new().with("failedFuncName", "getCaptchaById").with("captchaId", json!(captcha_ids)),
-                None,
-            ));
+            return Err(db_error(ErrorCode::DbQueryFailed, 13, "Failed to get captcha")
+                .with_context(ErrorRecord::new().with("failedFuncName", "getCaptchaById").with("captchaId", json!(captcha_ids)))
+                .into());
         }
         Ok(documents.into_iter().map(without_id).filter_map(decode).collect())
     }
 
     /// `removeCaptchas`.
-    pub async fn remove_captchas(&self, captcha_ids: &[String]) -> Result<(), ProsopoError> {
+    pub async fn remove_captchas(&self, captcha_ids: &[String]) -> Result<(), Thrown> {
         let filter: Document = self.filter(&CAPTCHA_RECORD, doc! { "captchaId": { "$in": captcha_ids } });
         self.run(Operation::Delete {
             collection: collections::CAPTCHA.to_string(),
@@ -786,7 +819,7 @@ impl ProviderDatabase {
     }
 
     /// `getMostRecentDatasetId`: the last dataset inserted, by `_id`.
-    pub async fn get_most_recent_dataset_id(&self) -> Result<Option<String>, ProsopoError> {
+    pub async fn get_most_recent_dataset_id(&self) -> Result<Option<String>, Thrown> {
         let documents: Vec<Document> = self
             .find(
                 Operation::find(collections::DATASET, Document::new())
@@ -798,19 +831,17 @@ impl ProviderDatabase {
     }
 
     /// `getDatasetDetails`.
-    pub async fn get_dataset_details(&self, dataset_id: &str) -> Result<StoredDataset, ProsopoError> {
+    pub async fn get_dataset_details(&self, dataset_id: &str) -> Result<StoredDataset, Thrown> {
         if !is_hex(dataset_id) {
-            return Err(self.invalid_hash("getDatasetDetails", "datasetId", dataset_id));
+            return Err(self.invalid_hash(16, "getDatasetDetails", "datasetId", dataset_id));
         }
         let filter: Document = self.filter(&DATASET_RECORD, doc! { "datasetId": dataset_id });
         let found: Option<Document> =
             self.find(Operation::find(collections::DATASET, filter).with_limit(1)).await?.into_iter().next();
         found.and_then(decode).ok_or_else(|| {
-            db_error(
-                "DATABASE.DATASET_GET_FAILED",
-                ErrorContext::new().with("failedFuncName", "getDatasetDetails").with("datasetId", dataset_id),
-                None,
-            )
+            db_error(ErrorCode::RecordNotFound, 17, "Failed to get dataset")
+                .with_context(ErrorRecord::new().with("failedFuncName", "getDatasetDetails").with("datasetId", dataset_id))
+                .into()
         })
     }
 
@@ -819,7 +850,7 @@ impl ProviderDatabase {
         &self,
         dataset_id: &str,
         state: Option<CaptchaStates>,
-    ) -> Result<Vec<StoredCaptcha>, ProsopoError> {
+    ) -> Result<Vec<StoredCaptcha>, Thrown> {
         let filter: Document = self.filter(
             &CAPTCHA_RECORD,
             doc! { "datasetId": dataset_id, "solved": state == Some(CaptchaStates::Solved) },
@@ -829,7 +860,7 @@ impl ProviderDatabase {
     }
 
     /// `getDatasetIdWithSolvedCaptchasOfSizeN`: a random dataset with at least that many solutions.
-    pub async fn get_dataset_id_with_solved_captchas_of_size_n(&self, count: f64) -> Result<String, ProsopoError> {
+    pub async fn get_dataset_id_with_solved_captchas_of_size_n(&self, count: f64) -> Result<String, Thrown> {
         let documents: Vec<Document> = self
             .find(Operation::aggregate(
                 collections::SOLUTION,
@@ -845,7 +876,7 @@ impl ProviderDatabase {
             .first()
             .and_then(|group| group.get_str("_id").ok())
             .map(str::to_string)
-            .ok_or_else(|| db_error("DATABASE.DATASET_WITH_SOLUTIONS_GET_FAILED", ErrorContext::new(), None))
+            .ok_or_else(|| db_error(ErrorCode::DatasetInvalid, 42, "No datasets found with required number of solutions").into())
     }
 
     /// `getRandomSolvedCaptchasFromSingleDataset`.
@@ -853,9 +884,9 @@ impl ProviderDatabase {
         &self,
         dataset_id: &str,
         size: f64,
-    ) -> Result<Vec<SampledSolution>, ProsopoError> {
+    ) -> Result<Vec<SampledSolution>, Thrown> {
         if !is_hex(dataset_id) {
-            return Err(self.invalid_hash("getRandomSolvedCaptchasFromSingleDataset", "datasetId", dataset_id));
+            return Err(self.invalid_hash(43, "getRandomSolvedCaptchasFromSingleDataset", "datasetId", dataset_id));
         }
         let sample_size: i64 = if size != 0.0 && !size.is_nan() { size.trunc().abs() as i64 } else { 1 };
         let documents: Vec<Document> = self
@@ -869,14 +900,14 @@ impl ProviderDatabase {
             ))
             .await?;
         if documents.is_empty() {
-            return Err(db_error(
-                "DATABASE.SOLUTION_GET_FAILED",
-                ErrorContext::new()
-                    .with("failedFuncName", "getRandomSolvedCaptchasFromSingleDataset")
-                    .with("datasetId", dataset_id)
-                    .with("size", size),
-                None,
-            ));
+            return Err(db_error(ErrorCode::DbQueryFailed, 44, "Failed to get solution")
+                .with_context(
+                    ErrorRecord::new()
+                        .with("failedFuncName", "getRandomSolvedCaptchasFromSingleDataset")
+                        .with("datasetId", dataset_id)
+                        .with("size", size),
+                )
+                .into());
         }
         Ok(documents.into_iter().filter_map(decode).collect())
     }

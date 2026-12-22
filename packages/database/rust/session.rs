@@ -16,12 +16,12 @@
 
 use crate::captcha::StoredKind;
 use crate::operation::{Operation, Reply, UpdateStatement};
-use crate::provider::{collections, db_error, decode, ProviderDatabase};
+use crate::errors::{db_error, mongoose, raw, ErrorCode, ErrorRecord, MongooseMessage, Thrown};
+use crate::provider::{collections, decode, ProviderDatabase};
 use crate::records::{CompositeIpAddress, StoredResult};
 use crate::source::SourceIds;
 use crate::streamer::MarkStored;
 use bson::{doc, Bson, DateTime, Document};
-use prosopo_common::{ErrorContext, ProsopoError};
 use prosopo_logger::LogRecord;
 use prosopo_types::api_types::ClientMetaData;
 use prosopo_types::captcha_type::CaptchaType;
@@ -105,9 +105,12 @@ record! {
         pub i_frame: bool,
         pub decrypted_head_hash: String,
         optional {
+            pub fingerprint_summary: Bson,
+            pub webrtc: Bson,
             pub mode: ModeEnum,
             pub solved_images_count: f64,
             pub pow_difficulty: f64,
+            pub challenge_params: Bson,
             pub puzzle_tolerance: f64,
             pub puzzle: Bson,
             pub icon_order_tolerance: f64,
@@ -120,7 +123,10 @@ record! {
             pub user_sitekey_ip_hash: String,
             pub is_escalation: bool,
             pub origin_session_id: String,
+            pub escalation_depth: f64,
+            pub solve_device: Bson,
             pub refresh_of: String,
+            pub retry_of: String,
             pub refresh_count: f64,
             pub refreshed_after_ms: f64,
             pub bundle_id: String,
@@ -134,6 +140,7 @@ record! {
             pub rule_type: Vec<String>,
             pub rule_description: String,
             pub matched_rule: Bson,
+            pub shadow_rules: Vec<String>,
             pub ip_info: Bson,
             pub headers: Document,
             pub result: StoredResult,
@@ -144,6 +151,7 @@ record! {
             pub simd_readings: Bson,
             pub simd_readings_stage: SimdReadingsStage,
             pub d: Bson,
+            pub d_submit: Bson,
             pub tcp_to_chello_us: f64,
             pub chello_to_handshake_us: f64,
             pub syn_ns: f64,
@@ -171,14 +179,6 @@ record! {
             pub tls_handshake_rtt_us: f64,
             pub dns_event: DnsEvent,
             pub client_meta_data: ClientMetaData,
-            pub fingerprint_summary: Bson,
-            pub solve_device: Bson,
-            pub challenge_params: Bson,
-            pub escalation_depth: f64,
-            pub retry_of: String,
-            pub shadow_rules: Vec<String>,
-            pub webrtc: Bson,
-            pub d_submit: Bson,
         }
     }
 }
@@ -189,23 +189,9 @@ pub struct DnsObservation {
     pub resolver_ip: Option<String>,
     pub peer_ip: Option<String>,
     pub path_valid: Option<bool>,
+    /// The session's asset URL (`dns_asset_url`) was requested.
     pub asset_seen: Option<bool>,
 }
-
-/// What `SESSION_PROJECTION` selects that `session_projection()` does not yet.
-const VERIFY_SESSION_FIELDS: [&str; 11] = [
-    "escalationDepth",
-    "dSubmit",
-    "solveDevice",
-    "webrtc",
-    "webBotAuthAgent",
-    "matchedRule",
-    "shadowRules",
-    "fingerprintSummary",
-    "tcpProbe",
-    "tlsHandshakeRttUs",
-    "headers.x-prosopo-integration",
-];
 
 impl Session {
     fn to_document(&self) -> Result<Document, String> {
@@ -214,34 +200,31 @@ impl Session {
 }
 
 impl ProviderDatabase {
-    fn session_error(&self, key: &str, context: ErrorContext) -> ProsopoError {
-        db_error(key, context, Some(self.logger()))
+    fn session_error(&self, site: u32, message: &str, cause: Thrown, context: ErrorRecord) -> Thrown {
+        db_error(ErrorCode::DbQueryFailed, site, message).with_cause(cause).with_context(context).into()
     }
 
     /// Inserts the session as `Model.create` does; the session as given, for the streamer.
     async fn insert_session(&self, session: &Session) -> Result<Document, String> {
         let input: Document = session.to_document()?;
-        let document: Document = create(&SESSION_RECORD, &input, &mut SourceIds(self.source())).map_err(|error| error.to_string())?;
+        let document: Document = create(&SESSION_RECORD, &input, &mut SourceIds(self.source())).map_err(|error| error.mongoose_message(&SESSION_RECORD))?;
         self.run(Operation::Insert {
             collection: collections::SESSION.to_string(),
             documents: vec![document],
         })
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| crate::errors::thrown_message(&error))?;
         Ok(input)
     }
 
     /// `storeSessionRecord`: stamped `lastUpdatedTimestamp` (its creation time unless given) and
     /// `pendingStage`, so the sweep stages it.
-    pub async fn store_session_record(&self, session: &Session) -> Result<(), ProsopoError> {
+    pub async fn store_session_record(&self, session: &Session) -> Result<(), Thrown> {
         let mut record: Session = session.clone();
         record.last_updated_timestamp = Some(session.last_updated_timestamp.unwrap_or(session.created_at));
         record.pending_stage = Some(true);
         let document: Document = self.insert_session(&record).await.map_err(|error| {
-            self.session_error(
-                "DATABASE.SESSION_STORE_FAILED",
-                ErrorContext::new().with("error", error).with("sessionId", session.session_id.as_str()),
-            )
+            self.session_error(29, "Failed to store session", raw(error), ErrorRecord::new().with("sessionId", session.session_id.as_str()))
         })?;
         self.stream_record(StoredKind::Session, document, self.mark_session_stored(&session.session_id, true));
         Ok(())
@@ -271,7 +254,7 @@ impl ProviderDatabase {
         }
     }
 
-    async fn find_session(&self, filter: Document, projection: Option<Document>) -> Result<Option<Session>, ProsopoError> {
+    async fn find_session(&self, filter: Document, projection: Option<Document>) -> Result<Option<Session>, Thrown> {
         let filter: Document = self.filter(&SESSION_RECORD, filter);
         let mut operation: Operation = Operation::find(collections::SESSION, filter).with_limit(1);
         if let Some(projection) = projection {
@@ -281,61 +264,45 @@ impl ProviderDatabase {
     }
 
     /// `getSessionRecordBySessionId`: the fields `SESSION_PROJECTION` selects.
-    pub async fn get_session_record_by_session_id(&self, session_id: &str) -> Result<Option<Session>, ProsopoError> {
+    pub async fn get_session_record_by_session_id(&self, session_id: &str) -> Result<Option<Session>, Thrown> {
         self.find_session(doc! { "sessionId": session_id }, Some(session_projection())).await
     }
 
     /// `getSessionRecordBySessionId` as the stored document, field order and types kept, for a
     /// caller that hands it on rather than reads it.
-    pub async fn get_session_document_by_session_id(&self, session_id: &str) -> Result<Option<Document>, ProsopoError> {
+    pub async fn get_session_document_by_session_id(&self, session_id: &str) -> Result<Option<Document>, Thrown> {
         let filter: Document = self.filter(&SESSION_RECORD, doc! { "sessionId": session_id });
         let operation: Operation = Operation::find(collections::SESSION, filter).with_limit(1).with_projection(session_projection());
         Ok(self.find(operation).await?.into_iter().next())
     }
 
-    /// The session document as the verify paths read it: `SESSION_PROJECTION` with the fields
-    /// the TS projection has gained that this port's has not taken up yet, all of which the
-    /// decision machines read.
-    pub async fn get_session_document_for_verify(&self, session_id: &str) -> Result<Option<Document>, ProsopoError> {
-        let filter: Document = self.filter(&SESSION_RECORD, doc! { "sessionId": session_id });
-        let mut projection: Document = session_projection();
-        for field in VERIFY_SESSION_FIELDS {
-            projection.insert(field, 1);
-        }
-        let operation: Operation = Operation::find(collections::SESSION, filter).with_limit(1).with_projection(projection);
-        Ok(self.find(operation).await?.into_iter().next())
+    /// The session document as the verify paths read it: `SESSION_PROJECTION`.
+    pub async fn get_session_document_for_verify(&self, session_id: &str) -> Result<Option<Document>, Thrown> {
+        self.get_session_document_by_session_id(session_id).await
     }
 
     /// `getSessionRecordByToken`.
-    pub async fn get_session_record_by_token(&self, token: &str) -> Result<Option<Session>, ProsopoError> {
+    pub async fn get_session_record_by_token(&self, token: &str) -> Result<Option<Session>, Thrown> {
         self.find_session(doc! { "token": token }, None).await
     }
 
     /// `getSessionByuserSitekeyIpHash`: the session of that hash not yet consumed.
-    pub async fn get_session_by_user_sitekey_ip_hash(&self, hash: &str) -> Result<Option<Session>, ProsopoError> {
+    pub async fn get_session_by_user_sitekey_ip_hash(&self, hash: &str) -> Result<Option<Session>, Thrown> {
         self.find_session(doc! { "userSitekeyIpHash": hash, "deleted": { "$exists": false } }, None)
             .await
-            .map_err(|error| {
-                self.session_error(
-                    "DATABASE.SESSION_GET_FAILED",
-                    ErrorContext::new().with("error", error.to_string()).with("userSitekeyIpHash", hash),
-                )
-            })
+            .map_err(|error| self.session_error(35, "Failed to get session", error, ErrorRecord::new().with("userSitekeyIpHash", hash)))
     }
 
     /// `checkAndRemoveSession`: consumes the session, returning it as it was, or nothing if it
     /// was already consumed or never existed.
-    pub async fn check_and_remove_session(&self, session_id: &str) -> Result<Option<Session>, ProsopoError> {
-        let failed = |error: String| {
-            self.session_error(
-                "DATABASE.SESSION_CHECK_REMOVE_FAILED",
-                ErrorContext::new().with("error", error).with("sessionId", session_id),
-            )
+    pub async fn check_and_remove_session(&self, session_id: &str) -> Result<Option<Session>, Thrown> {
+        let failed = |error: Thrown| {
+            self.session_error(30, "Failed to check and remove session", error, ErrorRecord::new().with("sessionId", session_id))
         };
         let query: Document = self.filter(&SESSION_RECORD, doc! { "sessionId": session_id, "deleted": { "$exists": false } });
         let update: Document = doc! { "deleted": true, "lastUpdatedTimestamp": self.source().now(), "pendingStage": true };
         let cast: Document = cast_update(&SESSION_RECORD, UpdateMethod::FindOneAndUpdate, &update, &query, false, &mut SourceIds(self.source()))
-            .map_err(|error| failed(error.to_string()))?;
+            .map_err(|error| failed(mongoose(error, &SESSION_RECORD)))?;
         let reply: Reply = self
             .run(Operation::FindAndModify {
                 collection: collections::SESSION.to_string(),
@@ -344,22 +311,23 @@ impl ProviderDatabase {
                 upsert: Some(false),
             })
             .await
-            .map_err(|error| failed(error.to_string()))?;
+            .map_err(failed)?;
         Ok(match reply {
             Reply::Value(Some(document)) => decode(document),
             _ => None,
         })
     }
 
-    async fn update_session(&self, session_id: &str, statement: Result<UpdateStatement, String>, key: &str) -> Result<Reply, ProsopoError> {
-        let failed = |error: String| self.session_error(key, ErrorContext::new().with("error", error).with("sessionId", session_id));
-        self.run(Operation::update(collections::SESSION, vec![statement.map_err(failed)?]))
+    /// A session update; a failure is `Failed to get session` at `site`.
+    async fn update_session(&self, session_id: &str, statement: Result<UpdateStatement, String>, site: u32) -> Result<Reply, Thrown> {
+        let failed = |error: Thrown| self.session_error(site, "Failed to get session", error, ErrorRecord::new().with("sessionId", session_id));
+        self.run(Operation::update(collections::SESSION, vec![statement.map_err(|error| failed(raw(error)))?]))
             .await
-            .map_err(|error| failed(error.to_string()))
+            .map_err(failed)
     }
 
     /// `claimSessionServerCheck`: whether this call is the one that marked the session checked.
-    pub async fn claim_session_server_check(&self, session_id: &str) -> Result<bool, ProsopoError> {
+    pub async fn claim_session_server_check(&self, session_id: &str) -> Result<bool, Thrown> {
         let statement: Result<UpdateStatement, String> = self.statement(
             &SESSION_RECORD,
             UpdateMethod::UpdateOne,
@@ -368,14 +336,14 @@ impl ProviderDatabase {
             false,
         );
         Ok(matches!(
-            self.update_session(session_id, statement, "DATABASE.SESSION_GET_FAILED").await?,
+            self.update_session(session_id, statement, 31).await?,
             Reply::Update { modified, .. } if modified > 0
         ))
     }
 
     /// `updateSessionRecord`: the fields given, as a `$set`, and with `stream_to_central` the
     /// session as it then is sent to the central database.
-    pub async fn update_session_record(&self, session_id: &str, updates: &Document, stream_to_central: bool) -> Result<(), ProsopoError> {
+    pub async fn update_session_record(&self, session_id: &str, updates: &Document, stream_to_central: bool) -> Result<(), Thrown> {
         let mut set: Document = updates.clone();
         set.insert("lastUpdatedTimestamp", self.source().now());
         set.insert("pendingStage", true);
@@ -386,7 +354,7 @@ impl ProviderDatabase {
             doc! { "$set": set },
             false,
         );
-        self.update_session(session_id, statement, "DATABASE.SESSION_GET_FAILED").await?;
+        self.update_session(session_id, statement, 32).await?;
         if stream_to_central {
             let read: Operation = Operation::find(collections::SESSION, self.filter(&SESSION_RECORD, doc! { "sessionId": session_id })).with_limit(1);
             self.stream_update(StoredKind::Session, read, self.mark_session_stored(session_id, true));
@@ -396,7 +364,7 @@ impl ProviderDatabase {
 
     /// `recordSessionSimdReadingsIfAbsent`: the first readings, and the stage they came at,
     /// win.
-    pub async fn record_session_simd_readings_if_absent(&self, session_id: &str, readings: &Bson, stage: SimdReadingsStage) -> Result<(), ProsopoError> {
+    pub async fn record_session_simd_readings_if_absent(&self, session_id: &str, readings: &Bson, stage: SimdReadingsStage) -> Result<(), Thrown> {
         let filter: Document = self.filter(&SESSION_RECORD, doc! { "sessionId": session_id });
         let statement: UpdateStatement = UpdateStatement::pipeline(
             filter,
@@ -408,10 +376,7 @@ impl ProviderDatabase {
             } }],
         );
         self.run(Operation::update(collections::SESSION, vec![statement])).await.map_err(|error| {
-            self.session_error(
-                "DATABASE.SESSION_GET_FAILED",
-                ErrorContext::new().with("error", error.to_string()).with("sessionId", session_id).with("stage", stage.as_str()),
-            )
+            self.session_error(33, "Failed to get session", error, ErrorRecord::new().with("sessionId", session_id).with("stage", stage.as_str()))
         })?;
         Ok(())
     }
@@ -419,7 +384,7 @@ impl ProviderDatabase {
     /// `mergeSessionDnsEvent`: each observed field set on its own, so the DNS and HTTP legs
     /// do not overwrite each other, and `receivedAt` kept from the first. Whether the session
     /// exists.
-    pub async fn merge_session_dns_event(&self, session_id: &str, observation: &DnsObservation, received_at_if_absent: DateTime) -> Result<bool, ProsopoError> {
+    pub async fn merge_session_dns_event(&self, session_id: &str, observation: &DnsObservation, received_at_if_absent: DateTime) -> Result<bool, Thrown> {
         let mut set: Document = doc! {
             "dnsEvent.receivedAt": { "$ifNull": ["$dnsEvent.receivedAt", received_at_if_absent] },
             "lastUpdatedTimestamp": self.source().now(),
@@ -439,17 +404,40 @@ impl ProviderDatabase {
         }
         let filter: Document = self.filter(&SESSION_RECORD, doc! { "sessionId": session_id });
         let statement: UpdateStatement = UpdateStatement::pipeline(filter, vec![doc! { "$set": set }]);
-        let reply: Reply = self.update_session(session_id, Ok(statement), "DATABASE.SESSION_GET_FAILED").await?;
+        let reply: Reply = self.update_session(session_id, Ok(statement), 34).await?;
+        Ok(matches!(reply, Reply::Update { matched, .. } if matched > 0))
+    }
+
+    /// `mergeSessionSubmitDetectorData`: the detector data sent with a solution merged into the
+    /// session's `dSubmit` one level deep, by dotted paths, so two submissions cannot overwrite
+    /// each other's keys. Whether the session exists; false with nothing to write.
+    pub async fn merge_session_submit_detector_data(&self, session_id: &str, data: &Document) -> Result<bool, Thrown> {
+        let sets: Document = crate::submit_detector_data::submit_detector_data_sets(data);
+        if sets.is_empty() {
+            return Ok(false);
+        }
+        let mut set: Document = sets;
+        set.insert("lastUpdatedTimestamp", self.source().now());
+        set.insert("pendingStage", true);
+        let statement: Result<UpdateStatement, String> =
+            self.statement(&SESSION_RECORD, UpdateMethod::UpdateOne, doc! { "sessionId": session_id }, doc! { "$set": set }, false);
+        let failed = |error: Thrown| {
+            self.session_error(52, "Failed to merge submitted detector data into the session", error, ErrorRecord::new().with("sessionId", session_id))
+        };
+        let reply: Reply = self
+            .run(Operation::update(collections::SESSION, vec![statement.map_err(|error| failed(raw(error)))?]))
+            .await
+            .map_err(failed)?;
         Ok(matches!(reply, Reply::Update { matched, .. } if matched > 0))
     }
 
     /// `getUnstoredSessionRecords`.
-    pub async fn get_unstored_session_records(&self, limit: Option<f64>, after_id: Option<&Bson>) -> Result<Vec<Document>, ProsopoError> {
+    pub async fn get_unstored_session_records(&self, limit: Option<f64>, after_id: Option<&Bson>) -> Result<Vec<Document>, Thrown> {
         self.unstored(collections::SESSION, &SESSION_RECORD, limit.unwrap_or(1000.0), after_id).await
     }
 
     /// `markSessionRecordsStored`.
-    pub async fn mark_session_records_stored(&self, session_ids: &[String], as_of: Option<DateTime>) -> Result<(), ProsopoError> {
+    pub async fn mark_session_records_stored(&self, session_ids: &[String], as_of: Option<DateTime>) -> Result<(), Thrown> {
         self.mark_stored(collections::SESSION, &SESSION_RECORD, "sessionId", session_ids, as_of).await
     }
 }

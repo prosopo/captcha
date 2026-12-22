@@ -242,3 +242,41 @@ pub(crate) fn config_output(
     ]);
     prosopo_config_schema().validate(Some(&input)).map_err(ConfigError::Invalid)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // integerFromEnv.unit.test.ts.
+    const NAME: &str = "PROSOPO_TEST_INTEGER_FROM_ENV";
+
+    fn env_with(value: Option<&str>) -> Environment {
+        Environment::from_map(value.map(|value| (NAME.to_string(), value.to_string())).into_iter().collect())
+    }
+
+    fn port_bounds() -> NumberBounds {
+        NumberBounds { min: Some(0.0), max: Some(65535.0) }
+    }
+
+    #[test]
+    fn integer_from_env_returns_the_fallback_when_unset_or_empty() {
+        for value in [None, Some("")] {
+            assert_eq!(integer_from_env(&env_with(value), NAME, 9229.0, NumberBounds::default()).ok(), Some(json!(9229.0)), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn integer_from_env_reads_a_whole_integer() {
+        assert_eq!(integer_from_env(&env_with(Some("8080")), NAME, 9229.0, port_bounds()).ok(), Some(json!(8080.0)));
+    }
+
+    #[test]
+    fn integer_from_env_refuses_a_partial_or_nan_value_naming_the_variable() {
+        for value in ["80a", "abc", "1.5", "70000", "-1"] {
+            match integer_from_env(&env_with(Some(value)), NAME, 9229.0, port_bounds()) {
+                Err(ConfigError::Malformed(name)) => assert_eq!(name, NAME, "{value}"),
+                other => panic!("{value}: {other:?}"),
+            }
+        }
+    }
+}

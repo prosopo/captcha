@@ -99,6 +99,8 @@ pub enum Operation {
     Update {
         collection: String,
         statements: Vec<UpdateStatement>,
+        /// False for a `bulkWrite` with `{ ordered: false }`, which carries on past a failed write.
+        ordered: bool,
     },
     Delete {
         collection: String,
@@ -116,6 +118,13 @@ pub enum Operation {
     Insert {
         collection: String,
         documents: Vec<Document>,
+    },
+    /// `findOneAndUpdate` with `new: true`, returning the document as written.
+    FindAndModifyNew {
+        collection: String,
+        query: Document,
+        update: Document,
+        upsert: bool,
     },
     /// An administrative command whose reply nothing reads (`dropIndexes`, `createIndexes`).
     Command(Document),
@@ -175,6 +184,15 @@ impl Operation {
         Operation::Update {
             collection: collection.to_string(),
             statements,
+            ordered: true,
+        }
+    }
+
+    pub fn unordered_update(collection: &str, statements: Vec<UpdateStatement>) -> Operation {
+        Operation::Update {
+            collection: collection.to_string(),
+            statements,
+            ordered: false,
         }
     }
 
@@ -205,9 +223,10 @@ impl Operation {
                 out
             }
             Operation::Aggregate { collection, pipeline } => doc! { "aggregate": collection, "pipeline": pipeline.clone() },
-            Operation::Update { collection, statements } => doc! {
+            Operation::Update { collection, statements, ordered } => doc! {
                 "update": collection,
                 "updates": statements.iter().map(|statement| Bson::Document(statement.to_document())).collect::<Vec<Bson>>(),
+                "ordered": *ordered,
             },
             Operation::Delete { collection, filter, many } => doc! {
                 "delete": collection,
@@ -231,6 +250,14 @@ impl Operation {
                 out.insert("remove", false);
                 out
             }
+            Operation::FindAndModifyNew { collection, query, update, upsert } => doc! {
+                "findAndModify": collection,
+                "query": query.clone(),
+                "update": update.clone(),
+                "new": true,
+                "upsert": *upsert,
+                "remove": false,
+            },
             Operation::Command(command) | Operation::Raw(command) => command.clone(),
             Operation::Insert { collection, documents } => doc! {
                 "insert": collection,
@@ -304,7 +331,9 @@ impl Reply {
             Operation::Insert { .. } => Reply::Insert { inserted: count("n") },
             Operation::Command(_) => Reply::Value(None),
             Operation::Raw(_) => Reply::Raw(reply.clone()),
-            Operation::FindAndModify { .. } => Reply::Value(reply.get_document("value").ok().cloned()),
+            Operation::FindAndModify { .. } | Operation::FindAndModifyNew { .. } => {
+                Reply::Value(reply.get_document("value").ok().cloned())
+            }
         }
     }
 }
@@ -421,7 +450,7 @@ impl MongoExecutor {
 impl Executor for MongoExecutor {
     fn run(&self, operation: Operation) -> ReplyFuture<'_> {
         Box::pin(async move {
-            let database: Database = self.mongo.database().await.map_err(|error| MongoError::Unavailable(error.message().to_string()))?;
+            let database: Database = self.mongo.database().await.map_err(|error| MongoError::Unavailable(crate::errors::thrown_message(&error)))?;
             DriverExecutor::new(database).run(operation).await
         })
     }

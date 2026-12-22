@@ -13,7 +13,7 @@
 // limitations under the License.
 
 //! `prosopo-provider --api` against a live MongoDB and Redis Stack: the public routes, the
-//! header check, and express's 404 past the stages ported so far. Ignored by default; run
+//! header check, and the captcha routes' refusal of a request with no body. Ignored by default; run
 //! with `cargo test -p prosopo-cli --test binary -- --ignored`. MongoDB is
 //! `127.0.0.1:${PROSOPO_TEST_MONGO_PORT:-27999}` with a `root`/`root` user, as the provider's
 //! default connection string expects; Redis is `REDIS_CONNECTION_URL` (default
@@ -92,6 +92,50 @@ fn serves_the_phase_0_routes() {
     let unsigned: String = get("/v1/prosopo/provider/client/captcha/pow").expect("an answer");
     assert!(unsigned.starts_with("HTTP/1.1 401 Unauthorized"), "{unsigned}");
     let accounts: &str = "Prosopo-User: 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY\r\nProsopo-Site-Key: 5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y\r\n";
-    let unported: String = get_with("/v1/prosopo/provider/client/captcha/pow", accounts).expect("an answer");
-    assert!(unported.starts_with("HTTP/1.1 404 Not Found"), "{unported}");
+    let unchecked: String = get_with("/v1/prosopo/provider/client/captcha/pow", accounts).expect("an answer");
+    assert!(unchecked.starts_with("HTTP/1.1 400 Bad Request"), "{unchecked}");
+}
+
+/// The binary run with a command line and the minimum environment its config needs, `stdin`
+/// piped in; no store is reached by the commands these tests run.
+fn run_command(args: &[&str], stdin: &str, pool_dir: &std::path::Path) -> std::process::Output {
+    let mut child: Child = Command::new(env!("CARGO_BIN_EXE_prosopo-provider"))
+        .args(args)
+        .current_dir(std::env::temp_dir())
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_string()))
+        .env("CADDY_DOMAIN", "pronode9.example")
+        .env("PROSOPO_IPAPI_KEY", "key")
+        .env("PROSOPO_IPAPI_URL", "https://api.ipapi.is")
+        .env("PROSOPO_PROVIDER_MNEMONIC", "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
+        .env("PROSOPO_ADMIN_ADDRESS", "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty")
+        .env("PROSOPO_DETECTOR_POOL_DIR", pool_dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the binary starts");
+    child.stdin.take().expect("a stdin").write_all(stdin.as_bytes()).expect("writes stdin");
+    child.wait_with_output().expect("the binary exits")
+}
+
+#[test]
+fn a_command_this_release_does_not_have_exits_1() {
+    let dir: tempfile::TempDir = tempfile::tempdir().expect("a dir");
+    let output: std::process::Output = run_command(&["migrate_abuser_score_threshold"], "", dir.path());
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Unknown command: migrate_abuser_score_threshold"));
+    assert_eq!(run_command(&["version"], "", dir.path()).status.code(), Some(0));
+}
+
+#[test]
+fn detector_pool_set_writes_the_pool_from_stdin_and_exits_1_on_a_bad_one() {
+    let dir: tempfile::TempDir = tempfile::tempdir().expect("a pool dir");
+    let pool: &str = r#"{"bundles":{"b1":{"js":"x()","privateKey":"k","innerConfig":"c"}}}"#;
+    assert_eq!(run_command(&["detector_pool_set"], pool, dir.path()).status.code(), Some(0));
+    assert_eq!(std::fs::read_to_string(dir.path().join("b1.js")).expect("the bundle"), "x()");
+    let refused: std::process::Output = run_command(&["detector_pool_set"], r#"{"bundles":{"b2":{"js":"y()","privateKey":"k"}}}"#, dir.path());
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("Error writing detector pool"));
+    assert!(dir.path().join("b1.js").exists(), "a refused pool leaves the last one in place");
 }

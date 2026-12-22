@@ -27,11 +27,13 @@ use http::{HeaderMap, HeaderValue, Method, StatusCode};
 use hyper_util::rt::TokioIo;
 use hyper_util::service::TowerToHyperService;
 use prosopo_api_router::RequestBody;
+use prosopo_common::coded::{ErrorSite, ProsopoError};
 use prosopo_load_balancer::{Clock, EnvLookup, ProviderDirectory};
 use prosopo_logger::{get_logger, LogLevel, LogRecord, Logger};
 use prosopo_provider::api::express::{header, powered_by, require_host, send_json, Requested};
 use prosopo_server::get_server_config;
 use prosopo_types::config::ProsopoServerConfig;
+use prosopo_util::{parse_integer, NumberBounds, NumericInput, ParseIntegerOptions};
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer};
 use serde_json::{json, Value};
@@ -87,7 +89,8 @@ pub fn is_development_or_test(env: &EnvLookup) -> bool {
     matches!(env("NODE_ENV").as_deref(), Some("development") | Some("test"))
 }
 
-/// `resolvePort`: `parseInt` of the third `:`-separated segment of the server URL, or the default.
+/// `resolvePort`: the third `:`-separated segment of the server URL, any path after it dropped,
+/// when it is a whole port number; otherwise the default.
 pub fn resolve_port(server_url: Option<&str>) -> f64 {
     let Some(url) = server_url.filter(|url| !url.is_empty()) else {
         return f64::from(DEFAULT_PORT);
@@ -96,12 +99,9 @@ pub fn resolve_port(server_url: Option<&str>) -> f64 {
     if segments.len() < 3 {
         return f64::from(DEFAULT_PORT);
     }
-    let port: f64 = prosopo_util::parse_int(segments[2], 10);
-    if port.is_nan() {
-        f64::from(DEFAULT_PORT)
-    } else {
-        port
-    }
+    let port_text: &str = segments[2].split('/').next().unwrap_or_default();
+    let options: ParseIntegerOptions = ParseIntegerOptions { bounds: NumberBounds { min: Some(0.0), max: Some(65535.0) }, ..ParseIntegerOptions::default() };
+    parse_integer(NumericInput::Str(port_text), options).unwrap_or(f64::from(DEFAULT_PORT))
 }
 
 /// What the routes are bound with.
@@ -183,11 +183,14 @@ async fn cors(request: Request, next: Next) -> Response {
 }
 
 /// `express.urlencoded({ extended: true })` then `express.json()`, each with the 100kb default.
+/// The demo has no error handler, so an unreadable body gets express's final-handler page.
 async fn bodies(request: Request, next: Next) -> Response {
     let parsed: Result<Request, Box<Response>> = if form::has_body(request.headers()) && form::is_urlencoded(request.headers()) {
         form::form_body_within(request, form::LIMIT).await
     } else {
-        prosopo_provider::api::body::json_body_within(request, form::LIMIT).await
+        prosopo_provider::api::body::read_json_body(request, form::LIMIT)
+            .await
+            .map_err(|(requested, status)| Box::new(prosopo_provider::api::express::error_page(&requested.method, status)))
     };
     match parsed {
         Ok(request) => next.run(request).await,
@@ -321,7 +324,8 @@ pub async fn main_with(env: &EnvLookup) -> Result<(), String> {
     log.info(|| LogRecord::msg("mongo uri").with_data(json!({ "uri": uri })));
     let client: mongodb::Client = mongodb::Client::with_uri_str(&uri).await.map_err(|error| error.to_string())?;
     if env("PROSOPO_SITE_PRIVATE_KEY").is_none_or(|key| key.is_empty()) {
-        log.error(|| LogRecord::default().with_err("GENERAL.MNEMONIC_UNDEFINED").with_data(json!({ "context": { "missingParams": ["PROSOPO_SITE_PRIVATE_KEY"] } })));
+        let error: ProsopoError = auth::mnemonic_undefined(ErrorSite::new("CLEX-1"));
+        log.error(|| LogRecord::default().with_err(error.message().to_string()).with_data(json!({ "context": { "missingParams": ["PROSOPO_SITE_PRIVATE_KEY"] } })));
     }
     let config: ProsopoServerConfig = get_server_config(env).map_err(|error| error.to_string())?;
     log.info(|| LogRecord::msg("Config").with_data(json!({ "config": serde_json::to_value(&config).unwrap_or(Value::Null) })));
@@ -378,6 +382,19 @@ mod tests {
         assert_eq!(resolve_port(Some("http://h:12/x")), 12.0);
     }
 
+    // app.unit.test.ts.
+    #[test]
+    fn resolve_port_ignores_a_path_after_the_port() {
+        assert_eq!(resolve_port(Some("http://localhost:9300/api")), 9300.0);
+    }
+
+    #[test]
+    fn resolve_port_defaults_when_the_port_segment_is_not_a_whole_port() {
+        for port in ["9228abc", "-1", "99999", "1.5"] {
+            assert_eq!(resolve_port(Some(&format!("http://localhost:{port}"))), f64::from(DEFAULT_PORT), "{port}");
+        }
+    }
+
     #[test]
     fn matches_routes_as_express_does() {
         assert_eq!(route_path("/Public/"), "/public");
@@ -407,8 +424,28 @@ mod tests {
         client.get(url).send().await.ok().map(|response| response.status().as_u16())
     }
 
+    /// A self-signed `server.key` and `server.crt`, as setup_certs.sh makes them. Keys are never
+    /// committed, so each run makes its own.
     fn fixture_certs() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("rust/fixtures/certs")
+        static CERTS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        CERTS
+            .get_or_init(|| {
+                let dir: PathBuf = std::env::temp_dir().join(format!("client-example-certs-{}", std::process::id()));
+                std::fs::create_dir_all(&dir).expect("a certs dir");
+                let made: std::process::ExitStatus = std::process::Command::new("openssl")
+                    .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost"])
+                    .arg("-keyout")
+                    .arg(dir.join("server.key"))
+                    .arg("-out")
+                    .arg(dir.join("server.crt"))
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                    .expect("openssl runs");
+                assert!(made.success(), "openssl makes a certificate");
+                dir
+            })
+            .clone()
     }
 
     #[tokio::test]

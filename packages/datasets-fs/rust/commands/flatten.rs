@@ -17,10 +17,10 @@
 
 use super::{prepare_input_output, validate, Context};
 use crate::args::FlattenArgs;
-use crate::error::{keyed, Result};
+use crate::error::{coded_with, Result};
 use crate::node_fs;
 use crate::progress::Progress;
-use prosopo_common::ErrorClass;
+use prosopo_common::coded::{ErrorCode, ErrorSite};
 use prosopo_logger::LogRecord;
 use prosopo_types::datasets::{data_schema, CaptchaItemTypes};
 use prosopo_util_crypto::js::code_unit_cmp;
@@ -67,9 +67,10 @@ pub fn flatten(args: &FlattenArgs, context: &mut Context) -> Result<()> {
                     });
                 }
                 if args.allow_duplicates != Some(true) {
-                    return Err(keyed(
-                        ErrorClass::Dataset,
-                        "DATASET.DUPLICATE_IMAGE",
+                    return Err(coded_with(
+                        ErrorCode::DatasetInvalid,
+                        ErrorSite::new("DSFS-2"),
+                        "duplicate image detected",
                         vec![("image", Value::from(format!("{label}/{image}")))],
                     ));
                 }

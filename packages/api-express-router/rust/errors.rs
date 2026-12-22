@@ -14,7 +14,6 @@
 
 //! `handleErrors` (errorHandler.ts), and the responses express writes.
 
-use crate::context::RequestI18n;
 use axum::body::Body;
 use base64::Engine;
 use sha1::{Digest, Sha1};
@@ -22,9 +21,8 @@ use axum::response::Response;
 use http::header::{CONTENT_TYPE, HeaderValue};
 use http::StatusCode;
 use hyper::ext::ReasonPhrase;
-use prosopo_common::{unwrap_error, ThrownError, UnwrappedError};
-use prosopo_locale::I18nLookup;
-use prosopo_logger::json_stringify;
+use prosopo_common::coded::{describe_error, is_severe_error, to_api_error, to_public_error, ErrorOrigin, ErrorSite, ProsopoError, Thrown};
+use prosopo_logger::{json_stringify, LogRecord, Logger};
 use serde_json::{json, Value};
 
 /// The `etag` package's weak tag, which `res.send` puts on what it sends.
@@ -55,22 +53,51 @@ pub fn json_response(code: u16, reason: &str, body: &Value) -> Response {
     response
 }
 
-/// `handleErrors`: the error as `{ error }`, its status and reason phrase as
-/// `unwrapError` gives them, in the request's language.
-/// `sendProsopoError`: an error raised on purpose, answered with its public form and not
-/// logged.
-pub fn send_prosopo_error(error: &prosopo_common::coded::ProsopoError) -> Response {
-    let body: Value = json!({ "error": prosopo_common::coded::to_public_error(error, prosopo_common::coded::ErrorOrigin::Backend) });
-    let status: StatusCode = StatusCode::from_u16(error.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    json_response(status.as_u16(), status.canonical_reason().unwrap_or_default(), &body)
+/// `res.status(status).json(body)`, under the status's own reason phrase.
+fn status_json(status: u16, body: &Value) -> Response {
+    let reason: &str = StatusCode::from_u16(status).ok().and_then(|status| status.canonical_reason()).unwrap_or_default();
+    json_response(status, reason, body)
 }
 
-pub fn error_response(error: &ThrownError, i18n: Option<&RequestI18n>) -> Response {
-    let lookup = i18n.map(RequestI18n::lookup);
-    let UnwrappedError { code, status_message, json_error } =
-        unwrap_error(error, lookup.as_ref().map(|lookup| lookup as &dyn I18nLookup));
-    let body: Value = json!({ "error": json_error });
-    json_response(code, status_message, &body)
+/// `sendProsopoError`: an error a handler raised on purpose, answered with its status and
+/// public body. Not logged: the handler knows what happened and logs the decision itself.
+pub fn send_prosopo_error(error: &ProsopoError) -> Response {
+    status_json(error.status(), &json!({ "error": to_public_error(error, ErrorOrigin::Backend) }))
+}
+
+/// `logUnhandledError`: an error nobody handled, logged under its `errorId`. A fault (5xx) is
+/// an error; a client's mistake (4xx) only debug, since logging every bad request is noise.
+pub fn log_unhandled_error(logger: Option<&Logger>, error: &ProsopoError) {
+    let Some(logger) = logger else {
+        return;
+    };
+    let record = || {
+        let description: Value = describe_error(&Thrown::from(error.clone())).to_json();
+        LogRecord::msg(error.error_id()).with_data(json!({ "error": description }))
+    };
+    if is_severe_error(error) {
+        logger.error(record);
+    } else {
+        logger.debug(record);
+    }
+}
+
+/// `sendErrorResponse`: any thrown value as the public error `toApiError` makes of it, at
+/// `fallback_site` when it is not a `ProsopoError`, logged as unhandled.
+pub fn send_error_response(error: impl Into<Thrown>, fallback_site: ErrorSite, logger: Option<&Logger>) -> Response {
+    let api_error = to_api_error(error, fallback_site);
+    log_unhandled_error(logger, &api_error.error);
+    status_json(api_error.status, &serde_json::to_value(&api_error.body).unwrap_or(Value::Null))
+}
+
+/// The site `handleErrors` gives a thrown value that is not a `ProsopoError`.
+pub fn handle_errors_site() -> ErrorSite {
+    ErrorSite::new("APIX-7")
+}
+
+/// `handleErrors`: express's error handler.
+pub fn handle_errors(error: impl Into<Thrown>, logger: Option<&Logger>) -> Response {
+    send_error_response(error, handle_errors_site(), logger)
 }
 
 /// What express's final handler answers a request no route took: `Cannot <METHOD> <path>` as

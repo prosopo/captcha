@@ -18,7 +18,7 @@
 use crate::mongo::MongoDatabase;
 use crate::operation::{DriverExecutor, Executor, Operation};
 use crate::provider::create_index_command;
-use prosopo_common::{ErrorClass, ErrorOptions, ErrorSource, ProsopoError};
+use crate::errors::{raw, Thrown};
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_types_database::schema::Schema;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,15 +38,8 @@ pub(crate) struct ManagedConnection {
 }
 
 /// A connection error as the TS lets it through: mongoose's own, unwrapped and unlogged.
-pub(crate) fn raw_error(error: impl std::fmt::Display) -> ProsopoError {
-    ProsopoError::new(
-        ErrorClass::Db,
-        ErrorSource::message(error.to_string()),
-        ErrorOptions {
-            silent: true,
-            ..ErrorOptions::default()
-        },
-    )
+pub(crate) fn raw_error(error: impl std::fmt::Display) -> Thrown {
+    raw(error)
 }
 
 impl ManagedConnection {
@@ -58,10 +51,6 @@ impl ManagedConnection {
         }
     }
 
-    pub(crate) fn tables(&self) -> &[(&'static str, &'static Schema)] {
-        &self.tables
-    }
-
     pub(crate) fn connected(&self) -> bool {
         self.open.load(Ordering::SeqCst)
             && match &self.target {
@@ -71,7 +60,7 @@ impl ManagedConnection {
     }
 
     /// Opens the connection unless it is open, and indexes a new one.
-    pub(crate) async fn connect(&self, logger: &Logger) -> Result<(), ProsopoError> {
+    pub(crate) async fn connect(&self, logger: &Logger) -> Result<(), Thrown> {
         let fresh: bool = !self.connected();
         if let Target::Mongo(mongo) = &self.target {
             mongo.connect().await.map_err(raw_error)?;
@@ -90,7 +79,7 @@ impl ManagedConnection {
         self.open.store(false, Ordering::SeqCst);
     }
 
-    pub(crate) async fn executor(&self) -> Result<Arc<dyn Executor>, ProsopoError> {
+    pub(crate) async fn executor(&self) -> Result<Arc<dyn Executor>, Thrown> {
         match &self.target {
             Target::Mongo(mongo) => Ok(Arc::new(DriverExecutor::new(mongo.database().await?))),
             Target::Fixed(executor) => Ok(executor.clone()),

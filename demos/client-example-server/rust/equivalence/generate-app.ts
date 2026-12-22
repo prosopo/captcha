@@ -78,6 +78,8 @@ const siteverifyAnswers: Record<string, string> = {
 	"0x02": JSON.stringify({ verified: false, status: "no" }),
 	"0x03": "not json",
 	"0x04": JSON.stringify({ verified: "yes" }),
+	"0x05": JSON.stringify({ verified: "false" }),
+	"0x06": JSON.stringify({ verified: 1 }),
 };
 const siteverify = createServer(async (req: IncomingMessage, res: ServerResponse) => {
 	const { body } = await record(req);
@@ -112,14 +114,16 @@ const config = getServerConfig();
 await withMongo((mongo) => mongo.db(DATABASE).dropDatabase());
 const uri = `mongodb://root:root@127.0.0.1:${MONGO_PORT}/${DATABASE}?authSource=admin`;
 const connection = connectionFactory(uri);
-const serve = async (verifyType: string): Promise<number> => {
+// The same app with no site secret configured, which signup and login refuse.
+const noSecret = { ...config, account: { ...config.account, secret: undefined } };
+const serve = async (verifyType: string, served: typeof config = config): Promise<number> => {
 	const app = createApp();
-	app.use(routesFactory(connection, config, siteverifyUrl, verifyType));
+	app.use(routesFactory(connection, served, siteverifyUrl, verifyType));
 	const server = createServer(app);
 	await listen(server);
 	return (server.address() as AddressInfo).port;
 };
-const ports: Record<string, number> = { api: await serve("api"), local: await serve("local") };
+const ports: Record<string, number> = { api: await serve("api"), local: await serve("local"), noSecret: await serve("api", noSecret) };
 
 const powToken = (user: string, url: string = providerUrl): string =>
 	encodeProcaptchaOutput({
@@ -191,6 +195,11 @@ const steps: Step[] = [
 	post("api", "/login", { ...signupBody("seed@example.com", "0x01"), password: "wrong" }),
 	post("api", "/login", { ...signupBody("seed@example.com", "0x02") }),
 	post("api", "/login", { ...signupBody("seed@example.com", "0x04") }),
+	post("api", "/login", { ...signupBody("seed@example.com", "0x05") }),
+	post("api", "/login", { ...signupBody("seed@example.com", "0x06") }),
+	post("noSecret", "/signup", signupBody("nosecret@example.com", "0x01")),
+	post("noSecret", "/login", { ...signupBody("seed@example.com", "0x01") }),
+	post("noSecret", "/login", { ...signupBody("nobody@example.com", "0x01") }),
 	post("api", "/login", { email: "seed@example.com", password: "hunter2" }),
 	post("api", "/login", { password: "hunter2", [ApiParams.procaptchaResponse]: "0x01" }),
 	post("api", "/login", { email: { $ne: null }, password: "hunter2", [ApiParams.procaptchaResponse]: "0x01" }),

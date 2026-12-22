@@ -151,7 +151,7 @@ impl SessionStores<'_> {
             }
         }
         let session: Session = bson::deserialize_from_document(record.clone()).map_err(|error| error.to_string())?;
-        self.db.store_session_record(&session).await.map_err(|error| error.message().to_string())?;
+        self.db.store_session_record(&session).await.map_err(|error| crate::legacy_bridge::message(&error))?;
         if let Some(queue) = self.write_queue {
             let mut cached: Map<String, Value> = record.iter().map(|(key, value)| (key.clone(), lean_json(value))).collect();
             if fresh_address {

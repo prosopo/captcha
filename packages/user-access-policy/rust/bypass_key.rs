@@ -12,23 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Site bypass keys (src/bypassKey.ts). Only a site's developers hold the raw key; rules
-//! carry its hash, which the provider computes from the key the widget sends.
+//! A site's bypass key (src/bypassKey.ts): rules hold its hash, never the key.
 
 use sha2::{Digest, Sha256};
 
-/// `BYPASS_KEY_HASH_PATTERN`, as the JS source of the regex.
-pub const BYPASS_KEY_HASH_PATTERN: &str = "^[0-9a-f]{64}$";
-
-/// Whether `text` matches [`BYPASS_KEY_HASH_PATTERN`]: 64 lowercase hex digits.
+/// `BYPASS_KEY_HASH_PATTERN`: `/^[0-9a-f]{64}$/`.
 pub fn is_bypass_key_hash(text: &str) -> bool {
-    text.len() == 64
-        && text
-            .bytes()
-            .all(|byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    text.len() == 64 && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// `hashBypassKey`: the lowercase hex SHA-256 of the key's UTF-8 bytes.
+/// `hashBypassKey`: the key's SHA-256 as lowercase hex.
 pub fn hash_bypass_key(bypass_key: &str) -> String {
     hex::encode(Sha256::digest(bypass_key.as_bytes()))
 }

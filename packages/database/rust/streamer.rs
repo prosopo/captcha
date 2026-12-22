@@ -20,7 +20,7 @@ use crate::captcha::{CaptchaDatabase, StoredKind};
 use crate::mongo::{MongoConnectionTimeouts, MongoDatabase, MongoError};
 use crate::source::SystemSource;
 use bson::{Bson, DateTime, Document};
-use prosopo_common::ProsopoError;
+use crate::errors::{thrown_message, Thrown};
 use prosopo_logger::{LogRecord, Logger};
 use std::future::Future;
 use std::pin::Pin;
@@ -34,7 +34,7 @@ pub type BoxedFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 pub type MarkStored = Box<dyn FnOnce(DateTime) -> BoxedFuture<Result<(), String>> + Send>;
 
 /// The local record as it is now, for an update to send.
-pub type FetchRecord = BoxedFuture<Result<Option<Document>, ProsopoError>>;
+pub type FetchRecord = BoxedFuture<Result<Option<Document>, Thrown>>;
 
 const RECONNECT_COOLDOWN: Duration = Duration::from_millis(5_000);
 
@@ -105,9 +105,9 @@ impl CentralDbStreamer {
         match self.central.connect().await {
             Ok(()) => Ok(()),
             Err(error) => {
-                self.logger.error(|| LogRecord::msg("CentralDbStreamer failed to connect").with_err(error.message().to_string()));
+                self.logger.error(|| LogRecord::msg("CentralDbStreamer failed to connect").with_err(thrown_message(&error)));
                 *last_failure = Some(Instant::now());
-                Err(error.message().to_string())
+                Err(thrown_message(&error))
             }
         }
     }
@@ -122,7 +122,7 @@ impl CentralDbStreamer {
     async fn send(self: Arc<Self>, kind: StoredKind, record: Document, mark_stored: Option<MarkStored>) {
         let timestamp: DateTime = record_timestamp(&record, self.central.now());
         let sent: Result<(), String> = match self.ensure_connected().await {
-            Ok(()) => self.central.upsert_record(kind, &record).await.map_err(|error| error.message().to_string()),
+            Ok(()) => self.central.upsert_record(kind, &record).await.map_err(|error| thrown_message(&error)),
             Err(error) => Err(error),
         };
         let marked: Result<(), String> = match (sent, mark_stored) {
@@ -150,7 +150,7 @@ impl CentralDbStreamer {
                 Ok(None) => {}
                 Err(error) => streamer.logger.error(|| {
                     LogRecord::msg(format!("Failed to fetch {} record for central DB streaming", label(kind)))
-                        .with_err(error.message().to_string())
+                        .with_err(thrown_message(&error))
                 }),
             }
         });

@@ -184,7 +184,7 @@ fn parse_body(body: &[u8]) -> Result<Value, ApiError> {
 impl HttpClient {
     pub fn new(base_url: &str, prefix: &str, options: ClientOptions) -> HttpClient {
         HttpClient {
-            base_url: format!("{base_url}{prefix}"),
+            base_url: prosopo_util::strip_trailing_slashes(&format!("{base_url}{prefix}")).to_string(),
             timeout: options.timeout_ms.map(Duration::from_millis),
             default_headers: options.default_headers,
             transport: options

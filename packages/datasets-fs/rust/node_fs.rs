@@ -42,10 +42,30 @@ pub fn read_text(path: &str) -> Result<String> {
     read(path).map(|bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// `JSON.parse(fs.readFileSync(path, "utf8"))`.
+/// `readJsonFile`: `JSON.parse` of the file, failing as `JSON in <path>`, since the parser's
+/// error alone does not say which input was bad. Integers past 2^53 round to the nearest
+/// double, as `JSON.parse` rounds them: the dataset schemas expect numbers.
 pub fn read_json(path: &str) -> Result<Value> {
     serde_json::from_str(&read_text(path)?)
-        .map_err(|error| DatasetsFsError::Json(error.to_string()))
+        .map(as_js_numbers)
+        .map_err(|_| DatasetsFsError::Json(format!("JSON in {path}")))
+}
+
+/// Every integer serde_json kept exact, beyond what a double holds, as the double JS reads.
+fn as_js_numbers(value: Value) -> Value {
+    const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
+    match value {
+        Value::Number(number) => {
+            let exact: bool = number.as_u64().is_some_and(|n| n > MAX_SAFE_INTEGER) || number.as_i64().is_some_and(|n| n < -(MAX_SAFE_INTEGER as i64));
+            match (exact, number.as_f64().and_then(serde_json::Number::from_f64)) {
+                (true, Some(rounded)) => Value::Number(rounded),
+                _ => Value::Number(number),
+            }
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(as_js_numbers).collect()),
+        Value::Object(entries) => Value::Object(entries.into_iter().map(|(key, value)| (key, as_js_numbers(value))).collect()),
+        other => other,
+    }
 }
 
 fn sorted_entries(path: &str) -> Result<Vec<std::fs::DirEntry>> {

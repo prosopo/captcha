@@ -30,7 +30,13 @@ use crate::provider::ProviderDatabase;
 use crate::records::{CompositeIpAddress, IpHalf, StoredResult, UserCommitment};
 use crate::captcha::{CaptchaBatch, CaptchaDatabase, CaptchaRecords};
 use crate::client::ClientDatabase;
-use crate::clients::{ClientRecord, DecisionMachineArtifact, SpamEmailDomainUpdate};
+use crate::client_record_cache::ClientRecordCache;
+use crate::clients::{
+    ClientRecord, DecisionMachineArtifact, DecisionMachineModule, HandAddedSpamEmailDomainKind, SpamEmailDomain, SpamEmailDomainChanges,
+    SpamEmailDomainUpdate, StoredSpamEmailDomain,
+};
+use crate::errors::{thrown_message, Thrown};
+use crate::image::StorePendingImageCommitment;
 use crate::streamer::CentralDbStreamer;
 use crate::session::{DnsObservation, Session};
 use prosopo_types_database::scheduled_task::ScheduledTaskResult;
@@ -38,7 +44,6 @@ use prosopo_types::api_types::CaptchaSolution;
 use crate::source::Source;
 use bson::oid::ObjectId;
 use bson::{Bson, DateTime, Document};
-use prosopo_common::ProsopoError;
 use prosopo_logger::{get_logger, LogLevel};
 use prosopo_types::datasets::{CaptchaStates, PoWChallengeComponents};
 use prosopo_types::JsNumber;
@@ -168,9 +173,18 @@ impl ReplayExecutor {
     }
 }
 
+/// methods.ts records the commands that decide what a method does; mongoose's autoCreate of a
+/// collection (`create`) is not among them.
+fn unrecorded(command: &Document) -> bool {
+    command.contains_key("create")
+}
+
 impl Executor for ReplayExecutor {
     fn run(&self, operation: Operation) -> ReplyFuture<'_> {
         let sent: Document = operation.command();
+        if unrecorded(&sent) {
+            return Box::pin(async move { Ok(Reply::Value(None)) });
+        }
         if let (Some(indexes), true) = (&self.indexes, sent.contains_key("createIndexes")) {
             indexes.lock().expect("lock").push(to_hex(&sent));
             return Box::pin(async move { Ok(Reply::Value(None)) });
@@ -276,7 +290,7 @@ fn ts_result<T: DeserializeOwned>(scenario: &Value) -> T {
 }
 
 /// The Rust result against the TS's: equal values, or the same error key.
-fn check<T: DeserializeOwned + PartialEq + Debug>(scenario: &Value, actual: Result<T, ProsopoError>) -> Option<String> {
+fn check<T: DeserializeOwned + PartialEq + Debug>(scenario: &Value, actual: Result<T, Thrown>) -> Option<String> {
     match (actual, scenario.get("error")) {
         (Ok(value), None) => {
             let expected: T = ts_result(scenario);
@@ -288,14 +302,31 @@ fn check<T: DeserializeOwned + PartialEq + Debug>(scenario: &Value, actual: Resu
     }
 }
 
-/// The same translation key, or with none on either side, the same message.
-fn same_error(error: &ProsopoError, ts: &Value) -> Option<String> {
-    let ts_key: Option<&str> = ts["translationKey"].as_str();
-    match (error.translation_key(), ts_key) {
-        (None, None) => (Some(error.message()) != ts["message"].as_str())
-            .then(|| format!("message {:?}, ts {}", error.message(), ts["message"])),
-        (key, ts_key) => (key != ts_key).then(|| format!("error {key:?}, ts {ts_key:?}")),
-    }
+/// A `ProsopoError` with the same code, site, message and cause message; any other error with
+/// the same message.
+fn same_error(error: &Thrown, ts: &Value) -> Option<String> {
+    let rust: Value = match error {
+        Thrown::Prosopo(error) => serde_json::json!({
+            "name": "ProsopoError",
+            "message": error.message(),
+            "code": error.code().as_str(),
+            "errorSite": error.error_site().as_str(),
+            "cause": error.cause().map(thrown_message),
+        }),
+        other => serde_json::json!({ "message": thrown_message(other) }),
+    };
+    let expected: Value = if ts["name"] == "ProsopoError" {
+        serde_json::json!({
+            "name": "ProsopoError",
+            "message": ts["message"],
+            "code": ts["code"],
+            "errorSite": ts["errorSite"],
+            "cause": ts["cause"],
+        })
+    } else {
+        serde_json::json!({ "message": ts["message"] })
+    };
+    (rust != expected).then(|| format!("error\n      rust {rust}\n      ts   {expected}"))
 }
 
 /// A number as the JS number the TS holds: its recorded result says `$numberLong` for a whole
@@ -313,7 +344,7 @@ fn as_js(value: Bson) -> Bson {
 /// Raw documents, their numbers compared as JS numbers. A live run's upserts get ids of their
 /// own from mongod, so there the top-level `_id` is left out of the comparison; the replay
 /// compares it too.
-fn check_documents(scenario: &Value, actual: Result<Vec<Document>, ProsopoError>, live: bool) -> Option<String> {
+fn check_documents(scenario: &Value, actual: Result<Vec<Document>, Thrown>, live: bool) -> Option<String> {
     let strip = |documents: Vec<Document>| -> Vec<Bson> {
         documents
             .into_iter()
@@ -336,7 +367,7 @@ fn check_documents(scenario: &Value, actual: Result<Vec<Document>, ProsopoError>
 }
 
 /// A unit result, which the TS records as null.
-fn check_unit(scenario: &Value, actual: Result<(), ProsopoError>) -> Option<String> {
+fn check_unit(scenario: &Value, actual: Result<(), Thrown>) -> Option<String> {
     match (actual, scenario.get("error")) {
         (Ok(()), None) => None,
         (Err(error), Some(ts)) => same_error(&error, ts),
@@ -357,6 +388,15 @@ fn bson_args(scenario: &Value) -> Vec<Bson> {
         .iter()
         .map(|arg| Bson::try_from(arg.clone()).expect("extended JSON"))
         .collect()
+}
+
+/// A field of an object argument, unless absent, null or undefined.
+fn field<'a>(object: &'a Bson, key: &str) -> Option<&'a Bson> {
+    object.as_document().expect("an object").get(key).filter(|value| !matches!(value, Bson::Undefined | Bson::Null))
+}
+
+fn flag(object: &Bson, key: &str) -> bool {
+    field(object, key).and_then(Bson::as_bool).unwrap_or(false)
 }
 
 fn given(args: &[Bson], index: usize) -> Option<&Bson> {
@@ -447,22 +487,39 @@ fn document(value: &Bson) -> Document {
 }
 
 fn new_challenge<'a>(
-    args: &'a [Bson],
+    args: &'a Bson,
     parts: &'a PoWChallengeComponents,
     address: &'a CompositeIpAddress,
     headers: &'a Document,
-    at: usize,
 ) -> NewChallenge<'a> {
     NewChallenge {
-        challenge: bson_str(&args[0]),
+        challenge: bson_str(field(args, "challenge").expect("challenge")),
         components: parts,
-        provider_signature: bson_str(&args[at]),
+        provider_signature: bson_str(field(args, "providerSignature").expect("signature")),
         ip_address: address,
         headers,
-        ja4: bson_str(&args[at + 3]),
-        session_id: given(args, at + 4).map(bson_str),
-        ip_info: None,
-        fingerprint_summary: None,
+        ja4: bson_str(field(args, "ja4").expect("ja4")),
+        session_id: field(args, "sessionId").map(bson_str),
+        ip_info: field(args, "ipInfo"),
+        fingerprint_summary: field(args, "fingerprintSummary").and_then(Bson::as_document),
+    }
+}
+
+/// `UnstoredRecordsPage`: the limit, the id to start after, and for the interactive records, the
+/// time to start from.
+fn page(args: &[Bson]) -> (Option<f64>, Option<&Bson>, Option<DateTime>) {
+    match args.first() {
+        Some(page @ Bson::Document(_)) => (field(page, "limit").map(bson_f64), field(page, "afterId"), date(field(page, "since"))),
+        _ => (None, None, None),
+    }
+}
+
+fn interactive_kind(value: &Bson) -> Interactive {
+    match bson_str(value) {
+        "puzzle" => Interactive::Puzzle,
+        "iconOrder" => Interactive::IconOrder,
+        "audio" => Interactive::Audio,
+        other => panic!("not an interactive kind: {other}"),
     }
 }
 
@@ -483,40 +540,43 @@ async fn run_challenge_scenario(db: &ProviderDatabase, scenario: &Value, live: b
     let method: &str = scenario["method"].as_str().expect("method");
     let outcome: Option<String> = match method {
         "storePowCaptchaRecord" => {
-            let (parts, address, headers) = (components(&b[1]), ip_address(&b[4]), document(&b[5]));
-            let mut new: NewChallenge = new_challenge(&b, &parts, &address, &headers, 3);
-            new.ip_info = given(&b, 11);
+            let a: &Bson = &b[0];
+            let (parts, address, headers) =
+                (components(field(a, "components").expect("components")), ip_address(field(a, "ipAddress").expect("ip")), document(field(a, "headers").expect("headers")));
+            let new: NewChallenge = new_challenge(a, &parts, &address, &headers);
             check_unit(
                 scenario,
                 db.store_pow_captcha_record(
                     &new,
-                    bson_f64(&b[2]),
-                    given(&b, 8).and_then(Bson::as_bool).unwrap_or(false),
-                    given(&b, 9).and_then(Bson::as_bool).unwrap_or(false),
-                    given(&b, 10).map(bson_str),
+                    bson_f64(field(a, "difficulty").expect("difficulty")),
+                    flag(a, "serverChecked"),
+                    flag(a, "userSubmitted"),
+                    field(a, "userSignature").map(bson_str),
                 )
                 .await,
             )
         }
         "getPowCaptchaRecordByChallenge" => check(scenario, db.get_pow_captcha_record_by_challenge(bson_str(&b[0])).await),
-        "updatePowCaptchaRecordResult" => check_unit(
-            scenario,
-            db.update_pow_captcha_record_result(
-                bson_str(&b[0]),
-                &stored_result(&b[1]),
-                given(&b, 2).and_then(Bson::as_bool).unwrap_or(false),
-                given(&b, 3).and_then(Bson::as_bool).unwrap_or(false),
-                given(&b, 4).map(bson_str),
-                coords(given(&b, 5)).as_ref(),
+        "updatePowCaptchaRecordResult" => {
+            let a: &Bson = &b[0];
+            check_unit(
+                scenario,
+                db.update_pow_captcha_record_result(
+                    bson_str(field(a, "challenge").expect("challenge")),
+                    &stored_result(field(a, "result").expect("result")),
+                    flag(a, "serverChecked"),
+                    flag(a, "userSubmitted"),
+                    field(a, "userSignature").map(bson_str),
+                    coords(field(a, "coords")).as_ref(),
+                )
+                .await,
             )
-            .await,
-        ),
+        }
         "updatePowCaptchaRecord" => check_unit(scenario, db.update_pow_captcha_record(bson_str(&b[0]), &document(&b[1])).await),
-        "getUnstoredDappUserPoWCommitments" => check_documents(
-            scenario,
-            db.get_unstored_dapp_user_pow_commitments(given(&b, 0).map(bson_f64), given(&b, 1)).await,
-            live,
-        ),
+        "getUnstoredDappUserPoWCommitments" => {
+            let (limit, after_id, _) = page(&b);
+            check_documents(scenario, db.get_unstored_dapp_user_pow_commitments(limit, after_id).await, live)
+        }
         "markDappUserPoWCommitmentsStored" => check_unit(
             scenario,
             db.mark_dapp_user_pow_commitments_stored(&bson_strings(&b[0]), date(given(&b, 1))).await,
@@ -526,32 +586,37 @@ async fn run_challenge_scenario(db: &ProviderDatabase, scenario: &Value, live: b
             scenario,
             db.count_commitments_by_normalised_email(bson_str(&b[0]), bson_str(&b[1])).await,
         ),
+        "claimPuzzleCaptchaRetry" => check(scenario, db.claim_puzzle_captcha_retry(bson_str(&b[0])).await),
+        "markInteractiveCaptchaRecordsStored" => check_unit(
+            scenario,
+            db.mark_interactive_captcha_records_stored(interactive_kind(&b[0]), &bson_strings(&b[1]), date(given(&b, 2))).await,
+        ),
+        method if method.starts_with("getUnstored") => {
+            let (limit, after_id, since) = page(&b);
+            check_documents(scenario, db.get_unstored_interactive_captcha_records(interactive(method)?, limit, after_id, since).await, live)
+        }
         method if method.starts_with("store") => {
             let kind: Interactive = interactive(method)?;
-            let (answer, at): (InteractiveAnswer, usize) = match kind {
-                Interactive::Puzzle => (
-                    InteractiveAnswer::Puzzle {
-                        target_x: bson_f64(&b[2]),
-                        target_y: bson_f64(&b[3]),
-                        origin_x: bson_f64(&b[4]),
-                        origin_y: bson_f64(&b[5]),
-                        tolerance: bson_f64(&b[6]),
-                    },
-                    7,
-                ),
-                Interactive::Audio => (InteractiveAnswer::Audio { answer: bson_str(&b[2]).to_string() }, 3),
-                Interactive::IconOrder => (
-                    InteractiveAnswer::IconOrder {
-                        targets: bson::deserialize_from_bson(b[2].clone()).expect("targets"),
-                        tolerance: bson_f64(&b[3]),
-                        render: None,
-                    },
-                    4,
-                ),
+            let a: &Bson = &b[0];
+            let number = |key: &str| bson_f64(field(a, key).expect(key));
+            let answer: InteractiveAnswer = match kind {
+                Interactive::Puzzle => InteractiveAnswer::Puzzle {
+                    target_x: number("targetX"),
+                    target_y: number("targetY"),
+                    origin_x: number("originX"),
+                    origin_y: number("originY"),
+                    tolerance: number("tolerance"),
+                },
+                Interactive::Audio => InteractiveAnswer::Audio { answer: bson_str(field(a, "answer").expect("answer")).to_string() },
+                Interactive::IconOrder => InteractiveAnswer::IconOrder {
+                    targets: bson::deserialize_from_bson(field(a, "targets").expect("targets").clone()).expect("targets"),
+                    tolerance: number("tolerance"),
+                    render: field(a, "render").map(document),
+                },
             };
-            let (parts, address, headers) = (components(&b[1]), ip_address(&b[at + 1]), document(&b[at + 2]));
-            let mut new: NewChallenge = new_challenge(&b, &parts, &address, &headers, at);
-            new.ip_info = given(&b, at + 5);
+            let (parts, address, headers) =
+                (components(field(a, "components").expect("components")), ip_address(field(a, "ipAddress").expect("ip")), document(field(a, "headers").expect("headers")));
+            let new: NewChallenge = new_challenge(a, &parts, &address, &headers);
             check_unit(scenario, db.store_interactive_captcha_record(&new, &answer).await)
         }
         method if method.starts_with("get") && method.ends_with("CaptchaRecordByChallenge") => {
@@ -560,20 +625,23 @@ async fn run_challenge_scenario(db: &ProviderDatabase, scenario: &Value, live: b
         method if method.starts_with("claim") => {
             check(scenario, db.claim_interactive_captcha_submission(interactive(method)?, bson_str(&b[0])).await)
         }
-        method if method.ends_with("CaptchaRecordResult") => check_unit(
-            scenario,
-            db.update_interactive_captcha_record_result(
-                interactive(method)?,
-                bson_str(&b[0]),
-                &stored_result(&b[1]),
-                given(&b, 2).and_then(Bson::as_bool).unwrap_or(false),
-                given(&b, 3).and_then(Bson::as_bool).unwrap_or(false),
-                given(&b, 4).map(bson_str),
-                coords(given(&b, 5)).as_ref(),
-                date(given(&b, 6)),
+        method if method.ends_with("CaptchaRecordResult") => {
+            let a: &Bson = &b[0];
+            check_unit(
+                scenario,
+                db.update_interactive_captcha_record_result(
+                    interactive(method)?,
+                    bson_str(field(a, "challenge").expect("challenge")),
+                    &stored_result(field(a, "result").expect("result")),
+                    flag(a, "serverChecked"),
+                    flag(a, "userSubmitted"),
+                    field(a, "userSignature").map(bson_str),
+                    coords(field(a, "coords")).as_ref(),
+                    date(field(a, "lastUpdatedTimestamp")),
+                )
+                .await,
             )
-            .await,
-        ),
+        }
         method if method.starts_with("update") && method.ends_with("CaptchaRecord") => check_unit(
             scenario,
             db.update_interactive_captcha_record(interactive(method)?, bson_str(&b[0]), &document(&b[1])).await,
@@ -632,6 +700,8 @@ fn user_commitment(value: &Bson) -> UserCommitment {
         threshold: bson_f64(f.get("threshold").expect("threshold")),
         device_capability: opt_str(f, "deviceCapability"),
         behavioral_data_packed: f.get("behavioralDataPacked").cloned(),
+        input: f.get("input").cloned(),
+        fingerprint_summary: f.get("fingerprintSummary").cloned(),
         label: f.get_str("label").ok().map(|label| label.parse().expect("a label")),
         label_reason: opt_str(f, "labelReason"),
         labelled_by: opt_str(f, "labelledBy"),
@@ -643,21 +713,22 @@ async fn run_image_scenario(db: &ProviderDatabase, scenario: &Value, live: bool)
     let b: Vec<Bson> = bson_args(scenario);
     let method: &str = scenario["method"].as_str().expect("method");
     let outcome: Option<String> = match method {
-        "storePendingImageCommitment" => check_unit(
-            scenario,
-            db.store_pending_image_commitment(
-                bson_str(&b[0]),
-                bson_str(&b[1]),
-                bson_str(&b[2]),
-                *b[3].as_datetime().expect("deadline"),
-                *b[4].as_datetime().expect("requested"),
-                &ip_address(&b[5]),
-                bson_f64(&b[6]),
-                given(&b, 7).map(bson_str),
-                given(&b, 8),
-            )
-            .await,
-        ),
+        "storePendingImageCommitment" => {
+            let a: &Bson = &b[0];
+            let address: CompositeIpAddress = ip_address(field(a, "ipAddress").expect("ip"));
+            let args: StorePendingImageCommitment = StorePendingImageCommitment {
+                user_account: bson_str(field(a, "userAccount").expect("user")),
+                request_hash: bson_str(field(a, "requestHash").expect("hash")),
+                salt: bson_str(field(a, "salt").expect("salt")),
+                deadline_timestamp: date(field(a, "deadlineTimestamp")).expect("deadline"),
+                requested_at_timestamp: date(field(a, "requestedAtTimestamp")).expect("requested"),
+                ip_address: &address,
+                threshold: bson_f64(field(a, "threshold").expect("threshold")),
+                session_id: field(a, "sessionId").map(bson_str),
+                ip_info: field(a, "ipInfo"),
+            };
+            check_unit(scenario, db.store_pending_image_commitment(&args).await)
+        }
         "getPendingImageCommitment" => check(scenario, db.get_pending_image_commitment(bson_str(&b[0])).await),
         "updatePendingImageCommitmentStatus" => check(scenario, db.update_pending_image_commitment_status(bson_str(&b[0])).await),
         "storeUserImageCaptchaSolution" => {
@@ -673,25 +744,29 @@ async fn run_image_scenario(db: &ProviderDatabase, scenario: &Value, live: bool)
         "approveDappUserCommitment" => {
             check_unit(scenario, db.approve_dapp_user_commitment(bson_str(&b[0]), coords(given(&b, 1)).as_ref()).await)
         }
-        "disapproveDappUserCommitment" => check_unit(
-            scenario,
-            db.disapprove_dapp_user_commitment(bson_str(&b[0]), given(&b, 1).map(bson_str), coords(given(&b, 2)).as_ref()).await,
-        ),
+        "disapproveDappUserCommitment" => {
+            let a: &Bson = &b[0];
+            check_unit(
+                scenario,
+                db.disapprove_dapp_user_commitment(
+                    bson_str(field(a, "commitmentId").expect("id")),
+                    field(a, "reason").map(bson_str),
+                    coords(field(a, "coords")).as_ref(),
+                )
+                .await,
+            )
+        }
         "updateDappUserCommitment" => check_unit(scenario, db.update_dapp_user_commitment(bson_str(&b[0]), &document(&b[1])).await),
         "getCheckedDappUserCommitments" => check_documents(scenario, db.get_checked_dapp_user_commitments().await, live),
-        "getUnstoredDappUserCommitments" => check_documents(
-            scenario,
-            db.get_unstored_dapp_user_commitments(given(&b, 0).map(bson_f64), given(&b, 1)).await,
-            live,
-        ),
+        "getUnstoredDappUserCommitments" => {
+            let (limit, after_id, _) = page(&b);
+            check_documents(scenario, db.get_unstored_dapp_user_commitments(limit, after_id).await, live)
+        }
         "markDappUserCommitmentsStored" => {
             check_unit(scenario, db.mark_dapp_user_commitments_stored(&bson_strings(&b[0]), date(given(&b, 1))).await)
         }
         "markDappUserCommitmentsChecked" => check(scenario, db.mark_dapp_user_commitments_checked(&bson_strings(&b[0])).await),
         "flagProcessedDappUserSolutions" => check_unit(scenario, db.flag_processed_dapp_user_solutions(&bson_strings(&b[0])).await),
-        "flagProcessedDappUserCommitments" => {
-            check_unit(scenario, db.flag_processed_dapp_user_commitments(&bson_strings(&b[0])).await)
-        }
         _ => return None,
     };
     Some(outcome)
@@ -734,11 +809,13 @@ async fn run_session_scenario(db: &ProviderDatabase, scenario: &Value, live: boo
             scenario,
             db.merge_session_dns_event(bson_str(&b[0]), &dns_observation(&b[1]), *b[2].as_datetime().expect("a date")).await,
         ),
-        "getUnstoredSessionRecords" => check_documents(
-            scenario,
-            db.get_unstored_session_records(given(&b, 0).map(bson_f64), given(&b, 1)).await,
-            live,
-        ),
+        "mergeSessionSubmitDetectorData" => {
+            check(scenario, db.merge_session_submit_detector_data(bson_str(&b[0]), b[1].as_document().expect("detector data")).await)
+        }
+        "getUnstoredSessionRecords" => {
+            let (limit, after_id, _) = page(&b);
+            check_documents(scenario, db.get_unstored_session_records(limit, after_id).await, live)
+        }
         "markSessionRecordsStored" => {
             check_unit(scenario, db.mark_session_records_stored(&bson_strings(&b[0]), date(given(&b, 1))).await)
         }
@@ -748,7 +825,7 @@ async fn run_session_scenario(db: &ProviderDatabase, scenario: &Value, live: boo
 }
 
 /// As [`check`], each side first passed through `normalise`.
-fn check_normalised<T: DeserializeOwned + PartialEq + Debug>(scenario: &Value, actual: Result<T, ProsopoError>, normalise: impl Fn(T) -> T) -> Option<String> {
+fn check_normalised<T: DeserializeOwned + PartialEq + Debug>(scenario: &Value, actual: Result<T, Thrown>, normalise: impl Fn(T) -> T) -> Option<String> {
     match (actual, scenario.get("error")) {
         (Ok(value), None) => {
             let value: T = normalise(value);
@@ -761,6 +838,31 @@ fn check_normalised<T: DeserializeOwned + PartialEq + Debug>(scenario: &Value, a
 
 fn decode_arg<T: DeserializeOwned>(value: &Bson) -> T {
     bson::deserialize_from_document(document(value)).expect("an argument of the type")
+}
+
+/// A record as the TS's cache hands it back: `structuredClone` copies a bson `ObjectId` as a
+/// plain object of its three-byte words. Nothing reads a client record's ids, so the Rust cache
+/// keeps them as they are (MIGRATION-LOG.md, database).
+fn structured_clone(record: ClientRecord) -> ClientRecord {
+    fn clone_ids(value: Bson) -> Bson {
+        match value {
+            Bson::ObjectId(id) => {
+                let bytes: [u8; 12] = id.bytes();
+                let word = |at: usize| Bson::Int32(i32::from_be_bytes([0, bytes[at], bytes[at + 1], bytes[at + 2]]));
+                Bson::Document(bson::doc! { "i0": word(0), "i1": word(3), "i2": word(6), "i3": word(9) })
+            }
+            Bson::Document(fields) => Bson::Document(fields.into_iter().map(|(key, value)| (key, clone_ids(value))).collect()),
+            Bson::Array(items) => Bson::Array(items.into_iter().map(clone_ids).collect()),
+            other => other,
+        }
+    }
+    ClientRecord {
+        settings: record.settings.map(|settings| match clone_ids(Bson::Document(settings)) {
+            Bson::Document(settings) => settings,
+            _ => unreachable!(),
+        }),
+        ..record
+    }
 }
 
 /// An artifact a live run upserted has an id mongod gave it; there the ids are not compared.
@@ -804,43 +906,137 @@ async fn run_admin_scenario(db: &ProviderDatabase, scenario: &Value, live: bool)
         }
         "removeClientRecords" => check_unit(scenario, db.remove_client_records(&bson_strings(&b[0])).await),
         "getAllClientRecords" => check(scenario, db.get_all_client_records().await),
+        "getClientRecord" if scenario["commands"].as_array().is_some_and(Vec::is_empty) => {
+            check(scenario, db.get_client_record(bson_str(&b[0])).await.map(|record| record.map(structured_clone)))
+        }
         "getClientRecord" => check(scenario, db.get_client_record(bson_str(&b[0])).await),
         "upsertDecisionMachineArtifact" => check_unit(scenario, db.upsert_decision_machine_artifact(&decode_arg(&b[0])).await),
-        "getDecisionMachineArtifact" => check_normalised(
-            scenario,
-            db.get_decision_machine_artifact(
-                parse(&b[0]).parse().expect("a scope"),
-                given(&b, 1).map(bson_str),
-                given(&b, 2).map(|kind| bson_str(kind).parse().expect("a kind")),
+        "getDecisionMachineArtifact" => {
+            let a: &Bson = &b[0];
+            check_normalised(
+                scenario,
+                db.get_decision_machine_artifact(
+                    parse(field(a, "scope").expect("scope")).parse().expect("a scope"),
+                    field(a, "dappAccount").map(bson_str),
+                    field(a, "kind").map(|kind| bson_str(kind).parse().expect("a kind")),
+                )
+                .await,
+                artifact_ids(live),
             )
-            .await,
-            artifact_ids(live),
-        ),
+        }
         "getAllDecisionMachineArtifacts" => check_normalised(scenario, db.get_all_decision_machine_artifacts().await, |artifacts: Vec<DecisionMachineArtifact>| {
             artifacts.into_iter().filter_map(|artifact| artifact_ids(live)(Some(artifact))).collect()
         }),
         "getDecisionMachineArtifactById" => check(scenario, db.get_decision_machine_artifact_by_id(bson_str(&b[0])).await),
         "removeDecisionMachineArtifact" => check(scenario, db.remove_decision_machine_artifact(bson_str(&b[0])).await),
         "removeAllDecisionMachineArtifacts" => check(scenario, db.remove_all_decision_machine_artifacts().await.map(|n| n as i64)),
-        "bulkUpdateSpamEmailDomains" => {
-            let domains: Vec<SpamEmailDomainUpdate> = b[0]
-                .as_array()
-                .expect("domains")
+        "acquireScheduledTaskLease" => check(
+            scenario,
+            db.acquire_scheduled_task_lease(parse(&b[0]).parse().expect("a task"), bson_str(&b[1]), bson_f64(&b[2])).await,
+        ),
+        "releaseScheduledTaskLease" => {
+            check_unit(scenario, db.release_scheduled_task_lease(parse(&b[0]).parse().expect("a task"), bson_str(&b[1])).await)
+        }
+        "upsertDecisionMachineModule" => {
+            let a: &Bson = &b[0];
+            let wasm: Vec<u8> = match field(a, "wasm") {
+                Some(Bson::Binary(binary)) => binary.bytes.clone(),
+                other => panic!("not wasm bytes: {other:?}"),
+            };
+            check_unit(
+                scenario,
+                db.upsert_decision_machine_module(
+                    bson_str(field(a, "name").expect("name")),
+                    bson_str(field(a, "version").expect("version")),
+                    bson_str(field(a, "sha256").expect("sha256")),
+                    &wasm,
+                )
+                .await,
+            )
+        }
+        "getAllDecisionMachineModules" => check_with(scenario, db.get_all_decision_machine_modules().await, |ts: Bson| {
+            ts.as_array().expect("modules").iter().map(|module| ts_module(module.as_document().expect("a module"))).collect::<Vec<DecisionMachineModule>>()
+        }),
+        "removeDecisionMachineModule" => check(scenario, db.remove_decision_machine_module(bson_str(&b[0])).await),
+        "writeSpamEmailDomainChanges" => {
+            let a: &Bson = &b[0];
+            let updates = |key: &str| -> Vec<SpamEmailDomainUpdate> {
+                field(a, key)
+                    .and_then(Bson::as_array)
+                    .expect(key)
+                    .iter()
+                    .map(|change| SpamEmailDomainUpdate {
+                        domain: bson_str(field(change, "domain").expect("domain")).to_string(),
+                        sources: bson_strings(field(change, "sources").expect("sources")),
+                        first_seen_at: date(field(change, "firstSeenAt")).expect("first seen"),
+                        missing_since: date(field(change, "missingSince")),
+                    })
+                    .collect()
+            };
+            let changes: SpamEmailDomainChanges = SpamEmailDomainChanges {
+                inserts: updates("inserts"),
+                updates: updates("updates"),
+                deletes: bson_strings(field(a, "deletes").expect("deletes")),
+            };
+            check_unit(scenario, db.write_spam_email_domain_changes(&changes).await)
+        }
+        "setHandAddedSpamEmailDomain" => {
+            let kind: HandAddedSpamEmailDomainKind = match bson_str(&b[1]) {
+                "allow" => HandAddedSpamEmailDomainKind::Allow,
+                "block" => HandAddedSpamEmailDomainKind::Block,
+                other => panic!("not a kind: {other}"),
+            };
+            check_unit(scenario, db.set_hand_added_spam_email_domain(bson_str(&b[0]), kind).await)
+        }
+        "allSpamEmailDomains" => check_with(scenario, db.get_all_spam_email_domains().await, |ts: Bson| {
+            ts.as_array()
+                .expect("rows")
                 .iter()
-                .map(|entry| {
-                    let entry: &Document = entry.as_document().expect("an entry");
-                    SpamEmailDomainUpdate {
-                        filter: entry.get_document("filter").and_then(|filter| filter.get_str("domain")).expect("a filter").to_string(),
-                        update: entry.get_document("update").and_then(|update| update.get_str("domain")).expect("an update").to_string(),
+                .map(|row| {
+                    let row: SpamEmailDomain = bson::deserialize_from_bson(row.clone()).expect("a row");
+                    StoredSpamEmailDomain {
+                        domain: row.domain,
+                        sources: row.sources,
+                        first_seen_at: row.first_seen_at.expect("first seen"),
+                        missing_since: row.missing_since,
+                        manual: row.manual,
+                        allow: row.allow,
                     }
                 })
-                .collect();
-            check_unit(scenario, db.bulk_update_spam_email_domains(&domains, b[1].as_bool().expect("upsert")).await)
-        }
+                .collect::<Vec<StoredSpamEmailDomain>>()
+        }),
         "getSpamEmailDomain" => check(scenario, db.get_spam_email_domain(bson_str(&b[0])).await),
         _ => return None,
     };
     Some(outcome)
+}
+
+/// As [`check`], for a Rust type the TS result is read into by `read`.
+fn check_with<T: PartialEq + Debug>(scenario: &Value, actual: Result<T, Thrown>, read: impl Fn(Bson) -> T) -> Option<String> {
+    match (actual, scenario.get("error")) {
+        (Ok(value), None) => {
+            let expected: T = read(Bson::try_from(scenario["result"].clone()).expect("extended JSON"));
+            (value != expected).then(|| format!("result\n      rust {value:?}\n      ts   {expected:?}"))
+        }
+        (Err(error), Some(ts)) => same_error(&error, ts),
+        (Ok(value), Some(ts)) => Some(format!("rust returned {value:?}, ts failed with {ts}")),
+        (Err(error), None) => Some(format!("rust failed with {error:?}, ts returned {}", scenario["result"])),
+    }
+}
+
+/// A `DecisionMachineModule` as the TS returned it, its bytes as a recorded Uint8Array.
+fn ts_module(module: &Document) -> DecisionMachineModule {
+    DecisionMachineModule {
+        name: module.get_str("name").expect("name").to_string(),
+        version: module.get_str("version").expect("version").to_string(),
+        sha256: module.get_str("sha256").expect("sha256").to_string(),
+        wasm: match module.get("wasm") {
+            Some(Bson::Binary(binary)) => binary.bytes.clone(),
+            other => panic!("not bytes: {other:?}"),
+        },
+        created_at: *module.get_datetime("createdAt").expect("created"),
+        updated_at: *module.get_datetime("updatedAt").expect("updated"),
+    }
 }
 
 fn documents(value: Option<&Bson>) -> Vec<Document> {
@@ -854,13 +1050,14 @@ async fn run_central_scenario(central: &CaptchaDatabase, scenario: &Value, live:
     let b: Vec<Bson> = bson_args(scenario);
     match scenario["method"].as_str().expect("method") {
         "saveCaptchas" => {
+            let a: &Bson = &b[0];
             let batch: CaptchaBatch = CaptchaBatch {
-                sessions: documents(b.first()),
-                commitments: documents(b.get(1)),
-                pow: documents(b.get(2)),
-                puzzle: documents(b.get(3)),
-                icon_order: documents(b.get(4)),
-                audio: documents(b.get(5)),
+                sessions: documents(field(a, "sessionEvents")),
+                commitments: documents(field(a, "imageCaptchaEvents")),
+                pow: documents(field(a, "powCaptchaEvents")),
+                puzzle: documents(field(a, "puzzleCaptchaEvents")),
+                icon_order: documents(field(a, "iconOrderCaptchaEvents")),
+                audio: documents(field(a, "audioCaptchaEvents")),
             };
             check_unit(scenario, central.save_captchas(&batch).await)
         }
@@ -890,6 +1087,10 @@ async fn run_central_scenario(central: &CaptchaDatabase, scenario: &Value, live:
                 }
             };
             check_normalised(scenario, central.get_captchas(&filter, given(&b, 1).map(bson_f64)).await, as_ts)
+        }
+        "ensureIndexes" => {
+            central.ensure_indexes().await;
+            check_unit(scenario, Ok(()))
         }
         other => Some(format!("no central method {other}")),
     }
@@ -960,9 +1161,11 @@ struct Databases {
 }
 
 impl Databases {
-    fn new(executors: [Arc<dyn Executor>; 3], source: Arc<ReplaySource>) -> Databases {
+    /// `cache` is the process's client record cache, which outlives each scenario's databases.
+    fn new(executors: [Arc<dyn Executor>; 3], source: Arc<ReplaySource>, cache: Arc<ClientRecordCache>) -> Databases {
         let [local, central, client] = executors;
-        let provider: ProviderDatabase = ProviderDatabase::new(local, source.clone(), get_logger(LogLevel::Error, "test"));
+        let provider: ProviderDatabase =
+            ProviderDatabase::new(local, source.clone(), get_logger(LogLevel::Error, "test")).with_client_record_cache(cache);
         let central_db = || CaptchaDatabase::with_executor(central.clone(), source.clone(), get_logger(LogLevel::Error, "test"));
         let streamer: Arc<CentralDbStreamer> = Arc::new(CentralDbStreamer::new(central_db(), get_logger(LogLevel::Error, "test")));
         Databases {
@@ -977,10 +1180,10 @@ impl Databases {
     async fn run(&self, scenario: &Value, live: bool) -> Option<String> {
         match scenario["group"].as_str() {
             Some("central") => run_central_scenario(&self.central, scenario, live).await,
-            Some("client") => {
-                let since: f64 = bson_f64(&bson_args(scenario)[0]);
-                check(scenario, self.client.get_updated_clients(since).await)
-            }
+            Some("client") => match scenario["method"].as_str() {
+                Some("getRevokedSiteKeys") => check(scenario, self.client.get_revoked_site_keys().await),
+                _ => check(scenario, self.client.get_updated_clients(bson_f64(&bson_args(scenario)[0])).await),
+            },
             Some("streaming") => {
                 self.provider.set_central_db_streamer(self.streamer.clone());
                 let outcome: Option<String> = run_scenario(&self.provider, scenario, live).await;
@@ -1011,10 +1214,11 @@ async fn methods_send_the_commands_the_ts_sends_and_return_what_it_returns() {
     let mut failures: Vec<String> = Vec::new();
     let scenarios: &Vec<Value> = methods["scenarios"].as_array().expect("scenarios");
     let mut central_indexes: Vec<String> = Vec::new();
+    let cache: Arc<ClientRecordCache> = Arc::new(ClientRecordCache::default());
     for scenario in scenarios.iter().filter(|scenario| scenario["method"] != "__setup") {
         let executors: [Arc<ReplayExecutor>; 3] = Target::ALL.map(|target| Arc::new(ReplayExecutor::new(scenario, target)));
         let source: Arc<ReplaySource> = Arc::new(ReplaySource::new(now, scenario));
-        let databases: Databases = Databases::new(executors.clone().map(|executor| executor as Arc<dyn Executor>), source.clone());
+        let databases: Databases = Databases::new(executors.clone().map(|executor| executor as Arc<dyn Executor>), source.clone(), cache.clone());
         let name: &str = scenario["name"].as_str().expect("name");
         if let Some(problem) = databases.run(scenario, false).await {
             failures.push(format!("{name}: {problem}"));
@@ -1063,7 +1267,10 @@ struct RecordingExecutor {
 
 impl Executor for RecordingExecutor {
     fn run(&self, operation: Operation) -> ReplyFuture<'_> {
-        self.sent.lock().expect("lock").push(operation.command());
+        let sent: Document = operation.command();
+        if !unrecorded(&sent) {
+            self.sent.lock().expect("lock").push(sent);
+        }
         self.inner.run(operation)
     }
 }
@@ -1076,7 +1283,8 @@ async fn methods_do_on_a_real_database_what_the_ts_did() {
     use crate::mongo::{MongoConnectionTimeouts, MongoDatabase};
     let url: String = std::env::var("PROSOPO_TEST_MONGO_URL").expect("PROSOPO_TEST_MONGO_URL");
     let open = |name: &str| MongoDatabase::new(&url, Some(name), None, None, MongoConnectionTimeouts::default()).expect("a valid URL");
-    let mongos: [MongoDatabase; 3] = ["methods", "central", "client"].map(|name| open(&format!("prosopo-test-database-{name}")));
+    // The TS's database names, which mongod quotes in its errors.
+    let mongos: [MongoDatabase; 3] = ["methods", "central", "client"].map(|name| open(&format!("prosopo-equivalence-database-{name}")));
     let mut databases_of: Vec<mongodb::Database> = Vec::new();
     for mongo in &mongos {
         mongo.connect().await.expect("connects");
@@ -1087,6 +1295,7 @@ async fn methods_do_on_a_real_database_what_the_ts_did() {
     let methods: Value = methods();
     let now: DateTime = DateTime::from_millis(methods["nowMs"].as_i64().expect("nowMs"));
     let mut failures: Vec<String> = Vec::new();
+    let cache: Arc<ClientRecordCache> = Arc::new(ClientRecordCache::default());
     for scenario in methods["scenarios"].as_array().expect("scenarios") {
         let name: &str = scenario["name"].as_str().expect("name");
         if scenario["method"] == "__setup" {
@@ -1107,7 +1316,7 @@ async fn methods_do_on_a_real_database_what_the_ts_did() {
             .collect();
         let source: Arc<ReplaySource> = Arc::new(ReplaySource::new(now, scenario));
         let executors: [Arc<dyn Executor>; 3] = [0, 1, 2].map(|index| recording[index].clone() as Arc<dyn Executor>);
-        let databases: Databases = Databases::new(executors, source);
+        let databases: Databases = Databases::new(executors, source, cache.clone());
         let sampled: bool = sampled(scenario);
         if let Some(problem) = databases.run(scenario, true).await {
             let same_outcome: bool = !problem.starts_with("rust failed") && !problem.starts_with("rust returned");

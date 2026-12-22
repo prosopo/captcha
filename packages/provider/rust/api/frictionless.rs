@@ -517,7 +517,7 @@ impl Manager<'_> {
             record.insert("clientMetaData", doc! { "clientSessionId": id });
         }
         let session: Session = bson::deserialize_from_document(record.clone()).map_err(|error| error.to_string())?;
-        self.services.db.store_session_record(&session).await.map_err(|error| error.message().to_string())?;
+        self.services.db.store_session_record(&session).await.map_err(|error| crate::legacy_bridge::message(&error))?;
         if let Some(queue) = self.services.write_queue() {
             let mut cached: Map<String, Value> = record.iter().map(|(key, value)| (key.clone(), lean_json(value))).collect();
             tag_fresh_address(&mut cached);
@@ -936,8 +936,8 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
         manager.detection(&pool).decrypt_simd_readings_for_attach(encrypted, bundle.as_ref()).await
     };
     let dedup = async {
-        let existing = services.db.get_session_record_by_token(token).await?;
-        let session = services.db.get_session_by_user_sitekey_ip_hash(&hash).await?;
+        let existing = services.db.get_session_record_by_token(token).await.map_err(crate::legacy_bridge::legacy)?;
+        let session = services.db.get_session_by_user_sitekey_ip_hash(&hash).await.map_err(crate::legacy_bridge::legacy)?;
         if session.is_none() {
             if let Some(queue) = services.write_queue() {
                 if let Some(stale) = queue.get_cached_session_by_hash(&hash).await {
@@ -950,7 +950,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     };
     let (decoded_simd, dedup, client) = futures_util::join!(simd_readings, dedup, services.db.get_client_record(dapp));
     let (existing_token, dedup) = dedup.map_err(ThrownError::from)?;
-    let client = client.map_err(ThrownError::from)?;
+    let client = client.map_err(crate::legacy_bridge::legacy_thrown)?;
     if let Some(existing) = &existing_token {
         logger.info(|| LogRecord::msg("Token has already been used").with_data(json!({ "token": existing.token })));
         return Ok(Answer::ApiError("API.BAD_REQUEST".to_string(), ErrorContext::new().with("code", 400).with("siteKey", dapp).with("user", user)));
@@ -1010,7 +1010,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
         web_bot_auth_agent: signer_url.as_deref(),
     });
     let lookup = || async {
-        let storage = services.db.get_user_access_rules_storage().map_err(|error| thrown(error.message().to_string()))?;
+        let storage = services.db.get_user_access_rules_storage().map_err(|error| thrown(crate::legacy_bridge::message(&error)))?;
         crate::api::block::get_prioritised_access_rule(
             Arc::new(storage),
             &services.verdict_cache,
@@ -1090,7 +1090,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
                 }
                 LogRecord::msg("Evicting reused session: cached captchaType conflicts with access policy, routing machine or allowed types").with_data(Value::Object(data))
             });
-            services.db.check_and_remove_session(&dedup.session_id).await.map_err(ThrownError::from)?;
+            services.db.check_and_remove_session(&dedup.session_id).await.map_err(crate::legacy_bridge::legacy_thrown)?;
             if let Some(queue) = services.write_queue() {
                 futures_util::join!(queue.invalidate_cached_session(&dedup.session_id), queue.invalidate_cached_session_by_hash(&hash));
             }
@@ -1126,7 +1126,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     let common: Common = Common { hash: hash.clone(), dapp: dapp.to_string(), ip_info: stored_ip_info.clone(), headers: flat_headers.clone() };
 
     let refresh = match text("refreshOf").filter(|id| !id.is_empty()) {
-        Some(refresh_of) => match services.db.get_session_record_by_session_id(refresh_of).await.map_err(ThrownError::from)? {
+        Some(refresh_of) => match services.db.get_session_record_by_session_id(refresh_of).await.map_err(crate::legacy_bridge::legacy_thrown)? {
             Some(replaced) if replaced.site_key.as_deref() == Some(dapp) => Some((
                 refresh_of.to_string(),
                 replaced.refresh_count.unwrap_or(0.0) + 1.0,

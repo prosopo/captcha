@@ -5,7 +5,7 @@
 		"CADDY_DOMAIN": "pronode1.prosopo.io",
 		"PROSOPO_DEFAULT_ENVIRONMENT": "development",
 		"PROSOPO_IPAPI_KEY": "k",
-		"PROSOPO_IPAPI_URL": "http://127.0.0.1:41241/",
+		"PROSOPO_IPAPI_URL": "http://127.0.0.1:37087/",
 		"PROSOPO_PROVIDER_MNEMONIC": "bottom drive obey lake curtain smoke basket hold race lonely fit walk",
 		"PROSOPO_ADMIN_ADDRESS": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 		"PROSOPO_DATABASE_HOST": "127.0.0.1",
@@ -21,7 +21,7 @@
 		"clients": [
 			{
 				"_id": {
-					"$oid": "6b2a768e42eda8d0d3d10561"
+					"$oid": "6b2a942312a13dd8dcdc0077"
 				},
 				"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 				"tier": "free",
@@ -36,7 +36,7 @@
 			},
 			{
 				"_id": {
-					"$oid": "6b2a768e42eda8d0d3d10562"
+					"$oid": "6b2a942312a13dd8dcdc0078"
 				},
 				"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 				"tier": "professional",
@@ -54,7 +54,7 @@
 			},
 			{
 				"_id": {
-					"$oid": "6b2a768e42eda8d0d3d10563"
+					"$oid": "6b2a942312a13dd8dcdc0079"
 				},
 				"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 				"tier": "free",
@@ -66,7 +66,7 @@
 			},
 			{
 				"_id": {
-					"$oid": "6b2a768e42eda8d0d3d10564"
+					"$oid": "6b2a942312a13dd8dcdc007a"
 				},
 				"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 				"tier": "enterprise",
@@ -99,7 +99,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -114,7 +114,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "professional",
@@ -132,7 +132,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -144,7 +144,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -155,7 +155,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -235,7 +235,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10565"
+								"$oid": "6b2a942312a13dd8dcdc007b"
 							}
 						},
 						"tier": "free"
@@ -271,7 +271,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -286,7 +286,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "professional",
@@ -304,7 +304,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -316,7 +316,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -327,7 +327,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -407,7 +407,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
@@ -431,7 +431,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -508,13 +508,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "professional",
@@ -532,7 +532,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -544,7 +544,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -555,7 +555,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -635,7 +635,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
@@ -665,7 +665,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -742,13 +742,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -823,13 +823,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -841,7 +841,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -852,7 +852,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -932,7 +932,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
@@ -961,7 +961,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -1038,13 +1038,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -1119,13 +1119,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -1137,7 +1137,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -1148,7 +1148,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -1228,7 +1228,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
@@ -1260,7 +1260,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -1337,13 +1337,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -1418,13 +1418,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -1436,7 +1436,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -1447,7 +1447,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -1527,14 +1527,14 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c7d6"
+							"$oid": "6b2a942518171e65217eeaa4"
 						},
 						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
 						"__v": {
@@ -1615,7 +1615,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10569"
+								"$oid": "6b2a942412a13dd8dcdc007f"
 							}
 						},
 						"tier": "free"
@@ -1647,7 +1647,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -1724,13 +1724,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -1805,13 +1805,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -1823,7 +1823,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -1834,7 +1834,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -1914,14 +1914,14 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c7d6"
+							"$oid": "6b2a942518171e65217eeaa4"
 						},
 						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
 						"__v": {
@@ -2002,7 +2002,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10569"
+								"$oid": "6b2a942412a13dd8dcdc007f"
 							}
 						},
 						"tier": "free"
@@ -2021,7 +2021,7 @@
 				"captchas": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c930"
+							"$oid": "6b2a942518171e65217eebd8"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -2078,7 +2078,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.9812876221366886"
+							"$numberDouble": "0.10033072563998602"
 						},
 						"salt": "0x01010101010101010101010101010101",
 						"solved": true,
@@ -2086,7 +2086,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c933"
+							"$oid": "6b2a942518171e65217eebd9"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -2143,7 +2143,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.8878241781076098"
+							"$numberDouble": "0.00048112714237125154"
 						},
 						"salt": "0x02020202020202020202020202020202",
 						"solved": true,
@@ -2151,7 +2151,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c934"
+							"$oid": "6b2a942518171e65217eebda"
 						},
 						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
 						"__v": {
@@ -2208,7 +2208,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.7023433054292895"
+							"$numberDouble": "0.23137225329261313"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -2216,7 +2216,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c935"
+							"$oid": "6b2a942518171e65217eebdb"
 						},
 						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
 						"__v": {
@@ -2273,7 +2273,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.22437136338881136"
+							"$numberDouble": "0.7015193145242136"
 						},
 						"salt": "0x05050505050505050505050505050505",
 						"solved": false,
@@ -2281,7 +2281,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c936"
+							"$oid": "6b2a942518171e65217eebdc"
 						},
 						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
 						"__v": {
@@ -2338,7 +2338,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.4627566322666409"
+							"$numberDouble": "0.5518754748227447"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -2348,7 +2348,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -2425,13 +2425,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -2506,13 +2506,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -2524,7 +2524,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -2535,7 +2535,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -2615,14 +2615,14 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c7d6"
+							"$oid": "6b2a942518171e65217eeaa4"
 						},
 						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
 						"__v": {
@@ -2703,7 +2703,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10569"
+								"$oid": "6b2a942412a13dd8dcdc007f"
 							}
 						},
 						"tier": "free"
@@ -2712,7 +2712,7 @@
 				"datasets": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c918"
+							"$oid": "6b2a942518171e65217eebd6"
 						},
 						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
 						"__v": {
@@ -2767,7 +2767,7 @@
 				"solutions": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c938"
+							"$oid": "6b2a942518171e65217eebde"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -2785,7 +2785,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c939"
+							"$oid": "6b2a942518171e65217eebdf"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -2815,7 +2815,7 @@
 				"captchas": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c930"
+							"$oid": "6b2a942518171e65217eebd8"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -2872,7 +2872,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.9812876221366886"
+							"$numberDouble": "0.10033072563998602"
 						},
 						"salt": "0x01010101010101010101010101010101",
 						"solved": true,
@@ -2880,7 +2880,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c933"
+							"$oid": "6b2a942518171e65217eebd9"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -2937,7 +2937,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.8878241781076098"
+							"$numberDouble": "0.00048112714237125154"
 						},
 						"salt": "0x02020202020202020202020202020202",
 						"solved": true,
@@ -2945,7 +2945,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c934"
+							"$oid": "6b2a942518171e65217eebda"
 						},
 						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
 						"__v": {
@@ -3002,7 +3002,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.7023433054292895"
+							"$numberDouble": "0.23137225329261313"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -3010,7 +3010,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c935"
+							"$oid": "6b2a942518171e65217eebdb"
 						},
 						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
 						"__v": {
@@ -3067,7 +3067,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.22437136338881136"
+							"$numberDouble": "0.7015193145242136"
 						},
 						"salt": "0x05050505050505050505050505050505",
 						"solved": false,
@@ -3075,7 +3075,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c936"
+							"$oid": "6b2a942518171e65217eebdc"
 						},
 						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
 						"__v": {
@@ -3132,7 +3132,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.4627566322666409"
+							"$numberDouble": "0.5518754748227447"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -3142,7 +3142,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -3219,13 +3219,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -3300,13 +3300,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -3318,7 +3318,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -3329,7 +3329,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -3409,14 +3409,14 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c7d6"
+							"$oid": "6b2a942518171e65217eeaa4"
 						},
 						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
 						"__v": {
@@ -3497,7 +3497,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10569"
+								"$oid": "6b2a942412a13dd8dcdc007f"
 							}
 						},
 						"tier": "free"
@@ -3506,7 +3506,7 @@
 				"datasets": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c918"
+							"$oid": "6b2a942518171e65217eebd6"
 						},
 						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
 						"__v": {
@@ -3561,7 +3561,7 @@
 				"solutions": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c938"
+							"$oid": "6b2a942518171e65217eebde"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -3579,7 +3579,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c939"
+							"$oid": "6b2a942518171e65217eebdf"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -3609,7 +3609,7 @@
 				"captchas": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c930"
+							"$oid": "6b2a942518171e65217eebd8"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -3666,7 +3666,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.9812876221366886"
+							"$numberDouble": "0.10033072563998602"
 						},
 						"salt": "0x01010101010101010101010101010101",
 						"solved": true,
@@ -3674,7 +3674,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c933"
+							"$oid": "6b2a942518171e65217eebd9"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -3731,7 +3731,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.8878241781076098"
+							"$numberDouble": "0.00048112714237125154"
 						},
 						"salt": "0x02020202020202020202020202020202",
 						"solved": true,
@@ -3739,7 +3739,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c934"
+							"$oid": "6b2a942518171e65217eebda"
 						},
 						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
 						"__v": {
@@ -3796,7 +3796,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.7023433054292895"
+							"$numberDouble": "0.23137225329261313"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -3804,7 +3804,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c935"
+							"$oid": "6b2a942518171e65217eebdb"
 						},
 						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
 						"__v": {
@@ -3861,7 +3861,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.22437136338881136"
+							"$numberDouble": "0.7015193145242136"
 						},
 						"salt": "0x05050505050505050505050505050505",
 						"solved": false,
@@ -3869,7 +3869,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c936"
+							"$oid": "6b2a942518171e65217eebdc"
 						},
 						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
 						"__v": {
@@ -3926,7 +3926,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.4627566322666409"
+							"$numberDouble": "0.5518754748227447"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -3936,7 +3936,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -4013,13 +4013,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -4094,13 +4094,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -4112,7 +4112,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -4123,7 +4123,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -4203,14 +4203,14 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c7d6"
+							"$oid": "6b2a942518171e65217eeaa4"
 						},
 						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
 						"__v": {
@@ -4291,7 +4291,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10569"
+								"$oid": "6b2a942412a13dd8dcdc007f"
 							}
 						},
 						"tier": "free"
@@ -4300,7 +4300,7 @@
 				"datasets": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c918"
+							"$oid": "6b2a942518171e65217eebd6"
 						},
 						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
 						"__v": {
@@ -4355,7 +4355,7 @@
 				"solutions": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c938"
+							"$oid": "6b2a942518171e65217eebde"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -4373,7 +4373,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c939"
+							"$oid": "6b2a942518171e65217eebdf"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -4403,7 +4403,7 @@
 				"captchas": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c930"
+							"$oid": "6b2a942518171e65217eebd8"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -4460,7 +4460,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.9812876221366886"
+							"$numberDouble": "0.10033072563998602"
 						},
 						"salt": "0x01010101010101010101010101010101",
 						"solved": true,
@@ -4468,7 +4468,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c933"
+							"$oid": "6b2a942518171e65217eebd9"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -4525,7 +4525,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.8878241781076098"
+							"$numberDouble": "0.00048112714237125154"
 						},
 						"salt": "0x02020202020202020202020202020202",
 						"solved": true,
@@ -4533,7 +4533,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c934"
+							"$oid": "6b2a942518171e65217eebda"
 						},
 						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
 						"__v": {
@@ -4590,7 +4590,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.7023433054292895"
+							"$numberDouble": "0.23137225329261313"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -4598,7 +4598,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c935"
+							"$oid": "6b2a942518171e65217eebdb"
 						},
 						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
 						"__v": {
@@ -4655,7 +4655,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.22437136338881136"
+							"$numberDouble": "0.7015193145242136"
 						},
 						"salt": "0x05050505050505050505050505050505",
 						"solved": false,
@@ -4663,7 +4663,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c936"
+							"$oid": "6b2a942518171e65217eebdc"
 						},
 						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
 						"__v": {
@@ -4720,7 +4720,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.4627566322666409"
+							"$numberDouble": "0.5518754748227447"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -4730,7 +4730,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -4807,13 +4807,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -4888,13 +4888,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -4906,7 +4906,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -4917,7 +4917,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -4997,14 +4997,14 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c7d6"
+							"$oid": "6b2a942518171e65217eeaa4"
 						},
 						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
 						"__v": {
@@ -5085,7 +5085,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10569"
+								"$oid": "6b2a942412a13dd8dcdc007f"
 							}
 						},
 						"tier": "free"
@@ -5094,7 +5094,7 @@
 				"datasets": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c918"
+							"$oid": "6b2a942518171e65217eebd6"
 						},
 						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
 						"__v": {
@@ -5149,7 +5149,7 @@
 				"solutions": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c938"
+							"$oid": "6b2a942518171e65217eebde"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -5167,7 +5167,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c939"
+							"$oid": "6b2a942518171e65217eebdf"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -5197,7 +5197,7 @@
 				"captchas": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c930"
+							"$oid": "6b2a942518171e65217eebd8"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -5254,7 +5254,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.9812876221366886"
+							"$numberDouble": "0.10033072563998602"
 						},
 						"salt": "0x01010101010101010101010101010101",
 						"solved": true,
@@ -5262,7 +5262,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c933"
+							"$oid": "6b2a942518171e65217eebd9"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -5319,7 +5319,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.8878241781076098"
+							"$numberDouble": "0.00048112714237125154"
 						},
 						"salt": "0x02020202020202020202020202020202",
 						"solved": true,
@@ -5327,7 +5327,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c934"
+							"$oid": "6b2a942518171e65217eebda"
 						},
 						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
 						"__v": {
@@ -5384,7 +5384,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.7023433054292895"
+							"$numberDouble": "0.23137225329261313"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -5392,7 +5392,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c935"
+							"$oid": "6b2a942518171e65217eebdb"
 						},
 						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
 						"__v": {
@@ -5449,7 +5449,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.22437136338881136"
+							"$numberDouble": "0.7015193145242136"
 						},
 						"salt": "0x05050505050505050505050505050505",
 						"solved": false,
@@ -5457,7 +5457,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c936"
+							"$oid": "6b2a942518171e65217eebdc"
 						},
 						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
 						"__v": {
@@ -5514,7 +5514,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.4627566322666409"
+							"$numberDouble": "0.5518754748227447"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -5524,7 +5524,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -5601,13 +5601,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -5682,13 +5682,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -5700,7 +5700,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -5711,7 +5711,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -5791,14 +5791,14 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c7d6"
+							"$oid": "6b2a942518171e65217eeaa4"
 						},
 						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
 						"__v": {
@@ -5879,7 +5879,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10569"
+								"$oid": "6b2a942412a13dd8dcdc007f"
 							}
 						},
 						"tier": "free"
@@ -5888,7 +5888,7 @@
 				"datasets": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c918"
+							"$oid": "6b2a942518171e65217eebd6"
 						},
 						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
 						"__v": {
@@ -5943,7 +5943,7 @@
 				"solutions": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c938"
+							"$oid": "6b2a942518171e65217eebde"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -5961,7 +5961,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c939"
+							"$oid": "6b2a942518171e65217eebdf"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -5989,7 +5989,7 @@
 				"captchas": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c930"
+							"$oid": "6b2a942518171e65217eebd8"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -6046,7 +6046,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.9812876221366886"
+							"$numberDouble": "0.10033072563998602"
 						},
 						"salt": "0x01010101010101010101010101010101",
 						"solved": true,
@@ -6054,7 +6054,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c933"
+							"$oid": "6b2a942518171e65217eebd9"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -6111,7 +6111,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.8878241781076098"
+							"$numberDouble": "0.00048112714237125154"
 						},
 						"salt": "0x02020202020202020202020202020202",
 						"solved": true,
@@ -6119,7 +6119,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c934"
+							"$oid": "6b2a942518171e65217eebda"
 						},
 						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
 						"__v": {
@@ -6176,7 +6176,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.7023433054292895"
+							"$numberDouble": "0.23137225329261313"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -6184,7 +6184,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c935"
+							"$oid": "6b2a942518171e65217eebdb"
 						},
 						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
 						"__v": {
@@ -6241,7 +6241,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.22437136338881136"
+							"$numberDouble": "0.7015193145242136"
 						},
 						"salt": "0x05050505050505050505050505050505",
 						"solved": false,
@@ -6249,7 +6249,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c936"
+							"$oid": "6b2a942518171e65217eebdc"
 						},
 						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
 						"__v": {
@@ -6306,7 +6306,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.4627566322666409"
+							"$numberDouble": "0.5518754748227447"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -6316,7 +6316,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -6393,13 +6393,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -6474,13 +6474,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -6492,7 +6492,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -6503,7 +6503,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -6583,14 +6583,14 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c7d6"
+							"$oid": "6b2a942518171e65217eeaa4"
 						},
 						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
 						"__v": {
@@ -6671,7 +6671,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10569"
+								"$oid": "6b2a942412a13dd8dcdc007f"
 							}
 						},
 						"tier": "free"
@@ -6680,7 +6680,7 @@
 				"datasets": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c918"
+							"$oid": "6b2a942518171e65217eebd6"
 						},
 						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
 						"__v": {
@@ -6735,7 +6735,7 @@
 				"solutions": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c938"
+							"$oid": "6b2a942518171e65217eebde"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -6753,7 +6753,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c939"
+							"$oid": "6b2a942518171e65217eebdf"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -6781,7 +6781,7 @@
 				"captchas": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c930"
+							"$oid": "6b2a942518171e65217eebd8"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -6838,7 +6838,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.9812876221366886"
+							"$numberDouble": "0.10033072563998602"
 						},
 						"salt": "0x01010101010101010101010101010101",
 						"solved": true,
@@ -6846,7 +6846,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c933"
+							"$oid": "6b2a942518171e65217eebd9"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -6903,7 +6903,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.8878241781076098"
+							"$numberDouble": "0.00048112714237125154"
 						},
 						"salt": "0x02020202020202020202020202020202",
 						"solved": true,
@@ -6911,7 +6911,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c934"
+							"$oid": "6b2a942518171e65217eebda"
 						},
 						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
 						"__v": {
@@ -6968,7 +6968,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.7023433054292895"
+							"$numberDouble": "0.23137225329261313"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -6976,7 +6976,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c935"
+							"$oid": "6b2a942518171e65217eebdb"
 						},
 						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
 						"__v": {
@@ -7033,7 +7033,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.22437136338881136"
+							"$numberDouble": "0.7015193145242136"
 						},
 						"salt": "0x05050505050505050505050505050505",
 						"solved": false,
@@ -7041,7 +7041,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c936"
+							"$oid": "6b2a942518171e65217eebdc"
 						},
 						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
 						"__v": {
@@ -7098,7 +7098,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.4627566322666409"
+							"$numberDouble": "0.5518754748227447"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -7108,7 +7108,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -7185,13 +7185,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -7266,13 +7266,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -7284,7 +7284,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -7295,7 +7295,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -7375,14 +7375,14 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c7d6"
+							"$oid": "6b2a942518171e65217eeaa4"
 						},
 						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
 						"__v": {
@@ -7463,7 +7463,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10569"
+								"$oid": "6b2a942412a13dd8dcdc007f"
 							}
 						},
 						"tier": "free"
@@ -7472,7 +7472,7 @@
 				"datasets": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c918"
+							"$oid": "6b2a942518171e65217eebd6"
 						},
 						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
 						"__v": {
@@ -7527,7 +7527,7 @@
 				"solutions": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c938"
+							"$oid": "6b2a942518171e65217eebde"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -7545,7 +7545,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c939"
+							"$oid": "6b2a942518171e65217eebdf"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -7573,7 +7573,7 @@
 				"captchas": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c930"
+							"$oid": "6b2a942518171e65217eebd8"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -7630,7 +7630,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.9812876221366886"
+							"$numberDouble": "0.10033072563998602"
 						},
 						"salt": "0x01010101010101010101010101010101",
 						"solved": true,
@@ -7638,7 +7638,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c933"
+							"$oid": "6b2a942518171e65217eebd9"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -7695,7 +7695,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.8878241781076098"
+							"$numberDouble": "0.00048112714237125154"
 						},
 						"salt": "0x02020202020202020202020202020202",
 						"solved": true,
@@ -7703,7 +7703,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c934"
+							"$oid": "6b2a942518171e65217eebda"
 						},
 						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
 						"__v": {
@@ -7760,7 +7760,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.7023433054292895"
+							"$numberDouble": "0.23137225329261313"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -7768,7 +7768,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c935"
+							"$oid": "6b2a942518171e65217eebdb"
 						},
 						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
 						"__v": {
@@ -7825,7 +7825,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.22437136338881136"
+							"$numberDouble": "0.7015193145242136"
 						},
 						"salt": "0x05050505050505050505050505050505",
 						"solved": false,
@@ -7833,7 +7833,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c936"
+							"$oid": "6b2a942518171e65217eebdc"
 						},
 						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
 						"__v": {
@@ -7890,7 +7890,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.4627566322666409"
+							"$numberDouble": "0.5518754748227447"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -7900,7 +7900,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -7977,13 +7977,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -8058,13 +8058,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -8076,7 +8076,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -8087,7 +8087,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -8167,14 +8167,14 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c7d6"
+							"$oid": "6b2a942518171e65217eeaa4"
 						},
 						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
 						"__v": {
@@ -8255,7 +8255,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10569"
+								"$oid": "6b2a942412a13dd8dcdc007f"
 							}
 						},
 						"tier": "free"
@@ -8264,7 +8264,7 @@
 				"datasets": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c918"
+							"$oid": "6b2a942518171e65217eebd6"
 						},
 						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
 						"__v": {
@@ -8319,7 +8319,7 @@
 				"solutions": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c938"
+							"$oid": "6b2a942518171e65217eebde"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -8337,7 +8337,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c939"
+							"$oid": "6b2a942518171e65217eebdf"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -8380,7 +8380,7 @@
 				"captchas": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c930"
+							"$oid": "6b2a942518171e65217eebd8"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -8437,7 +8437,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.9812876221366886"
+							"$numberDouble": "0.10033072563998602"
 						},
 						"salt": "0x01010101010101010101010101010101",
 						"solved": true,
@@ -8445,7 +8445,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c933"
+							"$oid": "6b2a942518171e65217eebd9"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -8502,7 +8502,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.8878241781076098"
+							"$numberDouble": "0.00048112714237125154"
 						},
 						"salt": "0x02020202020202020202020202020202",
 						"solved": true,
@@ -8510,7 +8510,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c934"
+							"$oid": "6b2a942518171e65217eebda"
 						},
 						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
 						"__v": {
@@ -8567,7 +8567,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.7023433054292895"
+							"$numberDouble": "0.23137225329261313"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -8575,7 +8575,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c935"
+							"$oid": "6b2a942518171e65217eebdb"
 						},
 						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
 						"__v": {
@@ -8632,7 +8632,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.22437136338881136"
+							"$numberDouble": "0.7015193145242136"
 						},
 						"salt": "0x05050505050505050505050505050505",
 						"solved": false,
@@ -8640,7 +8640,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c936"
+							"$oid": "6b2a942518171e65217eebdc"
 						},
 						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
 						"__v": {
@@ -8697,7 +8697,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.4627566322666409"
+							"$numberDouble": "0.5518754748227447"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -8707,7 +8707,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -8784,13 +8784,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -8865,13 +8865,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -8883,7 +8883,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -8894,7 +8894,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -8974,14 +8974,14 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c7d6"
+							"$oid": "6b2a942518171e65217eeaa4"
 						},
 						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
 						"__v": {
@@ -9062,7 +9062,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10569"
+								"$oid": "6b2a942412a13dd8dcdc007f"
 							}
 						},
 						"tier": "free"
@@ -9071,7 +9071,7 @@
 				"datasets": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c918"
+							"$oid": "6b2a942518171e65217eebd6"
 						},
 						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
 						"__v": {
@@ -9126,7 +9126,7 @@
 				"solutions": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c938"
+							"$oid": "6b2a942518171e65217eebde"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -9144,7 +9144,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c939"
+							"$oid": "6b2a942518171e65217eebdf"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -9210,7 +9210,7 @@
 				"captchas": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c930"
+							"$oid": "6b2a942518171e65217eebd8"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -9267,7 +9267,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.9812876221366886"
+							"$numberDouble": "0.10033072563998602"
 						},
 						"salt": "0x01010101010101010101010101010101",
 						"solved": true,
@@ -9275,7 +9275,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c933"
+							"$oid": "6b2a942518171e65217eebd9"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -9332,7 +9332,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.8878241781076098"
+							"$numberDouble": "0.00048112714237125154"
 						},
 						"salt": "0x02020202020202020202020202020202",
 						"solved": true,
@@ -9340,7 +9340,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c934"
+							"$oid": "6b2a942518171e65217eebda"
 						},
 						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
 						"__v": {
@@ -9397,7 +9397,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.7023433054292895"
+							"$numberDouble": "0.23137225329261313"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -9405,7 +9405,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c935"
+							"$oid": "6b2a942518171e65217eebdb"
 						},
 						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
 						"__v": {
@@ -9462,7 +9462,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.22437136338881136"
+							"$numberDouble": "0.7015193145242136"
 						},
 						"salt": "0x05050505050505050505050505050505",
 						"solved": false,
@@ -9470,7 +9470,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c936"
+							"$oid": "6b2a942518171e65217eebdc"
 						},
 						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
 						"__v": {
@@ -9527,7 +9527,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.4627566322666409"
+							"$numberDouble": "0.5518754748227447"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -9537,7 +9537,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -9614,13 +9614,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -9695,13 +9695,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -9713,7 +9713,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -9724,7 +9724,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -9804,14 +9804,14 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c7d6"
+							"$oid": "6b2a942518171e65217eeaa4"
 						},
 						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
 						"__v": {
@@ -9892,7 +9892,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10569"
+								"$oid": "6b2a942412a13dd8dcdc007f"
 							}
 						},
 						"tier": "free"
@@ -9901,7 +9901,7 @@
 				"datasets": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c918"
+							"$oid": "6b2a942518171e65217eebd6"
 						},
 						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
 						"__v": {
@@ -9956,7 +9956,7 @@
 				"solutions": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c938"
+							"$oid": "6b2a942518171e65217eebde"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -9974,7 +9974,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c939"
+							"$oid": "6b2a942518171e65217eebdf"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -10029,7 +10029,7 @@
 				"captchas": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c930"
+							"$oid": "6b2a942518171e65217eebd8"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -10086,7 +10086,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.9812876221366886"
+							"$numberDouble": "0.10033072563998602"
 						},
 						"salt": "0x01010101010101010101010101010101",
 						"solved": true,
@@ -10094,7 +10094,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c933"
+							"$oid": "6b2a942518171e65217eebd9"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -10151,7 +10151,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.8878241781076098"
+							"$numberDouble": "0.00048112714237125154"
 						},
 						"salt": "0x02020202020202020202020202020202",
 						"solved": true,
@@ -10159,7 +10159,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c934"
+							"$oid": "6b2a942518171e65217eebda"
 						},
 						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
 						"__v": {
@@ -10216,7 +10216,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.7023433054292895"
+							"$numberDouble": "0.23137225329261313"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -10224,7 +10224,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c935"
+							"$oid": "6b2a942518171e65217eebdb"
 						},
 						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
 						"__v": {
@@ -10281,7 +10281,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.22437136338881136"
+							"$numberDouble": "0.7015193145242136"
 						},
 						"salt": "0x05050505050505050505050505050505",
 						"solved": false,
@@ -10289,7 +10289,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c936"
+							"$oid": "6b2a942518171e65217eebdc"
 						},
 						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
 						"__v": {
@@ -10346,7 +10346,7 @@
 							}
 						],
 						"randomKey": {
-							"$numberDouble": "0.4627566322666409"
+							"$numberDouble": "0.5518754748227447"
 						},
 						"salt": "0x03030303030303030303030303030303",
 						"solved": false,
@@ -10356,7 +10356,7 @@
 				"clients": [
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10561"
+							"$oid": "6b2a942312a13dd8dcdc0077"
 						},
 						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
 						"tier": "free",
@@ -10433,13 +10433,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10567"
+								"$oid": "6b2a942412a13dd8dcdc007d"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10562"
+							"$oid": "6b2a942312a13dd8dcdc0078"
 						},
 						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
 						"tier": "enterprise",
@@ -10514,13 +10514,13 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10568"
+								"$oid": "6b2a942412a13dd8dcdc007e"
 							}
 						}
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10563"
+							"$oid": "6b2a942312a13dd8dcdc0079"
 						},
 						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 						"tier": "free",
@@ -10532,7 +10532,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768e42eda8d0d3d10564"
+							"$oid": "6b2a942312a13dd8dcdc007a"
 						},
 						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 						"tier": "enterprise",
@@ -10543,7 +10543,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768ed8ceb3646a33c50a"
+							"$oid": "6b2a942418171e65217ee7c0"
 						},
 						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
 						"__v": {
@@ -10623,14 +10623,14 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768e42eda8d0d3d10566"
+								"$oid": "6b2a942412a13dd8dcdc007c"
 							}
 						},
 						"tier": "professional"
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c7d6"
+							"$oid": "6b2a942518171e65217eeaa4"
 						},
 						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
 						"__v": {
@@ -10711,7 +10711,7 @@
 								"encodingType": "morse"
 							},
 							"_id": {
-								"$oid": "6b2a768f42eda8d0d3d10569"
+								"$oid": "6b2a942412a13dd8dcdc007f"
 							}
 						},
 						"tier": "free"
@@ -10720,7 +10720,7 @@
 				"datasets": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c918"
+							"$oid": "6b2a942518171e65217eebd6"
 						},
 						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
 						"__v": {
@@ -10775,7 +10775,7 @@
 				"solutions": [
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c938"
+							"$oid": "6b2a942518171e65217eebde"
 						},
 						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
 						"__v": {
@@ -10793,7 +10793,7 @@
 					},
 					{
 						"_id": {
-							"$oid": "6b2a768fd8ceb3646a33c939"
+							"$oid": "6b2a942518171e65217eebdf"
 						},
 						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
 						"__v": {
@@ -10808,6 +10808,3303 @@
 							"0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
 							"0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f"
 						]
+					}
+				]
+			},
+			"sent": []
+		},
+		{
+			"line": [
+				"spam_email_domain_set",
+				"--domain",
+				" Spam.Example ",
+				"--kind",
+				"block"
+			],
+			"after": {
+				"captchas": [
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebd8"
+						},
+						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x77ba6bdfedc563a34580c8b9cbcdec64608fda0ebf93649797af751d91b8e7a2",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.10033072563998602"
+						},
+						"salt": "0x01010101010101010101010101010101",
+						"solved": true,
+						"target": "bus"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebd9"
+						},
+						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x0460173e77b2280224c8bc409cfdfcae8f77314e535a52db38258fafeb7e4670",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.00048112714237125154"
+						},
+						"salt": "0x02020202020202020202020202020202",
+						"solved": true,
+						"target": "train"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebda"
+						},
+						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x733280d7fe969132786cae78e7414d4f400dd489da2b75739a74288ca8b16b52",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.23137225329261313"
+						},
+						"salt": "0x03030303030303030303030303030303",
+						"solved": false,
+						"target": "car"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebdb"
+						},
+						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x5073c70e3c1a89f69b00bd32c06857dbd045d345c2c2be7970c12bba8edaff82",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.7015193145242136"
+						},
+						"salt": "0x05050505050505050505050505050505",
+						"solved": false,
+						"target": "plane"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebdc"
+						},
+						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x5d07c582890d4a90b021e2c77b5a8341ec65e5ce31e8b59670b9378ed33a7f31",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x0138ab8b1951c2b36284f6abacfc40cc3ec8280adc38462cc5f6b852e17ffe59",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_5.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x42f21fc48111aa49236db34cc4c98571dfb145f146a5672640b9c5568edb77c1",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_24.png",
+								"type": "image"
+							},
+							{
+								"hash": "0xef306d5ae594772d9d5bb0729ff7f9ecdff016c21cd07ea9008856b16698dd06",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_27.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x7291367a7273dcdd07506634f19679679f4c2b3cfb25e3b662c74a4c75ab2d41",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_28.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x0b1539673d659a02a13782745ca98bbb2fed8c95f04621b0aa86e464e4b6773f",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_22.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x5fddbc30f4ac4edd73ac4242f183a2dab7da1bb8e5de3ea483611022319080cd",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_32.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x777ec78a400afa334f16d283803461cbbf814601aea9755b8350683567208172",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_26.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x58dc1a9c15b6e6629179c4fe08c05f12b3be168094a14c8d941e3f973b4b67e0",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_44.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x2ee5bac3c390ebff1f400d4da87a877e3efa1054625bd03102596babd3021589",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_51.png",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.5518754748227447"
+						},
+						"salt": "0x03030303030303030303030303030303",
+						"solved": false,
+						"target": "horse"
+					}
+				],
+				"clients": [
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc0077"
+						},
+						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
+						"tier": "free",
+						"settings": {
+							"captchaType": "puzzle",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberInt": "0"
+								},
+								"frictionlessImageThreshold": {
+									"$numberInt": "1"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberInt": "1"
+							},
+							"imageThreshold": {
+								"$numberInt": "1"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "32"
+							},
+							"imageMinRounds": {
+								"$numberInt": "2"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [
+								"one.example"
+							],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007d"
+							}
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc0078"
+						},
+						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
+						"tier": "enterprise",
+						"settings": {
+							"captchaType": "image",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberDouble": "1e-7"
+								},
+								"frictionlessImageThreshold": {
+									"$numberInt": "3"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberDouble": "2.5"
+							},
+							"imageThreshold": {
+								"$numberInt": "1"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "32"
+							},
+							"imageMinRounds": {
+								"$numberInt": "2"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007e"
+							}
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc0079"
+						},
+						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+						"tier": "free",
+						"settings": {
+							"domains": [
+								"d.example"
+							]
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc007a"
+						},
+						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
+						"tier": "enterprise",
+						"settings": {
+							"domains": [],
+							"trafficFilter": {}
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942418171e65217ee7c0"
+						},
+						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"settings": {
+							"captchaType": "pow",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberDouble": "0.5"
+								},
+								"frictionlessImageThreshold": {
+									"$numberDouble": "0.9"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberInt": "4"
+							},
+							"imageThreshold": {
+								"$numberDouble": "0.8"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "10"
+							},
+							"imageMinRounds": {
+								"$numberInt": "3"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [
+								"a.example",
+								"b.example"
+							],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007c"
+							}
+						},
+						"tier": "professional"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eeaa4"
+						},
+						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"settings": {
+							"captchaType": "pow",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberDouble": "0.5"
+								},
+								"frictionlessImageThreshold": {
+									"$numberInt": "1"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberInt": "4"
+							},
+							"imageThreshold": {
+								"$numberDouble": "0.8"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "32"
+							},
+							"imageMinRounds": {
+								"$numberInt": "2"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [
+								"a.example",
+								"b.example",
+								"c.example"
+							],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007f"
+							}
+						},
+						"tier": "free"
+					}
+				],
+				"datasets": [
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebd6"
+						},
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"contentTree": [
+							[
+								"0x77ba6bdfedc563a34580c8b9cbcdec64608fda0ebf93649797af751d91b8e7a2",
+								"0x0460173e77b2280224c8bc409cfdfcae8f77314e535a52db38258fafeb7e4670",
+								"0x733280d7fe969132786cae78e7414d4f400dd489da2b75739a74288ca8b16b52",
+								"0x5073c70e3c1a89f69b00bd32c06857dbd045d345c2c2be7970c12bba8edaff82",
+								"0x5d07c582890d4a90b021e2c77b5a8341ec65e5ce31e8b59670b9378ed33a7f31"
+							],
+							[
+								"0xfd87321affde04a6ec7bf3144caf399fbbdf827cc5da78b0de40b7babbf3e2b5",
+								"0x0e14d3c1d5097c0de854beb33a0a092c88cba0fdb436169e0816146962ae1bc9",
+								"0x64c1b3e7842ee98b38db10f6f172925d5c461a255f10eaf7bebb8b03b4610749"
+							],
+							[
+								"0xf71e227b32c774aeb34913c3253e3a6ead8486ad3bfb3dfcea18c7b4073bca6d",
+								"0xc202e931049dd31d699753d3fd77b96f5068d156b7329503e33ccde422e908ae"
+							],
+							[
+								"0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295"
+							]
+						],
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"format": "SelectAll",
+						"solutionTree": [
+							[
+								"0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
+								"0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
+								"0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
+								"0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
+								"0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942"
+							],
+							[
+								"0x38054dca5f875ca7046b0e41c66268c63e51bd8aae96c9f28d3411c2663af043",
+								"0xa58a0a6498aaeb9ba024259617a6f2a7badaf4fe14de448c4af06564adb5a2f8",
+								"0xb6d68aa2f52bd7461b16a575b0f4ddfdcfecab8215c98ef2fd3be935a87d7857"
+							],
+							[
+								"0x1c09a1c1ffd9b6bffa21bc4e1bcf21d13bc890c68bb6ec0fc648903303e353b4",
+								"0x550d9388394b61d7891e7607d187359b27f1200c3dad91e402b502407b2516ce"
+							],
+							[
+								"0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14"
+							]
+						]
+					}
+				],
+				"solutions": [
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebde"
+						},
+						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x77ba6bdfedc563a34580c8b9cbcdec64608fda0ebf93649797af751d91b8e7a2",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"salt": "0x01010101010101010101010101010101",
+						"solution": [
+							"0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+							"0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+							"0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb"
+						]
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebdf"
+						},
+						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x0460173e77b2280224c8bc409cfdfcae8f77314e535a52db38258fafeb7e4670",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"salt": "0x02020202020202020202020202020202",
+						"solution": [
+							"0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+							"0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+							"0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f"
+						]
+					}
+				],
+				"spamemaildomains": [
+					{
+						"_id": {
+							"$oid": "6b2a942b18171e65217ef8ad"
+						},
+						"domain": "spam.example",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"firstSeenAt": {
+							"$date": {
+								"$numberLong": "1797952555519"
+							}
+						},
+						"manual": true
+					}
+				]
+			},
+			"sent": []
+		},
+		{
+			"line": [
+				"spam_email_domain_set",
+				"--domain",
+				"ours.example",
+				"--kind",
+				"allow"
+			],
+			"after": {
+				"captchas": [
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebd8"
+						},
+						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x77ba6bdfedc563a34580c8b9cbcdec64608fda0ebf93649797af751d91b8e7a2",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.10033072563998602"
+						},
+						"salt": "0x01010101010101010101010101010101",
+						"solved": true,
+						"target": "bus"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebd9"
+						},
+						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x0460173e77b2280224c8bc409cfdfcae8f77314e535a52db38258fafeb7e4670",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.00048112714237125154"
+						},
+						"salt": "0x02020202020202020202020202020202",
+						"solved": true,
+						"target": "train"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebda"
+						},
+						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x733280d7fe969132786cae78e7414d4f400dd489da2b75739a74288ca8b16b52",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.23137225329261313"
+						},
+						"salt": "0x03030303030303030303030303030303",
+						"solved": false,
+						"target": "car"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebdb"
+						},
+						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x5073c70e3c1a89f69b00bd32c06857dbd045d345c2c2be7970c12bba8edaff82",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.7015193145242136"
+						},
+						"salt": "0x05050505050505050505050505050505",
+						"solved": false,
+						"target": "plane"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebdc"
+						},
+						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x5d07c582890d4a90b021e2c77b5a8341ec65e5ce31e8b59670b9378ed33a7f31",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x0138ab8b1951c2b36284f6abacfc40cc3ec8280adc38462cc5f6b852e17ffe59",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_5.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x42f21fc48111aa49236db34cc4c98571dfb145f146a5672640b9c5568edb77c1",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_24.png",
+								"type": "image"
+							},
+							{
+								"hash": "0xef306d5ae594772d9d5bb0729ff7f9ecdff016c21cd07ea9008856b16698dd06",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_27.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x7291367a7273dcdd07506634f19679679f4c2b3cfb25e3b662c74a4c75ab2d41",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_28.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x0b1539673d659a02a13782745ca98bbb2fed8c95f04621b0aa86e464e4b6773f",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_22.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x5fddbc30f4ac4edd73ac4242f183a2dab7da1bb8e5de3ea483611022319080cd",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_32.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x777ec78a400afa334f16d283803461cbbf814601aea9755b8350683567208172",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_26.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x58dc1a9c15b6e6629179c4fe08c05f12b3be168094a14c8d941e3f973b4b67e0",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_44.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x2ee5bac3c390ebff1f400d4da87a877e3efa1054625bd03102596babd3021589",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_51.png",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.5518754748227447"
+						},
+						"salt": "0x03030303030303030303030303030303",
+						"solved": false,
+						"target": "horse"
+					}
+				],
+				"clients": [
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc0077"
+						},
+						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
+						"tier": "free",
+						"settings": {
+							"captchaType": "puzzle",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberInt": "0"
+								},
+								"frictionlessImageThreshold": {
+									"$numberInt": "1"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberInt": "1"
+							},
+							"imageThreshold": {
+								"$numberInt": "1"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "32"
+							},
+							"imageMinRounds": {
+								"$numberInt": "2"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [
+								"one.example"
+							],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007d"
+							}
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc0078"
+						},
+						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
+						"tier": "enterprise",
+						"settings": {
+							"captchaType": "image",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberDouble": "1e-7"
+								},
+								"frictionlessImageThreshold": {
+									"$numberInt": "3"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberDouble": "2.5"
+							},
+							"imageThreshold": {
+								"$numberInt": "1"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "32"
+							},
+							"imageMinRounds": {
+								"$numberInt": "2"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007e"
+							}
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc0079"
+						},
+						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+						"tier": "free",
+						"settings": {
+							"domains": [
+								"d.example"
+							]
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc007a"
+						},
+						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
+						"tier": "enterprise",
+						"settings": {
+							"domains": [],
+							"trafficFilter": {}
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942418171e65217ee7c0"
+						},
+						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"settings": {
+							"captchaType": "pow",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberDouble": "0.5"
+								},
+								"frictionlessImageThreshold": {
+									"$numberDouble": "0.9"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberInt": "4"
+							},
+							"imageThreshold": {
+								"$numberDouble": "0.8"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "10"
+							},
+							"imageMinRounds": {
+								"$numberInt": "3"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [
+								"a.example",
+								"b.example"
+							],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007c"
+							}
+						},
+						"tier": "professional"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eeaa4"
+						},
+						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"settings": {
+							"captchaType": "pow",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberDouble": "0.5"
+								},
+								"frictionlessImageThreshold": {
+									"$numberInt": "1"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberInt": "4"
+							},
+							"imageThreshold": {
+								"$numberDouble": "0.8"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "32"
+							},
+							"imageMinRounds": {
+								"$numberInt": "2"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [
+								"a.example",
+								"b.example",
+								"c.example"
+							],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007f"
+							}
+						},
+						"tier": "free"
+					}
+				],
+				"datasets": [
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebd6"
+						},
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"contentTree": [
+							[
+								"0x77ba6bdfedc563a34580c8b9cbcdec64608fda0ebf93649797af751d91b8e7a2",
+								"0x0460173e77b2280224c8bc409cfdfcae8f77314e535a52db38258fafeb7e4670",
+								"0x733280d7fe969132786cae78e7414d4f400dd489da2b75739a74288ca8b16b52",
+								"0x5073c70e3c1a89f69b00bd32c06857dbd045d345c2c2be7970c12bba8edaff82",
+								"0x5d07c582890d4a90b021e2c77b5a8341ec65e5ce31e8b59670b9378ed33a7f31"
+							],
+							[
+								"0xfd87321affde04a6ec7bf3144caf399fbbdf827cc5da78b0de40b7babbf3e2b5",
+								"0x0e14d3c1d5097c0de854beb33a0a092c88cba0fdb436169e0816146962ae1bc9",
+								"0x64c1b3e7842ee98b38db10f6f172925d5c461a255f10eaf7bebb8b03b4610749"
+							],
+							[
+								"0xf71e227b32c774aeb34913c3253e3a6ead8486ad3bfb3dfcea18c7b4073bca6d",
+								"0xc202e931049dd31d699753d3fd77b96f5068d156b7329503e33ccde422e908ae"
+							],
+							[
+								"0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295"
+							]
+						],
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"format": "SelectAll",
+						"solutionTree": [
+							[
+								"0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
+								"0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
+								"0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
+								"0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
+								"0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942"
+							],
+							[
+								"0x38054dca5f875ca7046b0e41c66268c63e51bd8aae96c9f28d3411c2663af043",
+								"0xa58a0a6498aaeb9ba024259617a6f2a7badaf4fe14de448c4af06564adb5a2f8",
+								"0xb6d68aa2f52bd7461b16a575b0f4ddfdcfecab8215c98ef2fd3be935a87d7857"
+							],
+							[
+								"0x1c09a1c1ffd9b6bffa21bc4e1bcf21d13bc890c68bb6ec0fc648903303e353b4",
+								"0x550d9388394b61d7891e7607d187359b27f1200c3dad91e402b502407b2516ce"
+							],
+							[
+								"0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14"
+							]
+						]
+					}
+				],
+				"solutions": [
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebde"
+						},
+						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x77ba6bdfedc563a34580c8b9cbcdec64608fda0ebf93649797af751d91b8e7a2",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"salt": "0x01010101010101010101010101010101",
+						"solution": [
+							"0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+							"0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+							"0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb"
+						]
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebdf"
+						},
+						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x0460173e77b2280224c8bc409cfdfcae8f77314e535a52db38258fafeb7e4670",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"salt": "0x02020202020202020202020202020202",
+						"solution": [
+							"0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+							"0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+							"0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f"
+						]
+					}
+				],
+				"spamemaildomains": [
+					{
+						"_id": {
+							"$oid": "6b2a942b18171e65217ef8ad"
+						},
+						"domain": "spam.example",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"firstSeenAt": {
+							"$date": {
+								"$numberLong": "1797952555519"
+							}
+						},
+						"manual": true
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942b18171e65217ef995"
+						},
+						"domain": "ours.example",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"allow": true,
+						"firstSeenAt": {
+							"$date": {
+								"$numberLong": "1797952555597"
+							}
+						}
+					}
+				]
+			},
+			"sent": []
+		},
+		{
+			"line": [
+				"spam_email_domain_set",
+				"--domain",
+				"spam.example",
+				"--kind",
+				"allow"
+			],
+			"after": {
+				"captchas": [
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebd8"
+						},
+						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x77ba6bdfedc563a34580c8b9cbcdec64608fda0ebf93649797af751d91b8e7a2",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.10033072563998602"
+						},
+						"salt": "0x01010101010101010101010101010101",
+						"solved": true,
+						"target": "bus"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebd9"
+						},
+						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x0460173e77b2280224c8bc409cfdfcae8f77314e535a52db38258fafeb7e4670",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.00048112714237125154"
+						},
+						"salt": "0x02020202020202020202020202020202",
+						"solved": true,
+						"target": "train"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebda"
+						},
+						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x733280d7fe969132786cae78e7414d4f400dd489da2b75739a74288ca8b16b52",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.23137225329261313"
+						},
+						"salt": "0x03030303030303030303030303030303",
+						"solved": false,
+						"target": "car"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebdb"
+						},
+						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x5073c70e3c1a89f69b00bd32c06857dbd045d345c2c2be7970c12bba8edaff82",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.7015193145242136"
+						},
+						"salt": "0x05050505050505050505050505050505",
+						"solved": false,
+						"target": "plane"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebdc"
+						},
+						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x5d07c582890d4a90b021e2c77b5a8341ec65e5ce31e8b59670b9378ed33a7f31",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x0138ab8b1951c2b36284f6abacfc40cc3ec8280adc38462cc5f6b852e17ffe59",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_5.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x42f21fc48111aa49236db34cc4c98571dfb145f146a5672640b9c5568edb77c1",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_24.png",
+								"type": "image"
+							},
+							{
+								"hash": "0xef306d5ae594772d9d5bb0729ff7f9ecdff016c21cd07ea9008856b16698dd06",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_27.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x7291367a7273dcdd07506634f19679679f4c2b3cfb25e3b662c74a4c75ab2d41",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_28.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x0b1539673d659a02a13782745ca98bbb2fed8c95f04621b0aa86e464e4b6773f",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_22.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x5fddbc30f4ac4edd73ac4242f183a2dab7da1bb8e5de3ea483611022319080cd",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_32.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x777ec78a400afa334f16d283803461cbbf814601aea9755b8350683567208172",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_26.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x58dc1a9c15b6e6629179c4fe08c05f12b3be168094a14c8d941e3f973b4b67e0",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_44.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x2ee5bac3c390ebff1f400d4da87a877e3efa1054625bd03102596babd3021589",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_51.png",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.5518754748227447"
+						},
+						"salt": "0x03030303030303030303030303030303",
+						"solved": false,
+						"target": "horse"
+					}
+				],
+				"clients": [
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc0077"
+						},
+						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
+						"tier": "free",
+						"settings": {
+							"captchaType": "puzzle",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberInt": "0"
+								},
+								"frictionlessImageThreshold": {
+									"$numberInt": "1"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberInt": "1"
+							},
+							"imageThreshold": {
+								"$numberInt": "1"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "32"
+							},
+							"imageMinRounds": {
+								"$numberInt": "2"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [
+								"one.example"
+							],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007d"
+							}
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc0078"
+						},
+						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
+						"tier": "enterprise",
+						"settings": {
+							"captchaType": "image",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberDouble": "1e-7"
+								},
+								"frictionlessImageThreshold": {
+									"$numberInt": "3"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberDouble": "2.5"
+							},
+							"imageThreshold": {
+								"$numberInt": "1"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "32"
+							},
+							"imageMinRounds": {
+								"$numberInt": "2"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007e"
+							}
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc0079"
+						},
+						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+						"tier": "free",
+						"settings": {
+							"domains": [
+								"d.example"
+							]
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc007a"
+						},
+						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
+						"tier": "enterprise",
+						"settings": {
+							"domains": [],
+							"trafficFilter": {}
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942418171e65217ee7c0"
+						},
+						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"settings": {
+							"captchaType": "pow",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberDouble": "0.5"
+								},
+								"frictionlessImageThreshold": {
+									"$numberDouble": "0.9"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberInt": "4"
+							},
+							"imageThreshold": {
+								"$numberDouble": "0.8"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "10"
+							},
+							"imageMinRounds": {
+								"$numberInt": "3"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [
+								"a.example",
+								"b.example"
+							],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007c"
+							}
+						},
+						"tier": "professional"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eeaa4"
+						},
+						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"settings": {
+							"captchaType": "pow",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberDouble": "0.5"
+								},
+								"frictionlessImageThreshold": {
+									"$numberInt": "1"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberInt": "4"
+							},
+							"imageThreshold": {
+								"$numberDouble": "0.8"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "32"
+							},
+							"imageMinRounds": {
+								"$numberInt": "2"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [
+								"a.example",
+								"b.example",
+								"c.example"
+							],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007f"
+							}
+						},
+						"tier": "free"
+					}
+				],
+				"datasets": [
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebd6"
+						},
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"contentTree": [
+							[
+								"0x77ba6bdfedc563a34580c8b9cbcdec64608fda0ebf93649797af751d91b8e7a2",
+								"0x0460173e77b2280224c8bc409cfdfcae8f77314e535a52db38258fafeb7e4670",
+								"0x733280d7fe969132786cae78e7414d4f400dd489da2b75739a74288ca8b16b52",
+								"0x5073c70e3c1a89f69b00bd32c06857dbd045d345c2c2be7970c12bba8edaff82",
+								"0x5d07c582890d4a90b021e2c77b5a8341ec65e5ce31e8b59670b9378ed33a7f31"
+							],
+							[
+								"0xfd87321affde04a6ec7bf3144caf399fbbdf827cc5da78b0de40b7babbf3e2b5",
+								"0x0e14d3c1d5097c0de854beb33a0a092c88cba0fdb436169e0816146962ae1bc9",
+								"0x64c1b3e7842ee98b38db10f6f172925d5c461a255f10eaf7bebb8b03b4610749"
+							],
+							[
+								"0xf71e227b32c774aeb34913c3253e3a6ead8486ad3bfb3dfcea18c7b4073bca6d",
+								"0xc202e931049dd31d699753d3fd77b96f5068d156b7329503e33ccde422e908ae"
+							],
+							[
+								"0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295"
+							]
+						],
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"format": "SelectAll",
+						"solutionTree": [
+							[
+								"0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
+								"0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
+								"0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
+								"0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
+								"0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942"
+							],
+							[
+								"0x38054dca5f875ca7046b0e41c66268c63e51bd8aae96c9f28d3411c2663af043",
+								"0xa58a0a6498aaeb9ba024259617a6f2a7badaf4fe14de448c4af06564adb5a2f8",
+								"0xb6d68aa2f52bd7461b16a575b0f4ddfdcfecab8215c98ef2fd3be935a87d7857"
+							],
+							[
+								"0x1c09a1c1ffd9b6bffa21bc4e1bcf21d13bc890c68bb6ec0fc648903303e353b4",
+								"0x550d9388394b61d7891e7607d187359b27f1200c3dad91e402b502407b2516ce"
+							],
+							[
+								"0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14"
+							]
+						]
+					}
+				],
+				"solutions": [
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebde"
+						},
+						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x77ba6bdfedc563a34580c8b9cbcdec64608fda0ebf93649797af751d91b8e7a2",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"salt": "0x01010101010101010101010101010101",
+						"solution": [
+							"0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+							"0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+							"0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb"
+						]
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebdf"
+						},
+						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x0460173e77b2280224c8bc409cfdfcae8f77314e535a52db38258fafeb7e4670",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"salt": "0x02020202020202020202020202020202",
+						"solution": [
+							"0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+							"0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+							"0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f"
+						]
+					}
+				],
+				"spamemaildomains": [
+					{
+						"_id": {
+							"$oid": "6b2a942b18171e65217ef8ad"
+						},
+						"domain": "spam.example",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"firstSeenAt": {
+							"$date": {
+								"$numberLong": "1797952555519"
+							}
+						},
+						"allow": true
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942b18171e65217ef995"
+						},
+						"domain": "ours.example",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"allow": true,
+						"firstSeenAt": {
+							"$date": {
+								"$numberLong": "1797952555597"
+							}
+						}
+					}
+				]
+			},
+			"sent": []
+		},
+		{
+			"line": [
+				"spam_email_domain_set",
+				"--domain",
+				"ours.example",
+				"--kind",
+				"block"
+			],
+			"after": {
+				"captchas": [
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebd8"
+						},
+						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x77ba6bdfedc563a34580c8b9cbcdec64608fda0ebf93649797af751d91b8e7a2",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.10033072563998602"
+						},
+						"salt": "0x01010101010101010101010101010101",
+						"solved": true,
+						"target": "bus"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebd9"
+						},
+						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x0460173e77b2280224c8bc409cfdfcae8f77314e535a52db38258fafeb7e4670",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.00048112714237125154"
+						},
+						"salt": "0x02020202020202020202020202020202",
+						"solved": true,
+						"target": "train"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebda"
+						},
+						"captchaId": "0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x733280d7fe969132786cae78e7414d4f400dd489da2b75739a74288ca8b16b52",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.23137225329261313"
+						},
+						"salt": "0x03030303030303030303030303030303",
+						"solved": false,
+						"target": "car"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebdb"
+						},
+						"captchaId": "0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x5073c70e3c1a89f69b00bd32c06857dbd045d345c2c2be7970c12bba8edaff82",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.01.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.02.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.03.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.04.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x156390dcf3d60b0e6cff5c9d83b5309049fa8a06a44e948cffe469369940a838",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.05.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xd4ff6a66ca9b373061cd1dd0477cf598779a73bc7f048eb12b3b8631ea151d7d",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.06.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0xcbcb4ad03e1309f009f78ca0b71125916b5ee8eb8cb53d174f32e58fd3b3dbcd",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.07.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.08.jpeg",
+								"type": "image"
+							},
+							{
+								"hash": "0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+								"data": "https://prosopo.github.io/demo-datasets/img/01.09.jpeg",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.7015193145242136"
+						},
+						"salt": "0x05050505050505050505050505050505",
+						"solved": false,
+						"target": "plane"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebdc"
+						},
+						"captchaId": "0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x5d07c582890d4a90b021e2c77b5a8341ec65e5ce31e8b59670b9378ed33a7f31",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"items": [
+							{
+								"hash": "0x0138ab8b1951c2b36284f6abacfc40cc3ec8280adc38462cc5f6b852e17ffe59",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_5.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x42f21fc48111aa49236db34cc4c98571dfb145f146a5672640b9c5568edb77c1",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_24.png",
+								"type": "image"
+							},
+							{
+								"hash": "0xef306d5ae594772d9d5bb0729ff7f9ecdff016c21cd07ea9008856b16698dd06",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_27.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x7291367a7273dcdd07506634f19679679f4c2b3cfb25e3b662c74a4c75ab2d41",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_28.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x0b1539673d659a02a13782745ca98bbb2fed8c95f04621b0aa86e464e4b6773f",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_22.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x5fddbc30f4ac4edd73ac4242f183a2dab7da1bb8e5de3ea483611022319080cd",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_32.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x777ec78a400afa334f16d283803461cbbf814601aea9755b8350683567208172",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_26.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x58dc1a9c15b6e6629179c4fe08c05f12b3be168094a14c8d941e3f973b4b67e0",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_44.png",
+								"type": "image"
+							},
+							{
+								"hash": "0x2ee5bac3c390ebff1f400d4da87a877e3efa1054625bd03102596babd3021589",
+								"data": "https://prosopo.github.io/demo-datasets/img/test_image_png_51.png",
+								"type": "image"
+							}
+						],
+						"randomKey": {
+							"$numberDouble": "0.5518754748227447"
+						},
+						"salt": "0x03030303030303030303030303030303",
+						"solved": false,
+						"target": "horse"
+					}
+				],
+				"clients": [
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc0077"
+						},
+						"account": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
+						"tier": "free",
+						"settings": {
+							"captchaType": "puzzle",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberInt": "0"
+								},
+								"frictionlessImageThreshold": {
+									"$numberInt": "1"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberInt": "1"
+							},
+							"imageThreshold": {
+								"$numberInt": "1"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "32"
+							},
+							"imageMinRounds": {
+								"$numberInt": "2"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [
+								"one.example"
+							],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007d"
+							}
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc0078"
+						},
+						"account": "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw",
+						"tier": "enterprise",
+						"settings": {
+							"captchaType": "image",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberDouble": "1e-7"
+								},
+								"frictionlessImageThreshold": {
+									"$numberInt": "3"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberDouble": "2.5"
+							},
+							"imageThreshold": {
+								"$numberInt": "1"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "32"
+							},
+							"imageMinRounds": {
+								"$numberInt": "2"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007e"
+							}
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc0079"
+						},
+						"account": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+						"tier": "free",
+						"settings": {
+							"domains": [
+								"d.example"
+							]
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942312a13dd8dcdc007a"
+						},
+						"account": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
+						"tier": "enterprise",
+						"settings": {
+							"domains": [],
+							"trafficFilter": {}
+						}
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942418171e65217ee7c0"
+						},
+						"account": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"settings": {
+							"captchaType": "pow",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberDouble": "0.5"
+								},
+								"frictionlessImageThreshold": {
+									"$numberDouble": "0.9"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberInt": "4"
+							},
+							"imageThreshold": {
+								"$numberDouble": "0.8"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "10"
+							},
+							"imageMinRounds": {
+								"$numberInt": "3"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [
+								"a.example",
+								"b.example"
+							],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007c"
+							}
+						},
+						"tier": "professional"
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eeaa4"
+						},
+						"account": "5CK8D1sKNwF473wbuBP6NuhQfPaWUetNsWUNAAzVwTfxqjfr",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"settings": {
+							"captchaType": "pow",
+							"verifiedTimeout": {
+								"$numberInt": "60000"
+							},
+							"solutionTimeout": {
+								"$numberInt": "60000"
+							},
+							"frictionlessThreshold": {
+								"frictionlessPuzzleThreshold": {
+									"$numberDouble": "0.5"
+								},
+								"frictionlessImageThreshold": {
+									"$numberInt": "1"
+								}
+							},
+							"frictionlessTypes": {
+								"image": true,
+								"puzzle": true,
+								"iconOrder": true
+							},
+							"powDifficulty": {
+								"$numberInt": "4"
+							},
+							"imageThreshold": {
+								"$numberDouble": "0.8"
+							},
+							"imageMaxRounds": {
+								"$numberInt": "32"
+							},
+							"imageMinRounds": {
+								"$numberInt": "2"
+							},
+							"puzzleTolerance": {
+								"$numberInt": "15"
+							},
+							"iconOrderTolerance": {
+								"$numberDouble": "0.75"
+							},
+							"puzzleMaxDifficulty": {
+								"$numberInt": "3"
+							},
+							"domains": [
+								"a.example",
+								"b.example",
+								"c.example"
+							],
+							"disallowWebView": false,
+							"spamEmailDomainCheckEnabled": false,
+							"ipDetectorRiskWeight": {
+								"$numberInt": "0"
+							},
+							"spamFilter": {
+								"emailRules": {
+									"enabled": false,
+									"normaliseGmail": false,
+									"useDefaultPatterns": false,
+									"customRegexBlocklist": []
+								},
+								"enabled": false
+							},
+							"trafficFilter": {
+								"reputationScoreThreshold": {
+									"$numberDouble": "0.98"
+								},
+								"datacenterNameAllowlist": [],
+								"datacenterNameDenylist": [],
+								"skipExtrasOnValidDnsPath": true
+							},
+							"storeMetadata": false,
+							"honeypot": {
+								"enabled": false,
+								"encodingType": "morse"
+							},
+							"_id": {
+								"$oid": "6b2a942412a13dd8dcdc007f"
+							}
+						},
+						"tier": "free"
+					}
+				],
+				"datasets": [
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebd6"
+						},
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"contentTree": [
+							[
+								"0x77ba6bdfedc563a34580c8b9cbcdec64608fda0ebf93649797af751d91b8e7a2",
+								"0x0460173e77b2280224c8bc409cfdfcae8f77314e535a52db38258fafeb7e4670",
+								"0x733280d7fe969132786cae78e7414d4f400dd489da2b75739a74288ca8b16b52",
+								"0x5073c70e3c1a89f69b00bd32c06857dbd045d345c2c2be7970c12bba8edaff82",
+								"0x5d07c582890d4a90b021e2c77b5a8341ec65e5ce31e8b59670b9378ed33a7f31"
+							],
+							[
+								"0xfd87321affde04a6ec7bf3144caf399fbbdf827cc5da78b0de40b7babbf3e2b5",
+								"0x0e14d3c1d5097c0de854beb33a0a092c88cba0fdb436169e0816146962ae1bc9",
+								"0x64c1b3e7842ee98b38db10f6f172925d5c461a255f10eaf7bebb8b03b4610749"
+							],
+							[
+								"0xf71e227b32c774aeb34913c3253e3a6ead8486ad3bfb3dfcea18c7b4073bca6d",
+								"0xc202e931049dd31d699753d3fd77b96f5068d156b7329503e33ccde422e908ae"
+							],
+							[
+								"0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295"
+							]
+						],
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"format": "SelectAll",
+						"solutionTree": [
+							[
+								"0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
+								"0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
+								"0xe8b23c8c586d8690ca041f08e3b095d42f4bae64889d9ec02ad8567ac14a0b3f",
+								"0x5c8820e4c8553eb791818127dafa407a2c1fbf86ad864753713d798d5898ffc3",
+								"0x5364b343ad8d01930e803d38e8f8281997bf7febac8624b6d85fe36dc0cb3942"
+							],
+							[
+								"0x38054dca5f875ca7046b0e41c66268c63e51bd8aae96c9f28d3411c2663af043",
+								"0xa58a0a6498aaeb9ba024259617a6f2a7badaf4fe14de448c4af06564adb5a2f8",
+								"0xb6d68aa2f52bd7461b16a575b0f4ddfdcfecab8215c98ef2fd3be935a87d7857"
+							],
+							[
+								"0x1c09a1c1ffd9b6bffa21bc4e1bcf21d13bc890c68bb6ec0fc648903303e353b4",
+								"0x550d9388394b61d7891e7607d187359b27f1200c3dad91e402b502407b2516ce"
+							],
+							[
+								"0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14"
+							]
+						]
+					}
+				],
+				"solutions": [
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebde"
+						},
+						"captchaId": "0xf96f89b2792512ec092ead208301f55ba18023ab7e02bec26c32fe888277cc45",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x77ba6bdfedc563a34580c8b9cbcdec64608fda0ebf93649797af751d91b8e7a2",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"salt": "0x01010101010101010101010101010101",
+						"solution": [
+							"0x369734d30701d97ded13c95b34bcd81fc63160fce136ae0c2eb7a2457b5b96c5",
+							"0x3be8ae584fa11426b8eeac21c87e9f2ab751ab380ec9298b7cd7aed713007ca8",
+							"0x967a0107da9f2b1658fea482111dcae32b1bc544da0ee5a3797d758937872ceb"
+						]
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942518171e65217eebdf"
+						},
+						"captchaId": "0x5d417991939a866abddffec672850be406e31985221914e9b3bbb4eeed57d13b",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"captchaContentId": "0x0460173e77b2280224c8bc409cfdfcae8f77314e535a52db38258fafeb7e4670",
+						"datasetContentId": "0xab1e371cfb8c766ed8423629b57f4c16e2039f76e39eaea3a5093e5f90bba295",
+						"datasetId": "0xd57902e7f59199c3baf8f5f0d4c2e46f5ad4e03b1ba25f0fc36ed91c53782a14",
+						"salt": "0x02020202020202020202020202020202",
+						"solution": [
+							"0x0e5279ccf0f0f956d510b15af0b7a2c2c99b6f28a565ea0d5a367c7dbf992495",
+							"0x5a9f32b7cb8b55a7ec138d21260df31a401ed4fbaa67550ede344e240bf277ee",
+							"0x7f4313a6d4240e206d7c7f16d368ddf12d5f1d78296fd3de7e91df1d7739a35f"
+						]
+					}
+				],
+				"spamemaildomains": [
+					{
+						"_id": {
+							"$oid": "6b2a942b18171e65217ef8ad"
+						},
+						"domain": "spam.example",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"firstSeenAt": {
+							"$date": {
+								"$numberLong": "1797952555519"
+							}
+						},
+						"allow": true
+					},
+					{
+						"_id": {
+							"$oid": "6b2a942b18171e65217ef995"
+						},
+						"domain": "ours.example",
+						"__v": {
+							"$numberInt": "0"
+						},
+						"firstSeenAt": {
+							"$date": {
+								"$numberLong": "1797952555597"
+							}
+						},
+						"manual": true
 					}
 				]
 			},

@@ -109,7 +109,7 @@ where
             return Ok(Ok(None));
         };
         let mut followed: Option<(Session, String)> = None;
-        if let Some(peeked) = self.db.get_session_record_by_session_id(&escalation_id).await? {
+        if let Some(peeked) = self.db.get_session_record_by_session_id(&escalation_id).await.map_err(crate::legacy_bridge::legacy)? {
             self.logger.info(|| {
                 LogRecord::msg("Resolving origin sessionId to escalation").with_data(json!({
                     "account": client.account,
@@ -132,7 +132,7 @@ where
                 queue.invalidate_cached_session_escalation(origin).await;
                 return Ok(Err(ResultReason::IncorrectCaptchaType));
             }
-            if let Some(consumed) = self.db.check_and_remove_session(&escalation_id).await? {
+            if let Some(consumed) = self.db.check_and_remove_session(&escalation_id).await.map_err(crate::legacy_bridge::legacy)? {
                 followed = Some((consumed, escalation_id.clone()));
             }
         }
@@ -168,7 +168,7 @@ where
             self.invalidate(session_id, cached_hash.as_deref()).await;
 
             let mut consumed: Option<(Session, String)> =
-                self.db.check_and_remove_session(session_id).await?.map(|session| (session, session_id.to_string()));
+                self.db.check_and_remove_session(session_id).await.map_err(crate::legacy_bridge::legacy)?.map(|session| (session, session_id.to_string()));
             if consumed.is_none() {
                 match self.follow_escalation(client, session_id, requested).await? {
                     Ok(followed) => consumed = followed,

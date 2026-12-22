@@ -17,6 +17,7 @@
 
 use bson::{Bson, DateTime, Document};
 use prosopo_common::{ErrorClass, ErrorOptions, ErrorSource, ProsopoError};
+use prosopo_database::image::StorePendingImageCommitment;
 use prosopo_database::provider::ProviderDatabase;
 use prosopo_database::records::CompositeIpAddress;
 use prosopo_datasets::compute_pending_request_hash;
@@ -83,15 +84,15 @@ fn time_limit_ms(captcha: &Document) -> f64 {
 /// `getRandomCaptchasAndRequestHash`: the solved and unsolved captchas drawn from the dataset
 /// and shuffled together, a fresh salt, and the pending request stored with its deadline.
 pub async fn get_random_captchas_and_request_hash(db: &ProviderDatabase, pair: &KeyringPair, request: &ImageChallengeRequest<'_>) -> Result<ImageChallenge, ProsopoError> {
-    db.get_dataset_details(request.dataset_id).await?;
+    db.get_dataset_details(request.dataset_id).await.map_err(crate::legacy_bridge::legacy)?;
     let unsolved_count: usize = whole_count(request.unsolved_count);
     let solved_count: usize = whole_count(request.solved_count);
     if solved_count == 0 {
         return Err(ProsopoError::new(ErrorClass::Env, ErrorSource::key("CONFIG.INVALID_CAPTCHA_NUMBER"), ErrorOptions::default()));
     }
-    let mut captchas: Vec<Document> = db.get_random_captcha(true, request.dataset_id, Some(solved_count as f64)).await?;
+    let mut captchas: Vec<Document> = db.get_random_captcha(true, request.dataset_id, Some(solved_count as f64)).await.map_err(crate::legacy_bridge::legacy)?;
     if unsolved_count > 0 {
-        captchas.extend(db.get_random_captcha(false, request.dataset_id, Some(unsolved_count as f64)).await?);
+        captchas.extend(db.get_random_captcha(false, request.dataset_id, Some(unsolved_count as f64)).await.map_err(crate::legacy_bridge::legacy)?);
     }
     let source = db.source();
     shuffle(&mut captchas, || source.random());
@@ -105,8 +106,19 @@ pub async fn get_random_captchas_and_request_hash(db: &ProviderDatabase, pair: &
     let time_limit: f64 = captchas.iter().map(time_limit_ms).sum();
     let capped: f64 = time_limit.min(request.solution_timeout.unwrap_or(time_limit));
     let deadline: DateTime = DateTime::from_millis(now.timestamp_millis() + capped as i64);
-    db.store_pending_image_commitment(request.user, &request_hash, &salt, deadline, now, request.ip_address, request.threshold, request.session_id, request.ip_info)
-        .await?;
+    db.store_pending_image_commitment(&StorePendingImageCommitment {
+        user_account: request.user,
+        request_hash: &request_hash,
+        salt: &salt,
+        deadline_timestamp: deadline,
+        requested_at_timestamp: now,
+        ip_address: request.ip_address,
+        threshold: request.threshold,
+        session_id: request.session_id,
+        ip_info: request.ip_info,
+    })
+    .await
+    .map_err(crate::legacy_bridge::legacy)?;
     Ok(ImageChallenge { captchas, request_hash, timestamp: now.timestamp_millis(), signed_request_hash: u8a_to_hex(&signature) })
 }
 
@@ -171,6 +183,12 @@ pub enum ImageSolutionError {
     Plain(String),
 }
 
+impl From<prosopo_common::coded::Thrown> for ImageSolutionError {
+    fn from(error: prosopo_common::coded::Thrown) -> ImageSolutionError {
+        ImageSolutionError::Prosopo(crate::legacy_bridge::legacy(error))
+    }
+}
+
 impl From<ProsopoError> for ImageSolutionError {
     fn from(error: ProsopoError) -> ImageSolutionError {
         ImageSolutionError::Prosopo(error)
@@ -233,9 +251,14 @@ impl ImageSolutionServices<'_> {
         let stored_meta = crate::client_meta_data::to_stored_client_meta_data(submission.client_meta_data);
         let db = &self.services.db;
         let pending = db.get_pending_image_commitment(submission.request_hash).await?;
-        let decoded = self.detection.decode_submission_payloads(pending.session_id.as_deref(), submission.behavioral_data, submission.simd_readings).await;
+        let decoded = self.detection.decode_submission_payloads(pending.as_ref().and_then(|pending| pending.session_id.as_deref()), submission.behavioral_data, submission.simd_readings).await;
         let received_values: &[Value] = submission.captchas.as_array().map(Vec::as_slice).unwrap_or_default();
         let unverified_ids: Vec<String> = received_values.iter().map(|captcha| captcha.get("captchaId").and_then(Value::as_str).unwrap_or_default().to_string()).collect();
+        let Some(pending) = pending else {
+            self.logger.info(|| LogRecord::msg("No pending record found"));
+            self.logger.info(|| LogRecord::msg("Request hash not found"));
+            return Ok(response);
+        };
         if pending.deadline_timestamp < self.now {
             self.logger.info(|| LogRecord::msg("Deadline for responding to captcha has expired"));
             self.logger.info(|| LogRecord::msg("Request hash not found"));
@@ -351,6 +374,8 @@ impl ImageSolutionServices<'_> {
             label_reason: None,
             labelled_by: None,
             labelled_at: None,
+            input: None,
+            fingerprint_summary: None,
         };
         db.store_user_image_captcha_solution(&received, &commit).await?;
         let mut solutions: Vec<SolutionRecord> = Vec::new();

@@ -29,7 +29,7 @@ use axum::routing::post;
 use axum::Router;
 use base64::Engine;
 use bson::{Bson, Document};
-use prosopo_cli::{app_parts, get_config, provider_router, AppParts, Environment};
+use prosopo_cli::{app_parts_with, get_config, provider_router, AppParts, Environment};
 use prosopo_env::{Environment as BaseEnvironment, ProviderEnvironment};
 use prosopo_keyring::{get_pair, KeyringPair, Secret};
 use prosopo_util_crypto::jwt::JwtIssueOptions;
@@ -320,10 +320,9 @@ async fn live_app_with(
         env: Arc::new(move |name: &str| reader.get(name).cloned()),
         probe,
         version: "dev".to_string(),
-        decoder,
         seeds: seeds.unwrap_or_else(|| Arc::new(prosopo_provider::api::challenge::FreshSeeds)),
         dataset_id,
-        ..app_parts(env.clone())
+        ..app_parts_with(env.clone(), decoder)
     };
     (provider_router(parts).0, env)
 }
@@ -800,6 +799,7 @@ async fn list_server(port: u16, lists: Value) {
 #[ignore = "needs MongoDB and Redis Stack"]
 async fn scheduled_jobs_run_as_the_node_ones_do() {
     use prosopo_provider::tasks::schedulers::{check_if_task_is_running, get_client_list, store_commitments_external, update_spam_email_domains};
+    use prosopo_provider::tasks::spam_sync::UpdateSpamEmailDomainsOptions;
     use prosopo_types::client::ScheduledTaskNames;
     let _live = LIVE.lock().await;
     let vectors: Value = serde_json::from_str(include_str!("../../provider/rust/equivalence/schedulers-vectors.json")).expect("schedulers-vectors.json parses");
@@ -840,11 +840,18 @@ async fn scheduled_jobs_run_as_the_node_ones_do() {
     let cache_dir: String = std::env::temp_dir().join(format!("spam-cache-{}", uuid::Uuid::new_v4())).to_string_lossy().into_owned();
     let port: u64 = vectors["listPort"].as_u64().expect("a port");
     at("updateSpamEmailDomains");
-    let lists: Vec<String> = vec![format!("http://127.0.0.1:{port}/one.txt"), format!("http://127.0.0.1:{port}/two.txt")];
-    update_spam_email_domains(&db, &logger, &lists, &cache_dir).await.expect("updates");
+    let options = |blocklist_urls: Vec<String>| UpdateSpamEmailDomainsOptions {
+        blocklist_urls,
+        allowlist_urls: vec![format!("http://127.0.0.1:{port}/allow.txt")],
+        expiry_days: 14.0,
+        dry_run: false,
+        cache_dir: cache_dir.clone(),
+        now: None,
+    };
+    update_spam_email_domains(&db, &logger, &options(vec![format!("http://127.0.0.1:{port}/one.txt"), format!("http://127.0.0.1:{port}/two.txt")])).await.expect("updates");
     at("updateSpamEmailDomainsMissing");
-    let failure: Value = match update_spam_email_domains(&db, &logger, &[format!("http://127.0.0.1:{port}/missing.txt")], &cache_dir).await {
-        Ok(()) => Value::Null,
+    let failure: Value = match update_spam_email_domains(&db, &logger, &options(vec![format!("http://127.0.0.1:{port}/missing.txt")])).await {
+        Ok(_) => Value::Null,
         Err(error) => json!(error.message()),
     };
     if failure != vectors["failure"] {
@@ -1005,7 +1012,7 @@ async fn commands_run_as_the_node_ones_do() {
             let actual: Vec<Value> = after.get(name).and_then(Value::as_array).cloned().unwrap_or_default();
             let expected: Value = expected.get(name).cloned().unwrap_or_else(|| json!([]));
             let (expected, actual): (Value, Vec<Value>) = (doubles_as_values(&expected), actual.iter().map(doubles_as_values).collect());
-            failures.extend(compare_records(&expected, &actual, &["_id", "settings._id", "randomKey"]).into_iter().map(|failure| format!("{shown_line}\n  {name}: {failure}")));
+            failures.extend(compare_records(&expected, &actual, &["_id", "settings._id", "randomKey", "firstSeenAt"]).into_iter().map(|failure| format!("{shown_line}\n  {name}: {failure}")));
         }
         let received: Vec<Value> = sent.lock().expect("unpoisoned")[before..].to_vec();
         if Value::Array(received.clone()) != step["sent"] {

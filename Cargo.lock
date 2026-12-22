@@ -2718,6 +2718,7 @@ name = "prosopo-api"
 version = "6.0.0"
 dependencies = [
  "prosopo-types",
+ "prosopo-util",
  "reqwest",
  "serde",
  "serde_json",
@@ -3029,6 +3030,7 @@ dependencies = [
  "futures-util",
  "prosopo-common",
  "prosopo-types",
+ "prosopo-util",
  "prosopo-util-crypto",
  "reqwest",
  "serde",
@@ -3088,6 +3090,7 @@ dependencies = [
  "prosopo-common",
  "prosopo-database",
  "prosopo-datasets",
+ "prosopo-env",
  "prosopo-icon-order-assets",
  "prosopo-ipinfo",
  "prosopo-ja4",

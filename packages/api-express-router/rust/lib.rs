@@ -29,7 +29,9 @@ mod router;
 pub use adapter::{DefaultEndpointAdapter, EndpointAdapter};
 pub use auth::{auth_middleware, verify_signature, AdminKey, AuthMiddlewareOptions, AuthState};
 pub use context::{RequestBody, RequestI18n, RequestLog};
-pub use errors::{error_page, error_response, json_response, not_found, send_prosopo_error, weak_etag};
+pub use errors::{
+    error_page, handle_errors, handle_errors_site, json_response, log_unhandled_error, not_found, send_error_response, send_prosopo_error, weak_etag,
+};
 pub use i18n::i18n_middleware;
 pub use logging::{request_logger, request_logger_middleware, HEALTH_CHECK_PATHS};
 pub use replay::{JwtReplayGuard, MemoryJwtReplayGuard};

@@ -13,8 +13,8 @@
 // limitations under the License.
 
 //! Ports of src/tests/redis/redisRulesStorage.integration.test.ts and the two reader
-//! benchmarks, against Redis Stack at `$PROSOPO_TEST_REDIS_URL`, else
-//! redis://localhost:6379 (password root), where the TS runs them. Ignored by default; run with `cargo test -p prosopo-user-access-policy --
+//! benchmarks, against Redis Stack at redis://localhost:6379 (password root), where the TS
+//! runs them. Ignored by default; run with `cargo test -p prosopo-user-access-policy --
 //! --ignored`. They share one Redis, so they take [`LIVE`] in turn. Not ported: the six
 //! `findRulesRanked` cases, because nothing calls that private method.
 
@@ -37,16 +37,11 @@ use tokio::sync::{Mutex, MutexGuard};
 
 pub(crate) static LIVE: Mutex<()> = Mutex::const_new(());
 
-pub(crate) const NEEDS_REDIS: &str =
-    "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)";
-
-pub(crate) fn redis_url() -> String {
-    std::env::var("PROSOPO_TEST_REDIS_URL").unwrap_or_else(|_| "redis://localhost:6379".to_string())
-}
+pub(crate) const NEEDS_REDIS: &str = "needs Redis Stack at redis://localhost:6379 (password root)";
 
 pub(crate) async fn redis_client() -> RedisClient {
     let mut client: RedisClient = connect_to_redis(RedisOptions {
-        url: Some(redis_url()),
+        url: Some("redis://localhost:6379".to_string()),
         password: Some("root".to_string()),
         logger: get_logger(LogLevel::Fatal, "uap-live"),
     })
@@ -196,7 +191,7 @@ fn as_hash(rule: &AccessRule) -> HashMap<String, String> {
 // ---------------------------------------------------------------- writer
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn inserts_rule() {
     let _ = NEEDS_REDIS;
     let fixture: Fixture = Fixture::new().await;
@@ -220,30 +215,6 @@ async fn inserts_rule() {
     fixture.finish().await;
 }
 
-#[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
-async fn returns_the_id_of_every_inserted_rule() {
-    let fixture: Fixture = Fixture::new().await;
-    let rules: Vec<AccessRule> = (0..6)
-        .map(|index: usize| r(json!({ "type": "block", "clientId": format!("client{index}") })))
-        .collect();
-    let expected_ids: Vec<String> = rules.iter().map(rule_id).collect();
-    let entries: Vec<AccessRuleEntry> = rules
-        .into_iter()
-        .map(|rule: AccessRule| AccessRuleEntry {
-            rule,
-            expires_unix_timestamp: None,
-        })
-        .collect();
-    let inserted_ids: Vec<String> = fixture
-        .writer
-        .insert_rules(&entries)
-        .await
-        .expect("inserts");
-    assert_eq!(inserted_ids, expected_ids);
-    fixture.finish().await;
-}
-
 fn now_seconds() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -252,7 +223,7 @@ fn now_seconds() -> i64 {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn inserts_time_limited_rule() {
     let fixture: Fixture = Fixture::new().await;
     let rule: AccessRule = r(json!({ "type": "block", "clientId": "clientId" }));
@@ -282,7 +253,7 @@ async fn inserts_time_limited_rule() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn expired_rule_is_no_longer_returned_by_the_reader_after_its_ttl_fires() {
     let fixture: Fixture = Fixture::new().await;
     let rule: AccessRule =
@@ -304,7 +275,7 @@ async fn expired_rule_is_no_longer_returned_by_the_reader_after_its_ttl_fires() 
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn deletes_rules() {
     let fixture: Fixture = Fixture::new().await;
     let john: AccessRule = r(json!({ "type": "block", "clientId": unique() }));
@@ -323,7 +294,7 @@ async fn deletes_rules() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn deletes_all_rules() {
     let fixture: Fixture = Fixture::new().await;
     fixture
@@ -338,7 +309,7 @@ async fn deletes_all_rules() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn deletes_all_rules_when_there_are_1_million_rules() {
     let fixture: Fixture = Fixture::new().await;
     let prefix: String = unique();
@@ -355,7 +326,7 @@ async fn deletes_all_rules_when_there_are_1_million_rules() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn re_pushing_a_rule_without_exclusions_clears_the_previous_list() {
     let fixture: Fixture = Fixture::new().await;
     let rule: AccessRule = r(json!({ "type": "block", "numericIp": "100" }));
@@ -400,7 +371,7 @@ async fn re_pushing_a_rule_without_exclusions_clears_the_previous_list() {
 // ---------------------------------------------------------------- reader
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_client_and_global_rules_by_greedy_policy_scope_match() {
     let fixture: Fixture = Fixture::new().await;
     let john_id: String = unique();
@@ -427,7 +398,7 @@ async fn finds_client_and_global_rules_by_greedy_policy_scope_match() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_client_or_global_rules_by_exact_policy_scope_match() {
     let fixture: Fixture = Fixture::new().await;
     let john_id: String = unique();
@@ -454,7 +425,7 @@ async fn finds_client_or_global_rules_by_exact_policy_scope_match() {
 const HEADERS_HASH: &str = "00110110100001111101001101100101101101001000011111010011011001010101000110000111110100110110010111010100100011011101101010000011";
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_rules_by_greedy_user_scope_match() {
     let fixture: Fixture = Fixture::new().await;
     let john_id: String = unique();
@@ -476,7 +447,7 @@ async fn finds_rules_by_greedy_user_scope_match() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_rules_by_exact_user_scope_match() {
     let fixture: Fixture = Fixture::new().await;
     let john_id: String = unique();
@@ -508,7 +479,7 @@ async fn finds_rules_by_exact_user_scope_match() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_rules_by_greedy_ip_match() {
     let fixture: Fixture = Fixture::new().await;
     let john_id: String = unique();
@@ -556,7 +527,7 @@ async fn finds_rules_by_greedy_ip_match() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_rules_by_exact_ip_match_with_exact_policy_match() {
     let fixture: Fixture = Fixture::new().await;
     let john_id: String = unique();
@@ -585,7 +556,7 @@ async fn finds_rules_by_exact_ip_match_with_exact_policy_match() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_rules_by_exact_ip_match_with_exact_policy_match_2() {
     let fixture: Fixture = Fixture::new().await;
     let john_id: String = unique();
@@ -620,7 +591,7 @@ fn client_query(user_scope: Value, scope_match: &str) -> Value {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn does_not_find_rules_when_some_criteria_do_not_match_and_user_scope_match_is_exact() {
     let fixture: Fixture = Fixture::new().await;
     fixture.insert(&[r(json!({ "type": "restrict", "clientId": "clientId", "userAgentHash": "userAgentHash1", "ja4Hash": "ja4Hash" }))]).await;
@@ -639,7 +610,7 @@ async fn does_not_find_rules_when_some_criteria_do_not_match_and_user_scope_matc
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn does_not_find_rules_when_query_is_more_exact_than_rule_and_user_scope_match_is_exact() {
     let fixture: Fixture = Fixture::new().await;
     fixture
@@ -662,7 +633,7 @@ async fn does_not_find_rules_when_query_is_more_exact_than_rule_and_user_scope_m
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn does_find_rules_when_query_is_more_exact_than_rule_and_user_scope_match_is_greedy() {
     let fixture: Fixture = Fixture::new().await;
     let rule: AccessRule =
@@ -683,7 +654,7 @@ async fn does_find_rules_when_query_is_more_exact_than_rule_and_user_scope_match
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn does_find_rules_when_some_criteria_do_not_match_and_user_scope_match_is_exact() {
     let fixture: Fixture = Fixture::new().await;
     let rule: AccessRule = r(
@@ -705,7 +676,7 @@ async fn does_find_rules_when_some_criteria_do_not_match_and_user_scope_match_is
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn both_an_ip_rule_and_an_ip_mask_rule_are_returned_with_the_more_specific_ip_rule_first() {
     let fixture: Fixture = Fixture::new().await;
     let ip: AccessRule =
@@ -745,7 +716,7 @@ async fn finds_one_of_two(field: &str, wanted: Value, other: Value, other_kind: 
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_rules_by_head_hash_with_exact_match() {
     finds_one_of_two(
         "headHash",
@@ -757,7 +728,7 @@ async fn finds_rules_by_head_hash_with_exact_match() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_rules_by_coords_with_exact_match() {
     finds_one_of_two(
         "coords",
@@ -769,7 +740,7 @@ async fn finds_rules_by_coords_with_exact_match() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_rules_by_web_bot_auth_agent_with_exact_match() {
     finds_one_of_two(
         "webBotAuthAgent",
@@ -781,7 +752,7 @@ async fn finds_rules_by_web_bot_auth_agent_with_exact_match() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_rules_by_combined_head_hash_and_coords_with_exact_match() {
     finds_one_of_two(
         "headHash+coords",
@@ -793,7 +764,7 @@ async fn finds_rules_by_combined_head_hash_and_coords_with_exact_match() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_rules_by_country_code_with_exact_match() {
     finds_one_of_two(
         "countryCode",
@@ -805,7 +776,7 @@ async fn finds_rules_by_country_code_with_exact_match() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_rules_by_combined_country_code_and_user_id_with_exact_match() {
     finds_one_of_two(
         "countryCode+userId",
@@ -817,7 +788,7 @@ async fn finds_rules_by_combined_country_code_and_user_id_with_exact_match() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn returns_remaining_rules_when_a_matched_documents_hash_key_has_been_deleted() {
     let fixture: Fixture = Fixture::new().await;
     let client_id: String = unique();
@@ -840,7 +811,7 @@ async fn returns_remaining_rules_when_a_matched_documents_hash_key_has_been_dele
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn returns_empty_array_without_throwing_when_all_matched_documents_have_been_deleted() {
     let fixture: Fixture = Fixture::new().await;
     let client_id: String = unique();
@@ -860,7 +831,7 @@ async fn returns_empty_array_without_throwing_when_all_matched_documents_have_be
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn returns_all_matches_when_the_candidate_set_exceeds_the_ft_search_page_size() {
     let fixture: Fixture = Fixture::new().await;
     let client_id: String = unique();
@@ -883,7 +854,7 @@ async fn returns_all_matches_when_the_candidate_set_exceeds_the_ft_search_page_s
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn keeps_a_block_rules_message_key_through_the_request_time_block_lookup() {
     let fixture: Fixture = Fixture::new().await;
     let (client_id, user_id): (String, String) = (unique(), unique());
@@ -899,7 +870,7 @@ async fn keeps_a_block_rules_message_key_through_the_request_time_block_lookup()
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_rules_with_matching_fields_only_when_only_user_id_is_set_and_all_ip_fields_are_missing(
 ) {
     let fixture: Fixture = Fixture::new().await;
@@ -914,7 +885,7 @@ async fn finds_rules_with_matching_fields_only_when_only_user_id_is_set_and_all_
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn block_only_filter_returns_only_block_rules_even_when_restrict_rules_share_the_same_user_scope(
 ) {
     let fixture: Fixture = Fixture::new().await;
@@ -950,7 +921,7 @@ async fn block_only_filter_returns_only_block_rules_even_when_restrict_rules_sha
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn block_only_composes_with_matching_fields_only_on_the_hot_path() {
     let fixture: Fixture = Fixture::new().await;
     let client_id: String = unique();
@@ -976,7 +947,7 @@ async fn block_only_composes_with_matching_fields_only_on_the_hot_path() {
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn specific_ip_restrict_rule_survives_when_many_higher_specificity_irrelevant_rules_co_exist()
 {
     let fixture: Fixture = Fixture::new().await;
@@ -1013,7 +984,7 @@ async fn specific_ip_restrict_rule_survives_when_many_higher_specificity_irrelev
 }
 
 #[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn returns_a_global_rules_exclusions_on_the_request_time_path_so_the_ranker_can_apply_them() {
     let fixture: Fixture = Fixture::new().await;
     let excluded_site: String = unique();
@@ -1043,83 +1014,6 @@ async fn returns_a_global_rules_exclusions_on_the_request_time_path_so_the_ranke
         excluding.excluded_client_ids,
         Some(vec![excluded_site.clone(), other_site])
     );
-    fixture.finish().await;
-}
-
-fn rule_id(rule: &AccessRule) -> String {
-    access_rule_redis_key(rule)[ACCESS_RULE_REDIS_KEY_PREFIX.len()..].to_string()
-}
-
-#[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
-async fn finds_rule_ids_by_a_hyphenated_group_id() {
-    let fixture: Fixture = Fixture::new().await;
-    let grouped_rule: AccessRule =
-        r(json!({ "type": "restrict", "asn": 64512, "groupId": "example-rule-group" }));
-    let other_group_rule: AccessRule =
-        r(json!({ "type": "restrict", "asn": 64512, "groupId": "other-rule-group" }));
-    fixture
-        .insert(&[grouped_rule.clone(), other_group_rule])
-        .await;
-    let filter: AccessRulesFilter = serde_json::from_value(json!({
-        "groupId": "example-rule-group",
-        "userScope": { "asn": 64512 },
-        "userScopeMatch": "exact",
-        "policyScopeMatch": "exact",
-    }))
-    .expect("a filter");
-    let rule_ids: Vec<String> = fixture
-        .reader
-        .find_rule_ids(&filter, false)
-        .await
-        .expect("finds rule ids");
-    assert_eq!(rule_ids, [rule_id(&grouped_rule)]);
-    fixture.finish().await;
-}
-
-/// The TS reads through a client that never connected. A Rust client connects as it is made,
-/// so this one connects as a user that may not run FT.AGGREGATE.
-#[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
-async fn rejects_rather_than_finding_no_rule_ids_when_the_search_fails() {
-    // The TS reads through a client that never connected; here the search fails on the rules
-    // index being gone, which is put back for the tests after.
-    let fixture: Fixture = Fixture::new().await;
-    let _: () = ::redis::cmd("FT.DROPINDEX")
-        .arg(crate::redis::ACCESS_RULES_REDIS_INDEX_NAME)
-        .query_async(&mut fixture.client.clone())
-        .await
-        .expect("drops the rules index");
-    let filter: AccessRulesFilter =
-        serde_json::from_value(json!({ "userScope": { "ja4Hash": "ja4" } })).expect("a filter");
-    let found = fixture.reader.find_rule_ids(&filter, false).await;
-    create_redis_index(&mut fixture.client.clone(), &access_rules_redis_index())
-        .await
-        .expect("the rules index");
-    assert!(found.is_err(), "{found:?}");
-    fixture.finish().await;
-}
-
-#[tokio::test]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
-async fn finds_rules_whose_client_id_and_user_scope_hold_tag_punctuation() {
-    let fixture: Fixture = Fixture::new().await;
-    let rule: AccessRule =
-        r(json!({ "type": "block", "clientId": "client-a.b", "headersHash": "h:1/2" }));
-    fixture.insert(&[rule.clone()]).await;
-    let filter: AccessRulesFilter = serde_json::from_value(json!({
-        "policyScope": { "clientId": "client-a.b" },
-        "policyScopeMatch": "exact",
-        "userScope": { "headersHash": "h:1/2" },
-        "userScopeMatch": "exact",
-    }))
-    .expect("a filter");
-    let rule_ids: Vec<String> = fixture
-        .reader
-        .find_rule_ids(&filter, false)
-        .await
-        .expect("finds rule ids");
-    assert_eq!(rule_ids, [rule_id(&rule)]);
     fixture.finish().await;
 }
 
@@ -1239,7 +1133,7 @@ fn rank_seed() -> Vec<AccessRule> {
 // where the TS seeds once in `beforeAll`.
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn ranked_find_rules_p50_p99_over_200_queries_against_10000_rules() {
     let seeded: Seeded = Seeded::new(rank_seed()).await;
     seeded
@@ -1262,7 +1156,7 @@ async fn ranked_find_rules_p50_p99_over_200_queries_against_10000_rules() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn split_find_rules_returns_every_applicable_candidate() {
     let seeded: Seeded = Seeded::new(rank_seed()).await;
     assert!(!seeded.find(rank_request(0)).await.is_empty());
@@ -1270,7 +1164,7 @@ async fn split_find_rules_returns_every_applicable_candidate() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn ranked_path_returns_full_rules() {
     let seeded: Seeded = Seeded::new(rank_seed()).await;
     let results = seeded.find(rank_request(0)).await;
@@ -1282,7 +1176,7 @@ async fn ranked_path_returns_full_rules() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn ranked_find_rules_returns_rules_in_specificity_descending_order() {
     let seeded: Seeded = Seeded::new(rank_seed()).await;
     let results = seeded.find(rank_request(9)).await;
@@ -1344,7 +1238,7 @@ fn block_lookup(client_id: &str, scope: Value) -> Value {
 // redisRulesReaderLoad.benchmark.integration.test.ts. Each case seeds its own 19,300 rules.
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn split_query_hot_path_stays_flat_under_19300_rules() {
     let seeded: Seeded = Seeded::new(load_rules()).await;
     seeded
@@ -1381,7 +1275,7 @@ async fn split_query_hot_path_stays_flat_under_19300_rules() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_exact_ip_bulk_ban_rule_for_matching_request() {
     let seeded: Seeded = Seeded::new(load_rules()).await;
     let target: BigInt = load_ip(42);
@@ -1400,7 +1294,7 @@ async fn finds_exact_ip_bulk_ban_rule_for_matching_request() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_cidr_range_bulk_ban_rule_for_request_ip_inside_the_range() {
     let seeded: Seeded = Seeded::new(load_rules()).await;
     let (min, max) = load_cidr(7);
@@ -1421,7 +1315,7 @@ async fn finds_cidr_range_bulk_ban_rule_for_request_ip_inside_the_range() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn finds_ja4_scoped_rule_via_the_split_query_ja4_probe() {
     let seeded: Seeded = Seeded::new(load_rules()).await;
     let found = seeded
@@ -1438,7 +1332,7 @@ async fn finds_ja4_scoped_rule_via_the_split_query_ja4_probe() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn returns_no_match_when_request_ip_is_outside_every_rule_range() {
     let seeded: Seeded = Seeded::new(load_rules()).await;
     let found = seeded
@@ -1456,7 +1350,7 @@ async fn returns_no_match_when_request_ip_is_outside_every_rule_range() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
 async fn concurrent_retry_storm_100_in_flight_by_10_waves_against_19300_rules() {
     let seeded: Seeded = Seeded::new(load_rules()).await;
     let target: BigInt = load_ip(42);
@@ -1498,4 +1392,68 @@ async fn concurrent_retry_storm_100_in_flight_by_10_waves_against_19300_rules() 
         "p50={p50} p99={p99} first={first_wave_p99}"
     );
     seeded.finish().await;
+}
+
+fn id_of(rule: &AccessRule) -> String {
+    access_rule_redis_key(rule)[ACCESS_RULE_REDIS_KEY_PREFIX.len()..].to_string()
+}
+
+#[tokio::test]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
+async fn returns_the_id_of_every_inserted_rule() {
+    let fixture: Fixture = Fixture::new().await;
+    let rules: Vec<AccessRule> = (0..6).map(|index| r(json!({ "type": "block", "clientId": format!("client{index}") }))).collect();
+    let entries: Vec<AccessRuleEntry> = rules.iter().map(|rule| AccessRuleEntry { rule: rule.clone(), expires_unix_timestamp: None }).collect();
+    let inserted: Vec<String> = fixture.writer.insert_rules(&entries).await.expect("inserts");
+    assert_eq!(inserted, rules.iter().map(id_of).collect::<Vec<String>>());
+    fixture.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
+async fn finds_rule_ids_by_a_hyphenated_group_id() {
+    let fixture: Fixture = Fixture::new().await;
+    let grouped: AccessRule = r(json!({ "type": "restrict", "asn": 64512, "groupId": "example-rule-group" }));
+    let other: AccessRule = r(json!({ "type": "restrict", "asn": 64512, "groupId": "other-rule-group" }));
+    fixture.insert(&[grouped.clone(), other]).await;
+    let filter: AccessRulesFilter = serde_json::from_value(json!({
+        "groupId": "example-rule-group",
+        "userScope": { "asn": 64512 },
+        "userScopeMatch": "exact",
+        "policyScopeMatch": "exact",
+    }))
+    .expect("a filter");
+    assert_eq!(fixture.reader.find_rule_ids(&filter, false).await.expect("finds"), vec![id_of(&grouped)]);
+    fixture.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
+async fn fails_rather_than_finding_no_rule_ids_when_the_search_fails() {
+    let fixture: Fixture = Fixture::new().await;
+    let mut client: RedisClient = fixture.client.clone();
+    let _: () = ::redis::cmd("FT.DROPINDEX").arg(crate::redis::ACCESS_RULES_REDIS_INDEX_NAME).query_async(&mut client).await.expect("drops the index");
+    let filter: AccessRulesFilter = serde_json::from_value(json!({ "userScope": { "ja4Hash": "ja4" } })).expect("a filter");
+    let found = fixture.reader.find_rule_ids(&filter, false).await;
+    let _: i64 = client.hdel("_index_hashes", crate::redis::ACCESS_RULES_REDIS_INDEX_NAME).await.expect("forgets the index hash");
+    create_redis_index(&mut client, &access_rules_redis_index()).await.expect("the rules index again");
+    assert!(found.is_err(), "{found:?}");
+    fixture.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
+async fn finds_rules_whose_client_id_and_user_scope_hold_tag_punctuation() {
+    let fixture: Fixture = Fixture::new().await;
+    let rule: AccessRule = r(json!({ "type": "block", "clientId": "client-a.b", "headersHash": "h:1/2" }));
+    fixture.insert(std::slice::from_ref(&rule)).await;
+    let filter: AccessRulesFilter = serde_json::from_value(json!({
+        "policyScope": { "clientId": "client-a.b" },
+        "policyScopeMatch": "exact",
+        "userScope": { "headersHash": "h:1/2" },
+        "userScopeMatch": "exact",
+    }))
+    .expect("a filter");
+    assert_eq!(fixture.reader.find_rule_ids(&filter, false).await.expect("finds"), vec![id_of(&rule)]);
+    fixture.finish().await;
 }

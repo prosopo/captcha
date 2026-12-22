@@ -20,7 +20,6 @@ use crate::args::*;
 use crate::salt::RandomBytes;
 use crate::test_support::{repo_dir, run_in, ScratchDir};
 use crate::*;
-use prosopo_common::ProsopoError;
 use prosopo_logger::{get_logger, LogLevel};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -107,20 +106,15 @@ fn setup(scenario: &Value, root: &Path, placeholders: &Placeholders) {
 
 fn error_json(error: &DatasetsFsError, placeholders: &Placeholders) -> Value {
     match error {
-        DatasetsFsError::Prosopo(error) => {
-            let error: &ProsopoError = error;
-            json!({
-                "kind": "prosopo",
-                "class": error.error_type(),
-                "key": error.translation_key(),
-                "message": placeholders.normalise(error.message()),
-                "context": error
-                    .context()
-                    .map(|context| serde_json::from_str::<Value>(&placeholders.normalise(&context.to_json().to_string())).expect("json")),
-            })
-        }
+        DatasetsFsError::Prosopo(error) => json!({
+            "kind": "prosopo",
+            "code": error.code().as_str(),
+            "errorSite": error.error_site().as_str(),
+            "message": placeholders.normalise(error.message()),
+            "context": serde_json::from_str::<Value>(&placeholders.normalise(&error.context().to_json().to_string())).expect("json"),
+        }),
         DatasetsFsError::Invalid(issues) => json!({ "kind": "zod", "issues": issues }),
-        DatasetsFsError::Json(_) => json!({ "kind": "json" }),
+        DatasetsFsError::Json(message) => json!({ "kind": "json", "message": placeholders.normalise(message) }),
         DatasetsFsError::Fs(error) => {
             json!({ "kind": "fs", "code": error.code, "syscall": error.syscall })
         }

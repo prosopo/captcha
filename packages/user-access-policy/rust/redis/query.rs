@@ -71,7 +71,7 @@ fn scope_value<'a>(scope: &'a UserScope, field: &str) -> Option<ScopeValue<'a>> 
     }
 }
 
-/// Backslash-escapes the characters a RediSearch TAG query treats as syntax.
+/// `escapeTagValue`: backslash-escapes the characters a RediSearch TAG query treats as syntax.
 pub fn escape_tag_value(value: &str) -> String {
     const SPECIAL: &str = ",.<>{}[]\"':;!@#$%^&*()-+=~|/\\";
     let mut escaped: String = String::with_capacity(value.len());
@@ -84,7 +84,7 @@ pub fn escape_tag_value(value: &str) -> String {
     escaped
 }
 
-/// TAG values are escaped; `asn`, the one NUMERIC field, takes range syntax.
+/// A TAG value escaped; NUMERIC fields take range syntax.
 fn field_clause(field: &str, value: &ScopeValue<'_>) -> String {
     let text: String = value.text();
     match field {
@@ -164,14 +164,8 @@ fn policy_scope_query(
 ) -> String {
     let exact: bool = scope_match == Some(FilterScopeMatch::Exact);
     match scope.and_then(|scope: &PolicyScope| scope.client_id.as_deref()) {
-        Some(client_id) => {
-            let client_id_clause: String = format!("@clientId:{{{}}}", escape_tag_value(client_id));
-            if exact {
-                client_id_clause
-            } else {
-                format!("( {client_id_clause} | {GLOBAL_MATCH_CLAUSE_INNER} )")
-            }
-        }
+        Some(client_id) if exact => format!("@clientId:{{{}}}", escape_tag_value(client_id)),
+        Some(client_id) => format!("( @clientId:{{{}}} | {GLOBAL_MATCH_CLAUSE_INNER} )", escape_tag_value(client_id)),
         None if exact => format!("( {GLOBAL_MATCH_CLAUSE_INNER} )"),
         None => String::new(),
     }

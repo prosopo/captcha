@@ -18,14 +18,17 @@
 pub mod captcha;
 pub mod challenges;
 pub mod client;
+pub mod client_record_cache;
 pub mod clients;
 pub mod composite_ip;
 mod connection;
+pub mod errors;
 pub mod image;
 pub mod mongo;
 pub mod operation;
 pub mod options;
 pub mod provider;
+pub mod reconcile;
 pub mod records;
 pub mod redis_cache;
 pub mod scheduler;
@@ -44,6 +47,8 @@ mod equivalence;
 mod live;
 #[cfg(test)]
 mod methods;
+#[cfg(test)]
+mod reconcile_tests;
 #[cfg(test)]
 mod redis_tests;
 #[cfg(test)]

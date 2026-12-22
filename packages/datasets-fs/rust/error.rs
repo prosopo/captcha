@@ -12,9 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use prosopo_common::{
-    ContextValue, ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError,
-};
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, ProsopoError};
 use serde_json::{Map, Value};
 use std::fmt;
 
@@ -93,11 +91,11 @@ impl fmt::Display for FsError {
 
 #[derive(Debug)]
 pub enum DatasetsFsError {
-    /// A `ProsopoDatasetError`, `ProsopoEnvError` or `ProsopoCliError`.
+    /// A `ProsopoError` at a `DSFS-` site.
     Prosopo(Box<ProsopoError>),
     /// A `ZodError`'s issues.
     Invalid(Vec<Map<String, Value>>),
-    /// `JSON.parse`'s `SyntaxError`.
+    /// `readJsonFile`'s failure, `JSON in <file>`, with the parser's reason as its cause.
     Json(String),
     /// An `Error` from sharp.
     Image(String),
@@ -131,30 +129,16 @@ impl From<FsError> for DatasetsFsError {
 
 pub type Result<T> = std::result::Result<T, DatasetsFsError>;
 
-/// `new <class>(new Error(message), { translationKey })`.
-pub(crate) fn wrapped(class: ErrorClass, message: impl Into<String>, key: &str) -> DatasetsFsError {
-    DatasetsFsError::Prosopo(Box::new(ProsopoError::new(
-        class,
-        ErrorSource::message(message),
-        ErrorOptions {
-            translation_key: Some(key.to_string()),
-            ..ErrorOptions::default()
-        },
-    )))
+/// `new ProsopoError({ code, errorSite, message })`.
+pub(crate) fn coded(code: ErrorCode, site: ErrorSite, message: impl Into<String>) -> DatasetsFsError {
+    DatasetsFsError::Prosopo(Box::new(ProsopoError::new(code, site).with_message(message)))
 }
 
-/// `new <class>(key, { context })`.
-pub(crate) fn keyed(class: ErrorClass, key: &str, context: Vec<(&str, Value)>) -> DatasetsFsError {
-    let mut error_context: ErrorContext = ErrorContext::new();
+/// `new ProsopoError({ code, errorSite, message, context })`.
+pub(crate) fn coded_with(code: ErrorCode, site: ErrorSite, message: impl Into<String>, context: Vec<(&str, Value)>) -> DatasetsFsError {
+    let mut record: ErrorRecord = ErrorRecord::new();
     for (name, value) in context {
-        error_context.set(name, ContextValue::Json(value));
+        record = record.with(name, value);
     }
-    DatasetsFsError::Prosopo(Box::new(ProsopoError::new(
-        class,
-        ErrorSource::key(key),
-        ErrorOptions {
-            context: Some(error_context),
-            ..ErrorOptions::default()
-        },
-    )))
+    DatasetsFsError::Prosopo(Box::new(ProsopoError::new(code, site).with_message(message).with_context(record)))
 }

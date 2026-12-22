@@ -290,8 +290,9 @@ pub async fn json_body(axum::extract::State(keys): axum::extract::State<PoolPush
 }
 
 /// `express.json({ limit })`: the request with `RequestBody` holding the parsed body, or `{}`
-/// when there was none to parse; or the page express answers when the body cannot be read.
-pub async fn json_body_within(request: Request, limit: usize) -> Result<Request, Box<Response>> {
+/// when there was none to parse; or, when the body cannot be read, the request as it came and
+/// body-parser's status, for the app's error handler to answer.
+pub async fn read_json_body(request: Request, limit: usize) -> Result<Request, (Requested, StatusCode)> {
     let content_type: Option<String> = header(request.headers(), "content-type");
     let parse_it: bool = has_body(request.headers()) && content_type.as_deref().is_some_and(is_json);
     if !parse_it {
@@ -306,13 +307,18 @@ pub async fn json_body_within(request: Request, limit: usize) -> Result<Request,
             request.extensions_mut().insert(RequestBody(value));
             Ok(request)
         }
-        Err(Refusal::Status(status)) => {
-            let error = prosopo_common::coded::JsError::new(status.canonical_reason().unwrap_or_default())
-                .with_prop("status", json!(status.as_u16()))
-                .with_prop("expose", json!(true));
-            Err(Box::new(handle_errors_with(&requested, error, None)))
-        }
+        Err(Refusal::Status(status)) => Err((requested, status)),
     }
+}
+
+/// [`read_json_body`] in the provider, whose `handleErrors` answers body-parser's exposed 4xx.
+pub async fn json_body_within(request: Request, limit: usize) -> Result<Request, Box<Response>> {
+    read_json_body(request, limit).await.map_err(|(requested, status)| {
+        let error = prosopo_common::coded::JsError::new(status.canonical_reason().unwrap_or_default())
+            .with_prop("status", json!(status.as_u16()))
+            .with_prop("expose", json!(true));
+        Box::new(handle_errors_with(&requested, error, None))
+    })
 }
 
 #[cfg(test)]

@@ -34,6 +34,7 @@ use prosopo_load_balancer::ProviderDirectory;
 use prosopo_env::is_maintenance_mode;
 use prosopo_provider::api::admin::{AdminContext, AdminState};
 use prosopo_provider::tasks::schedulers::{get_client_list, start_scheduler, store_commitments_external, update_spam_email_domains};
+use prosopo_provider::tasks::spam_sync::UpdateSpamEmailDomainsOptions;
 use prosopo_types::client::ScheduledTaskNames;
 use prosopo_types::config::{ScheduleConfig, ScheduledTasksConfig};
 use prosopo_provider::api::pipeline::AdminGate;
@@ -199,7 +200,7 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
         });
     let admin: Arc<AdminState> = Arc::new(AdminState {
         context: services.clone().map(|services| {
-            Arc::new(AdminContext { services, maintenance: maintenance.clone(), metrics: metrics.clone(), pool: shared_pool.clone(), pool_dir: std::path::PathBuf::from(&pool_dir), env: env.clone() })
+            Arc::new(AdminContext { services, maintenance: maintenance.clone(), metrics: metrics.clone(), pool: shared_pool.clone(), pool_dir: std::path::PathBuf::from(&pool_dir) })
         }),
         log_level,
         router: std::sync::OnceLock::new(),
@@ -312,6 +313,11 @@ pub fn app_parts(env: Arc<ProviderEnvironment>) -> AppParts {
     }
 }
 
+/// [`app_parts`] with the detector decoders a private build supplies.
+pub fn app_parts_with(env: Arc<ProviderEnvironment>, decoder: Option<Arc<dyn PayloadDecoder>>) -> AppParts {
+    AppParts { decoder, ..app_parts(env) }
+}
+
 /// The configured schedulers, each its job at its schedule (start.ts). None in maintenance
 /// mode, whose database the jobs would only log failures against.
 fn start_schedulers(env: &ProviderEnvironment) -> Vec<tokio::task::JoinHandle<()>> {
@@ -365,18 +371,27 @@ fn start_schedulers(env: &ProviderEnvironment) -> Vec<tokio::task::JoinHandle<()
         }),
     );
     let (spam_db, spam_urls, spam_log) = (db.clone(), config.spam_email_domains_urls.clone().unwrap_or_default(), logger.clone());
+    let (spam_allowlist, spam_expiry_days) = (config.spam_email_domains_allowlist_urls.clone(), config.spam_email_domains_expiry_days.get());
     schedule_job(
         ScheduledTaskNames::UpdateSpamEmailDomains,
         schedule(|tasks| tasks.spam_email_domains_scheduler.as_ref()),
         "Failed to start spam email domains scheduler",
         Box::new(move || {
             let (db, urls, log) = (spam_db.clone(), spam_urls.clone(), spam_log.clone());
+            let options: UpdateSpamEmailDomainsOptions = UpdateSpamEmailDomainsOptions {
+                blocklist_urls: urls,
+                allowlist_urls: spam_allowlist.clone(),
+                expiry_days: spam_expiry_days,
+                dry_run: false,
+                cache_dir: UpdateSpamEmailDomainsOptions::DEFAULT_CACHE_DIR.to_string(),
+                now: None,
+            };
             Box::pin(async move {
-                if urls.is_empty() {
+                if options.blocklist_urls.is_empty() {
                     log.warn(|| LogRecord::msg("No spam email domains URLs configured, skipping update"));
                     return;
                 }
-                if let Err(error) = update_spam_email_domains(&db, &log, &urls, "./spam-cache").await {
+                if let Err(error) = update_spam_email_domains(&db, &log, &options).await {
                     log.error(|| LogRecord::msg("Error updating spam email domains").with_err(error.message().to_string()));
                 }
             })
@@ -390,8 +405,14 @@ type JobFuture = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>
 /// The environment made ready, then the API served on `port` (else the configured one) until
 /// the process is told to stop. As the sole implementation it also cleans up after the last
 /// run and starts the schedulers; beside the Node provider it leaves both to Node.
-pub async fn start(mut env: ProviderEnvironment, port: Option<u16>, sole: bool) -> Result<(), String> {
-    env.is_ready().await.map_err(|error| error.to_string())?;
+pub async fn start(env: ProviderEnvironment, port: Option<u16>, sole: bool) -> Result<(), String> {
+    start_with(env, port, sole, None).await
+}
+
+/// [`start`], the API decoding detector payloads with `decoder`: the hook through which the
+/// private build, whose decoders are not public source, runs the provider.
+pub async fn start_with(mut env: ProviderEnvironment, port: Option<u16>, sole: bool, decoder: Option<Arc<dyn PayloadDecoder>>) -> Result<(), String> {
+    crate::retry::wait_for_environment(&mut env).await;
     let logger: Logger = env.logger.clone();
     logger.info(|| LogRecord::msg("Starting Prosopo API"));
     if sole {
@@ -410,11 +431,59 @@ pub async fn start(mut env: ProviderEnvironment, port: Option<u16>, sole: bool) 
         }
         (None, None) => 0,
     };
-    let (app, geo) = provider_router(app_parts(Arc::new(env)));
+    let (app, geo) = provider_router(app_parts_with(Arc::new(env), decoder));
     geo.start();
     let listener: TcpListener = listen(port).await.map_err(|error| format!("cannot listen on port {port}: {error}"))?;
     logger.info(|| LogRecord::msg("Prosopo app listening").with_data(json!({ "apiPort": port })));
     let served = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown_signal()).await;
     geo.stop();
     served.map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{app_parts_with, AppParts};
+    use crate::{get_config, Environment};
+    use prosopo_env::{Environment as BaseEnvironment, ProviderEnvironment};
+    use prosopo_keyring::{get_pair, KeyringPair, Secret};
+    use prosopo_provider::tasks::detection::{DecodeFuture, PayloadDecoder, PoolBundleDecrypt};
+    use prosopo_types::config::ProsopoConfig;
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    const DEV_PHRASE: &str = "bottom drive obey lake curtain smoke basket hold race lonely fit walk";
+
+    struct Unused;
+
+    impl PayloadDecoder for Unused {
+        fn decrypt_simd_readings<'a>(&'a self, _encrypted: &'a str, _private_key: &'a str, _inner_config: &'a str) -> DecodeFuture<'a> {
+            Box::pin(async { Err("unused".to_string()) })
+        }
+
+        fn decrypt_behavioral_data<'a>(&'a self, _encrypted: &'a str, _private_key: &'a str, _inner_config: &'a str) -> DecodeFuture<'a> {
+            Box::pin(async { Err("unused".to_string()) })
+        }
+
+        fn decrypt_payload<'a>(&'a self, _payload: &'a str, _head_hash: &'a str, _bundle: &'a PoolBundleDecrypt) -> DecodeFuture<'a> {
+            Box::pin(async { Err("unused".to_string()) })
+        }
+    }
+
+    fn environment() -> Arc<ProviderEnvironment> {
+        let variables: HashMap<String, String> = [("CADDY_DOMAIN", "localhost"), ("PROSOPO_IPAPI_KEY", "key"), ("PROSOPO_IPAPI_URL", "http://localhost")]
+            .into_iter()
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect();
+        let config: ProsopoConfig = get_config(&Environment::from_map(variables), None, None, None, None).expect("a config");
+        let pair: KeyringPair = get_pair(Some(Secret::Text(DEV_PHRASE)), None, None, None).expect("a pair");
+        Arc::new(ProviderEnvironment(BaseEnvironment::new(config, Some(pair), None).expect("an environment")))
+    }
+
+    #[test]
+    fn start_with_builds_the_router_from_the_decoder_it_is_given() {
+        let decoder: Arc<dyn PayloadDecoder> = Arc::new(Unused);
+        let parts: AppParts = app_parts_with(environment(), Some(decoder.clone()));
+        assert!(parts.decoder.as_ref().is_some_and(|given| Arc::ptr_eq(given, &decoder)));
+        assert!(app_parts_with(environment(), None).decoder.is_none());
+    }
 }

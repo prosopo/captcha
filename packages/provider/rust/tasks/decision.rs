@@ -174,7 +174,7 @@ impl DecisionMachineRunner {
             .db
             .get_decision_machine_artifact(scope, dapp, Some(kind))
             .await
-            .map_err(|error| error.message().to_string())?
+            .map_err(|error| crate::legacy_bridge::message(&error))?
             .map(|artifact| Arc::new(Selected { source: Arc::from(artifact.source.as_str()), artifact, wasm: OnceLock::new() }));
         self.store(key, artifact.clone());
         Ok(artifact)
@@ -200,7 +200,7 @@ impl DecisionMachineRunner {
         let modules: Vec<ModuleRef> = match self.db.get_all_decision_machine_modules().await {
             Ok(stored) => stored.into_iter().map(|DecisionMachineModule { name, sha256, wasm, .. }| ModuleRef { name, sha256, wasm: Arc::new(wasm) }).collect(),
             Err(error) => {
-                modules_logger().warn(|| LogRecord::msg("Decision machine modules could not be read").with_err(error.message().to_string()));
+                modules_logger().warn(|| LogRecord::msg("Decision machine modules could not be read").with_err(crate::legacy_bridge::message(&error)));
                 Vec::new()
             }
         };

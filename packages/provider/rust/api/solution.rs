@@ -142,7 +142,7 @@ async fn admit<'a>(state: &'a ChallengeState, request: Request, schema: Schema, 
     let client = match services.db.get_client_record(dapp).await {
         Ok(Some(client)) => client,
         Ok(None) => return Err(api_error(&request, "API.SITE_KEY_NOT_REGISTERED", ErrorContext::new().with("code", 400).with("siteKey", dapp), logger)),
-        Err(error) => return Err(failure.answer(&request, logger, ThrownError::from(error))),
+        Err(error) => return Err(failure.answer(&request, logger, crate::legacy_bridge::legacy_thrown(error))),
     };
     let Some(provider_address) = state.pair.as_ref().and_then(|pair| pair.address().ok()) else {
         return Err(failure.answer(&request, logger, ThrownError::from(ErrorObject::new("Error", "no provider pair"))));

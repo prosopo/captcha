@@ -67,7 +67,7 @@ pub struct AccessPolicy {
     pub description: Option<String>,
     pub challenge_level: Option<ChallengeLevel>,
     /// A puzzle's difficulty severity. Puzzle rules written before it existed carry it in
-    /// `solvedImagesCount`, which is read as the fallback.
+    /// `solvedImagesCount`, read as the fallback.
     pub severity: Option<JsNumber>,
     /// The share of image panels that must be solved per image captcha.
     pub image_threshold: Option<JsNumber>,
@@ -157,10 +157,10 @@ impl From<AccessPolicy> for AccessPolicyFields {
     fn from(policy: AccessPolicy) -> AccessPolicyFields {
         AccessPolicyFields {
             solved_images_count: policy.solved_images_count(),
-            severity: policy.severity,
             kind: policy.kind,
             captcha_type: policy.captcha_type,
             description: policy.description,
+            severity: policy.severity,
             image_threshold: policy.image_threshold,
             pow_difficulty: policy.pow_difficulty,
             unsolved_images_count: policy.unsolved_images_count,
@@ -241,7 +241,8 @@ pub struct UserScope {
     /// The canonical Web Bot Auth Signature-Agent URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web_bot_auth_agent: Option<String>,
-    /// SHA-256 (hex) of a site bypass key; see [`crate::hash_bypass_key`].
+    /// SHA-256 (hex) of a site bypass key: the widget sends the key and the provider hashes it
+    /// before matching.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bypass_key_hash: Option<String>,
 }

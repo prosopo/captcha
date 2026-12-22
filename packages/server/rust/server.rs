@@ -16,10 +16,7 @@
 //! issued it.
 
 use prosopo_api::{ApiError, ClientOptions, ProviderApi, Transport, VerifyRequest};
-use prosopo_api_route::schema::string_to_number;
-use prosopo_common::{
-    ContextValue, ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError,
-};
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, JsError, ProsopoError};
 use prosopo_keyring::KeyringPair;
 use prosopo_load_balancer::{
     Clock, HardcodedProvider, IpMode, LoadBalancerError, ProviderDirectory,
@@ -29,7 +26,7 @@ use prosopo_logger::{get_logger, parse_log_level, LogLevel, LogRecord, Logger};
 use prosopo_types::config::{CaptchaTimeoutConfig, ProsopoServerConfig};
 use prosopo_types::token::{decode_procaptcha_output, ProcaptchaOutput, TokenDecodeError};
 use prosopo_types::{CaptchaType, JsNumber};
-use prosopo_util::u8a_to_hex;
+use prosopo_util::{parse_integer, u8a_to_hex, NumericInput, ParseIntegerOptions};
 use prosopo_util_crypto::js::js_number_to_string;
 use prosopo_util_crypto::jwt::now_millis;
 use prosopo_util_crypto::U8aLike;
@@ -37,8 +34,10 @@ use serde_json::{json, Value};
 use std::fmt;
 use std::sync::Arc;
 
-/// Tolerance for honest clock drift between the issuing provider and this verifier.
-pub const MAX_CLOCK_SKEW_MS: f64 = 30_000.0;
+/// Tolerance for honest clock drift between the issuing provider and this verifier. Wider than
+/// the shared 5 s `CLOCK_SKEW_LEEWAY_SECONDS` on purpose: it drops to that once a fleet
+/// clock-drift alert exists, which it does not yet.
+pub const CAPTCHA_TOKEN_FUTURE_SKEW_MS: f64 = 30_000.0;
 
 /// `detectIpMode`: which section of the provider list a token's provider url was taken
 /// from, by the exact `ipv4.` or `ipv6.` label its hostname starts with.
@@ -62,7 +61,7 @@ pub fn is_recent(now_ms: f64, timestamp: f64, timeout_ms: f64) -> Recency {
         return Recency::Missing;
     }
     let age: f64 = now_ms - timestamp;
-    if age < -MAX_CLOCK_SKEW_MS {
+    if age < -CAPTCHA_TOKEN_FUTURE_SKEW_MS {
         Recency::Future
     } else if age < timeout_ms {
         Recency::Recent
@@ -84,10 +83,12 @@ pub enum Recency {
 pub enum VerifyError {
     Token(TokenDecodeError),
     ProviderList(LoadBalancerError),
-    /// No pair, or one that cannot sign (the TS `CAPTCHA.INVALID_TIMESTAMP`, or the
-    /// keyring's locked-pair error).
+    /// A pair that cannot sign (the keyring's locked-pair error).
     Signer(String),
     Provider(ApiError),
+    /// `INVALID_TIMESTAMP`: no pair to sign with (`SRVR-1`), or a token timestamp that is not
+    /// a whole number (`SRVR-2`).
+    Prosopo(ProsopoError),
 }
 
 impl fmt::Display for VerifyError {
@@ -97,6 +98,7 @@ impl fmt::Display for VerifyError {
             VerifyError::ProviderList(error) => error.fmt(f),
             VerifyError::Signer(message) => f.write_str(message),
             VerifyError::Provider(error) => error.fmt(f),
+            VerifyError::Prosopo(error) => error.fmt(f),
         }
     }
 }
@@ -112,6 +114,12 @@ impl VerifyError {
             | VerifyError::ProviderList(LoadBalancerError::TimedOut) => 504,
             _ => 500,
         }
+    }
+
+    /// `isTimeoutError`: the provider or the provider list did not answer in time. A provider
+    /// that answered 504 is not a timeout.
+    pub fn timed_out(&self) -> bool {
+        matches!(self, VerifyError::Provider(ApiError::TimedOut) | VerifyError::ProviderList(LoadBalancerError::TimedOut))
     }
 }
 
@@ -253,10 +261,12 @@ impl ProsopoServer {
     }
 
     fn sign_timestamp(&self, timestamp: f64) -> Result<String, VerifyError> {
-        let pair: &KeyringPair = self
-            .pair
-            .as_ref()
-            .ok_or_else(|| VerifyError::Signer("CAPTCHA.INVALID_TIMESTAMP".to_string()))?;
+        let pair: &KeyringPair = self.pair.as_ref().ok_or_else(|| {
+            VerifyError::Prosopo(
+                ProsopoError::new(ErrorCode::InvalidTimestamp, ErrorSite::new("SRVR-1"))
+                    .with_context(ErrorRecord::new().with("error", "Timestamp not found")),
+            )
+        })?;
         let message: String = js_number_to_string(timestamp);
         pair.sign(U8aLike::Str(&message), false)
             .map(|signature: Vec<u8>| u8a_to_hex(&signature))
@@ -342,10 +352,11 @@ impl ProsopoServer {
         provider_url: Option<&str>,
     ) -> Result<Option<HardcodedProvider>, VerifyError> {
         self.providers
-            .find_provider(
+            .find_provider_within(
                 self.config.default_environment,
                 provider_url,
                 detect_ip_mode(provider_url),
+                self.config.provider_list_timeout_ms.map(|timeout: JsNumber| timeout.get() as u64),
             )
             .await
             .map_err(VerifyError::ProviderList)
@@ -368,12 +379,17 @@ impl ProsopoServer {
             });
             return Ok(self.not_verified("API.USER_NOT_VERIFIED"));
         };
+        let timestamp: f64 = parse_integer(NumericInput::Str(&output.timestamp), ParseIntegerOptions::min(0.0)).map_err(|error| {
+            VerifyError::Prosopo(
+                ProsopoError::new(ErrorCode::InvalidTimestamp, ErrorSite::new("SRVR-2")).with_cause(JsError::new(error.to_string())),
+            )
+        })?;
         let response: Value = self
             .verify_provider(&ProviderVerification {
                 token,
                 timeouts: &self.config.timeouts,
                 provider_url: &provider.url,
-                timestamp: string_to_number(&output.timestamp),
+                timestamp,
                 user: &output.user,
                 challenge: output.challenge.as_deref(),
                 ip,
@@ -395,34 +411,30 @@ impl ProsopoServer {
         Ok(response)
     }
 
-    /// `isVerified`: any failure becomes an `API.BAD_REQUEST` error carrying the token and
-    /// the code from [`VerifyError::code`].
+    /// `isVerified`: never fails. Any failure (a malformed token, the provider list or the
+    /// provider unreachable, a signer error) answers "not verified", flagged `timedOut` when
+    /// nothing answered in time, so a caller that fails open on an unanswered verify can tell
+    /// it from a rejection.
     pub async fn is_verified(
         &self,
         token: &str,
         ip: Option<&str>,
         email: Option<&str>,
         client_session_id: Option<&str>,
-    ) -> Result<Value, ProsopoError> {
-        self.verify(token, ip, email, client_session_id)
-            .await
-            .map_err(|error: VerifyError| {
+    ) -> Value {
+        match self.verify(token, ip, email, client_session_id).await {
+            Ok(response) => response,
+            Err(error) => {
                 self.logger.error(|| {
-                    LogRecord::msg(error.to_string()).with_data(json!({ "token": token }))
+                    LogRecord::default().with_err(error.to_string()).with_data(json!({ "token": token, "code": error.code() }))
                 });
-                let mut context: ErrorContext = ErrorContext::new();
-                context.set("code", ContextValue::Json(Value::from(error.code())));
-                context.set("token", ContextValue::Json(Value::from(token)));
-                ProsopoError::new(
-                    ErrorClass::Api,
-                    ErrorSource::key("API.BAD_REQUEST"),
-                    ErrorOptions {
-                        context: Some(context),
-                        logger: Some(&self.logger),
-                        ..ErrorOptions::default()
-                    },
-                )
-            })
+                let mut response: Value = self.not_verified("API.USER_NOT_VERIFIED");
+                if error.timed_out() {
+                    response["timedOut"] = Value::Bool(true);
+                }
+                response
+            }
+        }
     }
 }
 

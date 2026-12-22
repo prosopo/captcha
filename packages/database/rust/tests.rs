@@ -264,12 +264,12 @@ mod rust_only {
     fn masks_the_whole_password_and_leaves_a_url_without_credentials_alone() {
         assert_eq!(
             mask_credentials("mongodb://admin:S3cr3t-Pass+x@db.example:27017/prosopo"),
-            "mongodb://%3CCredentials%3E@db.example:27017/prosopo"
+            "mongodb://<Credentials>@db.example:27017/prosopo"
         );
         assert_eq!(mask_credentials("mongodb://127.0.0.1:27017/prosopo"), "mongodb://127.0.0.1:27017/prosopo");
         assert_eq!(
             mask_credentials("mongodb+srv://svc:a.b.c@cluster0.example.net/prosopo"),
-            "mongodb+srv://%3CCredentials%3E@cluster0.example.net/prosopo"
+            "mongodb+srv://<Credentials>@cluster0.example.net/prosopo"
         );
     }
 
@@ -312,6 +312,27 @@ mod commitment_input_methods {
     }
 }
 
+/// mongo.unit.test.ts: `MongoDatabase.safeURL`.
+mod safe_url {
+    use crate::mongo::{MongoConnectionTimeouts, MongoDatabase};
+
+    fn safe_url(url: &str, auth_source: Option<&str>) -> String {
+        MongoDatabase::new(url, Some("prosopo"), auth_source, None, MongoConnectionTimeouts::default()).expect("a valid URL").safe_url().to_string()
+    }
+
+    #[test]
+    fn hides_any_password() {
+        for url in ["mongodb://root:secret@mongo:27017", "mongodb://root:-se-cret_@mongo:27017", "mongodb://root:se%40cr%3Aet@mongo:27017"] {
+            assert_eq!(safe_url(url, Some("admin")), "mongodb://<Credentials>@mongo:27017/prosopo?authSource=admin", "{url}");
+        }
+    }
+
+    #[test]
+    fn leaves_a_url_without_credentials_as_it_is() {
+        assert_eq!(safe_url("mongodb://mongo:27017", None), "mongodb://mongo:27017/prosopo");
+    }
+}
+
 mod captcha_label {
     use prosopo_types::stored::CaptchaLabel;
     use prosopo_types_database::provider::{POW_CAPTCHA_RECORD, USER_COMMITMENT_RECORD};
@@ -319,6 +340,11 @@ mod captcha_label {
 
     fn path<'a>(schema: &'a Schema, name: &str) -> &'a Path {
         schema.path(name).unwrap_or_else(|| panic!("{name} is declared"))
+    }
+
+    #[test]
+    fn accepts_the_solver_label() {
+        assert_eq!("solver".parse::<CaptchaLabel>().ok(), Some(CaptchaLabel::Solver));
     }
 
     #[test]
@@ -359,7 +385,6 @@ mod central_db_streamer {
     use crate::source::SystemSource;
     use crate::streamer::{CentralDbStreamer, FetchRecord, MarkStored};
     use bson::{doc, DateTime, Document};
-    use prosopo_common::{ErrorClass, ErrorOptions, ErrorSource, ProsopoError};
     use prosopo_logger::{get_logger_with_runtime, ConsoleMethod, DirectiveStore, LogLevel, LogRuntime, Sink, SystemClock};
     use std::sync::{Arc, Mutex};
 
@@ -409,6 +434,13 @@ mod central_db_streamer {
                 .filter(|command| command.contains_key("update"))
                 .map(|command| command.get_array("updates").expect("updates")[0].as_document().expect("a statement").clone())
                 .collect()
+        }
+
+        /// Every statement of the first update command.
+        fn statements(&self) -> Vec<Document> {
+            let sent = self.sent.lock().expect("lock");
+            let command: &Document = sent.iter().find(|command| command.contains_key("update")).expect("an update");
+            command.get_array("updates").expect("updates").iter().map(|statement| statement.as_document().expect("a statement").clone()).collect()
         }
 
         fn index_commands(&self) -> usize {
@@ -478,22 +510,22 @@ mod central_db_streamer {
 
     fn fetch_failing() -> FetchRecord {
         Box::pin(async move {
-            Err(ProsopoError::new(
-                ErrorClass::Db,
-                ErrorSource::message("fetch failed"),
-                ErrorOptions {
-                    silent: true,
-                    ..ErrorOptions::default()
-                },
-            ))
+            Err(crate::errors::Thrown::from(crate::errors::JsError::new("fetch failed")))
         })
     }
 
-    /// The stream's write: upserting the record by its key, with the record as the `$set`.
+    /// What the stream's first statement writes: the record as the `$set`, or for an
+    /// interactive record with a last update, as the `$setOnInsert` that a guarded `$set` follows.
+    fn written(update: &Document) -> &Document {
+        let u: &Document = update.get_document("u").expect("u");
+        u.get_document("$set").or_else(|_| u.get_document("$setOnInsert")).expect("$set or $setOnInsert")
+    }
+
+    /// The stream's write: upserting the record by its key.
     fn assert_upserted(update: &Document, key: &str, value: &str) {
         assert_eq!(update.get_document("q").expect("q").get_str(key).ok(), Some(value));
         assert_eq!(update.get_bool("upsert").ok(), Some(true));
-        assert_eq!(update.get_document("u").expect("u").get_document("$set").expect("$set").get_str(key).ok(), Some(value));
+        assert_eq!(written(update).get_str(key).ok(), Some(value));
     }
 
     async fn streams_a_record_by_its_key_and_marks_it_stored_at_its_own_time(kind: StoredKind) {
@@ -523,7 +555,7 @@ mod central_db_streamer {
         fixture.streamer.stream_record(kind, record, None);
         fixture.streamer.idle().await;
         let update: Document = fixture.central.updates().remove(0);
-        assert!(!update.get_document("u").expect("u").get_document("$set").expect("$set").contains_key("_id"));
+        assert!(!written(&update).contains_key("_id"));
     }
 
     #[tokio::test]
@@ -658,6 +690,70 @@ mod central_db_streamer {
         fixture.streamer.idle().await;
         assert_upserted(&fixture.central.updates()[0], "sessionId", "session-abc");
         assert_eq!(fixture.marked(), vec![at("2026-01-20T00:00:00Z")]);
+    }
+
+    #[tokio::test]
+    async fn strips_stored_at_timestamp_from_the_record_before_upserting() {
+        let fixture: Fixture = fixture();
+        let mut record: Document = challenge_record("c");
+        record.insert("storedAtTimestamp", at("2026-01-01T00:30:00Z"));
+        fixture.streamer.stream_record(StoredKind::Pow, record, None);
+        fixture.streamer.idle().await;
+        let update: Document = fixture.central.updates().remove(0);
+        assert!(!written(&update).contains_key("storedAtTimestamp"));
+        assert_eq!(written(&update).get_str("challenge").ok(), Some("c"));
+    }
+
+    #[tokio::test]
+    async fn a_puzzle_snapshot_is_inserted_then_set_only_over_an_older_one() {
+        let fixture: Fixture = fixture();
+        let record: Document = challenge_record("p");
+        fixture.streamer.stream_record(StoredKind::Puzzle, record.clone(), None);
+        fixture.streamer.idle().await;
+        let statements: Vec<Document> = fixture.central.statements();
+        assert_eq!(statements.len(), 2);
+        assert_eq!(statements[0].get_document("q").expect("q"), &doc! { "challenge": "p" });
+        assert_eq!(statements[0].get_bool("upsert").ok(), Some(true));
+        let inserted: &Document = statements[0].get_document("u").expect("u").get_document("$setOnInsert").expect("$setOnInsert");
+        assert_eq!(inserted.get_str("challenge").ok(), Some("p"));
+        assert_eq!(
+            statements[1].get_document("q").expect("q"),
+            &doc! {
+                "challenge": "p",
+                "$or": [
+                    { "lastUpdatedTimestamp": { "$exists": false } },
+                    { "lastUpdatedTimestamp": { "$lte": at("2026-01-01T01:00:00Z") } },
+                ],
+            }
+        );
+        assert!(statements[1].get_bool("upsert").is_err());
+        let set: &Document = statements[1].get_document("u").expect("u").get_document("$set").expect("$set");
+        assert_eq!(set.get_str("challenge").ok(), Some("p"));
+    }
+
+    #[tokio::test]
+    async fn no_puzzle_statement_carries_the_id() {
+        let fixture: Fixture = fixture();
+        let mut record: Document = challenge_record("p");
+        record.insert("_id", "should-be-removed");
+        fixture.streamer.stream_record(StoredKind::Puzzle, record, None);
+        fixture.streamer.idle().await;
+        for statement in fixture.central.statements() {
+            for (_, written) in statement.get_document("u").expect("u") {
+                assert!(!written.as_document().expect("an operator").contains_key("_id"));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn does_not_send_the_token_to_the_central_database() {
+        let fixture: Fixture = fixture();
+        let record: Document = doc! { "sessionId": "session-with-token", "createdAt": at("2026-01-20T00:00:00Z"), "token": "tokenA" };
+        fixture.streamer.stream_record(StoredKind::Session, record, None);
+        fixture.streamer.idle().await;
+        let update: Document = fixture.central.updates().remove(0);
+        assert!(!written(&update).contains_key("token"));
+        assert_eq!(written(&update).get_str("sessionId").ok(), Some("session-with-token"));
     }
 
     #[tokio::test]

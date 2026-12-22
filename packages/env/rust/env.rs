@@ -14,11 +14,12 @@
 
 //! `Environment` (env.ts).
 
-use prosopo_common::{ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError};
+use prosopo_common::coded::{is_prosopo_error, ErrorCode, ErrorRecord, ErrorSite, JsError, ProsopoError, Thrown};
+use prosopo_database::errors::thrown_message;
 use prosopo_database::mongo::{MongoConnectionTimeouts, MongoDatabase};
 use prosopo_database::provider::{ProviderDatabase, RedisSettings};
 use prosopo_database::source::{Source, SystemSource};
-use prosopo_ipinfo::{IpInfoService, IpInfoServiceConfig};
+use prosopo_ipinfo::{IpInfoService, IpInfoServiceConfig, DEFAULT_LOOKUP_CACHE};
 use prosopo_keyring::{get_pair, Keyring, KeyringPair, Secret};
 use prosopo_logger::{get_logger, parse_log_level, LogLevel, LogRecord, Logger};
 use prosopo_types::config::ProsopoConfig;
@@ -39,7 +40,7 @@ pub struct DatabaseSettings {
 
 /// Makes the (not yet connected) database from its settings. The TS constructs a
 /// `ProviderDatabase`; a test can give its own.
-pub type DatabaseBuilder = Box<dyn Fn(&DatabaseSettings, &Logger) -> Result<ProviderDatabase, ProsopoError> + Send + Sync>;
+pub type DatabaseBuilder = Box<dyn Fn(&DatabaseSettings, &Logger) -> Result<ProviderDatabase, Thrown> + Send + Sync>;
 
 /// `new ProviderDatabase({ mongo, redis, logger })`.
 pub fn default_database_builder() -> DatabaseBuilder {
@@ -63,27 +64,34 @@ pub fn is_maintenance_mode() -> bool {
 }
 
 /// `new Error(message)`.
-fn raw(message: impl Into<String>) -> ProsopoError {
-    ProsopoError::new(
-        ErrorClass::Prosopo,
-        ErrorSource::message(message),
-        ErrorOptions {
-            silent: true,
-            ..ErrorOptions::default()
-        },
-    )
+fn raw(message: impl Into<String>) -> Thrown {
+    Thrown::from(JsError::new(message.into()))
 }
 
-fn env_error(source: impl Into<ErrorSource>, context: Option<ErrorContext>, logger: Option<&Logger>) -> ProsopoError {
-    ProsopoError::new(
-        ErrorClass::Env,
-        source,
-        ErrorOptions {
-            context,
-            logger,
-            ..ErrorOptions::default()
-        },
-    )
+fn env_error(code: ErrorCode, site: &'static str, message: &str) -> ProsopoError {
+    ProsopoError::new(code, ErrorSite::new(site)).with_message(message)
+}
+
+/// `getDb()` before the database is set up.
+pub fn db_not_set_up() -> ProsopoError {
+    env_error(ErrorCode::Unexpected, "ENV-3", "db not setup! Please call isReady() first")
+}
+
+/// The variable that pins the default dataset; unset, the most recent upload is the default.
+pub const DEFAULT_DATASET_ID_ENV: &str = "PROSOPO_DEFAULT_DATASET_ID";
+
+/// `resolveDefaultDatasetId`: the pinned dataset if it is stored, none if it is not (rather
+/// than whatever was uploaded last), else the most recent upload. Pinning keeps a dataset
+/// loaded for one site key from moving every other key onto it at the next restart.
+pub async fn resolve_default_dataset_id(db: &ProviderDatabase, pinned: Option<&str>) -> Result<Option<String>, Thrown> {
+    let Some(pinned) = pinned.filter(|pinned| !pinned.is_empty()) else {
+        return db.get_most_recent_dataset_id().await;
+    };
+    match db.get_dataset_details(pinned).await {
+        Ok(_) => Ok(Some(pinned.to_string())),
+        Err(error) if is_prosopo_error(&error, &[ErrorCode::RecordNotFound]) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 pub struct Environment {
@@ -104,7 +112,7 @@ pub struct Environment {
 
 impl Environment {
     /// The pair is the one given, or the one the configured account secret makes.
-    pub fn new(config: ProsopoConfig, pair: Option<KeyringPair>, auth_account: Option<KeyringPair>) -> Result<Environment, ProsopoError> {
+    pub fn new(config: ProsopoConfig, pair: Option<KeyringPair>, auth_account: Option<KeyringPair>) -> Result<Environment, Thrown> {
         let default_environment: String = config.default_environment.clone();
         let pair: Option<KeyringPair> = match pair {
             Some(pair) => Some(pair),
@@ -125,7 +133,8 @@ impl Environment {
             ipapi_url: config.ip_api.as_ref().map(|ip_api| ip_api.base_url.clone()),
             ipapi_key: config.ip_api.as_ref().map(|ip_api| ip_api.api_key.clone()),
             logger: Some(logger.clone()),
-        });
+        })
+        .with_lookup_cache(DEFAULT_LOOKUP_CACHE);
         logger.info(|| {
             LogRecord::msg("Environment initialized").with_data(json!({
                 "envId": env_id,
@@ -153,25 +162,24 @@ impl Environment {
 
     /// `getSigner`: the pair, registered with the keyring.
     pub fn get_signer(&mut self) -> Result<KeyringPair, ProsopoError> {
-        let failed = |error: Option<String>| {
-            let mut context: ErrorContext = ErrorContext::new().with("failedFuncName", "getSigner");
-            if let Some(error) = error {
-                context = context.with("error", error);
-            }
-            env_error(ErrorSource::key("CONTRACT.SIGNER_UNDEFINED"), Some(context), None)
-        };
-        let pair: KeyringPair = self.pair.clone().ok_or_else(|| failed(None))?;
-        let registered: KeyringPair = self.keyring.add_pair(pair).map_err(|error| failed(Some(error.to_string())))?;
+        let context = || ErrorRecord::new().with("failedFuncName", "getSigner");
+        let pair: KeyringPair = self
+            .pair
+            .clone()
+            .ok_or_else(|| env_error(ErrorCode::ConfigInvalid, "ENV-1", "Signer undefined").with_context(context()))?;
+        let registered: KeyringPair = self.keyring.add_pair(pair).map_err(|error| {
+            env_error(ErrorCode::ConfigInvalid, "ENV-2", "Signer undefined").with_cause(raw(error.to_string())).with_context(context())
+        })?;
         self.pair = Some(registered.clone());
         Ok(registered)
     }
 
     pub fn get_db(&self) -> Result<Arc<ProviderDatabase>, ProsopoError> {
-        self.db.clone().ok_or_else(|| env_error(ErrorSource::message("db not setup! Please call isReady() first"), None, None))
+        self.db.clone().ok_or_else(db_not_set_up)
     }
 
     pub fn get_pair(&self) -> Result<KeyringPair, ProsopoError> {
-        self.pair.clone().ok_or_else(|| env_error(ErrorSource::message("pair not setup! Please call isReady() first"), None, None))
+        self.pair.clone().ok_or_else(|| env_error(ErrorCode::Unexpected, "ENV-5", "pair not setup! Please call isReady() first"))
     }
 
     /// `isReady`: unlocks and registers the pair, connects the database (in the background in
@@ -187,15 +195,11 @@ impl Environment {
                 self.ready = true;
                 Ok(())
             }
-            Err(error) => Err(env_error(
-                ErrorSource::key("GENERAL.ENVIRONMENT_NOT_READY"),
-                Some(ErrorContext::new().with("error", error.to_string())),
-                Some(&self.logger),
-            )),
+            Err(error) => Err(env_error(ErrorCode::ServiceNotReady, "ENV-6", "Environment not ready").with_cause(error)),
         }
     }
 
-    async fn get_ready(&mut self) -> Result<(), ProsopoError> {
+    async fn get_ready(&mut self) -> Result<(), Thrown> {
         if let (Some(pair), Some(password)) = (&self.pair, self.config.account.password.as_deref().filter(|password| !password.is_empty())) {
             if pair.is_locked() {
                 pair.unlock(Some(password)).map_err(|error| raw(error.to_string()))?;
@@ -220,16 +224,18 @@ impl Environment {
             self.logger.info(|| LogRecord::msg("Connected to db"));
         }
         if let (false, Some(db), None) = (maintenance_mode, self.db.clone(), &self.dataset_id) {
-            match db.get_most_recent_dataset_id().await {
+            let pinned: Option<String> = std::env::var(DEFAULT_DATASET_ID_ENV).ok();
+            match resolve_default_dataset_id(&db, pinned.as_deref()).await {
                 Ok(Some(dataset_id)) => {
                     self.logger.info(|| LogRecord::msg("Default dataset ID set").with_data(json!({ "datasetId": dataset_id })));
                     self.dataset_id = Some(dataset_id);
                 }
                 Ok(None) => self.logger.warn(|| {
-                    LogRecord::msg("No datasets found in database. Image captchas will not work until a dataset is uploaded.")
+                    LogRecord::msg("No default dataset found in database. Image captchas will not work until it is uploaded.")
+                        .with_data(json!({ "pinnedDatasetId": pinned }))
                 }),
                 Err(error) => self.logger.warn(|| {
-                    LogRecord::msg("Failed to get most recent dataset ID").with_data(json!({ "error": error.to_string() }))
+                    LogRecord::msg("Failed to get default dataset ID").with_data(json!({ "error": thrown_message(&error) }))
                 }),
             }
         }
@@ -239,7 +245,7 @@ impl Environment {
 
     /// `buildDatabase`: the database of the current environment, not connected, or none when
     /// it has none configured.
-    pub fn build_database(&self) -> Result<Option<ProviderDatabase>, ProsopoError> {
+    pub fn build_database(&self) -> Result<Option<ProviderDatabase>, Thrown> {
         let Some(database) = self.config.database.as_ref().and_then(|databases| databases.get(&self.default_environment)) else {
             return Ok(None);
         };
@@ -264,20 +270,20 @@ impl Environment {
                 self.db = Some(db.clone());
                 db.connect().await?;
             }
-            Ok::<(), ProsopoError>(())
+            Ok::<(), Thrown>(())
         };
-        import.await.map_err(|error| {
+        import.await.map_err(|error: Thrown| {
             let environment: Option<String> = self
                 .config
                 .database
                 .as_ref()
                 .and_then(|databases| databases.get(&self.default_environment))
                 .map(|database| database.database_type.clone());
-            let mut context: ErrorContext = ErrorContext::new().with("error", error.to_string());
+            let mut context: ErrorRecord = ErrorRecord::new();
             if let Some(environment) = environment {
                 context = context.with("environment", environment);
             }
-            env_error(ErrorSource::key("DATABASE.DATABASE_IMPORT_FAILED"), Some(context), None)
+            env_error(ErrorCode::DbQueryFailed, "ENV-7", "Failed to import database engine").with_cause(error).with_context(context)
         })
     }
 
@@ -293,7 +299,7 @@ impl Environment {
                     if let Err(error) = db.connect().await {
                         logger.warn(|| {
                             LogRecord::msg("Background DB connection failed in maintenance mode; admin endpoints will retry on demand")
-                                .with_data(json!({ "error": error.to_string() }))
+                                .with_data(json!({ "error": thrown_message(&error) }))
                         });
                     }
                 });
@@ -301,7 +307,7 @@ impl Environment {
             Ok(None) => {}
             Err(error) => self.logger.warn(|| {
                 LogRecord::msg("Failed to create DB handle in maintenance mode; admin endpoints will be unavailable until restart")
-                    .with_data(json!({ "error": error.to_string() }))
+                    .with_data(json!({ "error": thrown_message(&error) }))
             }),
         }
     }

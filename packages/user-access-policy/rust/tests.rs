@@ -168,8 +168,8 @@ mod transform_rule {
             "headerValue": "test",
             "headerOperator": "equals",
             "webBotAuthAgent": "https://signatures.openai.com",
-            "excludedClientIds": ["other-client"],
             "bypassKeyHash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            "excludedClientIds": ["other-client"],
         })
     }
 
@@ -953,36 +953,19 @@ mod policy_input {
 
     #[test]
     fn should_remove_severity_from_block_policies() {
-        assert_eq!(
-            sanitized(json!({ "type": "block", "severity": 5 })),
-            json!({ "type": "block" })
-        );
+        assert_eq!(sanitized(json!({ "type": "block", "severity": 5 })), json!({ "type": "block" }));
     }
 
     #[test]
     fn rejects_block_plus_severity() {
-        let issues = parse(
-            &access_policy_input(),
-            json!({ "type": "block", "severity": 3 }),
-        )
-        .expect_err("rejected");
-        let issue = issues
-            .iter()
-            .find(|i| i["path"] == json!(["severity"]))
-            .expect("an issue");
-        assert!(issue["message"]
-            .as_str()
-            .expect("a message")
-            .contains("Block policies cannot set severity"));
+        let issues = parse(&access_policy_input(), json!({ "type": "block", "severity": 3 })).expect_err("rejected");
+        let issue = issues.iter().find(|i| i["path"] == json!(["severity"])).expect("an issue");
+        assert!(issue["message"].as_str().expect("a message").contains("Block policies cannot set severity"));
     }
 
     #[test]
     fn reads_a_restrict_severity_stored_as_a_redis_string_back_as_a_number() {
-        let parsed: Value = parse(
-            &access_policy_input(),
-            json!({ "type": "restrict", "captchaType": "puzzle", "severity": "6" }),
-        )
-        .expect("parses");
+        let parsed: Value = parse(&access_policy_input(), json!({ "type": "restrict", "captchaType": "puzzle", "severity": "6" })).expect("parses");
         assert_eq!(parsed["severity"], json!(6));
     }
 
@@ -1430,6 +1413,27 @@ mod rules_query {
     }
 
     #[test]
+    fn escapes_the_group_id_whose_hyphens_are_otherwise_a_syntax_error() {
+        let query_filter: AccessRulesFilter = serde_json::from_value(json!({ "groupId": "example-rule-group" })).expect("a filter");
+        assert_eq!(get_rules_redis_query(&query_filter, false), "@groupId:{example\\-rule\\-group}");
+    }
+
+    #[test]
+    fn escapes_a_client_id_in_the_policy_scope() {
+        let query_filter: AccessRulesFilter =
+            serde_json::from_value(json!({ "policyScope": { "clientId": "client-a" }, "policyScopeMatch": "exact" })).expect("a filter");
+        assert_eq!(get_rules_redis_query(&query_filter, false), "@clientId:{client\\-a}");
+    }
+
+    #[test]
+    fn escapes_every_tag_field_in_the_user_scope() {
+        let query: String = get_rules_redis_query(&filter(json!({ "userId": "user.one", "headersHash": "h:1", "os": "Mac/OS" }), "exact"), false);
+        for part in ["@userId:{user\\.one}", "@headersHash:{h\\:1}", "@os:{Mac\\/OS}"] {
+            assert!(query.contains(part), "{part} in {query}");
+        }
+    }
+
+    #[test]
     fn composes_block_only_with_client_id_policy_scope() {
         let query_filter: AccessRulesFilter = serde_json::from_value(json!({
             "policyScope": { "clientId": "site-A" },
@@ -1440,56 +1444,7 @@ mod rules_query {
         }))
         .expect("a filter");
         let query: String = get_rules_redis_query(&query_filter, false);
-        for part in [
-            "@type:{block}",
-            "@clientId:{site\\-A}",
-            "@ja4Hash:{ja4Hash}",
-        ] {
-            assert!(query.contains(part), "{part} in {query}");
-        }
-    }
-
-    #[test]
-    fn escapes_the_group_id_whose_hyphens_are_otherwise_a_syntax_error() {
-        let query_filter: AccessRulesFilter = AccessRulesFilter {
-            group_id: s("example-rule-group"),
-            ..AccessRulesFilter::default()
-        };
-        assert_eq!(
-            get_rules_redis_query(&query_filter, false),
-            "@groupId:{example\\-rule\\-group}"
-        );
-    }
-
-    #[test]
-    fn escapes_a_client_id_in_the_policy_scope() {
-        let query_filter: AccessRulesFilter = AccessRulesFilter {
-            policy_scope: Some(PolicyScope {
-                client_id: s("client-a"),
-            }),
-            policy_scope_match: Some(FilterScopeMatch::Exact),
-            ..AccessRulesFilter::default()
-        };
-        assert_eq!(
-            get_rules_redis_query(&query_filter, false),
-            "@clientId:{client\\-a}"
-        );
-    }
-
-    #[test]
-    fn escapes_every_tag_field_in_the_user_scope() {
-        let query: String = get_rules_redis_query(
-            &filter(
-                json!({ "userId": "user.one", "headersHash": "h:1", "os": "Mac/OS" }),
-                "exact",
-            ),
-            false,
-        );
-        for part in [
-            "@userId:{user\\.one}",
-            "@headersHash:{h\\:1}",
-            "@os:{Mac\\/OS}",
-        ] {
+        for part in ["@type:{block}", "@clientId:{site\\-A}", "@ja4Hash:{ja4Hash}"] {
             assert!(query.contains(part), "{part} in {query}");
         }
     }
@@ -1544,6 +1499,13 @@ mod split_query {
             mask.contains("@numericIpMaskMin:[-inf 3232235777]")
                 && mask.contains("@numericIpMaskMax:[3232235777 +inf]")
         );
+    }
+
+    #[test]
+    fn escapes_tag_values_in_field_probes() {
+        let subs: Vec<SubQuery> = block_subs(json!({ "headersHash": "h-1", "browser": "Mobile.Safari" }), Some("client-A"));
+        assert!(find(&subs, "field:headersHash").query.contains("@headersHash:{h\\-1}"));
+        assert!(find(&subs, "field:browser").query.contains("@browser:{Mobile\\.Safari}"));
     }
 
     #[test]
@@ -1628,20 +1590,6 @@ mod split_query {
         assert!(find(&subs, "field:coords")
             .query
             .contains("@coords:{\\[\\[\\[100\\,200\\]\\]\\]}"));
-    }
-
-    #[test]
-    fn escapes_tag_values_in_field_probes() {
-        let subs = block_subs(
-            json!({ "headersHash": "h-1", "browser": "Mobile.Safari" }),
-            Some("client-A"),
-        );
-        assert!(find(&subs, "field:headersHash")
-            .query
-            .contains("@headersHash:{h\\-1}"));
-        assert!(find(&subs, "field:browser")
-            .query
-            .contains("@browser:{Mobile\\.Safari}"));
     }
 
     #[test]
@@ -2097,13 +2045,11 @@ fn a_rules_challenge_level_follows_its_captcha_type() {
 // Ported from src/tests/bypassKey.unit.test.ts
 mod bypass_key {
     use super::*;
+    use crate::{hash_bypass_key, is_bypass_key_hash, user_scope_input};
 
     #[test]
     fn is_the_lowercase_hex_sha_256_of_the_key() {
-        assert_eq!(
-            hash_bypass_key("test"),
-            "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
-        );
+        assert_eq!(hash_bypass_key("test"), "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08");
     }
 
     #[test]
@@ -2111,118 +2057,53 @@ mod bypass_key {
         assert!(is_bypass_key_hash(&hash_bypass_key("pbk_anything")));
     }
 
-    fn hash() -> String {
-        hash_bypass_key("pbk_example")
-    }
-
     #[test]
     fn parses_a_site_scoped_allow_rule_carrying_a_bypass_key_hash() {
-        let rule: AccessRule = parse_access_rule(&json!({
-            "type": "allow",
-            "clientId": "site-key",
-            "bypassKeyHash": hash(),
-        }))
-        .expect("parses");
+        let hash: String = hash_bypass_key("pbk_example");
+        let rule: AccessRule =
+            crate::parse_access_rule(&json!({ "type": "allow", "clientId": "site-key", "bypassKeyHash": hash })).expect("parses");
         assert_eq!(rule.policy.kind, AccessPolicyType::Allow);
-        assert_eq!(rule.client_id, s("site-key"));
-        assert_eq!(rule.scope.bypass_key_hash, Some(hash()));
-    }
-
-    fn rejects(bypass_key_hash: String) {
-        assert!(user_scope_input()
-            .safe_parse(Some(&json!({ "bypassKeyHash": bypass_key_hash })))
-            .is_err());
+        assert_eq!(rule.client_id.as_deref(), Some("site-key"));
+        assert_eq!(rule.scope.bypass_key_hash, Some(hash));
     }
 
     #[test]
-    fn rejects_a_raw_key() {
-        rejects("pbk_example".to_string());
-    }
-
-    #[test]
-    fn rejects_an_uppercase_hash() {
-        rejects(hash().to_uppercase());
-    }
-
-    #[test]
-    fn rejects_a_truncated_hash() {
-        rejects(hash()[..63].to_string());
+    fn rejects_a_raw_key_an_uppercase_hash_and_a_truncated_hash() {
+        let hash: String = hash_bypass_key("pbk_example");
+        for bypass_key_hash in ["pbk_example".to_string(), hash.to_uppercase(), hash[..63].to_string()] {
+            assert!(parse(&user_scope_input(), json!({ "bypassKeyHash": bypass_key_hash })).is_err(), "{bypass_key_hash}");
+        }
     }
 }
 
-// Ported from src/tests/redis/parseRedisRecords.unit.test.ts
+// Ported from src/tests/redis/parseRedisRecords.unit.test.ts. The Rust schemas report every
+// failure as issues, so the case of a schema that throws has no counterpart.
 mod parse_redis_records {
     use super::*;
-    use crate::redis::parse_redis_records;
-    use prosopo_api_route::ValidationError;
-    use prosopo_logger::{get_logger, LogLevel, Logger};
 
-    fn logger() -> Logger {
-        get_logger(LogLevel::Fatal, "uap-test")
-    }
-
-    fn good_record() -> Value {
-        json!({ "type": "block", "clientId": "a" })
-    }
-
-    fn skips_a_record_and_keeps_the_others(bad_record: Value) {
-        let records: Vec<Value> = vec![good_record(), bad_record, good_record()];
-        let rules: Vec<(usize, AccessRule)> =
-            parse_redis_records(&records, parse_access_rule, &logger());
-        assert_eq!(rules.len(), 2);
-        assert!(rules
-            .iter()
-            .all(|(_, rule): &(usize, AccessRule)| rule.client_id == s("a")));
+    #[test]
+    fn skips_a_bad_record_and_keeps_the_others() {
+        for bad in [
+            json!({ "type": "block", "ip": "999.1.1.1" }),
+            json!({ "type": "block", "ipMask": "1.2.3.4/99" }),
+            json!({ "type": "block", "numericIp": "abc" }),
+        ] {
+            let good: Value = json!({ "type": "block", "clientId": "a" });
+            let rules: Vec<AccessRule> =
+                [good.clone(), bad.clone(), good].iter().filter_map(|record| crate::parse_access_rule(record).ok()).collect();
+            assert_eq!(rules.len(), 2, "{bad}");
+            assert!(rules.iter().all(|rule| rule.client_id.as_deref() == Some("a")));
+        }
     }
 
     #[test]
-    fn skips_a_record_with_an_invalid_ip_and_keeps_the_others() {
-        skips_a_record_and_keeps_the_others(json!({ "type": "block", "ip": "999.1.1.1" }));
-    }
-
-    #[test]
-    fn skips_a_record_with_an_invalid_ip_mask_and_keeps_the_others() {
-        skips_a_record_and_keeps_the_others(json!({ "type": "block", "ipMask": "1.2.3.4/99" }));
-    }
-
-    #[test]
-    fn skips_a_record_with_a_non_numeric_ip_and_keeps_the_others() {
-        skips_a_record_and_keeps_the_others(json!({ "type": "block", "numericIp": "abc" }));
-    }
-
-    /// The TS schema throws out of its transform; a Rust parser reports the failure instead.
-    #[test]
-    fn skips_a_record_whose_schema_throws_while_parsing() {
-        let records: Vec<Value> = vec![json!("one"), json!("bad"), json!("two")];
-        let parse = |record: &Value| -> Result<String, String> {
-            match record.as_str() {
-                Some("bad") => Err("transform failed".to_string()),
-                Some(text) => Ok(text.to_string()),
-                None => Err("not a string".to_string()),
-            }
-        };
-        let values: Vec<String> = parse_redis_records(&records, parse, &logger())
-            .into_iter()
-            .map(|(_, value): (usize, String)| value)
-            .collect();
-        assert_eq!(values, ["one", "two"]);
-    }
-
-    #[test]
-    fn reports_an_invalid_ip_as_a_validation_issue_rather_than_throwing() {
-        let result: Result<AccessRule, ValidationError> =
-            parse_access_rule(&json!({ "type": "block", "ip": "999.1.1.1" }));
-        assert!(result.is_err());
+    fn reports_an_invalid_ip_as_a_validation_issue() {
+        assert!(parse(&crate::access_rule_input(), json!({ "type": "block", "ip": "999.1.1.1" })).is_err());
     }
 
     #[test]
     fn still_converts_a_valid_ip_and_ip_mask() {
-        let rule: AccessRule = parse_access_rule(&json!({
-            "type": "block",
-            "ip": "1.2.3.4",
-            "ipMask": "10.0.0.0/8",
-        }))
-        .expect("parses");
+        let rule: AccessRule = crate::parse_access_rule(&json!({ "type": "block", "ip": "1.2.3.4", "ipMask": "10.0.0.0/8" })).expect("parses");
         assert_eq!(rule.scope.numeric_ip, big("16909060"));
         assert_eq!(rule.scope.numeric_ip_mask_min, big("167772160"));
         assert_eq!(rule.scope.numeric_ip_mask_max, big("184549375"));
@@ -2231,53 +2112,36 @@ mod parse_redis_records {
 
 // Ported from src/tests/ruleApiRateLimits.unit.test.ts
 mod rule_api_rate_limits {
-    use super::*;
     use crate::api::{get_api_rule_rate_limits, AccessRuleApiPath};
-    use prosopo_api_route::ApiRouteLimit;
+    use std::collections::HashMap;
 
     const WINDOW: &str = "PROSOPO_USER_ACCESS_POLICY_RULE_DELETE_ALL_WINDOW";
     const LIMIT: &str = "PROSOPO_USER_ACCESS_POLICY_RULE_DELETE_ALL_LIMIT";
 
-    fn delete_all_limits(env: &HashMap<String, String>) -> ApiRouteLimit {
-        *get_api_rule_rate_limits(&|name: &str| env.get(name).cloned())
-            .get(AccessRuleApiPath::DeleteAll)
-    }
-
-    fn defaults() -> ApiRouteLimit {
-        ApiRouteLimit {
-            window_ms: 10_000,
-            limit: 10,
-        }
+    fn delete_all_limits(value: Option<&str>) -> (u64, u64) {
+        let env: HashMap<String, String> = value.map(|value| [(WINDOW.to_string(), value.to_string()), (LIMIT.to_string(), value.to_string())].into()).unwrap_or_default();
+        let limits = get_api_rule_rate_limits(&|name: &str| env.get(name).cloned());
+        let limit = limits.get(AccessRuleApiPath::DeleteAll);
+        (limit.window_ms, limit.limit)
     }
 
     #[test]
     fn uses_the_defaults_when_nothing_is_set() {
-        assert_eq!(delete_all_limits(&HashMap::new()), defaults());
+        assert_eq!(delete_all_limits(None), (10_000, 10));
     }
 
     #[test]
     fn reads_whole_positive_integers_from_the_environment() {
-        let env: HashMap<String, String> = HashMap::from([
-            (WINDOW.to_string(), "60000".to_string()),
-            (LIMIT.to_string(), " 20 ".to_string()),
-        ]);
-        assert_eq!(
-            delete_all_limits(&env),
-            ApiRouteLimit {
-                window_ms: 60_000,
-                limit: 20,
-            }
-        );
+        let env: HashMap<String, String> = [(WINDOW.to_string(), "60000".to_string()), (LIMIT.to_string(), " 20 ".to_string())].into();
+        let limits = get_api_rule_rate_limits(&|name: &str| env.get(name).cloned());
+        let limit = limits.get(AccessRuleApiPath::DeleteAll);
+        assert_eq!((limit.window_ms, limit.limit), (60_000, 20));
     }
 
     #[test]
     fn falls_back_to_the_default_rather_than_a_partial_parse() {
         for value in ["12abc", "1.5", "-3", "0", "", "abc"] {
-            let env: HashMap<String, String> = HashMap::from([
-                (WINDOW.to_string(), value.to_string()),
-                (LIMIT.to_string(), value.to_string()),
-            ]);
-            assert_eq!(delete_all_limits(&env), defaults(), "{value:?}");
+            assert_eq!(delete_all_limits(Some(value)), (10_000, 10), "{value:?}");
         }
     }
 }

@@ -38,6 +38,7 @@ pub mod request;
 pub mod schedulers;
 pub mod shadow_rules;
 pub mod spam;
+pub mod spam_sync;
 pub mod traffic;
 pub mod usage_counters;
 pub mod verify;

@@ -559,7 +559,7 @@ impl DetectionServices<'_> {
                 .db
                 .get_session_record_by_session_id(session_id)
                 .await
-                .map_err(|error| error.to_string())?
+                .map_err(|error| crate::legacy_bridge::message(&error))?
                 .and_then(|session| session.bundle_id),
         };
         Ok(resolve_bundle_by_id(self.pool, bundle_id.as_deref()))
@@ -675,7 +675,7 @@ impl DetectionServices<'_> {
             if let Err(error) = db.record_session_simd_readings_if_absent(&session_id, &stored, stage).await {
                 logger.warn(|| {
                     LogRecord::msg("Background Mongo SIMD-readings update failed")
-                        .with_err(error.to_string())
+                        .with_err(crate::legacy_bridge::message(&error))
                         .with_data(json!({ "sessionId": session_id, "stage": stage.as_str() }))
                 });
             }

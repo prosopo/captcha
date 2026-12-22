@@ -35,7 +35,7 @@ pub use overrides::{
 };
 pub use providers::{
     Clock, LoadFuture, LoadProviders, ProviderDirectory, ProviderList,
-    PROVIDER_LIST_MISS_RELOAD_MS, PROVIDER_LIST_TTL_MS,
+    PROVIDER_LIST_FAILED_REFRESH_RETRY_MS, PROVIDER_LIST_MISS_RELOAD_MS, PROVIDER_LIST_TTL_MS,
 };
 
 #[cfg(test)]

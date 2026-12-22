@@ -14,7 +14,6 @@
 
 //! The rule hash and the rule ↔ record transforms (src/transformRule.ts).
 
-use crate::bypass_key::is_bypass_key_hash;
 use crate::record::AccessRuleRecord;
 use crate::rule::{AccessRule, RuleValue, GLOBAL_CLIENT_SCOPE_SENTINEL};
 use md5::{Digest, Md5};
@@ -135,8 +134,9 @@ pub fn transform_access_rule_into_record(
     {
         return Err(RecordError::Invalid("captchaType"));
     }
-    let numbers: [(Option<JsNumber>, &'static str); 5] = [
+    let numbers: [(Option<JsNumber>, &'static str); 6] = [
         (policy.solved_images_count(), "solvedImagesCount"),
+        (policy.severity, "severity"),
         (policy.image_threshold, "imageThreshold"),
         (policy.pow_difficulty, "powDifficulty"),
         (policy.unsolved_images_count, "unsolvedImagesCount"),
@@ -159,11 +159,7 @@ pub fn transform_access_rule_into_record(
         ),
         None => None,
     };
-    if scope
-        .bypass_key_hash
-        .as_deref()
-        .is_some_and(|hash: &str| !is_bypass_key_hash(hash))
-    {
+    if scope.bypass_key_hash.as_deref().is_some_and(|hash: &str| !crate::bypass_key::is_bypass_key_hash(hash)) {
         return Err(RecordError::Invalid("bypassKeyHash"));
     }
     let excluded_client_ids: Option<Vec<String>> = record_exclusions(&rule.excluded_client_ids)?;

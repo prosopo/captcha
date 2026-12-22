@@ -177,6 +177,135 @@ One line per step: package | status | commit | what is left. Plan: `packages/pro
 - ipinfo after the main merge, finished | DONE | b22426942 | Closes the PARTIAL line above now that prosopo-types (d0b50014f, merged from rust-migration/eq-core) has the fields. A lookup sets `crawlerName`, `reputationScore`, `reputationBand`, `detectorRisk` and `sharedReason`; the reputation section is read as sent, so one that is a string, array or number yields none of them instead of failing the lookup, as in the TS. Adds `parse_shared_reason`, `parse_account_sighting`, `IpapiBackend::account_sighting` (`GET /v1/account/{siteKey}/{account}` with `encodeURIComponent` and WHATWG resolution against the base URL; `None` for an unknown account, a non-2xx status, a bad base URL, a network failure, a timeout or a non-JSON body, the last four logged at debug) and `IpInfoService::account_sighting` (a defaulted `RemoteBackend` method, so existing backends compile). `ReqwestFetch` now honours the request's method and sends no body on a GET. The generator gains shared-reason inputs on the reputation section (+16), a lookup per reputation input (40), 5 crawler lookups, the abuser-scores-are-not-reputation lookup, 25 account bodies and 15 account-sighting scenarios (URLs, statuses, failures, logs); existing vectors are unchanged apart from the new `sharedReason` per reputation vector and a GET's body recorded as null. Checked to fail with the shared reason or crawler name dropped, the account not encoded, and fractional counts accepted. The remaining 22 ipapi.unit.test.ts cases are ported (143 tests). Sightings are compared by value, since `JsNumber` writes an integer past int32 as `2.0`-style text; they are returned, not stored. DEVIATION: an explicit `null` or non-string `crawler` from upstream is written as an absent `crawlerName` (the TS copies it, writing `"crawlerName":null`), the same null-versus-absent collapse every other `IpInfoResult` field already has in the Rust.
 - provider, decision machines 1 of 2 (`wasm` runtime, both gates) | DONE | this commit ("Run wasm decision machines in the Rust provider and give them the routes' full inputs") | `tasks/decision_machine/` runs `wasm` artefacts on wasmtime as wasmMachine.ts and decisionMachinePool.ts do: `capWasmMemory` byte for byte (`DECISION_MACHINE_WASM_MEMORY_MB`, default 64), compiled once per worker, a fresh instance per call under an epoch deadline that also covers queueing (`DECISION_MACHINE_EXEC_TIMEOUT_MS`), the exports called with a JS call's conversions (`ToInt32`, `>>> 0`, `BigInt(result)`), the output decoded as `TextDecoder` does and parsed as `JSON.parse` does (so `1e400` is an infinity, which zod's `z.number()` lets a `score` be), two workers that start again empty after a timeout, the queue cap. `tasks/decision.rs` is decisionMachineRunner.ts's `DecisionMachineRunner` (site machine before global, per kind and captcha type; the per-process artifact cache with its TTL and admin flush, which main brought back since slice 3k; the output schemas checked on the clone; the fallbacks and their log lines) and routingMachine.ts's `applyRouter` (counter reads through the new `UsageCounters::batch_get`). The verify gate (PoW, puzzle/audio/icon-order, image) builds `DecisionMachineInput` key for key, with interactive's requirements (counters, account sighting, now in ipinfo) and the shadow-rule merge; the routing gate builds the frictionless route-phase, dedup-replay and post-PoW inputs and applies the output as `sendCaptcha` and the PoW escalation do (post-image/puzzle/icon-order/audio routing waits on those solution routes). The public details report `decisionMachineRuntimes: ["wasm"]`; a `node` machine still fails the request (its runtime is the next slice). Admin: a `wasm` upload is checked by `wasmMachineProblem`, uploads and removals flush both caches, and the DNS-event route records sidecar health (dnsSidecarHealth.ts, which machines read). Types: `DecisionMachineRuntime::Wasm`, `CounterKind::FarMiss`, `CounterDimension::DeviceBucket`, `shadowRules`, `lookalikeDecoys`, the captcha-type enums as main's `z.enum`s, with only their entries of the types vectors refreshed from the TS (the rest have drifted since the merge and are left for the types port). Proof: `generate-decision-machines.ts` runs 22 test machines (WebAssembly text in `rust/equivalence/decision-machine-wasm/`, compiled by the Rust test) through the TS runner: 102 runner cases (every method on every machine, selection, failing lookups, traps, time limits, out-of-shape and unparseable output, ABI mismatches), 66 `wasmMachineProblem`, 22 capped-module hashes and 20 raw `capWasmMemory` cases, all equal. The routes are proven by two new live replays with an `echo` machine whose answer is its input: `verify-decision-vectors.json` (29 verifies) and `routing-live-vectors.json` (32 requests, 38 sessions), every input byte-identical. Gaps: Rust keeps the merged `shadowRules` only in the cached session, because the Rust session schema predates it; the new replays leave out main's `x-prosopo-trace` header, `siteverifyPolicy`/`hostname` and other drift the older vectors also lack (listed in `tests_live.rs`); the public details test inserts the runtimes into its pre-#3991 vectors.
 - provider, decision machines 2 of 2 (`node` runtime) | DONE | this commit ("Run JavaScript decision machines in the Rust provider") | `tasks/decision_machine/js.rs` runs `node` artefacts on QuickJS (`rquickjs`): one context per machine with the vm sandbox's globals (`module`, `exports`, `callModule`, the built-ins), the input, `this` (`{ name, fn }`) and `callModule` made in a separate host realm as the TS's worker realm makes them, sloppy global code, `module.exports` read and searched as `load`/`find` do, the result awaited and structured-cloned (functions refused, `undefined`/`NaN`/infinities kept, cycles cut), the load limit (`DECISION_MACHINE_LOAD_TIMEOUT_MS`) and the job limit by interrupt handler, a 256 MB heap, each worker restarted after a timeout or out of memory. What a vm context has and QuickJS lacks is supplied: a `console` that does nothing, and the `Intl.DateTimeFormat` slice machines use (a zone's `longOffset`/`shortOffset`, from chrono-tz), giving V8's strings (`GMT+00:00`, `GMT-00:01:15`); QuickJS's extra globals are removed. `Math.hypot` is V8's algorithm, `log`/`log10` fdlibm ports, and `acos`, `asin`, `atan`, `atan2`, `exp`, `expm1`, `log2`, `tan` and others come from the `libm` crate, matching V8's bits where QuickJS's C library does not. `callModule` modules (`getAllDecisionMachineModules`, read per cache period) run on wasmtime with the TS's ABI, version check, once-per-process reports and rebuild after a trap. The runner no longer has an unsupported runtime, and the public details report `["node","wasm"]`. Proof: `generate-decision-machines-js.ts`, 117 crafted cases (globals given and withheld, realms, `Intl`, `Math`, exports found and not, async, thenables, throws, the load and run limits, microtask loops, memory, recursion, clone semantics, `callModule` with three test modules) all equal but one deliberate difference: the `node:vm` escape through a host-realm `Function` (`this.constructor.constructor`, `callModule.constructor`) reaches V8's `process` in the TS and nothing here. The production machines: `build-private-decision-machines.ts` builds all 17 from captcha-private origin/main into the gitignored `fixtures/decision-machines/`, `capture-private-decision-machine-inputs.ts` records the 1,742 distinct calls captcha-private's own test suite makes to them, and `generate-decision-machines-private.ts` runs them through the TS runner (decides with and without the input-behaviour module): 2,885 cases, all equal in Rust (the Math.random rule within 20 tries); the test skips without the fixtures. Known gaps, none hit by a production machine: no `WebAssembly` global; `Intl` beyond that slice throws, and `resolvedOptions().timeZone` is the IANA name where ICU's canonical name differs (`Asia/Kolkata` against `Asia/Calcutta`); `cbrt`, `tanh`, `sin`, `cos` and the hyperbolics differ from V8 in the last place on up to 8% (`cbrt`) and under 1.2% (the rest) of inputs; error message texts are QuickJS's (they reach only log lines). Speed: on the captured calls QuickJS takes about what the TS's pool does (1.9 s against 2.1 s in total, the slowest call 36 ms).
+- database after the second main merge | DONE | this commit ("Bring database back to equivalence after the main merge") | Main's database changes:
+  - Coded errors: every method throws main's `ProsopoError` (code, `DBSE-` site, message, cause) through `prosopo_common::coded`, or passes the driver's or mongoose's error through where the TS does. The engine's cast and validation errors now carry mongoose's wording and model name (`Cast to Number failed for value "high" (type string) at path "score" for model "Session"`, `Session validation failed: token: Path \`token\` is required.`).
+  - `ensureIndexes` is main's `reconcileIndexes`: bridge index, rebuild, restore on failure, drop undeclared on the provider's collections only. An extra index without a name gets the driver's name.
+  - The central store's interactive snapshots: `$setOnInsert` then a `$set` guarded on `lastUpdatedTimestamp`, so an older snapshot never replaces a newer one. A bulk write's filter is cast without `Query.merge`'s reordering.
+  - Main's new methods: the scheduler lease, decision machine modules, the spam-domain sync (`getAllSpamEmailDomains`, `writeSpamEmailDomainChanges` in unordered batches of 1000, `setHandAddedSpamEmailDomain`, the allowlist in `getSpamEmailDomain`), `mergeSessionSubmitDetectorData`, `claimPuzzleCaptchaRetry`, the windowed interactive sweep and `markInteractiveCaptchaRecordsStored`, and `getRevokedSiteKeys`.
+  - Changed methods: `getUpdatedClients` matches with `$elemMatch`, skips disabled accounts and inactive sites, and applies the account's market countries. The client record cache is process-wide, 30 s and 50k entries, and is cleared on every write and on a removal that removed something. `getPendingImageCommitment` returns nothing rather than throwing. The verify projections add `input` and `ja4`. Commitments carry `input` and `fingerprintSummary`. Sessions carry main's new fields and `dnsEvent.assetSeen`. `flagProcessedDappUserCommitments` and `bulkUpdateSpamEmailDomains` are gone. The Redis cache's warnings carry their keys as `data`.
+  - Engine fix: a dotted path under a Mixed field is kept, as mongoose keeps it.
+  - Proof:
+    - methods.json is regenerated: 319 scenarios, 676 commands, with update commands now compared with their `ordered` flag. Every Rust command matches the TS's byte for byte and every result and error matches; the replay also passes on a real mongod.
+    - The new unit tests are ported: reconcileIndexes (22, against mongod), submitDetectorData, safeURL, the streamer's snapshot writes, the escalation warnings' data and the solver label.
+    - The new and changed integration tests are ported to live.rs: lease, spam domains, client record cache, stored-at, interactive ordering, puzzle render, updated clients and revoked keys, refused verifications, the puzzle submit claim, the `ja4` projection, and the pending image request read back as gone. 85 pass on mongod.
+  - DEVIATION: the TS cache's `structuredClone` hands back a client record's ObjectIds as plain `{ i0..i3 }` objects. The Rust cache returns them unchanged; nothing reads those ids, and the replay compares the cached read in the TS's shape.
+- user-access-policy after the second main merge | DONE | this commit ("Bring user-access-policy back to equivalence after the main merge") | Main's changes:
+  - Bypass keys: `hash_bypass_key` and `is_bypass_key_hash` (`BYPASS_KEY_HASH_PATTERN`), and the `bypassKeyHash` scope field everywhere a scope field goes: the input schema (lowercase 64-hex only), the record, the rule hash, the Redis hash, the queries and the index. The index now hashes to main's `b3f6828…`, the value both providers will hold in `_index_hashes`.
+  - The puzzle `severity` policy field: coerced on input, refused on a Block, dropped by `sanitizeAccessPolicy`, stored and hashed.
+  - Every TAG value in a query is escaped, client ids and group ids included.
+  - `findRuleIds` fails instead of returning no ids when the search fails, so a delete is never reported done when nothing was found. The endpoints that call it now fail with it.
+  - A bad `ip` or `ipMask` is an "Invalid IP address" / "Invalid IP mask" issue. The TS no longer throws there, which closes the old throw-versus-issue deviation.
+  - The rule API's rate-limit default is 10 per 10 s. Variables are read with `parseInteger` (min 1), which closes the negative-limit deviation.
+  - Proof:
+    - The generator gains bypass-key hashes and pattern checks, severity rules, policies and sanitizing, bypass-key and bad-ip scope and record inputs, escaped client and group ids, and the new rate-limit strings. It now calls `findRules` with main's options object.
+    - Every section matches, including the live Redis sections.
+    - The new and changed unit tests (bypassKey, parseRedisRecords, policyInput, ruleApiRateLimits, the query and split-query escaping, transformRule) and the four new storage integration tests are ported.
+    - 258 tests pass, with Redis.
+  - The TS case of a schema transform that throws has no counterpart: the Rust schemas never throw.
+- load-balancer after the second main merge | DONE | this commit ("Bring load-balancer back to equivalence after the main merge") | Main's server-side changes:
+  - A provider entry's optional `region` must be a string; it is kept on the entry, and left off when absent.
+  - Trailing slashes go through `stripTrailingSlashes`, every one of them.
+  - The unknown-environment error is `CONFIG_INVALID` at `LBAL-1`.
+  - The provider list cache is stale-while-revalidate. After the first load no caller waits: an expired list is refreshed in the background while the last good one is served. A failed refresh keeps serving it and retries after 30 s. A failed miss reload falls back to it. `get_providers_within` and `find_provider_within` bound the loads they wait on by the caller's timeout.
+  - The widget-only region pinning (`getRandomActiveProvider`, `getRandomProviderFromList`) stays TS.
+  - Proof: the generator gains region entries (tagged, untagged, non-string, null) and records the error's code and site. All sections match.
+  - Ported tests:
+    - providers.unit.test.ts: the background refresh, never waiting on a refresh, serving the last good list after a failed refresh, the timeout bounds, and the fallback when a miss reload fails.
+    - productionProviderList.unit.test.ts: the two region tests.
+    - The region-pinning tests are widget-only.
+  - 51 tests pass.
+- api after the second main merge | DONE | this commit ("Bring api back to equivalence after the main merge") | Main's server-side change: the client's base URL goes through `stripTrailingSlashes`, so a base or prefix ending in slashes no longer gives `//` before a path.
+  - Main's other changes are TS-only. The JSON body's bigint encoding has no Rust counterpart: Rust bodies hold no bigints. The widget's frictionless-challenge parameters and puzzle-key header, and the decision-machine-module admin client calls, stay TS (the module admin routes are the provider's).
+  - Proof: the generator gains three trailing-slash cases (base, prefix, ApiClient); 84 vectors match. The new httpClientBase base-URL test is ported. 54 tests pass.
+- env after the second main merge | DONE | this commit ("Bring env back to equivalence after the main merge") | Main's changes:
+  - The IP information service gets `DEFAULT_LOOKUP_CACHE`.
+  - Every error is main's coded `ProsopoError`: ENV-1 and ENV-2 (signer undefined, the keyring's error as the cause), ENV-3 and ENV-5 (accessors before `isReady`), ENV-6 (`SERVICE_NOT_READY`, with the cause), and ENV-7 (`DB_QUERY_FAILED`, with the cause and the database type).
+  - `PROSOPO_DEFAULT_DATASET_ID` pins the default dataset. If the pinned dataset is not stored, no dataset is served rather than the last upload; any other failure of the lookup is passed on and logged. The log lines are main's.
+  - `Environment::new` and the database builder throw `Thrown`, as the TS constructor throws raw errors.
+  - ENV-4 (`getAssetsResolver`) has no counterpart: nothing assigns the TS's resolver outside a test, and the Rust provider serves assets itself.
+  - Proof: the changed accessor tests now check error ids. The pinned-dataset tests are ported (served, not stored, nothing pinned, another failure). 40 tests pass.
+- api-express-router after the second main merge | DONE | this commit ("Bring api-express-router back to equivalence after the main merge") | Main's error model throughout:
+  - `send_error_response` (`toApiError` to the public body; the status is the error's own, under its standard phrase) and `handle_errors` (`APIX-7`).
+  - `send_prosopo_error`.
+  - `log_unhandled_error`: the errorId as the message and the described error as data; error level for 5xx, debug for 4xx.
+  - The adapter answers a bad body with `INVALID_REQUEST` at `APIX-1`, the `ZodError` as its cause. A failing endpoint's `ProsopoError` is answered as it is; anything else is `UNEXPECTED` at `APIX-2` with the adapter's status. Both are sent and logged at `APIX-6`, so the old separate error log is gone.
+  - The auth middleware:
+    - Tries the auth account and then the pair, keeping each rejection.
+    - Warns once per subject about a correctly signed token that only outlives the lifetime cap, after confirming the signature without the cap.
+    - Answers 401 with a public `UNAUTHORIZED`: `APIX-3` and `APIX-4` from the header checks, otherwise `APIX-8` with the cause. The cause is logged at debug.
+    - `verify_signature` fails with `APIX-5`.
+  - The request logger binds the widget's `integration`, `bundleVersion` and `bundleOrigin` when they normalise.
+  - Translated error bodies are gone, as in main.
+  - Proof: main's changed and new tests are ported (errorHandler, adapter, authMiddleware with the lifetime-cap cases, requestLogger). 74 tests pass. Each `APIX-` site is thrown once, which the common error-site check confirms.
+  - The provider's routes, which build these responses, still need the new functions.
+- server after the second main merge | DONE | this commit ("Bring server back to equivalence after the main merge") | Main's changes:
+  - `is_verified` never fails. A malformed token, an unreachable provider list or provider, or a signer error answers `{ verified: false, status }`, with `timedOut: true` when the provider or the list did not answer in time. The error is logged with the token and the code.
+  - The token timestamp is read with `parseInteger` (min 0). A non-integer is `INVALID_TIMESTAMP` at `SRVR-2`, and the provider is never called.
+  - A missing pair is `INVALID_TIMESTAMP` at `SRVR-1`.
+  - The provider lookup is bounded by `providerListTimeoutMs`.
+  - The future-skew constant is renamed `CAPTCHA_TOKEN_FUTURE_SKEW_MS`.
+  - The verifier table is the same dispatch the Rust already had.
+  - Proof: the generator records every scenario as a result now, plus a provider-list-timeout case. All 313 scenarios match, including the stalled provider (`timedOut`) and the 20 odd timestamps.
+  - Ported tests: providerTimeout (timeout flagged, non-timeout not flagged, the list timeout passed on), server (unparseable token, bad timestamps, provider failure, signer failure), and serverEdges (just inside and just outside the future skew). 86 tests pass.
+- datasets-fs after the second main merge | DONE | this commit ("Bring datasets-fs back to equivalence after the main merge") | Main's changes:
+  - Every error is a coded `ProsopoError` at its own site:
+    - DSFS-1: no command, `CLI_INVALID_ARGUMENT`. The binary's subcommand is now optional so it can be raised.
+    - DSFS-2 and DSFS-5: duplicate image, `DATASET_INVALID`.
+    - DSFS-3, 4, 15, 16, 17, 20 and 23: missing or existing paths, `FILE_ERROR`.
+    - DSFS-6 to 14: not enough labels or images, `DATASET_INVALID`.
+  - JSON map files go through `readJsonFile`. A file that is not JSON fails as `JSON in <file>`, and integers past 2^53 round as `JSON.parse` rounds them.
+  - DSFS-18, 19, 21 and 22 are the TS base classes' "not implemented" stubs, which the Rust commands do not have.
+  - Proof: the generator records main's error shape (code, site, message, context) and the `UnwrapError` of an unparseable file. All 74 scenarios match. readJsonFile.unit.test.ts is ported. 13 tests pass.
+- provider-new merged into eq-core | DONE | f122cb07e ("Merge rust-migration/provider-new into eq-core and adapt the provider to the ported stores") | The provider is adapted to the stores' new shapes; its behaviour is unchanged except where the old database API was gone:
+  - Router, database, user-access-policy, types and env keep eq-core's versions. `legacy_bridge.rs` carries a coded `Thrown` onto the provider paths that still use the legacy error.
+  - The spam domain update is main's sync (`tasks/spam_sync.rs`):
+    - planSpamEmailDomainSync: sources per domain, missing and expiry, allowlists, hand-added rows left alone, and no expiry while a blocklist shrinks sharply.
+    - syncSpamEmailDomains, then `update_spam_email_domains` with main's options. A dry run writes nothing and records no task.
+    - Its 13 unit tests are ported.
+  - A DNS event fetching the session's asset URL marks `assetSeen`. An image submit with no pending record logs "No pending record found" and answers unverified.
+  - `handle_errors_site()` (APIX-7) and `db_not_set_up()` (ENV-3) are shared, so each site is thrown in one crate.
+  - The client example server's HTTPS test makes its certificate at run time, since keys are never committed.
+  - Left to the provider agent:
+    - The image commitment's `input` and `fingerprintSummary`.
+    - The scheduled-task lease. Main removed `checkIfTaskIsRunning`, so `generate-schedulers.ts` no longer runs on main.
+    - The provider live vectors, which predate main: 13 of the `--ignored` live tests in the cli crate fail on them.
+- cli after the second main merge | DONE | this commit ("Bring the cli back to equivalence after the main merge") | Main's changes, on top of provider-new's config and rate-limit work:
+  - `strictCommands`. A command this release does not have, or a positional its command does not declare, is refused before anything else with yargs' "Unknown command(s)" message, and the binary exits 1. `migrate_abuser_score_threshold` is gone, so it is refused too.
+  - `detector_pool_set` reads a pool from stdin, writes the bundles this node can load to `PROSOPO_DETECTOR_POOL_DIR`, and on any failure logs "Error writing detector pool" and exits 1.
+  - `spam_email_domain_set --domain --kind block|allow` uses yargs' demanded options and choices. It trims and lower-cases the domain, refuses an invalid one, and hand-adds it.
+  - `update_spam_email_domains --dryRun`, with the allowlist URLs and expiry days from the config.
+  - `ensure_indexes` no longer needs `mongoCaptchaUri`. `ensure_external_indexes` connects the central database, indexes it and closes it, even when indexing fails.
+  - `site_key_register(_api)` stores `ipDetectorRiskWeight`.
+  - The API start waits for the environment with `retryWithBackoff`: 100 ms doubling to 5 s, half of each delay random, never giving up, each failure a warning.
+  - `loadJSONFile` fails as `FILE_ERROR` at `CLI-3`.
+  - The database creates each provider collection at connect, as mongoose's autoCreate does, so `schedulerleases` exists with no index declared. The methods replay leaves `create` out, as its recorder does.
+  - Proof:
+    - commands-vectors.json grows to 87 lines, recorded with `strictCommands`: unknown commands and extra positionals, every `--dryRun` spelling, and `spam_email_domain_set`'s demands, choices, repeated values and domain normalisation.
+    - commands-live-vectors.json adds the hand-added block/allow sequence and indexes every collection; the Rust matches.
+    - Ported: the ensureExternalIndexes, retryWithBackoff, waitForEnvironment and integerFromEnv tests, and the loadJSONFile invalid-JSON case.
+    - New Rust tests:
+      - `detector_pool_set`'s handler.
+      - Binary tests: an unknown command exits 1; a good pool exits 0 and a bad pool exits 1.
+    - Mutations that break the tests: removing the strict check, a wrong positional count, `String(array)` joined with spaces, `dryRun` read as present, connect skipped, `ipDetectorRiskWeight` dropped, and autoCreate skipped.
+  - Not ported:
+    - `validateValue` and `validateScheduleExpression` (CLI-1 and CLI-2) and `writeJSONFile`'s bigint and cycle handling. No command calls them; the package only exports them.
+    - DEVIATION: a malformed `detector_pool_set` pool is logged with serde's parse message, not V8's.
+    - DEVIATION: a refused command line is logged as an error; the binary does not print yargs' usage text. The exit code is the same.
+- client-example-server after the second main merge | DONE | this commit ("Bring the client example server back to equivalence after the main merge") | Main's changes:
+  - `resolve_port` drops any path after the port. The rest must be a whole port from 0 to 65535, otherwise the default port is used.
+  - The errors are coded `CONFIG_INVALID`:
+    - `CLEX-1`: the start-up log of an unset `PROSOPO_SITE_PRIVATE_KEY`.
+    - `CLEX-2`: signup with no secret.
+    - `CLEX-3`: login with no secret, "Missing secret key".
+  - Login accepts only a boolean `true` from the verifier, as signup does.
+  - `is_verified` returns its verdict and never fails, so the server-library path no longer maps an error.
+  - An unreadable JSON body gets express's final-handler page again. The provider's body reader now hands back the refusal (`read_json_body`), so the provider can answer it with its own error handler and the demo, which has none, with express's page.
+  - The certificates are still `certs/` at the repository root, which main now finds from the package directory and the Rust finds from the binary's.
+  - The user model's auto-increment plugin is applied once. The Rust store already numbered each user once.
+  - Proof:
+    - app-vectors.json is regenerated on main with three more siteverify verdicts (`"false"` and `1` on login) and an app with no secret: signup is refused at CLEX-2, login at CLEX-3, and an unknown user still gets 404. All 58 exchanges match, stores included.
+    - Ported: the resolvePort path and bad-port cases.
+    - Mutations that break the tests: login accepting any non-false verdict, and the path left on the port.
 
 ## Node 24
 

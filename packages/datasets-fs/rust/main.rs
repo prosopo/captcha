@@ -20,6 +20,7 @@ use prosopo_datasets_fs::args::*;
 use prosopo_datasets_fs::{
     flatten, generate_v1, generate_v2, get, labels, relocate, resize, Context, DatasetsFsError,
 };
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, ProsopoError};
 use serde_json::{Map, Value};
 
 #[derive(Parser)]
@@ -29,7 +30,7 @@ struct Cli {
     #[arg(long = "log-level", global = true, default_value = "info")]
     log_level: String,
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Args)]
@@ -336,7 +337,14 @@ async fn main() {
         std::process::exit(if error.use_stderr() { 1 } else { 0 })
     });
     let mut context: Context = Context::default();
-    if let Err(error) = run(cli.command, &mut context).await {
+    let outcome: Result<(), DatasetsFsError> = match cli.command {
+        Some(command) => run(command, &mut context).await,
+        None => Err(DatasetsFsError::Prosopo(Box::new(
+            ProsopoError::new(ErrorCode::CliInvalidArgument, ErrorSite::new("DSFS-1"))
+                .with_context(ErrorRecord::new().with("error", "no command specified")),
+        ))),
+    };
+    if let Err(error) = outcome {
         println!("error {error}");
         std::process::exit(1);
     }

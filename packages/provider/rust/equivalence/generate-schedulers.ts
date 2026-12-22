@@ -48,7 +48,8 @@ const uri = (database: string) => `mongodb://root:root@127.0.0.1:${RECORDED_MONG
 
 const lists: Record<string, string> = {
 	"/one.txt": "spam.example\n# a comment\n// another\nSPAM.example\n  Mixed.Example.ORG  \nnot a domain\n\nlocalhost\nsub.spam.example\n",
-	"/two.txt": "mixed.example.org\nother.example\n",
+	"/two.txt": "mixed.example.org\nother.example\nallowed.example\n",
+	"/allow.txt": "allowed.example\n",
 };
 const listServer = createServer((req: IncomingMessage, res: ServerResponse) => {
 	const body = lists[req.url ?? ""];
@@ -153,9 +154,15 @@ ran.getClientList = Date.now();
 await tasks.clientTaskManager.getClientList();
 const cacheDir = mkdtempSync(path.join(tmpdir(), "spam-cache-"));
 ran.updateSpamEmailDomains = Date.now();
-await updateSpamEmailDomains(db, env.logger, [`http://127.0.0.1:${LIST_PORT}/one.txt`, `http://127.0.0.1:${LIST_PORT}/two.txt`], cacheDir);
+const spamOptions = (blocklistUrls: string[]) => ({
+	blocklistUrls,
+	allowlistUrls: [`http://127.0.0.1:${LIST_PORT}/allow.txt`],
+	expiryDays: 14,
+	cacheDir,
+});
+await updateSpamEmailDomains(db, env.logger, spamOptions([`http://127.0.0.1:${LIST_PORT}/one.txt`, `http://127.0.0.1:${LIST_PORT}/two.txt`]));
 ran.updateSpamEmailDomainsMissing = Date.now();
-const failure = await updateSpamEmailDomains(db, env.logger, [`http://127.0.0.1:${LIST_PORT}/missing.txt`], cacheDir).then(
+const failure = await updateSpamEmailDomains(db, env.logger, spamOptions([`http://127.0.0.1:${LIST_PORT}/missing.txt`])).then(
 	() => null,
 	(error: Error) => error.message,
 );

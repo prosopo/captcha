@@ -14,14 +14,13 @@
 
 //! imageDataset.ts: which image dataset a challenge draws from.
 
+use prosopo_common::coded::{is_prosopo_error, ErrorCode};
 use prosopo_common::ProsopoError;
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_util_crypto::u8a::is_hex;
 use serde_json::{json, Value};
 use std::future::Future;
 
-/// The database's `getDatasetDetails` failure for a dataset it does not hold.
-const DATASET_NOT_FOUND: &str = "DATABASE.DATASET_GET_FAILED";
 
 /// What `isStoredDataset` asks of the database: `Ok(true)` for a stored dataset, `Ok(false)`
 /// for one it does not hold, `Err` for a lookup that failed.
@@ -33,8 +32,8 @@ impl DatasetLookup for prosopo_database::provider::ProviderDatabase {
     async fn dataset_exists(&self, dataset_id: &str) -> Result<bool, ProsopoError> {
         match self.get_dataset_details(dataset_id).await {
             Ok(_) => Ok(true),
-            Err(error) if error.translation_key() == Some(DATASET_NOT_FOUND) => Ok(false),
-            Err(error) => Err(error),
+            Err(error) if is_prosopo_error(&error, &[ErrorCode::RecordNotFound]) => Ok(false),
+            Err(error) => Err(crate::legacy_bridge::legacy(error)),
         }
     }
 }

@@ -182,31 +182,6 @@ fn sort_by_reader_rank(mut rules: Vec<AccessRule>) -> Vec<AccessRule> {
     rules
 }
 
-/// `parseRedisRecords`: each record that `parse` accepts, with its index among `records`.
-/// One that fails is logged and skipped, so it cannot take the others down with it.
-pub fn parse_redis_records<T, E: serde::Serialize>(
-    records: &[Value],
-    parse: impl Fn(&Value) -> std::result::Result<T, E>,
-    logger: &Logger,
-) -> Vec<(usize, T)> {
-    records
-        .iter()
-        .enumerate()
-        .filter_map(|(index, record)| match parse(record) {
-            Ok(parsed) => Some((index, parsed)),
-            Err(error) => {
-                logger.error(|| {
-                    LogRecord::msg("Failed to parse Redis record").with_data(json!({
-                        "record": record,
-                        "error": error,
-                    }))
-                });
-                None
-            }
-        })
-        .collect()
-}
-
 #[derive(Clone)]
 pub struct RedisRulesReader {
     client: RedisClient,
@@ -222,18 +197,27 @@ impl RedisRulesReader {
         self.client.clone()
     }
 
-    /// The records that parse as rules, with their index among `records`; the others are
-    /// logged and skipped. An empty hash is a key that has gone.
+    /// The records that parse as rules; the others are logged and skipped.
     fn parse_records(&self, records: Vec<Map<String, Value>>) -> Vec<(usize, AccessRule)> {
-        let (indexes, records): (Vec<usize>, Vec<Value>) = records
+        records
             .into_iter()
             .enumerate()
             .filter(|(_, record)| !record.is_empty())
-            .map(|(index, record)| (index, Value::Object(record)))
-            .unzip();
-        parse_redis_records(&records, parse_access_rule, &self.logger)
-            .into_iter()
-            .map(|(position, rule)| (indexes[position], rule))
+            .filter_map(|(index, record)| {
+                let record: Value = Value::Object(record);
+                match parse_access_rule(&record) {
+                    Ok(rule) => Some((index, rule)),
+                    Err(error) => {
+                        self.logger.error(|| {
+                            LogRecord::msg("Failed to parse Redis record").with_data(json!({
+                                "record": record,
+                                "error": error,
+                            }))
+                        });
+                        None
+                    }
+                }
+            })
             .collect()
     }
 
@@ -402,8 +386,6 @@ impl RedisRulesReader {
         })
     }
 
-    /// Fails rather than finding nothing when the search fails: callers delete whatever ids
-    /// come back, so an empty list would report a failed delete as a successful one.
     pub async fn find_rule_ids(
         &self,
         filter: &AccessRulesFilter,
@@ -418,6 +400,8 @@ impl RedisRulesReader {
                         .with_err(ErrorObject::from_std_error(&error))
                         .with_data(json!({ "query": query, "filter": filter }))
                 });
+                // Callers delete whatever ids come back, so an empty list would report a failed
+                // delete as a successful one.
                 Err(error)
             }
         }

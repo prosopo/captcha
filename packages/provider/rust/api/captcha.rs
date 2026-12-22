@@ -90,7 +90,7 @@ async fn spam_outcome(state: &CaptchaState, email: &str, dapp: &str, logger: &Lo
     let record = match db.get_client_record(dapp).await {
         Ok(record) => record,
         Err(error) => {
-            logger.error(|| LogRecord::msg("Error in check spam email handler").with_err(error.to_string()));
+            logger.error(|| LogRecord::msg("Error in check spam email handler").with_err(crate::legacy_bridge::message(&error)));
             return SpamOutcome::Failed;
         }
     };

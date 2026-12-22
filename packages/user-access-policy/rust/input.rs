@@ -14,7 +14,8 @@
 
 //! The rule schemas (src/ruleInput): what Redis records and API bodies are parsed with.
 //! Built on `prosopo_api_route::schema`, so they accept, reject and output what the zod ones
-//! do.
+//! do. Where a TS transform throws (an IP the address library rejects), the Rust schema
+//! reports an issue instead.
 
 use crate::bypass_key::is_bypass_key_hash;
 use crate::rule::{AccessPolicyType, AccessRule, UserScope, GLOBAL_CLIENT_SCOPE_SENTINEL};
@@ -181,10 +182,7 @@ fn user_attributes_shape() -> Vec<(&'static str, Schema)> {
                 })
                 .optional(),
         ),
-        (
-            "bypassKeyHash",
-            string().regex(is_bypass_key_hash).optional(),
-        ),
+        ("bypassKeyHash", string().regex(is_bypass_key_hash).optional()),
     ]
 }
 
@@ -239,16 +237,16 @@ fn user_attributes_input() -> Schema {
 }
 
 /// `ipMask` as the range it covers: IPv4 CIDR if `Address4` accepts it, else IPv6.
-fn ip_mask_range(mask: &str) -> Option<(u128, u128)> {
+fn ip_mask_range(mask: &str) -> Result<(u128, u128), String> {
     if Address4::is_valid(mask) {
-        let address: Address4 = Address4::new(mask).ok()?;
-        return Some((
+        let address: Address4 = Address4::new(mask).map_err(|e| e.message().to_string())?;
+        return Ok((
             address.start_address_big_int(),
             address.end_address_big_int(),
         ));
     }
-    let address: Address6 = Address6::new(mask).ok()?;
-    Some((
+    let address: Address6 = Address6::new(mask).map_err(|e| e.message().to_string())?;
+    Ok((
         address.start_address_big_int(),
         address.end_address_big_int(),
     ))
@@ -270,15 +268,12 @@ fn user_ip_input() -> Schema {
                         Value::String(address.big_int().to_string()),
                     );
                 }
-                Err(_) => {
-                    ctx.add_issue(custom_issue("ip", "Invalid IP address"));
-                    return Some(Value::Object(scope));
-                }
+                Err(_) => ctx.add_issue(custom_issue("ip", "Invalid IP address")),
             }
         }
         if let Some(Value::String(mask)) = ip_mask {
             match ip_mask_range(&mask) {
-                Some((min, max)) => {
+                Ok((min, max)) => {
                     scope.insert(
                         "numericIpMaskMin".to_string(),
                         Value::String(min.to_string()),
@@ -288,10 +283,7 @@ fn user_ip_input() -> Schema {
                         Value::String(max.to_string()),
                     );
                 }
-                None => {
-                    ctx.add_issue(custom_issue("ipMask", "Invalid IP mask"));
-                    return Some(Value::Object(scope));
-                }
+                Err(_) => ctx.add_issue(custom_issue("ipMask", "Invalid IP mask")),
             }
         }
         Some(Value::Object(scope))

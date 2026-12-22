@@ -318,7 +318,7 @@ async fn verify(state: &VerifyState, route: VerifyRoute, asked: &Asked, body: &V
     })?;
     validate_address(&token.dapp)?;
     validate_address(&token.user)?;
-    let Some(client) = services.db.get_client_record(&token.dapp).await? else {
+    let Some(client) = services.db.get_client_record(&token.dapp).await.map_err(crate::legacy_bridge::legacy_thrown)? else {
         let mut context: ErrorContext = ErrorContext::new().with("code", 400).with("siteKey", token.dapp.as_str());
         if route.is_dapp_solution() {
             context = context.with("user", token.user.as_str());

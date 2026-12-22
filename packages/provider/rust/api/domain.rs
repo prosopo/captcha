@@ -101,7 +101,7 @@ async fn check(state: &DomainState, headers: &HeaderMap, body: Option<&Value>) -
     if prosopo_types::client::get_test_site_key_mode(&site_key).is_some() {
         return Ok("test_key");
     }
-    let record = db.get_client_record(&site_key).await.map_err(|error| Refusal::Other(error.to_string()))?;
+    let record = db.get_client_record(&site_key).await.map_err(|error| Refusal::Other(crate::legacy_bridge::message(&error)))?;
     let Some(record) = record else {
         return Err(site_key_not_registered(&site_key));
     };

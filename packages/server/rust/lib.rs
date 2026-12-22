@@ -21,7 +21,7 @@ mod server;
 pub use config::{get_server_config, get_server_url, server_config_input, ConfigError};
 pub use server::{
     detect_ip_mode, is_recent, public_prosopo_server, ProsopoServer, ProviderVerification, Recency,
-    SharedI18n, VerifyError, MAX_CLOCK_SKEW_MS,
+    SharedI18n, VerifyError, CAPTCHA_TOKEN_FUTURE_SKEW_MS,
 };
 
 #[cfg(test)]

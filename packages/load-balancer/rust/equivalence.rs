@@ -112,6 +112,7 @@ fn provider_hostnames_match_the_ts() {
             url: text(field(vector, "url")).to_string(),
             dataset_id: String::new(),
             weight: 1,
+            region: None,
         };
         let actual: Result<Value> = get_provider_hostname(&provider).map(Value::String);
         check(
@@ -159,19 +160,9 @@ fn load_balancer_urls_match_the_ts() {
                     text(field(expected, "message")),
                     "{environment}"
                 );
-                assert_eq!(
-                    error.translation_key(),
-                    field(expected, "translationKey").as_str(),
-                    "{environment}"
-                );
-                let context: Value = error
-                    .context()
-                    .map_or(Value::Null, |context| context.to_json());
-                assert_eq!(
-                    context,
-                    *field(expected, "context"),
-                    "{environment}: context"
-                );
+                assert_eq!(Some(error.code().as_str()), field(expected, "code").as_str(), "{environment}");
+                assert_eq!(Some(error.error_site().as_str()), field(expected, "errorSite").as_str(), "{environment}");
+                assert_eq!(error.context().to_json(), *field(expected, "context"), "{environment}: context");
             }
             (_, actual) => panic!("{environment}: TS gave {vector}, Rust gave {actual:?}"),
         }

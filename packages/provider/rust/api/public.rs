@@ -59,8 +59,8 @@ impl RedisStatuses for DatabaseRedisStatuses {
         let db: &Arc<ProviderDatabase> = self.0.as_ref().ok_or_else(|| {
             ProsopoError::new(ErrorClass::Env, ErrorSource::message("db not setup! Please call isReady() first"), ErrorOptions::default())
         })?;
-        let general = db.get_redis_connection()?;
-        let access_rules = db.get_redis_access_rules_connection()?;
+        let general = db.get_redis_connection().map_err(crate::legacy_bridge::legacy)?;
+        let access_rules = db.get_redis_access_rules_connection().map_err(crate::legacy_bridge::legacy)?;
         Ok([(general.is_ready(), general.get_awaiting_time_ms()), (access_rules.is_ready(), access_rules.get_awaiting_time_ms())])
     }
 }
@@ -79,7 +79,7 @@ impl ExternalStoreStatus for DatabaseRedisStatuses {
             let record = db
                 .get_last_scheduled_task_status(ScheduledTaskNames::StoreCommitmentsExternal, Some(ScheduledTaskStatus::Completed))
                 .await
-                .map_err(|error| error.to_string())?;
+                .map_err(|error| crate::legacy_bridge::message(&error))?;
             Ok(record.map(|record| record.updated.unwrap_or(record.datetime).timestamp_millis()))
         })
     }

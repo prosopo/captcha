@@ -59,10 +59,22 @@ pub struct CastError {
     pub issues: Vec<Issue>,
 }
 
+impl CastError {
+    /// The message of the error mongoose throws, its first: a cast error names the model, a
+    /// strict mode error does not.
+    pub fn message_for_model(&self, model: &str) -> String {
+        match self.issues.first() {
+            Some(issue) if issue.kind == "strict" => issue.message.clone(),
+            Some(issue) => format!("{} for model \"{model}\"", issue.message),
+            None => String::new(),
+        }
+    }
+}
+
 impl fmt::Display for CastError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let paths: Vec<String> = self.issues.iter().map(|issue| format!("{} ({})", issue.path, issue.kind)).collect();
-        write!(f, "cast failed: {}", paths.join(", "))
+        let messages: Vec<&str> = self.issues.iter().map(|issue| issue.message.as_str()).collect();
+        f.write_str(&messages.join(", "))
     }
 }
 
@@ -104,7 +116,7 @@ fn resolve<'a>(schema: &'a Schema, path: &str) -> Target<'a> {
                     None => Target::Unknown,
                 },
                 Kind::ValueMap(element) if !rest.contains('.') => Target::Leaf(element),
-                Kind::Mixed => Target::Unknown,
+                Kind::Mixed => Target::Leaf(leaf),
                 _ => Target::Unknown,
             };
         }
@@ -175,7 +187,7 @@ fn walk(
                     Err(error) => {
                         issues.extend(error.issues.into_iter().map(|issue| Issue {
                             path: join(&path, &issue.path),
-                            kind: issue.kind,
+                            ..issue
                         }));
                         None
                     }
@@ -556,6 +568,20 @@ pub fn cast_filter(schema: &Schema, filter: &Document, upsert: bool, ids: &mut d
     cast_conditions(schema, &merged(filter), upsert, ids)
 }
 
+/// The filter of a `bulkWrite` operation, which `castBulkWrite` casts as given, without
+/// `Query.merge`'s reordering.
+pub fn cast_bulk_filter(schema: &Schema, filter: &Document, upsert: bool, ids: &mut dyn Ids) -> Result<Document, CastError> {
+    cast_conditions(schema, filter, upsert, ids)
+}
+
+/// The filter as mongoose sends it for `method`.
+pub fn cast_filter_for(schema: &Schema, method: UpdateMethod, filter: &Document, upsert: bool, ids: &mut dyn Ids) -> Result<Document, CastError> {
+    match method {
+        UpdateMethod::BulkWriteUpdateOne => cast_bulk_filter(schema, filter, upsert, ids),
+        _ => cast_filter(schema, filter, upsert, ids),
+    }
+}
+
 /// A filter as `Query.merge` takes it in: `$and` first, then `$or`, then the rest as given.
 fn merged(filter: &Document) -> Document {
     let mut out: Document = Document::new();
@@ -578,10 +604,7 @@ fn cast_conditions(schema: &Schema, filter: &Document, upsert: bool, ids: &mut d
     if upsert {
         for key in filter.keys().filter(|key| !key.starts_with('$')) {
             if (key != "__v" || !schema.version_key) && matches!(resolve(schema, key), Target::Unknown) {
-                issues.push(Issue {
-                    path: key.clone(),
-                    kind: "strict".to_string(),
-                });
+                issues.push(Issue::new(key.clone(), "strict"));
             }
         }
         if !issues.is_empty() {
@@ -667,10 +690,7 @@ fn query_cast(kind: &Kind, value: &Bson, path: &str, ids: &mut dyn Ids, issues: 
         (Kind::ObjectId, Bson::String(text)) => match ObjectId::parse_str(text) {
             Ok(id) if text.len() == 24 => Some(Bson::ObjectId(id)),
             _ => {
-                issues.push(Issue {
-                    path: path.to_string(),
-                    kind: "ObjectId".to_string(),
-                });
+                issues.push(Issue::cast(path, "ObjectId", value));
                 None
             }
         },

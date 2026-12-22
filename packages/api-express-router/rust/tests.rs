@@ -16,9 +16,9 @@
 //! TS drives express doubles; here a request goes through the real router.
 
 use crate::{
-    auth_middleware, create_router, error_response, i18n_middleware, request_logger_middleware, verify_signature, AdminKey,
+    auth_middleware, create_router, i18n_middleware, request_logger_middleware, verify_signature, AdminKey,
     AuthMiddlewareOptions, AuthState, DefaultEndpointAdapter, EndpointAdapter, JwtReplayGuard, MemoryJwtReplayGuard, RequestBody,
-    RequestI18n, RequestLog,
+    RequestLog,
 };
 use axum::body::Body;
 use axum::extract::Request;
@@ -34,7 +34,7 @@ use prosopo_api_route::{
     ApiEndpoint, ApiEndpointError, ApiEndpointResponse, ApiEndpointResponseStatus, ApiRoutes, ApiRoutesProvider, DynApiEndpoint, NoArgs,
     Validate, ValidationError,
 };
-use prosopo_common::{ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError, ThrownError, ZodLikeError};
+use prosopo_common::coded::{ErrorCode, ErrorSite, JsError, ProsopoError, Thrown};
 use prosopo_locale::{default_locales_directory, I18n};
 use prosopo_logger::{get_logger_with_runtime, ConsoleMethod, DirectiveStore, LogLevel, LogRuntime, Logger, Sink, SystemClock};
 use prosopo_util_crypto::jwt::{JwtVerifyOptions, JwtVerifyResult};
@@ -49,7 +49,6 @@ static I18N: LazyLock<Arc<I18n>> = LazyLock::new(|| Arc::new(I18n::load(&default
 struct Answer {
     status: StatusCode,
     headers: HeaderMap,
-    reason: Option<String>,
     text: String,
 }
 
@@ -63,12 +62,10 @@ async fn send(router: Router, request: Request) -> Answer {
     let response: Response = router.oneshot(request).await.expect("answers");
     let status: StatusCode = response.status();
     let headers: HeaderMap = response.headers().clone();
-    let reason: Option<String> = response.extensions().get::<hyper::ext::ReasonPhrase>().map(|phrase| String::from_utf8_lossy(phrase.as_bytes()).into_owned());
     let bytes = response.into_body().collect().await.expect("a body").to_bytes();
     Answer {
         status,
         headers,
-        reason,
         text: String::from_utf8_lossy(&bytes).into_owned(),
     }
 }
@@ -286,15 +283,21 @@ mod adapter {
     }
 
     #[tokio::test]
-    async fn a_rejected_body_is_a_400_parse_error_and_the_endpoint_is_not_called() {
+    async fn a_rejected_body_is_a_400_parse_error_carrying_the_cause_and_the_endpoint_is_not_called() {
+        let lines: Arc<Lines> = Arc::new(Lines::default());
         let probe: Arc<Probe<StrictCount>> = Probe::answering(success);
-        let answer: Answer = send(router_for(probe.clone(), None), post_to("/endpoint", Some(json!({ "count": "not a number" })))).await;
+        let router: Router = with_request_log(router_for(probe.clone(), None), lines.clone());
+        let answer: Answer = send(router, post_to("/endpoint", Some(json!({ "count": "not a number" })))).await;
         assert_eq!(probe.calls(), 0);
         assert_eq!(answer.status, StatusCode::BAD_REQUEST);
-        assert_eq!(
-            answer.json(),
-            json!({ "error": { "code": "INVALID_REQUEST", "errorId": "INVALID_REQUEST:APIX-1", "status": 400, "message": "Error parsing request" } })
-        );
+        let error: Value = answer.json()["error"].clone();
+        assert_eq!(error["code"], json!("INVALID_REQUEST"));
+        assert_eq!(error["errorId"], json!("INVALID_REQUEST:APIX-1"));
+        assert_eq!(error["status"], json!(400));
+        let logged: Vec<Value> = lines.of(ConsoleMethod::Debug);
+        let cause: &Value = &logged.last().expect("the parse failure logged")["data"]["error"]["cause"];
+        assert_eq!(cause["name"], json!("ZodError"));
+        assert_eq!(cause["issues"]["issues"][0]["code"], json!("invalid_type"), "{cause}");
     }
 
     #[tokio::test]
@@ -302,8 +305,7 @@ mod adapter {
         let probe: Arc<Probe<NoArgs>> = Probe::answering(|| Err(failure("database down")));
         let answer: Answer = send(router_for(probe, None), post_to("/endpoint", None)).await;
         assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(answer.json()["error"]["key"], json!("API.UNKNOWN"));
-        assert_eq!(answer.json()["error"]["code"], json!(500));
+        assert_eq!(answer.json()["error"]["errorId"], json!("BACKEND_ERROR:APIX-2"));
     }
 
     #[tokio::test]
@@ -320,7 +322,8 @@ mod adapter {
         send(with_request_log(router_for(probe, None), lines.clone()), post_to("/endpoint", None)).await;
         let errors: Vec<Value> = lines.of(ConsoleMethod::Error);
         assert_eq!(errors.len(), 1);
-        assert!(errors[0]["err"].to_string().contains("database down"));
+        assert_eq!(errors[0]["msg"], json!("UNEXPECTED:APIX-2"));
+        assert_eq!(errors[0]["data"]["error"]["cause"]["message"], json!("database down"));
     }
 
     #[tokio::test]
@@ -333,170 +336,160 @@ mod adapter {
     #[tokio::test]
     async fn an_error_carrying_its_own_status_code_keeps_it() {
         let probe: Arc<Probe<NoArgs>> = Probe::answering(|| {
-            Err(Box::new(ProsopoError::new(
-                ErrorClass::Api,
-                ErrorSource::key("API.BAD_REQUEST"),
-                ErrorOptions {
-                    context: Some(ErrorContext::new().with("code", 400)),
-                    silent: true,
-                    ..ErrorOptions::default()
-                },
-            )))
+            Err(Box::new(ProsopoError::new(ErrorCode::InvalidRequest, ErrorSite::new("APIX-1")).with_message("BadRequest")))
         });
         let answer: Answer = send(router_for(probe, None), post_to("/endpoint", None)).await;
         assert_eq!(answer.status, StatusCode::BAD_REQUEST);
-        assert_eq!(answer.json()["error"]["key"], json!("API.BAD_REQUEST"));
-    }
-
-    #[tokio::test]
-    async fn a_base_error_with_a_numeric_code_keeps_it_and_one_without_does_not() {
-        let base = |code: Option<u16>| {
-            let mut context: ErrorContext = ErrorContext::new();
-            if let Some(code) = code {
-                context = context.with("code", code);
-            }
-            ProsopoError::new(
-                ErrorClass::Db,
-                ErrorSource::key("DATABASE.CONNECT_ERROR"),
-                ErrorOptions {
-                    context: Some(context),
-                    silent: true,
-                    ..ErrorOptions::default()
-                },
-            )
-        };
-        let with_code: Arc<Probe<NoArgs>> = Probe::answering(move || Err(Box::new(base(Some(409)))));
-        assert_eq!(send(router_for(with_code, None), post_to("/endpoint", None)).await.status, StatusCode::CONFLICT);
-        let without_code: Arc<Probe<NoArgs>> = Probe::answering(move || Err(Box::new(base(None))));
-        let answer: Answer = send(router_for(without_code, None), post_to("/endpoint", None)).await;
-        assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(answer.json()["error"]["key"], json!("API.UNKNOWN"));
     }
 }
 
 /// errorHandler.unit.test.ts.
 mod error_handler {
     use super::*;
+    use crate::{handle_errors, log_unhandled_error, send_prosopo_error};
 
-    fn english() -> RequestI18n {
-        RequestI18n {
-            i18n: I18N.clone(),
-            language: "en".to_string(),
-        }
-    }
-
-    async fn answer_of(error: ThrownError) -> Answer {
-        let english: RequestI18n = english();
-        let router: Router = Router::new().route("/", post(move || async move { error_response(&error, Some(&english)) }));
+    async fn answer_of(error: Thrown, logger: Option<Logger>) -> Answer {
+        let router: Router = Router::new().route(
+            "/",
+            post(move || {
+                let error: Thrown = error.clone();
+                let logger: Option<Logger> = logger.clone();
+                async move { handle_errors(error, logger.as_ref()) }
+            }),
+        );
         send(router, post_to("/", None)).await
     }
 
+    async fn answer_with(error: ProsopoError) -> Answer {
+        let router: Router = Router::new().route("/", post(move || async move { send_prosopo_error(&error) }));
+        send(router, post_to("/", None)).await
+    }
+
+    fn capturing() -> (Arc<Lines>, Logger) {
+        let lines: Arc<Lines> = Arc::new(Lines::default());
+        let runtime: LogRuntime = LogRuntime {
+            sink: lines.clone(),
+            clock: Arc::new(SystemClock),
+            directives: Arc::new(DirectiveStore::new("")),
+        };
+        (lines, get_logger_with_runtime(LogLevel::Debug, "errorHandler.test", runtime))
+    }
+
+    fn site(site: &'static str) -> ErrorSite {
+        ErrorSite::new(site)
+    }
+
     #[tokio::test]
-    async fn answers_a_prosopo_api_error_with_its_code_key_and_translations() {
-        let error: ProsopoError = ProsopoError::new(
-            ErrorClass::Api,
-            ErrorSource::key("CONTRACT.INVALID_DATA_FORMAT"),
-            ErrorOptions {
-                context: Some(ErrorContext::new().with("code", 400)),
-                silent: true,
-                ..ErrorOptions::default()
-            },
-        );
-        let answer: Answer = answer_of(error.into()).await;
+    async fn sends_a_public_errors_code_message_and_error_id() {
+        let error: ProsopoError = ProsopoError::new(ErrorCode::SiteKeyInvalid, site("APIX-1"))
+            .with_context(prosopo_common::coded::ErrorRecord::new().with("siteKey", "secret"));
+        let answer: Answer = answer_of(error.into(), None).await;
         assert_eq!(answer.status, StatusCode::BAD_REQUEST);
         assert_eq!(answer.headers.get("content-type").and_then(|value| value.to_str().ok()), Some("application/json; charset=utf-8"));
         assert_eq!(
             answer.json(),
-            json!({ "error": { "code": 400, "key": "CONTRACT.INVALID_DATA_FORMAT", "message": "Invalid data format", "messageEn": "Invalid data format" } })
+            json!({ "error": { "code": "SITE_KEY_INVALID", "errorId": "SITE_KEY_INVALID:APIX-1", "status": 400, "message": "Invalid site key" } })
         );
     }
 
     #[tokio::test]
-    async fn answers_a_plain_error_as_an_unknown_400_with_its_message() {
-        let error: ThrownError = ThrownError::from(prosopo_logger::ErrorObject::new("SyntaxError", "Unknown API error"));
-        let answer: Answer = answer_of(error).await;
-        assert_eq!(answer.status, StatusCode::BAD_REQUEST);
-        assert_eq!(answer.json(), json!({ "error": { "code": 400, "key": "API.UNKNOWN", "message": "Unknown API error" } }));
-    }
-
-    #[tokio::test]
-    async fn answers_a_validation_failure_with_its_issues() {
-        let issue: Value = json!({ "code": "custom", "message": "Invalid input", "path": ["some", "variable"] });
-        let error: ThrownError = ThrownError::from(ZodLikeError {
-            message: serde_json::to_string_pretty(&json!([issue])).expect("serialises"),
-            issues: vec![issue.clone()],
-        });
-        let answer: Answer = answer_of(error).await;
-        assert_eq!(answer.status, StatusCode::BAD_REQUEST);
-        assert_eq!(answer.json(), json!({ "error": { "code": 400, "key": "API.INVALID_BODY", "message": [issue] } }));
-    }
-
-    #[tokio::test]
-    async fn unwraps_a_nested_prosopo_error() {
-        let env_error: ProsopoError = ProsopoError::new(
-            ErrorClass::Env,
-            ErrorSource::key("GENERAL.ENVIRONMENT_NOT_READY"),
-            ErrorOptions {
-                silent: true,
-                ..ErrorOptions::default()
-            },
-        );
-        let api_error: ProsopoError = ProsopoError::new(
-            ErrorClass::Api,
-            ErrorSource::from(&env_error),
-            ErrorOptions {
-                silent: true,
-                ..ErrorOptions::default()
-            },
-        );
-        let answer: Answer = answer_of(api_error.into()).await;
+    async fn hides_a_non_public_error_behind_the_backend_origin() {
+        let error: ProsopoError = ProsopoError::new(ErrorCode::Unexpected, site("APIX-1"))
+            .with_cause(ProsopoError::new(ErrorCode::ServiceNotReady, site("APIX-2")));
+        let answer: Answer = answer_of(error.into(), None).await;
         assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(answer.json()["error"]["key"], json!("GENERAL.ENVIRONMENT_NOT_READY"));
-        assert_eq!(answer.json()["error"]["message"], json!("Environment not ready"));
+        assert_eq!(answer.json(), json!({ "error": { "code": "BACKEND_ERROR", "errorId": "BACKEND_ERROR:APIX-1", "status": 500 } }));
     }
 
     #[tokio::test]
-    async fn answers_in_the_language_the_request_is_served_in() {
-        let error: ProsopoError = ProsopoError::new(
-            ErrorClass::Api,
-            ErrorSource::key("CONTRACT.INVALID_DATA_FORMAT"),
-            ErrorOptions {
-                context: Some(ErrorContext::new().with("code", 400)),
-                silent: true,
-                ..ErrorOptions::default()
-            },
+    async fn turns_a_syntax_error_into_an_invalid_request() {
+        let answer: Answer = answer_of(Thrown::from(JsError::syntax("Unexpected token")), None).await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            answer.json(),
+            json!({ "error": { "code": "INVALID_REQUEST", "errorId": "INVALID_REQUEST:APIX-7", "status": 400, "message": "Invalid request" } })
         );
-        let error: ThrownError = error.into();
-        let router: Router = Router::new()
-            .route(
-                "/",
-                post(move |request: Request| {
-                    let error: ThrownError = error.clone();
-                    async move { error_response(&error, request.extensions().get::<RequestI18n>()) }
-                }),
-            )
-            .layer(from_fn_with_state(I18N.clone(), i18n_middleware));
-        let request: Request = Request::builder().method(Method::POST).uri("/?lng=es").body(Body::empty()).expect("a request");
-        let answer: Answer = send(router, request).await;
-        assert_eq!(answer.headers.get("content-language").and_then(|value| value.to_str().ok()), Some("es"));
-        assert_eq!(answer.json()["error"]["messageEn"], json!("Invalid data format"));
-        assert_ne!(answer.json()["error"]["message"], json!("Invalid data format"));
     }
 
     #[tokio::test]
-    async fn a_status_without_a_standard_phrase_keeps_the_ts_phrase() {
-        let error: ProsopoError = ProsopoError::new(
-            ErrorClass::Api,
-            ErrorSource::key("API.UNKNOWN"),
-            ErrorOptions {
-                context: Some(ErrorContext::new().with("code", 418)),
-                silent: true,
-                ..ErrorOptions::default()
-            },
+    async fn reports_a_zod_errors_issues_as_data() {
+        let issue: Value = json!({ "code": "custom", "message": "Invalid input", "path": ["some", "variable"] });
+        let zod: Thrown = Thrown::from(
+            JsError::builtin("ZodError", serde_json::to_string_pretty(&json!([issue])).expect("serialises"))
+                .with_name("ZodError")
+                .with_prop("issues", Thrown::from(json!([issue]))),
         );
-        let answer: Answer = answer_of(error.into()).await;
-        assert_eq!(answer.status.as_u16(), 418);
-        assert_eq!(answer.reason.as_deref(), Some("Bad Request"));
+        let answer: Answer = answer_of(zod, None).await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            answer.json(),
+            json!({ "error": {
+                "code": "INVALID_REQUEST",
+                "errorId": "INVALID_REQUEST:APIX-7",
+                "status": 400,
+                "message": "Invalid request",
+                "data": { "issueCount": 1, "issues": [issue] },
+            } })
+        );
+    }
+
+    #[tokio::test]
+    async fn never_sends_an_unknown_errors_message() {
+        let answer: Answer = answer_of(Thrown::from(JsError::new("password=hunter2")), None).await;
+        assert!(!answer.text.contains("hunter2"));
+        assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[tokio::test]
+    async fn logs_through_the_request_logger() {
+        let (lines, logger) = capturing();
+        answer_of(Thrown::from(JsError::new("boom")), Some(logger)).await;
+        assert_eq!(lines.of(ConsoleMethod::Error).len(), 1);
+    }
+
+    #[test]
+    fn logs_a_5xx_error_at_error_level_with_the_error_id() {
+        let (lines, logger) = capturing();
+        log_unhandled_error(Some(&logger), &ProsopoError::new(ErrorCode::Unexpected, site("APIX-1")));
+        assert!(lines.of(ConsoleMethod::Debug).is_empty());
+        assert_eq!(lines.of(ConsoleMethod::Error)[0]["msg"], json!("UNEXPECTED:APIX-1"));
+    }
+
+    #[test]
+    fn logs_a_4xx_error_at_debug_level() {
+        let (lines, logger) = capturing();
+        log_unhandled_error(Some(&logger), &ProsopoError::new(ErrorCode::Forbidden, site("APIX-1")));
+        assert!(lines.of(ConsoleMethod::Error).is_empty());
+        assert_eq!(lines.of(ConsoleMethod::Debug).len(), 1);
+    }
+
+    #[test]
+    fn tolerates_a_missing_logger() {
+        log_unhandled_error(None, &ProsopoError::new(ErrorCode::Unexpected, site("APIX-1")));
+    }
+
+    #[tokio::test]
+    async fn send_prosopo_error_answers_with_the_codes_status_and_the_public_body() {
+        let answer: Answer = answer_with(ProsopoError::new(ErrorCode::Unauthorized, site("APIX-1"))).await;
+        assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            answer.json(),
+            json!({ "error": { "code": "UNAUTHORIZED", "errorId": "UNAUTHORIZED:APIX-1", "status": 401, "message": "Unauthorized" } })
+        );
+    }
+
+    #[tokio::test]
+    async fn send_prosopo_error_honours_a_status_override() {
+        let answer: Answer = answer_with(ProsopoError::new(ErrorCode::AccessPolicyBlock, site("APIX-1")).with_status(401)).await;
+        assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn send_prosopo_error_hides_a_non_public_error_behind_backend_error() {
+        let error: ProsopoError = ProsopoError::new(ErrorCode::DbQueryFailed, site("APIX-1"))
+            .with_context(prosopo_common::coded::ErrorRecord::new().with("query", "secret"));
+        let answer: Answer = answer_with(error).await;
+        assert_eq!(answer.json(), json!({ "error": { "code": "BACKEND_ERROR", "errorId": "BACKEND_ERROR:APIX-1", "status": 500 } }));
     }
 }
 
@@ -612,7 +605,7 @@ mod replay_guard {
 mod auth {
     use super::*;
 
-    type Verify = Box<dyn Fn(&str, &JwtVerifyOptions) -> Result<JwtVerifyResult, ProsopoError> + Send + Sync>;
+    type Verify = Box<dyn Fn(&str, &JwtVerifyOptions) -> Result<JwtVerifyResult, Thrown> + Send + Sync>;
 
     /// A `verify` call: the message, the signature bytes and the public key.
     type SignatureCheck = (String, Vec<u8>, Vec<u8>);
@@ -625,7 +618,7 @@ mod auth {
     }
 
     impl AdminKey for Key {
-        fn jwt_verify(&self, jwt: &str, options: &JwtVerifyOptions) -> Result<JwtVerifyResult, ProsopoError> {
+        fn jwt_verify(&self, jwt: &str, options: &JwtVerifyOptions) -> Result<JwtVerifyResult, Thrown> {
             self.verified.lock().expect("lock").push((jwt.to_string(), options.clone()));
             (self.verify)(jwt, options)
         }
@@ -655,7 +648,7 @@ mod auth {
         }
     }
 
-    fn key_that(verify: impl Fn(&str, &JwtVerifyOptions) -> Result<JwtVerifyResult, ProsopoError> + Send + Sync + 'static) -> Arc<Key> {
+    fn key_that(verify: impl Fn(&str, &JwtVerifyOptions) -> Result<JwtVerifyResult, Thrown> + Send + Sync + 'static) -> Arc<Key> {
         Arc::new(Key {
             verify: Box::new(verify),
             verified: Mutex::new(Vec::new()),
@@ -673,16 +666,7 @@ mod auth {
     }
 
     fn explodes(message: &'static str) -> Arc<Key> {
-        key_that(move |_, _| {
-            Err(ProsopoError::new(
-                ErrorClass::Prosopo,
-                ErrorSource::message(message),
-                ErrorOptions {
-                    silent: true,
-                    ..ErrorOptions::default()
-                },
-            ))
-        })
+        key_that(move |_, _| Err(Thrown::from(JsError::new(message))))
     }
 
     struct Harness {
@@ -768,7 +752,7 @@ mod auth {
     }
 
     #[tokio::test]
-    async fn the_401_does_not_serialise_the_error_context() {
+    async fn does_not_serialise_the_error_context() {
         let (answer, _) = run(Some(rejects()), Some(rejects()), AuthMiddlewareOptions::default(), bearer(), true).await;
         assert!(!answer.text.contains("context"));
     }
@@ -784,7 +768,10 @@ mod auth {
     async fn reports_a_prosopo_errors_code_and_site_but_not_its_context() {
         let (answer, _) = run(Some(accepts()), None, AuthMiddlewareOptions::default(), Vec::new(), false).await;
         assert!(!answer.text.contains("Missing Authorization header"));
-        assert_eq!(answer.json(), json!({ "error": { "code": "UNAUTHORIZED", "errorId": "UNAUTHORIZED:APIX-3", "status": 401, "message": "Missing authorization header" } }));
+        assert_eq!(
+            answer.json(),
+            json!({ "error": { "code": "UNAUTHORIZED", "errorId": "UNAUTHORIZED:APIX-3", "status": 401, "message": "Missing authorization header" } })
+        );
     }
 
     #[tokio::test]
@@ -808,9 +795,8 @@ mod auth {
     #[tokio::test]
     async fn a_header_rejection_is_logged() {
         let (_, harness) = run(Some(accepts()), None, AuthMiddlewareOptions::default(), Vec::new(), false).await;
-        let debugs: Vec<Value> = harness.lines.of(ConsoleMethod::Debug);
-        assert_eq!(debugs.len(), 1);
-        assert_eq!(debugs[0]["msg"], json!("Auth Middleware Error"));
+        let logged: Vec<Value> = harness.lines.of(ConsoleMethod::Debug);
+        assert_eq!(logged.iter().filter(|line| line["msg"] == json!("Auth Middleware Error")).count(), 1);
     }
 
     #[tokio::test]
@@ -836,52 +822,7 @@ mod auth {
         assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
         assert_eq!(harness.reached.load(Ordering::SeqCst), 0);
         assert!(pair.verified.lock().expect("lock").is_empty());
-        assert_eq!(harness.lines.of(ConsoleMethod::Debug)[0]["msg"], json!("Auth Middleware Error"));
-    }
-
-    /// A key that refuses on lifetime under a cap and accepts without one.
-    fn overlong(sub: &'static str) -> Arc<Key> {
-        key_that(move |_, options| {
-            let payload = prosopo_util_crypto::js::JsonValue::Object(vec![
-                ("sub".to_string(), prosopo_util_crypto::js::JsonValue::String(sub.to_string())),
-                ("iat".to_string(), prosopo_util_crypto::js::JsonValue::Number(1000.0)),
-                ("exp".to_string(), prosopo_util_crypto::js::JsonValue::Number(1000.0 + 86_400.0)),
-            ]);
-            if options.max_lifetime_seconds.is_some() {
-                let mut refused: JwtVerifyResult = result(false, None);
-                refused.error = Some(prosopo_util_crypto::jwt::JWT_LIFETIME_EXCEEDED_ERROR.to_string());
-                Ok(refused)
-            } else {
-                Ok(result(true, Some(payload)))
-            }
-        })
-    }
-
-    fn capped() -> AuthMiddlewareOptions {
-        AuthMiddlewareOptions {
-            verify: JwtVerifyOptions { max_lifetime_seconds: Some(3600.0), ..JwtVerifyOptions::default() },
-            replay_guard: None,
-        }
-    }
-
-    // authMiddleware.unit.test.ts: "a correctly signed token past the lifetime cap"
-    #[tokio::test]
-    async fn an_overlong_correctly_signed_token_is_answered_401_and_warned_about_once_per_subject() {
-        let (answer, harness) = run(Some(overlong("0xlifetime-a")), None, capped(), bearer(), false).await;
-        assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
-        let warnings: Vec<Value> = harness.lines.of(ConsoleMethod::Warn);
-        assert_eq!(warnings.len(), 1);
-        assert_eq!(warnings[0]["data"], json!({ "sub": "0xlifetime-a", "lifetimeSeconds": 86400, "maxLifetimeSeconds": 3600 }));
-        let (_, again) = run(Some(overlong("0xlifetime-a")), None, capped(), bearer(), false).await;
-        assert!(again.lines.of(ConsoleMethod::Warn).is_empty());
-    }
-
-    #[tokio::test]
-    async fn no_warning_for_a_token_refused_for_another_reason_or_without_a_cap() {
-        let (_, harness) = run(Some(rejects()), None, capped(), bearer(), false).await;
-        assert!(harness.lines.of(ConsoleMethod::Warn).is_empty());
-        let (_, uncapped) = run(Some(overlong("0xlifetime-b")), None, AuthMiddlewareOptions::default(), bearer(), false).await;
-        assert!(uncapped.lines.of(ConsoleMethod::Warn).is_empty());
+        assert!(harness.lines.of(ConsoleMethod::Debug).iter().any(|line| line["msg"] == json!("Auth Middleware Error")));
     }
 
     #[tokio::test]
@@ -932,6 +873,86 @@ mod auth {
         assert_eq!(second.reached.load(Ordering::SeqCst), 1);
     }
 
+    mod lifetime_cap {
+        use super::*;
+        use prosopo_util_crypto::js::JsonValue;
+        use prosopo_util_crypto::jwt::JWT_LIFETIME_EXCEEDED_ERROR;
+
+        const TEN_YEARS: f64 = 315_360_000.0;
+
+        fn cap() -> AuthMiddlewareOptions {
+            AuthMiddlewareOptions {
+                verify: JwtVerifyOptions {
+                    max_lifetime_seconds: Some(3600.0),
+                    ..JwtVerifyOptions::default()
+                },
+                replay_guard: None,
+            }
+        }
+
+        fn signed_for(sub: &'static str, signature_valid: bool) -> Arc<Key> {
+            key_that(move |_, options| {
+                if options.max_lifetime_seconds.is_some() {
+                    return Ok(JwtVerifyResult { error: Some(JWT_LIFETIME_EXCEEDED_ERROR.to_string()), ..result(false, None) });
+                }
+                let payload: JsonValue = JsonValue::Object(vec![
+                    ("sub".to_string(), JsonValue::String(sub.to_string())),
+                    ("iat".to_string(), JsonValue::Number(1000.0)),
+                    ("exp".to_string(), JsonValue::Number(1000.0 + TEN_YEARS)),
+                ]);
+                Ok(result(signature_valid, Some(payload)))
+            })
+        }
+
+        fn warnings(harness: &Harness) -> Vec<Value> {
+            harness.lines.of(ConsoleMethod::Warn)
+        }
+
+        #[tokio::test]
+        async fn is_still_answered_401() {
+            let (answer, harness) = run(Some(signed_for("0xaa01", true)), None, cap(), bearer(), false).await;
+            assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+            assert_eq!(harness.reached.load(Ordering::SeqCst), 0);
+        }
+
+        #[tokio::test]
+        async fn logs_a_warning_naming_the_subject_and_the_measured_lifetime() {
+            let (_, harness) = run(Some(signed_for("0xaa02", true)), None, cap(), bearer(), false).await;
+            let warned: Vec<Value> = warnings(&harness);
+            assert_eq!(warned.len(), 1);
+            assert_eq!(warned[0]["data"], json!({ "sub": "0xaa02", "lifetimeSeconds": 315_360_000, "maxLifetimeSeconds": 3600 }));
+        }
+
+        #[tokio::test]
+        async fn warns_only_the_first_time_for_the_same_subject() {
+            let pair: Arc<Key> = signed_for("0xaa03", true);
+            run(Some(pair.clone()), None, cap(), bearer(), false).await;
+            let (_, harness) = run(Some(pair), None, cap(), bearer(), false).await;
+            assert!(warnings(&harness).is_empty());
+        }
+
+        #[tokio::test]
+        async fn does_not_warn_when_the_signature_does_not_check_out() {
+            let (answer, harness) = run(Some(signed_for("0xaa04", false)), None, cap(), bearer(), false).await;
+            assert!(warnings(&harness).is_empty());
+            assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+        }
+
+        #[tokio::test]
+        async fn does_not_warn_for_a_token_rejected_for_another_reason() {
+            let pair: Arc<Key> = key_that(|_, _| Ok(JwtVerifyResult { error: Some("JWT expired".to_string()), ..result(false, None) }));
+            let (_, harness) = run(Some(pair.clone()), None, cap(), bearer(), false).await;
+            assert!(warnings(&harness).is_empty());
+            assert_eq!(pair.verified.lock().expect("lock").len(), 1);
+        }
+
+        #[tokio::test]
+        async fn checks_the_provider_pair_when_the_auth_account_is_not_the_signer() {
+            let (_, harness) = run(Some(signed_for("0xaa05", true)), Some(rejects()), cap(), bearer(), false).await;
+            assert_eq!(warnings(&harness)[0]["data"]["sub"], json!("0xaa05"));
+        }
+    }
+
     mod verify_signature_of {
         use super::*;
 
@@ -950,7 +971,7 @@ mod auth {
                 signature_valid: false,
                 signatures: Mutex::new(Vec::new()),
             };
-            let error = verify_signature("0x0102", "sign me", &pair).expect_err("fails");
+            let error: ProsopoError = verify_signature("0x0102", "sign me", &pair).expect_err("fails");
             assert_eq!(error.status(), 401);
             assert_eq!(error.error_id(), "UNAUTHORIZED:APIX-5");
             let context = error.context().to_json();
@@ -1055,27 +1076,34 @@ mod request_logger {
         }
     }
 
-    // requestLoggerMiddleware.unit.test.ts: the integration and the bundle's version and origin
     #[tokio::test]
-    async fn binds_the_widgets_integration_version_and_origin_and_drops_malformed_ones() {
-        let logged: Logged = through_logger(post_with(
-            vec![("x-prosopo-integration", "MC4WP"), ("x-prosopo-bundle-version", "3.9.6-rc.1"), ("x-prosopo-bundle-origin", "https://js.prosopo.io/path?q=1")],
-            None,
-        ))
-        .await;
+    async fn carries_the_integration_the_widget_names() {
+        let logged: Logged = through_logger(post_with(vec![("x-prosopo-integration", "mc4wp")], None)).await;
+        assert_eq!(handled(&logged)["data"]["integration"], json!("mc4wp"));
+    }
+
+    #[tokio::test]
+    async fn carries_the_bundle_version_and_origin_the_widget_sends() {
+        let logged: Logged =
+            through_logger(post_with(vec![("x-prosopo-bundle-version", "3.9.6"), ("x-prosopo-bundle-origin", "https://js.prosopo.io")], None)).await;
         let line: Value = handled(&logged);
-        assert_eq!(line["data"]["integration"], json!("mc4wp"));
-        assert_eq!(line["data"]["bundleVersion"], json!("3.9.6-rc.1"));
+        assert_eq!(line["data"]["bundleVersion"], json!("3.9.6"));
         assert_eq!(line["data"]["bundleOrigin"], json!("https://js.prosopo.io"));
-        let bad: Logged = through_logger(post_with(
-            vec![("x-prosopo-integration", "not a slug"), ("x-prosopo-bundle-version", "latest"), ("x-prosopo-bundle-origin", "ftp://x")],
-            None,
-        ))
-        .await;
-        let line: Value = handled(&bad);
-        for absent in ["integration", "bundleVersion", "bundleOrigin"] {
-            assert!(line["data"].get(absent).is_none(), "{absent}");
-        }
+    }
+
+    #[tokio::test]
+    async fn drops_a_bundle_version_or_origin_that_does_not_parse() {
+        let logged: Logged =
+            through_logger(post_with(vec![("x-prosopo-bundle-version", "latest"), ("x-prosopo-bundle-origin", "javascript:alert(1)")], None)).await;
+        let line: Value = handled(&logged);
+        assert!(line["data"].get("bundleVersion").is_none());
+        assert!(line["data"].get("bundleOrigin").is_none());
+    }
+
+    #[tokio::test]
+    async fn drops_an_integration_that_is_not_a_short_slug() {
+        let logged: Logged = through_logger(post_with(vec![("x-prosopo-integration", "not a slug")], None)).await;
+        assert!(handled(&logged)["data"].get("integration").is_none());
     }
 
     #[tokio::test]

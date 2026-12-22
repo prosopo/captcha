@@ -137,6 +137,12 @@ pub enum PowSolutionError {
     Failed(String),
 }
 
+impl From<prosopo_common::coded::Thrown> for PowSolutionError {
+    fn from(error: prosopo_common::coded::Thrown) -> PowSolutionError {
+        PowSolutionError::Failed(crate::legacy_bridge::message(&error))
+    }
+}
+
 impl From<ProsopoError> for PowSolutionError {
     fn from(error: ProsopoError) -> PowSolutionError {
         PowSolutionError::Failed(error.message().to_string())

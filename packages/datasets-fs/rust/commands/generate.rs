@@ -20,11 +20,11 @@
 
 use super::{read_items, text, validate, Context};
 use crate::args::{or, GenerateArgs, GenerateV1Args, GenerateV2Args};
-use crate::error::{keyed, wrapped, Result};
+use crate::error::{coded, coded_with, Result};
 use crate::node_fs;
 use crate::progress::Progress;
 use crate::salt::captcha_salt;
-use prosopo_common::ErrorClass;
+use prosopo_common::coded::{ErrorCode, ErrorSite};
 use prosopo_logger::{js_key_order, json_stringify, LogRecord};
 use prosopo_types::datasets::{
     captchas_container_schema, data_schema, labelled_data_schema, labels_container_schema,
@@ -62,19 +62,11 @@ impl Loaded {
 fn check(args: &GenerateArgs) -> Result<(String, String)> {
     let labelled: &str = args.labelled.as_deref().unwrap_or("");
     if !labelled.is_empty() && !node_fs::exists(labelled) {
-        return Err(wrapped(
-            ErrorClass::Dataset,
-            format!("labelled map file does not exist: {labelled}"),
-            "FS.FILE_NOT_FOUND",
-        ));
+        return Err(coded(ErrorCode::FileError, ErrorSite::new("DSFS-3"), format!("labelled map file does not exist: {labelled}")));
     }
     let unlabelled: &str = args.unlabelled.as_deref().unwrap_or("");
     if !unlabelled.is_empty() && !node_fs::exists(unlabelled) {
-        return Err(wrapped(
-            ErrorClass::Dataset,
-            format!("unlabelled map file does not exist: {unlabelled}"),
-            "FS.FILE_NOT_FOUND",
-        ));
+        return Err(coded(ErrorCode::FileError, ErrorSite::new("DSFS-4"), format!("unlabelled map file does not exist: {unlabelled}")));
     }
     Ok((labelled.to_string(), unlabelled.to_string()))
 }
@@ -98,9 +90,10 @@ fn check_duplicates(
         for entry in entries {
             let data: &str = text(&entry["data"]);
             if seen.contains(&data) {
-                return Err(keyed(
-                    ErrorClass::Dataset,
-                    "DATASET.DUPLICATE_IMAGE",
+                return Err(coded_with(
+                    ErrorCode::DatasetInvalid,
+                    ErrorSite::new("DSFS-5"),
+                    "duplicate image detected",
                     vec![(
                         "error",
                         Value::from(format!(
@@ -206,12 +199,8 @@ fn positions(indices: &[usize], range: impl Fn(usize) -> bool) -> Vec<Value> {
         .collect()
 }
 
-fn not_enough_labels() -> crate::error::DatasetsFsError {
-    wrapped(
-        ErrorClass::Dataset,
-        "not enough different labels in labelled data",
-        "DATASET.NOT_ENOUGH_LABELS",
-    )
+fn not_enough_labels(site: ErrorSite) -> crate::error::DatasetsFsError {
+    coded(ErrorCode::DatasetInvalid, site, "not enough different labels in labelled data")
 }
 
 /// Writes `{ captchas, format: "SelectAll" }`, checked against `CaptchasContainerSchema`.
@@ -248,7 +237,7 @@ pub fn generate_v1(args: &GenerateV1Args, context: &mut Context) -> Result<()> {
     while (i as f64) < solved {
         progress.increment();
         if targets.len() <= 1 {
-            return Err(not_enough_labels());
+            return Err(not_enough_labels(ErrorSite::new("DSFS-6")));
         }
         let target: &str = &targets[i % targets.len()];
         let n_correct: f64 = lodash.random(min_correct, max_correct);
@@ -260,18 +249,10 @@ pub fn generate_v1(args: &GenerateV1Args, context: &mut Context) -> Result<()> {
             .flat_map(|other| loaded.images(other).to_vec())
             .collect();
         if (target_items.len() as f64) < n_correct {
-            return Err(wrapped(
-                ErrorClass::Env,
-                format!("not enough images for target ({target})"),
-                "DATASET.NOT_ENOUGH_IMAGES",
-            ));
+            return Err(coded(ErrorCode::DatasetInvalid, ErrorSite::new("DSFS-7"), format!("not enough images for target ({target})")));
         }
         if (not_target_items.len() as f64) < n_incorrect {
-            return Err(wrapped(
-                ErrorClass::Dataset,
-                format!("not enough non-matching images for target ({target})"),
-                "DATASET.NOT_ENOUGH_IMAGES",
-            ));
+            return Err(coded(ErrorCode::DatasetInvalid, ErrorSite::new("DSFS-8"), format!("not enough non-matching images for target ({target})")));
         }
         let correct: Vec<Value> = lodash.sample_size(target_items, n_correct);
         let incorrect: Vec<Value> = lodash.sample_size(&not_target_items, n_incorrect);
@@ -291,18 +272,10 @@ pub fn generate_v1(args: &GenerateV1Args, context: &mut Context) -> Result<()> {
     while (i as f64) < unsolved {
         progress.increment();
         if (loaded.unlabelled.len() as f64) <= size {
-            return Err(wrapped(
-                ErrorClass::Dataset,
-                "unlabelled map file does not contain enough data",
-                "DATASET.NOT_ENOUGH_IMAGES",
-            ));
+            return Err(coded(ErrorCode::DatasetInvalid, ErrorSite::new("DSFS-9"), "unlabelled map file does not contain enough data"));
         }
         if loaded.labels.is_empty() {
-            return Err(wrapped(
-                ErrorClass::Dataset,
-                "no labels found for unlabelled data",
-                "DATASET.NOT_ENOUGH_LABELS",
-            ));
+            return Err(coded(ErrorCode::DatasetInvalid, ErrorSite::new("DSFS-10"), "no labels found for unlabelled data"));
         }
         let index: f64 = lodash.random(0.0, loaded.labels.len() as f64 - 1.0);
         let target: &str = &loaded.labels[index as usize];
@@ -339,7 +312,7 @@ pub fn generate_v2(args: &GenerateV2Args, context: &mut Context) -> Result<()> {
     while (i as f64) < count {
         progress.increment();
         if targets.len() <= 1 {
-            return Err(not_enough_labels());
+            return Err(not_enough_labels(ErrorSite::new("DSFS-11")));
         }
         let target: &str = &targets[i % targets.len()];
         let n_labelled: f64 = if loaded.unlabelled.is_empty() {
@@ -357,25 +330,13 @@ pub fn generate_v2(args: &GenerateV2Args, context: &mut Context) -> Result<()> {
             .flat_map(|other| loaded.images(other).to_vec())
             .collect();
         if !loaded.unlabelled.is_empty() && n_unlabelled > loaded.unlabelled.len() as f64 {
-            return Err(wrapped(
-                ErrorClass::Dataset,
-                "not enough unlabelled data",
-                "DATASET.NOT_ENOUGH_IMAGES",
-            ));
+            return Err(coded(ErrorCode::DatasetInvalid, ErrorSite::new("DSFS-12"), "not enough unlabelled data"));
         }
         if n_correct > target_items.len() as f64 {
-            return Err(wrapped(
-                ErrorClass::Dataset,
-                format!("not enough images for target ({target})"),
-                "DATASET.NOT_ENOUGH_IMAGES",
-            ));
+            return Err(coded(ErrorCode::DatasetInvalid, ErrorSite::new("DSFS-13"), format!("not enough images for target ({target})")));
         }
         if n_incorrect > not_target_items.len() as f64 {
-            return Err(wrapped(
-                ErrorClass::Dataset,
-                format!("not enough non-matching images for target ({target})"),
-                "DATASET.NOT_ENOUGH_IMAGES",
-            ));
+            return Err(coded(ErrorCode::DatasetInvalid, ErrorSite::new("DSFS-14"), format!("not enough non-matching images for target ({target})")));
         }
 
         let correct: Vec<Value> = lodash.sample_size(target_items, n_correct);

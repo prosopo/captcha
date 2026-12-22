@@ -29,6 +29,7 @@ num-traits = "0.2"
 prosopo-api = { path = "../api" }
 prosopo-api-route = { path = "../api-route" }
 prosopo-api-router = { path = "../api-express-router" }
+prosopo-env = { path = "../env" }
 prosopo-captcha-severity = { path = "../captcha-severity" }
 prosopo-ja4 = "0.1"
 prosopo-keyring = { path = "../keyring" }

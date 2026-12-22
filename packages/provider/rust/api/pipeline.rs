@@ -374,7 +374,7 @@ pub fn log_unhandled_error(logger: Option<&Logger>, error: &coded::ProsopoError)
 /// `handleErrors`: anything thrown, answered as `toApiError` makes it (a fallback site of
 /// `APIX-7`) and logged with the request's logger, when it has one.
 pub fn handle_errors_with(requested: &Requested, err: impl Into<Thrown>, logger: Option<&Logger>) -> Response {
-    let api = to_api_error(err, ErrorSite::new("APIX-7"));
+    let api = to_api_error(err, prosopo_api_router::handle_errors_site());
     log_unhandled_error(logger, &api.error);
     let status: StatusCode = StatusCode::from_u16(api.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     send_json(requested, status, Vec::new(), &serde_json::to_value(&api.body).unwrap_or(Value::Null))
@@ -474,7 +474,7 @@ async fn redact_url_parameters(State(state): State<Arc<PipelineState>>, mut requ
     };
     let names: Result<Vec<String>, String> = match &state.db {
         None => Err("db not setup! Please call isReady() first".to_string()),
-        Some(db) => db.get_client_record(&site_key).await.map_err(|error| error.to_string()).map(|record| {
+        Some(db) => db.get_client_record(&site_key).await.map_err(|error| crate::legacy_bridge::message(&error)).map(|record| {
             record
                 .and_then(|record| record.settings)
                 .and_then(|settings| settings.get_array("redactedUrlParameters").ok().cloned())

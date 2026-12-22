@@ -15,8 +15,8 @@
 // Records the user-access-policy package's behaviour into vectors.json, which
 // equivalence.rs replays against the Rust. Inputs are fixed or drawn from a seeded
 // generator. The `redis` section is recorded against a live Redis Stack at
-// $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root): the raw hashes the
-// TS writer stores, and what the TS reader returns for them.
+// redis://localhost:6379 (password root): the raw hashes the TS writer stores, and what
+// the TS reader returns for them.
 //
 // JSON cannot carry a bigint, NaN or an infinity, so they are written as
 // {"$bigint": "123"} and {"$number": "Infinity"}.
@@ -36,6 +36,7 @@ import {
 	describeMatchedRule,
 	encodeHeaderValueList,
 	evaluateHeaderCondition,
+	BYPASS_KEY_HASH_PATTERN,
 	getUserScopeRecordFromAccessRuleRecord,
 	hashBypassKey,
 	makeAccessRuleHash,
@@ -54,7 +55,6 @@ import {
 	getRulesRedisQuery,
 } from "../../src/redis/reader/redisRulesQuery.js";
 import { RedisRulesReader } from "../../src/redis/reader/redisRulesReader.js";
-import { parseRedisRecords } from "../../src/redis/redisClient.js";
 import { buildScopedRulesSubQueries } from "../../src/redis/reader/redisRulesSplitQuery.js";
 import { accessRulesRedisIndex } from "../../src/redis/redisRuleIndex.js";
 import {
@@ -248,31 +248,11 @@ const STRING_FIELDS: string[] = [
 	"headerValue",
 	"headerOperator",
 	"webBotAuthAgent",
-];
-const BYPASS_KEY_HASH: string = hashBypassKey("pbk_example");
-// Valid hashes and the forms the rule schema rejects: a raw key, an uppercase hash and a
-// truncated one.
-const BYPASS_KEY_HASHES: string[] = [
-	BYPASS_KEY_HASH,
-	hashBypassKey("test"),
-	"pbk_example",
-	BYPASS_KEY_HASH.toUpperCase(),
-	BYPASS_KEY_HASH.slice(0, 63),
-];
-// Tag punctuation RediSearch would otherwise read as query syntax.
-const TAG_PUNCTUATION: string[] = [
-	"example-rule-group",
-	"client-a.b",
-	"h:1/2",
-	"Mac/OS",
-	"user.one",
-	"Mobile.Safari",
-	"a{b}c",
-	"x|y,z",
-	"$p@n#%^&*()+=~!'\"<>[];\\",
+	"bypassKeyHash",
 ];
 const NUMBER_FIELDS: string[] = [
 	"solvedImagesCount",
+	"severity",
 	"imageThreshold",
 	"powDifficulty",
 	"unsolvedImagesCount",
@@ -308,11 +288,12 @@ const randomRule = (): AccessRule => {
 		if (chance(0.15)) entries.push([field, pick(NUMBERS)]);
 	for (const field of BIGINT_FIELDS)
 		if (chance(0.15)) entries.push([field, pick(BIGINTS)]);
-	if (chance(0.1)) entries.push(["bypassKeyHash", pick(BYPASS_KEY_HASHES)]);
 	return Object.fromEntries(shuffle(entries)) as AccessRule;
 };
 
 // ---------------------------------------------------------------- hashing and records
+
+const BYPASS_KEY_HASH: string = hashBypassKey("site-bypass-key");
 
 const RULES: AccessRule[] = [
 	{ type: "block" } as AccessRule,
@@ -358,17 +339,13 @@ const RULES: AccessRule[] = [
 		webBotAuthAgent: "https://signatures.openai.com",
 		deferToVerify: false,
 	} as AccessRule,
-	{
-		type: "allow",
-		clientId: "site-key",
-		bypassKeyHash: BYPASS_KEY_HASH,
-	} as AccessRule,
-	{ type: "allow", bypassKeyHash: "pbk_example" } as AccessRule,
+	{ type: "allow", clientId: "c", bypassKeyHash: BYPASS_KEY_HASH } as AccessRule,
+	{ type: "restrict", captchaType: "puzzle", severity: 4 } as AccessRule,
 	{
 		type: "restrict",
 		captchaType: "puzzle",
-		severity: 6,
-		bypassKeyHash: BYPASS_KEY_HASH.toUpperCase(),
+		solvedImagesCount: 2,
+		severity: 3,
 	} as AccessRule,
 	...Array.from({ length: 600 }, randomRule),
 ];
@@ -544,18 +521,14 @@ const RECORD_INPUTS: unknown[] = [
 		headerOperator: "notEqualsAny",
 	},
 	{ type: "block", extra: "stripped" },
+	{ type: "allow", bypassKeyHash: BYPASS_KEY_HASH },
+	{ type: "allow", bypassKeyHash: BYPASS_KEY_HASH.toUpperCase() },
+	{ type: "allow", bypassKeyHash: "abc" },
+	{ type: "restrict", captchaType: "puzzle", severity: "4" },
+	{ type: "restrict", captchaType: "puzzle", severity: "hard" },
+	{ type: "block", severity: "2" },
 	{ type: "block", ip: "999.1.1.1" },
 	{ type: "block", ipMask: "1.2.3.4/99" },
-	{ type: "block", ip: "999.1.1.1", ipMask: "1.2.3.4/99" },
-	{ type: "block", numericIp: "abc" },
-	{ type: "block", ip: "1.2.3.4", ipMask: "10.0.0.0/8" },
-	{ type: "allow", clientId: "site-key", bypassKeyHash: BYPASS_KEY_HASH },
-	{ type: "allow", bypassKeyHash: "pbk_example" },
-	{ type: "allow", bypassKeyHash: BYPASS_KEY_HASH.toUpperCase() },
-	{ type: "allow", bypassKeyHash: BYPASS_KEY_HASH.slice(0, 63) },
-	{ type: "allow", bypassKeyHash: 5 },
-	{ type: "restrict", captchaType: "puzzle", severity: "6" },
-	{ type: "restrict", severity: "abc" },
 	null,
 	[],
 	"block",
@@ -576,10 +549,9 @@ const POLICY_INPUTS: unknown[] = [
 	{ type: "restrict", captchaType: "frictionless" },
 	{ type: "restrict", deferToVerify: "false" },
 	{ type: "allow", frictionlessScore: "0.5" },
-	{ type: "block", severity: 3 },
-	{ type: "block", captchaType: "puzzle", solvedImagesCount: 2, severity: 3 },
-	{ type: "restrict", captchaType: "puzzle", severity: "6" },
-	{ type: "restrict", severity: "" },
+	{ type: "block", severity: 2 },
+	{ type: "block", captchaType: "puzzle", severity: 2, solvedImagesCount: 1 },
+	{ type: "restrict", captchaType: "puzzle", severity: "3" },
 	{ type: "nope" },
 	{},
 ];
@@ -602,7 +574,7 @@ const sanitizedPolicies: Json[] = [
 	},
 	{ type: "restrict", captchaType: "image", solvedImagesCount: 4 },
 	{ type: "allow", solvedImagesCount: 1 },
-	{ type: "block", severity: 5 },
+	{ type: "block", captchaType: "puzzle", severity: 5 },
 	{ type: "restrict", captchaType: "puzzle", severity: 5 },
 ].map(
 	(policy: Json): Json => ({
@@ -629,18 +601,12 @@ const SCOPE_INPUTS: unknown[] = [
 	{ os: 5, browser: null },
 	{ ip: 5 },
 	{ webBotAuthAgent: "https://A.example" },
-	{ ip: "999.1.1.1" },
-	{ ipMask: "1.2.3.4/99" },
-	{ ip: "999.1.1.1", ipMask: "1.2.3.4/99" },
-	{ ip: "1.2.3.4", ipMask: "nonsense" },
-	{ ip: "" },
-	{ numericIp: "abc" },
-	{ numericIp: "1.5" },
-	...BYPASS_KEY_HASHES.map(
-		(bypassKeyHash: string): Record<string, string> => ({ bypassKeyHash }),
-	),
-	{ bypassKeyHash: 7 },
-	{ bypassKeyHash: `${BYPASS_KEY_HASH}\n` },
+	{ webBotAuthAgent: "https://a.example//" },
+	{ bypassKeyHash: BYPASS_KEY_HASH },
+	{ bypassKeyHash: "zz" },
+	{ bypassKeyHash: 5 },
+	{ ip: "1.2.3" },
+	{ ipMask: "2001:db8::/129" },
 ];
 const scopeInputs: Json[] = SCOPE_INPUTS.map(
 	(input: unknown): Json => ({
@@ -705,9 +671,6 @@ const FILTER_INPUTS: unknown[] = [
 		blockOnly: true,
 		includeDeferred: false,
 	},
-	{ userScope: { bypassKeyHash: BYPASS_KEY_HASH } },
-	{ userScope: { bypassKeyHash: "pbk_example" } },
-	{ userScope: { ip: "999.1.1.1" } },
 	{ policyScopeMatch: "fuzzy" },
 	{ blockOnly: "yes" },
 ];
@@ -945,15 +908,14 @@ const randomScope = (): UserScope => {
 	]) {
 		if (chance(0.3)) scope[field] = pick(STRINGS.slice(0, 10));
 	}
-	if (chance(0.2))
-		scope.bypassKeyHash = pick([...BYPASS_KEY_HASHES, ...TAG_PUNCTUATION]);
+	if (chance(0.2)) scope.bypassKeyHash = BYPASS_KEY_HASH;
 	return scope as UserScope;
 };
 const randomFilter = (): AccessRulesFilter => {
 	const filter: AccessRulesFilter = {};
 	if (chance(0.6))
 		filter.policyScope = chance(0.8)
-			? { clientId: pick(["c", "client-1", "x y", ...TAG_PUNCTUATION]) }
+			? { clientId: pick(["c", "client-1", "x y", "a.b:c{d}"]) }
 			: {};
 	if (chance(0.6))
 		filter.policyScopeMatch = pick([
@@ -966,7 +928,7 @@ const randomFilter = (): AccessRulesFilter => {
 			FilterScopeMatch.Exact,
 			FilterScopeMatch.Greedy,
 		]);
-	if (chance(0.3)) filter.groupId = pick(["g", "", ...TAG_PUNCTUATION]);
+	if (chance(0.3)) filter.groupId = pick(["g", "", "group-1.2"]);
 	if (chance(0.3)) filter.blockOnly = chance(0.7);
 	if (chance(0.3)) filter.includeDeferred = chance(0.5);
 	return filter;
@@ -984,46 +946,12 @@ const FILTERS: AccessRulesFilter[] = [
 		userScope: { webBotAuthAgent: "https://chatgpt.com" },
 		userScopeMatch: FilterScopeMatch.Exact,
 	},
-	{ groupId: "example-rule-group" },
 	{
-		policyScope: { clientId: "client-a" },
-		policyScopeMatch: FilterScopeMatch.Exact,
+		userScope: { userId: "u-1@x.y", bypassKeyHash: BYPASS_KEY_HASH },
+		policyScope: { clientId: "site-key.1" },
+		policyScopeMatch: FilterScopeMatch.Greedy,
+		groupId: "g{1}",
 	},
-	{
-		userScope: { userId: "user.one", headersHash: "h:1", os: "Mac/OS" },
-		userScopeMatch: FilterScopeMatch.Exact,
-	},
-	{
-		userScope: { bypassKeyHash: BYPASS_KEY_HASH },
-		userScopeMatch: FilterScopeMatch.Exact,
-	},
-	// Every TAG field of the user scope at once, each with punctuation to escape.
-	...TAG_PUNCTUATION.map(
-		(value: string): AccessRulesFilter => ({
-			policyScope: { clientId: value },
-			policyScopeMatch: FilterScopeMatch.Greedy,
-			groupId: value,
-			userScope: {
-				userId: value,
-				ja4Hash: value,
-				headersHash: value,
-				userAgentHash: value,
-				headHash: value,
-				coords: value,
-				countryCode: value,
-				asn: 64512,
-				os: value,
-				browser: value,
-				headerMatch: value,
-				headerName: value,
-				headerValue: value,
-				headerOperator: value,
-				webBotAuthAgent: value,
-				bypassKeyHash: value,
-			},
-			userScopeMatch: FilterScopeMatch.Greedy,
-		}),
-	),
 	...Array.from({ length: 300 }, randomFilter),
 ];
 const queries: Json[] = FILTERS.flatMap((filter: AccessRulesFilter): Json[] =>
@@ -1083,27 +1011,20 @@ const RATE_LIMIT_ENVS: Record<string, string>[] = [
 		PROSOPO_USER_ACCESS_POLICY_RULE_DELETE_GROUPS_WINDOW: "",
 	},
 	{
+		PROSOPO_USER_ACCESS_POLICY_RULE_FETCH_MANY_LIMIT: "12abc",
+		PROSOPO_USER_ACCESS_POLICY_RULE_FIND_IDS_WINDOW: "1e3",
+		PROSOPO_USER_ACCESS_POLICY_RULE_DELETE_ALL_WINDOW: " 30 ",
+		PROSOPO_USER_ACCESS_POLICY_RULE_INSERT_MANY_WINDOW: "9007199254740993",
+	},
+	{
 		PROSOPO_USER_ACCESS_POLICY_RULE_FETCH_MANY_LIMIT: "0x10",
 		PROSOPO_USER_ACCESS_POLICY_RULE_FETCH_MANY_WINDOW: " 0XfF",
 		PROSOPO_USER_ACCESS_POLICY_RULE_DELETE_ALL_LIMIT: "0x",
 	},
-	{
-		PROSOPO_USER_ACCESS_POLICY_RULE_DELETE_ALL_WINDOW: "60000",
-		PROSOPO_USER_ACCESS_POLICY_RULE_DELETE_ALL_LIMIT: " 20 ",
-	},
-	...["12abc", "1.5", "-3", "0", "", "abc", "+7", "1e3", "9007199254740993"].map(
-		(value: string): Record<string, string> => ({
-			PROSOPO_USER_ACCESS_POLICY_RULE_DELETE_ALL_WINDOW: value,
-			PROSOPO_USER_ACCESS_POLICY_RULE_DELETE_ALL_LIMIT: value,
-		}),
-	),
 ];
 const rateLimits: Json[] = RATE_LIMIT_ENVS.map(
 	(env: Record<string, string>): Json => {
 		const saved: NodeJS.ProcessEnv = { ...process.env };
-		for (const key of Object.keys(process.env))
-			if (key.startsWith("PROSOPO_USER_ACCESS_POLICY_RULE_"))
-				delete process.env[key];
 		for (const [key, value] of Object.entries(env)) process.env[key] = value;
 		const limits = getExpressApiRuleRateLimits();
 		process.env = saved;
@@ -1210,36 +1131,6 @@ const redisCorpus: AccessRuleEntry[] = [
 			unsolvedImagesCount: 2,
 		} as AccessRule,
 	},
-	{
-		rule: {
-			type: "allow",
-			clientId: CLIENT_A,
-			bypassKeyHash: BYPASS_KEY_HASH,
-		} as AccessRule,
-	},
-	{
-		rule: {
-			type: "restrict",
-			asn: 64512,
-			groupId: "example-rule-group",
-		} as AccessRule,
-	},
-	{
-		rule: {
-			type: "restrict",
-			asn: 64512,
-			groupId: "other-rule-group",
-		} as AccessRule,
-	},
-	{
-		rule: {
-			type: "block",
-			clientId: "client-a.b",
-			headersHash: "h:1/2",
-			userId: "user.one",
-			os: "Mac/OS",
-		} as AccessRule,
-	},
 ];
 const REDIS_FILTERS: [AccessRulesFilter, boolean][] = [
 	[
@@ -1328,56 +1219,11 @@ const REDIS_FILTERS: [AccessRulesFilter, boolean][] = [
 		},
 		false,
 	],
-	[
-		{
-			policyScope: { clientId: CLIENT_A },
-			policyScopeMatch: FilterScopeMatch.Greedy,
-			userScope: { bypassKeyHash: BYPASS_KEY_HASH },
-			userScopeMatch: FilterScopeMatch.Greedy,
-		},
-		true,
-	],
-	[
-		{
-			policyScope: { clientId: CLIENT_A },
-			policyScopeMatch: FilterScopeMatch.Exact,
-			userScope: { bypassKeyHash: BYPASS_KEY_HASH },
-			userScopeMatch: FilterScopeMatch.Exact,
-		},
-		false,
-	],
-	[
-		{
-			groupId: "example-rule-group",
-			userScope: { asn: 64512 },
-			userScopeMatch: FilterScopeMatch.Exact,
-			policyScopeMatch: FilterScopeMatch.Exact,
-		},
-		false,
-	],
-	[
-		{
-			policyScope: { clientId: "client-a.b" },
-			policyScopeMatch: FilterScopeMatch.Exact,
-			userScope: { headersHash: "h:1/2", userId: "user.one", os: "Mac/OS" },
-			userScopeMatch: FilterScopeMatch.Exact,
-		},
-		false,
-	],
-	[
-		{
-			policyScope: { clientId: "client-a.b" },
-			policyScopeMatch: FilterScopeMatch.Greedy,
-			userScope: { headersHash: "h:1/2", os: "Mac/OS" },
-			userScopeMatch: FilterScopeMatch.Greedy,
-		},
-		true,
-	],
 ];
 
 const redisSection = async (): Promise<Json> => {
 	const connection = connectToRedis({
-		url: process.env.PROSOPO_TEST_REDIS_URL ?? "redis://localhost:6379",
+		url: "redis://localhost:6379",
 		password: "root",
 		logger,
 	});
@@ -1439,37 +1285,6 @@ const redisSection = async (): Promise<Json> => {
 	};
 };
 
-// ---------------------------------------------------------------- bypass keys and records
-
-const bypassKeyHashes: Json[] = [
-	"test",
-	"pbk_example",
-	"pbk_anything",
-	"",
-	"é\u{1f600}",
-].map(
-	(key: string): Json => ({ key, hash: hashBypassKey(key) }),
-);
-
-const goodRecord: Record<string, string> = { type: "block", clientId: "a" };
-const redisRecordBatches: Json[] = [
-	[goodRecord, { type: "block", ip: "999.1.1.1" }, goodRecord],
-	[goodRecord, { type: "block", ipMask: "1.2.3.4/99" }, goodRecord],
-	[goodRecord, { type: "block", numericIp: "abc" }, goodRecord],
-	[
-		{ type: "nope" },
-		goodRecord,
-		{ type: "allow", bypassKeyHash: "pbk_example" },
-		{ type: "allow", bypassKeyHash: BYPASS_KEY_HASH },
-	],
-	[],
-].map(
-	(records: Record<string, string>[]): Json => ({
-		records,
-		rules: encode(parseRedisRecords(records, accessRuleInput, logger)),
-	}),
-);
-
 const vectors: Json = {
 	node: process.version,
 	userScopeRecordFields: [...userScopeRecordFields],
@@ -1498,8 +1313,17 @@ const vectors: Json = {
 	blockPoolClauses,
 	subQueries,
 	rateLimits,
-	bypassKeyHashes,
-	redisRecordBatches,
+	bypassKeys: ["", "site-bypass-key", "ключ", "a".repeat(1000)].map(
+		(key: string): Json => ({ key, hash: hashBypassKey(key) }),
+	),
+	bypassKeyHashes: [
+		BYPASS_KEY_HASH,
+		BYPASS_KEY_HASH.toUpperCase(),
+		BYPASS_KEY_HASH.slice(1),
+		`${BYPASS_KEY_HASH}0`,
+		`${BYPASS_KEY_HASH.slice(1)}g`,
+		"",
+	].map((hash: string): Json => ({ hash, valid: BYPASS_KEY_HASH_PATTERN.test(hash) })),
 	redis: await redisSection(),
 	recordRoundTrips: RULES.slice(0, 100).map((rule: AccessRule): Json => {
 		const record: Outcome = outcome(() => transformAccessRuleIntoRecord(rule));

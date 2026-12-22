@@ -56,6 +56,7 @@ use crate::tasks::verify::{bson_json, VerifyServices};
 use axum::extract::Request;
 use axum::response::Response;
 use bson::{Bson, Document};
+use prosopo_env::db_not_set_up;
 use http::StatusCode;
 use prosopo_api_router::{RequestBody, RequestI18n, RequestLog};
 use prosopo_common::ProsopoError;
@@ -279,7 +280,7 @@ impl Provenance {
     /// [`Provenance::new_challenge`] with the session's fingerprint summary, as the PoW and
     /// puzzle records keep it.
     fn new_challenge_with_fingerprint<'a>(&'a self, minted: &'a MintedChallenge, components: &'a PoWChallengeComponents, session: Option<&'a Session>) -> NewChallenge<'a> {
-        NewChallenge { fingerprint_summary: session.and_then(|session| session.fingerprint_summary.as_ref()), ..self.new_challenge(minted, components) }
+        NewChallenge { fingerprint_summary: session.and_then(|session| session.fingerprint_summary.as_ref()).and_then(Bson::as_document), ..self.new_challenge(minted, components) }
     }
 }
 
@@ -328,7 +329,7 @@ async fn gate(
     headers: &http::HeaderMap,
     logger: &Logger,
 ) -> Result<Result<Gate, Refusal>, String> {
-    let Some(client) = services.db.get_client_record(request.dapp).await.map_err(|error| error.to_string())? else {
+    let Some(client) = services.db.get_client_record(request.dapp).await.map_err(|error| crate::legacy_bridge::message(&error))? else {
         return Ok(Err(Refusal::NotRegistered));
     };
     let ip: String = request.signals.as_ref().map(|signals| signals.ip.clone()).unwrap_or_default();
@@ -341,7 +342,7 @@ async fn gate(
         _ => (None, None),
     };
     let session: Option<Session> = match request.session_id {
-        Some(session_id) => services.db.get_session_record_by_session_id(session_id).await.map_err(|error| error.to_string())?,
+        Some(session_id) => services.db.get_session_record_by_session_id(session_id).await.map_err(|error| crate::legacy_bridge::message(&error))?,
         None => None,
     };
     let user_agent: Option<String> = header(headers, "user-agent");
@@ -357,7 +358,7 @@ async fn gate(
         asn,
         web_bot_auth_agent: None,
     });
-    let storage = services.db.get_user_access_rules_storage().map_err(|error| error.to_string())?;
+    let storage = services.db.get_user_access_rules_storage().map_err(|error| crate::legacy_bridge::message(&error))?;
     let rules: Vec<AccessRule> = get_prioritised_access_rule(
         Arc::new(storage),
         &services.verdict_cache,
@@ -457,7 +458,7 @@ async fn issue_pow(state: &ChallengeState, services: &VerifyServices, pair: &Key
         .db
         .store_pow_captcha_record(&gate.provenance.new_challenge_with_fingerprint(&minted, &components, gate.session.as_ref()), difficulty, false, false, None)
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| crate::legacy_bridge::message(&error))?;
     let mut log_data: Map<String, Value> = Map::new();
     log_data.insert("difficulty".to_string(), json!(difficulty));
     Ok(Ok(Issued {
@@ -566,7 +567,7 @@ async fn issue_audio(state: &ChallengeState, services: &VerifyServices, pair: &K
         .db
         .store_interactive_captcha_record(&gate.provenance.new_challenge(&minted, &components), &InteractiveAnswer::Audio { answer: rendered.answer.clone() })
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| crate::legacy_bridge::message(&error))?;
     let mut log_data: Map<String, Value> = Map::new();
     log_data.insert("characterCount".to_string(), json!(rendered.character_count));
     log_data.insert("durationMs".to_string(), json!(rendered.duration_ms));
@@ -611,7 +612,7 @@ async fn issue_icon_order(state: &ChallengeState, services: &VerifyServices, pai
         .db
         .store_interactive_captcha_record(&gate.provenance.new_challenge(&minted, &components), &InteractiveAnswer::IconOrder { targets, tolerance, render: Some(icon_order_render_record(&render_settings, &images.seed)?) })
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| crate::legacy_bridge::message(&error))?;
     let mut log_data: Map<String, Value> = Map::new();
     log_data.insert("tolerance".to_string(), json!(tolerance));
     Ok(Issued {
@@ -758,7 +759,7 @@ async fn issue_puzzle(state: &ChallengeState, services: &VerifyServices, pair: &
             &InteractiveAnswer::Puzzle { target_x, target_y, origin_x, origin_y, tolerance },
         )
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| crate::legacy_bridge::message(&error))?;
     let buffer: Arc<PuzzleBackgroundBuffer> = state.puzzle.buffer()?;
     let placement: NotchPlacement = NotchPlacement { target_x, target_y };
     let lifts_piece: bool = widget_lifts_piece_from_board(headers);
@@ -796,7 +797,7 @@ async fn issue_puzzle(state: &ChallengeState, services: &VerifyServices, pair: &
     render.insert("renderSeed".to_string(), json!(render_seed));
     render.insert("renderer".to_string(), json!(renderer));
     let patched: Result<(), String> = match to_bson_document(&json!({ "render": render })) {
-        Ok(update) => services.db.update_interactive_captcha_record(Interactive::Puzzle, &minted.challenge, &update).await.map_err(|error| error.to_string()),
+        Ok(update) => services.db.update_interactive_captcha_record(Interactive::Puzzle, &minted.challenge, &update).await.map_err(|error| crate::legacy_bridge::message(&error)),
         Err(error) => Err(error.to_string()),
     };
     if let Err(error) = patched {
@@ -938,11 +939,6 @@ fn refusal_error(refusal: Refusal, sites: &RouteSites, dapp: &str, user: &str) -
 fn validate_dapp_and_user(dapp: &str, user: &str) -> Result<(), CodedError> {
     validate_site_key(dapp)?;
     validate_addr(user, ErrorCode::InvalidRequest)
-}
-
-/// `env.getDb()` before the database is set up.
-fn db_not_set_up() -> CodedError {
-    CodedError::new(ErrorCode::Unexpected, ErrorSite::new("ENV-3")).with_message("db not setup! Please call isReady() first")
 }
 
 /// `new Tasks(env)` without a provider pair.

@@ -121,6 +121,10 @@ const lines: string[][] = [
 	["site_key_register_api", SITE, providerUrl, "--tier", "free", ...base],
 	["site_key_register_api", SITE_C, providerUrl, "--tier", "professional", "--captcha_type", "image", "--frictionless_threshold", "1e-7", "--pow_difficulty", "2.5", "--domains", "--image_threshold", "1", "--frictionless_image_threshold", "3", "--image_max_rounds", "7"],
 	["site_key_register_api", SITE, providerUrl, "--tier", "free", "--captcha_type", "pow"],
+	["spam_email_domain_set", "--domain", " Spam.Example ", "--kind", "block"],
+	["spam_email_domain_set", "--domain", "ours.example", "--kind", "allow"],
+	["spam_email_domain_set", "--domain", "spam.example", "--kind", "allow"],
+	["spam_email_domain_set", "--domain", "ours.example", "--kind", "block"],
 ];
 
 const steps: Json[] = [];

@@ -25,10 +25,10 @@ pub use index::{
     ACCESS_RULE_REDIS_KEY_PREFIX,
 };
 pub use query::{
-    build_scoped_rules_sub_queries, escape_tag_value, get_block_pool_clause, get_rules_redis_query,
-    SubQuery, EMPTY_FILTER_QUERY, REDIS_QUERY_DIALECT,
+    build_scoped_rules_sub_queries, get_block_pool_clause, get_rules_redis_query, SubQuery,
+    EMPTY_FILTER_QUERY, REDIS_QUERY_DIALECT,
 };
-pub use reader::{parse_redis_records, RedisRulesReader};
+pub use reader::RedisRulesReader;
 #[cfg(test)]
 pub(crate) use reader::{search_keys, search_keys_command};
 pub use storage::RedisAccessRulesStorage;

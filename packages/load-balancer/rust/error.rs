@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use prosopo_common::ProsopoError;
+use prosopo_common::coded::ProsopoError;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -21,7 +21,7 @@ pub enum LoadBalancerError {
     Message(String),
     /// The provider-list request outlived its time budget (the TS `TimeoutError`).
     TimedOut,
-    /// `getLoadBalancerUrl`'s `ProsopoEnvError("CONFIG.UNKNOWN_ENVIRONMENT")`.
+    /// `getLoadBalancerUrl`'s `CONFIG_INVALID` (`LBAL-1`).
     UnknownEnvironment(Box<ProsopoError>),
 }
 

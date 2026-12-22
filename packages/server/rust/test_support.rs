@@ -79,7 +79,7 @@ impl Transport for ScriptedTransport {
 struct FixedProviders(Vec<HardcodedProvider>);
 
 impl LoadProviders for FixedProviders {
-    fn load(&self, _environment: EnvironmentTypes, _ip_mode: Option<IpMode>) -> LoadFuture {
+    fn load(&self, _environment: EnvironmentTypes, _ip_mode: Option<IpMode>, _timeout_ms: Option<u64>) -> LoadFuture {
         let providers: Vec<HardcodedProvider> = self.0.clone();
         Box::pin(async move { Ok(providers) })
     }
@@ -96,6 +96,7 @@ pub fn provider(address: &str, url: &str, dataset_id: &str) -> HardcodedProvider
         url: url.to_string(),
         dataset_id: dataset_id.to_string(),
         weight: 1,
+        region: None,
     }
 }
 

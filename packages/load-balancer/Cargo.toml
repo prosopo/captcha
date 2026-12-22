@@ -16,11 +16,12 @@ path = "rust/lib.rs"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 prosopo-common = { path = "../common" }
 prosopo-types = { path = "../types" }
+prosopo-util = { path = "../util" }
 prosopo-util-crypto = { path = "../util-crypto" }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["float_roundtrip", "preserve_order"] }
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["rt", "time"] }
 url = "2.5"
 
 [dev-dependencies]

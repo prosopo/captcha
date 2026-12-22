@@ -34,6 +34,7 @@ fn provider(address: &str, url: &str, weight: u32) -> HardcodedProvider {
         url: url.to_string(),
         dataset_id: "0x0".to_string(),
         weight,
+        region: None,
     }
 }
 
@@ -100,6 +101,7 @@ mod provider_list_override {
             url: url.to_string(),
             dataset_id: String::new(),
             weight: 1,
+            region: None,
         }
     }
 
@@ -172,12 +174,14 @@ mod provider_list_override {
                     url: "https://one.example.com".to_string(),
                     dataset_id: "0xabc".to_string(),
                     weight: 3,
+                    region: None,
                 },
                 HardcodedProvider {
                     address: "5Provider2".to_string(),
                     url: "https://two.example.com".to_string(),
                     dataset_id: "0xdef".to_string(),
                     weight: 1,
+                    region: None,
                 },
             ]
         );
@@ -292,6 +296,28 @@ mod production_provider_list {
             .expect("providers")
     }
 
+    fn with(mut entry: Value, key: &str, value: Value) -> Value {
+        entry[key] = value;
+        entry
+    }
+
+    #[test]
+    fn reads_each_entrys_region_and_leaves_it_off_an_untagged_entry() {
+        let list: Value = json!({ "pronode6": entry("pronode6"), "pronode16": with(entry("pronode16"), "region", json!("eu")) });
+        let providers: Vec<HardcodedProvider> = convert_hosted_provider(&json_parse(&list.to_string()).expect("json"), None).expect("converts");
+        let regions: Vec<(&str, Option<&str>)> = providers.iter().map(|provider| (provider.url.as_str(), provider.region.as_deref())).collect();
+        assert_eq!(regions, vec![("https://pronode16.prosopo.io", Some("eu")), ("https://pronode6.prosopo.io", None)]);
+        let untagged: Value = serde_json::to_value(&providers[1]).expect("serialises");
+        assert!(untagged.get("region").is_none());
+    }
+
+    #[test]
+    fn rejects_an_entry_whose_region_is_not_a_string() {
+        let list: Value = json!({ "pronode16": with(entry("pronode16"), "region", json!(1)) });
+        let error = convert_hosted_provider(&json_parse(&list.to_string()).expect("json"), None).expect_err("malformed");
+        assert!(error.to_string().contains("Malformed provider entry"), "{error}");
+    }
+
     #[test]
     fn keeps_only_the_dual_stack_pronodes_and_drops_the_ipv4_and_ipv6_sub_lists() {
         let providers = convert(None);
@@ -396,7 +422,7 @@ mod production_provider_list {
         assert_eq!(PROVIDER_LIST_FETCH_TIMEOUT_MS, 10_000);
         let (balancer, _) = balancer(None, env_with(&[]));
         let started = tokio::time::Instant::now();
-        let result = LoadProviders::load(&balancer, EnvironmentTypes::Production, None).await;
+        let result = LoadProviders::load(&balancer, EnvironmentTypes::Production, None, None).await;
         assert_eq!(result, Err(LoadBalancerError::TimedOut));
         assert_eq!(
             started.elapsed(),
@@ -405,20 +431,33 @@ mod production_provider_list {
     }
 }
 
+/// A load that never finishes, as a request that hangs.
+const NEVER: Option<Result<Vec<HardcodedProvider>>> = None;
+
 /// A `loadBalancer` stand-in that answers from a queue and records each call.
 struct QueuedLoader {
-    answers: Mutex<Vec<Result<Vec<HardcodedProvider>>>>,
+    answers: Mutex<Vec<Option<Result<Vec<HardcodedProvider>>>>>,
     by_mode: Option<HashMap<Option<IpMode>, Vec<HardcodedProvider>>>,
     calls: Mutex<Vec<(EnvironmentTypes, Option<IpMode>)>>,
+    timeouts: Mutex<Vec<Option<u64>>>,
 }
 
 impl QueuedLoader {
     fn answering(answers: Vec<Result<Vec<HardcodedProvider>>>) -> Arc<QueuedLoader> {
+        QueuedLoader::answering_or_hanging(answers.into_iter().map(Some).collect())
+    }
+
+    fn answering_or_hanging(answers: Vec<Option<Result<Vec<HardcodedProvider>>>>) -> Arc<QueuedLoader> {
         Arc::new(QueuedLoader {
             answers: Mutex::new(answers),
             by_mode: None,
             calls: Mutex::new(Vec::new()),
+            timeouts: Mutex::new(Vec::new()),
         })
+    }
+
+    fn timeouts(&self) -> Vec<Option<u64>> {
+        self.timeouts.lock().expect("timeouts lock").clone()
     }
 
     fn by_mode(lists: Vec<(Option<IpMode>, Vec<HardcodedProvider>)>) -> Arc<QueuedLoader> {
@@ -426,6 +465,7 @@ impl QueuedLoader {
             answers: Mutex::new(Vec::new()),
             by_mode: Some(lists.into_iter().collect()),
             calls: Mutex::new(Vec::new()),
+            timeouts: Mutex::new(Vec::new()),
         })
     }
 
@@ -435,13 +475,14 @@ impl QueuedLoader {
 }
 
 impl LoadProviders for QueuedLoader {
-    fn load(&self, environment: EnvironmentTypes, ip_mode: Option<IpMode>) -> LoadFuture {
+    fn load(&self, environment: EnvironmentTypes, ip_mode: Option<IpMode>, timeout_ms: Option<u64>) -> LoadFuture {
         self.calls
             .lock()
             .expect("calls lock")
             .push((environment, ip_mode));
-        let answer: Result<Vec<HardcodedProvider>> = match &self.by_mode {
-            Some(lists) => Ok(lists.get(&ip_mode).cloned().unwrap_or_default()),
+        self.timeouts.lock().expect("timeouts lock").push(timeout_ms);
+        let answer: Option<Result<Vec<HardcodedProvider>>> = match &self.by_mode {
+            Some(lists) => Some(Ok(lists.get(&ip_mode).cloned().unwrap_or_default())),
             None => {
                 let mut answers = self.answers.lock().expect("answers lock");
                 if answers.len() > 1 {
@@ -451,7 +492,19 @@ impl LoadProviders for QueuedLoader {
                 }
             }
         };
-        Box::pin(async move { answer })
+        Box::pin(async move {
+            match answer {
+                Some(answer) => answer,
+                None => std::future::pending().await,
+            }
+        })
+    }
+}
+
+/// Lets a refresh started in the background run to its end.
+async fn flush_background_refresh() {
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
     }
 }
 
@@ -558,36 +611,64 @@ mod get_providers {
         );
     }
 
+    async fn list(directory: &ProviderDirectory) -> Vec<HardcodedProvider> {
+        directory.get_providers(EnvironmentTypes::Production, None).await.expect("a list").to_vec()
+    }
+
     #[tokio::test]
-    async fn reloads_once_the_cached_list_is_older_than_the_ttl() {
+    async fn refreshes_an_expired_list_in_the_background_while_serving_the_old_one() {
         let first = vec![provider("5A", "https://p1", 1)];
         let second = vec![provider("5B", "https://p2", 1)];
         let loader = QueuedLoader::answering(vec![Ok(first.clone()), Ok(second.clone())]);
         let (directory, now) = directory(loader.clone());
-        assert_eq!(
-            &*directory
-                .get_providers(EnvironmentTypes::Production, None)
-                .await
-                .expect("first"),
-            first.as_slice()
-        );
+        assert_eq!(list(&directory).await, first);
         advance(&now, PROVIDER_LIST_TTL_MS - 1.0);
-        assert_eq!(
-            &*directory
-                .get_providers(EnvironmentTypes::Production, None)
-                .await
-                .expect("cached"),
-            first.as_slice()
-        );
+        assert_eq!(list(&directory).await, first);
+        assert_eq!(loader.calls().len(), 1);
         advance(&now, 1.0);
-        assert_eq!(
-            &*directory
-                .get_providers(EnvironmentTypes::Production, None)
-                .await
-                .expect("reloaded"),
-            second.as_slice()
-        );
+        assert_eq!(list(&directory).await, first);
         assert_eq!(loader.calls().len(), 2);
+        flush_background_refresh().await;
+        assert_eq!(list(&directory).await, second);
+        assert_eq!(loader.calls().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn never_makes_a_caller_wait_on_a_refresh_once_a_list_has_loaded() {
+        let first = vec![provider("5A", "https://p1", 1)];
+        let loader = QueuedLoader::answering_or_hanging(vec![Some(Ok(first.clone())), NEVER]);
+        let (directory, now) = directory(loader.clone());
+        list(&directory).await;
+        advance(&now, PROVIDER_LIST_TTL_MS);
+        assert_eq!(list(&directory).await, first);
+        assert_eq!(list(&directory).await, first);
+        assert_eq!(loader.calls().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn keeps_serving_the_last_good_list_after_a_failed_refresh_without_refetching_per_call() {
+        let first = vec![provider("5A", "https://p1", 1)];
+        let second = vec![provider("5B", "https://p2", 1)];
+        let loader = QueuedLoader::answering(vec![
+            Ok(first.clone()),
+            Err(LoadBalancerError::Message("timeout".to_string())),
+            Ok(second.clone()),
+        ]);
+        let (directory, now) = directory(loader.clone());
+        list(&directory).await;
+        advance(&now, PROVIDER_LIST_TTL_MS);
+        assert_eq!(list(&directory).await, first);
+        assert_eq!(loader.calls().len(), 2);
+        flush_background_refresh().await;
+        assert_eq!(list(&directory).await, first);
+        advance(&now, PROVIDER_LIST_FAILED_REFRESH_RETRY_MS - 1.0);
+        assert_eq!(list(&directory).await, first);
+        assert_eq!(loader.calls().len(), 2);
+        advance(&now, 1.0);
+        assert_eq!(list(&directory).await, first);
+        assert_eq!(loader.calls().len(), 3);
+        flush_background_refresh().await;
+        assert_eq!(list(&directory).await, second);
     }
 }
 
@@ -682,6 +763,41 @@ mod find_provider {
                 None
             );
         }
+        assert_eq!(loader.calls().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn bounds_the_list_fetch_by_the_callers_timeout() {
+        let loader = QueuedLoader::answering(vec![Ok(providers())]);
+        let (directory, _) = directory(loader.clone());
+        directory
+            .find_provider_within(EnvironmentTypes::Production, Some("https://pronode1.io"), None, Some(1_500))
+            .await
+            .expect("lookup");
+        assert_eq!(loader.timeouts(), vec![Some(1_500)]);
+    }
+
+    #[tokio::test]
+    async fn bounds_a_miss_triggered_reload_by_the_callers_timeout() {
+        let loader = QueuedLoader::answering(vec![Ok(providers())]);
+        let (directory, now) = directory(loader.clone());
+        address_of(&directory, Some("https://pronode1.io"), None).await;
+        advance(&now, PROVIDER_LIST_MISS_RELOAD_MS);
+        directory
+            .find_provider_within(EnvironmentTypes::Production, Some("https://pronode3.io"), None, Some(1_500))
+            .await
+            .expect("lookup");
+        assert_eq!(loader.timeouts().last(), Some(&Some(1_500)));
+    }
+
+    #[tokio::test]
+    async fn falls_back_to_the_last_good_list_when_the_miss_reload_fails() {
+        let loader = QueuedLoader::answering(vec![Ok(providers()), Err(LoadBalancerError::Message("timeout".to_string()))]);
+        let (directory, now) = directory(loader.clone());
+        address_of(&directory, Some("https://pronode1.io"), None).await;
+        advance(&now, PROVIDER_LIST_MISS_RELOAD_MS);
+        assert_eq!(address_of(&directory, Some("https://pronode3.io"), None).await, None);
+        assert_eq!(address_of(&directory, Some("https://pronode2.io"), None).await.as_deref(), Some("5B"));
         assert_eq!(loader.calls().len(), 2);
     }
 

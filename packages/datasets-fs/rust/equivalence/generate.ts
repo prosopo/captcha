@@ -24,7 +24,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ProsopoBaseError } from "@prosopo/common";
+import { ProsopoError } from "@prosopo/common";
 import bcrypt from "bcrypt";
 import sharp from "sharp";
 import { ZodError } from "zod";
@@ -290,16 +290,17 @@ const substituteJson = (value: Json, root: string): Json => JSON.parse(substitut
 const normalise = (text: string, root: string): string => text.replaceAll(root, "@ROOT@").replaceAll(REPO, "@REPO@");
 
 const errorJson = (error: unknown, root: string): Json => {
-	if (error instanceof ProsopoBaseError) {
+	if (error instanceof ProsopoError) {
 		return {
 			kind: "prosopo",
-			class: error.constructor.name,
-			key: error.translationKey ?? null,
+			code: error.code,
+			errorSite: error.errorSite,
 			message: normalise(error.message, root),
-			context: error.context === undefined ? null : (JSON.parse(normalise(JSON.stringify(error.context), root)) as Json),
+			context: JSON.parse(normalise(JSON.stringify(error.context ?? {}), root)) as Json,
 		};
 	}
 	if (error instanceof ZodError) return { kind: "zod", issues: JSON.parse(JSON.stringify(error.issues)) as Json };
+	if (error instanceof Error && error.name === "UnwrapError") return { kind: "json", message: normalise(error.message, root) };
 	if (error instanceof SyntaxError) return { kind: "json" };
 	const fsError = error as { code?: string; syscall?: string };
 	if (typeof fsError.code === "string" && typeof fsError.syscall === "string") return { kind: "fs", code: fsError.code, syscall: fsError.syscall };

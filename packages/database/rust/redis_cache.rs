@@ -25,7 +25,7 @@ use prosopo_logger::{iso_timestamp, json_stringify, LogRecord, Logger};
 use prosopo_redis_client::{RedisClient, RedisConnection};
 use prosopo_types::timeouts::DEFAULT_MAX_TIMESTAMP_AGE;
 use redis::aio::ConnectionLike;
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -123,7 +123,12 @@ where
         self.logger.warn(|| LogRecord::msg(msg).with_err(error.to_string()));
     }
 
-    async fn set(&self, key: &str, value: &str, ttl_seconds: u64, failure: &str) -> bool {
+    /// A failure about one key, with what the key is for as the record's `data`.
+    fn warn_about(&self, msg: &str, error: impl ToString, data: &Value) {
+        self.logger.warn(|| LogRecord::msg(msg).with_err(error.to_string()).with_data(data.clone()));
+    }
+
+    async fn set(&self, key: &str, value: &str, ttl_seconds: u64, failure: &str, data: Value) -> bool {
         let Some(mut client) = self.client().await else {
             return false;
         };
@@ -132,49 +137,56 @@ where
         match set {
             Ok(()) => true,
             Err(error) => {
-                self.warn(failure, error);
+                self.warn_about(failure, error, &data);
                 false
             }
         }
     }
 
-    async fn get(&self, key: &str, failure: &str) -> Option<String> {
+    async fn get(&self, key: &str, failure: &str, data: &Value) -> Option<String> {
         let mut client: C = self.client().await?;
         let got: redis::RedisResult<Option<String>> = redis::cmd("GET").arg(key).query_async(&mut client).await;
         match got {
             Ok(value) => value,
             Err(error) => {
-                self.warn(failure, error);
+                self.warn_about(failure, error, data);
                 None
             }
         }
     }
 
-    async fn delete(&self, key: &str, failure: &str) {
+    async fn delete(&self, key: &str, failure: &str, data: Value) {
         let Some(mut client) = self.client().await else {
             return;
         };
         let deleted: redis::RedisResult<i64> = redis::cmd("DEL").arg(key).query_async(&mut client).await;
         if let Err(error) = deleted {
-            self.warn(failure, error);
+            self.warn_about(failure, error, &data);
         }
     }
 
     /// `cacheSession`.
     pub async fn cache_session(&self, session_id: &str, session: &Map<String, Value>, ttl_seconds: Option<u64>) -> bool {
         let text: String = json_stringify(&Value::Object(session.clone()), 0);
-        self.set(&session_key(session_id), &text, ttl_seconds.unwrap_or(SESSION_TTL_SECONDS), "Failed to cache session in Redis")
-            .await
+        self.set(
+            &session_key(session_id),
+            &text,
+            ttl_seconds.unwrap_or(SESSION_TTL_SECONDS),
+            "Failed to cache session in Redis",
+            json!({ "sessionId": session_id }),
+        )
+        .await
     }
 
     /// `getCachedSession`.
     pub async fn get_cached_session(&self, session_id: &str) -> Option<Map<String, Value>> {
         let failure: &str = "Failed to get cached session from Redis";
-        let text: String = self.get(&session_key(session_id), failure).await.filter(|text| !text.is_empty())?;
+        let data: Value = json!({ "sessionId": session_id });
+        let text: String = self.get(&session_key(session_id), failure, &data).await.filter(|text| !text.is_empty())?;
         match parse_session(&text) {
             Ok(session) => Some(session),
             Err(error) => {
-                self.warn(failure, error);
+                self.warn_about(failure, error, &data);
                 None
             }
         }
@@ -243,13 +255,15 @@ where
                     return Ok(true);
                 }
             }
-            self.logger.warn(|| LogRecord::msg("Gave up patching cached session after repeated conflicts"));
+            self.logger.warn(|| {
+                LogRecord::msg("Gave up patching cached session after repeated conflicts").with_data(json!({ "sessionId": session_id }))
+            });
             Ok::<bool, String>(false)
         };
         match attempt.await {
             Ok(written) => written,
             Err(error) => {
-                self.warn("Failed to patch cached session in Redis", error);
+                self.warn_about("Failed to patch cached session in Redis", error, &json!({ "sessionId": session_id }));
                 false
             }
         }
@@ -257,13 +271,18 @@ where
 
     /// `invalidateCachedSession`.
     pub async fn invalidate_cached_session(&self, session_id: &str) {
-        self.delete(&session_key(session_id), "Failed to invalidate cached session in Redis").await;
+        self.delete(&session_key(session_id), "Failed to invalidate cached session in Redis", json!({ "sessionId": session_id })).await;
     }
 
     /// `invalidateCachedSessionByHash`: to go with [`Self::invalidate_cached_session`] when a
     /// session is consumed, or the hash keeps leading to it.
     pub async fn invalidate_cached_session_by_hash(&self, user_sitekey_ip_hash: &str) {
-        self.delete(&hash_key(user_sitekey_ip_hash), "Failed to invalidate cached session hash in Redis").await;
+        self.delete(
+            &hash_key(user_sitekey_ip_hash),
+            "Failed to invalidate cached session hash in Redis",
+            json!({ "userSitekeyIpHash": user_sitekey_ip_hash }),
+        )
+        .await;
     }
 
     /// `cacheSessionByHash`: the session a user, site key and IP already have.
@@ -273,13 +292,15 @@ where
             session_id,
             ttl_seconds.unwrap_or(SESSION_BY_HASH_TTL_SECONDS),
             "Failed to cache session hash in Redis",
+            json!({ "userSitekeyIpHash": user_sitekey_ip_hash }),
         )
         .await
     }
 
     /// `getCachedSessionByHash`.
     pub async fn get_cached_session_by_hash(&self, user_sitekey_ip_hash: &str) -> Option<String> {
-        self.get(&hash_key(user_sitekey_ip_hash), "Failed to get cached session hash from Redis").await
+        self.get(&hash_key(user_sitekey_ip_hash), "Failed to get cached session hash from Redis", &json!({ "userSitekeyIpHash": user_sitekey_ip_hash }))
+            .await
     }
 
     /// `cacheDetectorBundle`: false when Redis is unavailable, so the caller can fail closed.
@@ -289,13 +310,19 @@ where
             bundle_id,
             ttl_seconds.unwrap_or(DETECTOR_BUNDLE_TTL_SECONDS),
             "Failed to cache detector bundle assignment in Redis",
+            json!({ "detectorSessionId": detector_session_id }),
         )
         .await
     }
 
     /// `getDetectorBundle`.
     pub async fn get_detector_bundle(&self, detector_session_id: &str) -> Option<String> {
-        self.get(&detector_key(detector_session_id), "Failed to get detector bundle assignment from Redis").await
+        self.get(
+            &detector_key(detector_session_id),
+            "Failed to get detector bundle assignment from Redis",
+            &json!({ "detectorSessionId": detector_session_id }),
+        )
+        .await
     }
 
     /// `cacheSessionEscalation`: where a session the post-PoW routing escalated went, for a
@@ -306,18 +333,29 @@ where
             escalation_session_id,
             ttl_seconds.unwrap_or(SESSION_ESCALATION_TTL_SECONDS),
             "Failed to cache session escalation mapping in Redis",
+            json!({ "originSessionId": origin_session_id, "escalationSessionId": escalation_session_id }),
         )
         .await
     }
 
     /// `getCachedSessionEscalation`.
     pub async fn get_cached_session_escalation(&self, origin_session_id: &str) -> Option<String> {
-        self.get(&escalation_key(origin_session_id), "Failed to get cached session escalation mapping from Redis").await
+        self.get(
+            &escalation_key(origin_session_id),
+            "Failed to get cached session escalation mapping from Redis",
+            &json!({ "originSessionId": origin_session_id }),
+        )
+        .await
     }
 
     /// `invalidateCachedSessionEscalation`.
     pub async fn invalidate_cached_session_escalation(&self, origin_session_id: &str) {
-        self.delete(&escalation_key(origin_session_id), "Failed to invalidate cached session escalation mapping").await;
+        self.delete(
+            &escalation_key(origin_session_id),
+            "Failed to invalidate cached session escalation mapping",
+            json!({ "originSessionId": origin_session_id }),
+        )
+        .await;
     }
 
     /// `clearAllSessionRecords`: at start-up, every session and detector key a previous run

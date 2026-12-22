@@ -16,9 +16,9 @@
 
 use super::{prepare_input_output, read_items, text, Context};
 use crate::args::LabelsArgs;
-use crate::error::{wrapped, Result};
+use crate::error::{coded, Result};
 use crate::node_fs;
-use prosopo_common::ErrorClass;
+use prosopo_common::coded::{ErrorCode, ErrorSite};
 use prosopo_types::datasets::labelled_data_schema;
 use prosopo_util_crypto::js::code_unit_cmp;
 use serde_json::{json, Value};
@@ -27,11 +27,7 @@ pub fn labels(args: &LabelsArgs, context: &mut Context) -> Result<()> {
     prepare_input_output(&args.input, &args.output, args.overwrite, &context.logger)?;
     let file: &str = &args.input;
     if !node_fs::exists(file) {
-        return Err(wrapped(
-            ErrorClass::Dataset,
-            format!("file does not exist: {file}"),
-            "FS.FILE_NOT_FOUND",
-        ));
+        return Err(coded(ErrorCode::FileError, ErrorSite::new("DSFS-15"), format!("file does not exist: {file}")));
     }
     let labelled: Vec<Value> = read_items(&labelled_data_schema(), file)?;
     let mut labels: Vec<&str> = Vec::new();
