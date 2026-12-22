@@ -61,7 +61,7 @@ fn others() -> impl Iterator<Item = Language> {
     LANGUAGES
         .iter()
         .copied()
-        .filter(|language| *language != Language::English)
+        .filter(|language| *language != Language::English && *language != Language::EnglishUk)
 }
 
 fn english() -> HashMap<String, Value> {

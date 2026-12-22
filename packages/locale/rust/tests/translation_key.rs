@@ -25,13 +25,14 @@ use crate::translation_key::{
 };
 use crate::translator::{can_translate, I18nLookup, TranslateOptions};
 
-const WIDGET_SECTIONS: [&str; 6] = [
+const WIDGET_SECTIONS: [&str; 7] = [
     "WIDGET",
     "API",
     "CAPTCHA",
     "GENERAL",
     "ACCOUNT",
     "DEVELOPER",
+    "ERRORS",
 ];
 
 fn english(namespace: Namespace) -> Value {

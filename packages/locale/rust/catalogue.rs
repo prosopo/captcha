@@ -80,8 +80,9 @@ fn normalise(path: &Path) -> PathBuf {
     normalised
 }
 
-/// `localesDirectory`: `locales/` beside the module unless only the one a
-/// level up holds the catalogues.
+/// `locales/` beside the module unless only the one a level up holds the
+/// catalogues. The TS dropped this lookup (each of its builds carries its own
+/// copy); the binary keeps it to find the catalogues beside its executable.
 pub fn locales_directory<F: Fn(&Path) -> bool>(module_directory: &Path, exists: F) -> PathBuf {
     let beside: PathBuf = normalise(&module_directory.join("locales"));
     let above: PathBuf = normalise(&module_directory.join("..").join("locales"));
