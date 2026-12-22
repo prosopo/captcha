@@ -16,7 +16,10 @@
 //! access-policy Block rule is refused with a 403 (and a blocked session stored), before any
 //! captcha route sees it.
 
-use crate::api::express::{header, send_json, Requested};
+use crate::api::error_code_for_reason::error_code_for_reason;
+use crate::api::express::{header, Requested};
+use crate::api::pipeline::send_prosopo_error;
+use crate::api::signals::get_raw_tls_signals;
 use crate::api::maintenance::MaintenanceMode;
 use crate::api::metrics::ProviderMetrics;
 use crate::api::pipeline::RequestSignals;
@@ -26,14 +29,15 @@ use axum::middleware::Next;
 use axum::response::Response;
 use bson::{doc, DateTime, Document};
 use futures_util::future::{BoxFuture, FutureExt, Shared};
-use http::{HeaderMap, StatusCode};
+use http::HeaderMap;
+use prosopo_common::coded::{self, ErrorCode, ErrorRecord, ErrorSite};
+use prosopo_types_database::number::json_to_bson;
 use indexmap::IndexMap;
 use num_bigint::BigInt;
-use prosopo_api_router::{RequestBody, RequestI18n, RequestLog};
+use prosopo_api_router::{RequestBody, RequestLog};
 use prosopo_captcha_severity::{policy_harshness, CaptchaPolicySeverityInput};
 use prosopo_database::provider::ProviderDatabase;
 use prosopo_database::session::Session;
-use prosopo_locale::{is_translation_key, I18nLookup};
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::ipapi::IpInfoResponse;
 use prosopo_types::provider_api::API_PREFIX;
@@ -406,6 +410,22 @@ pub async fn get_prioritised_access_rule(
     Ok(rank_candidate_rules(candidates, &parsed, client_id, headers))
 }
 
+/// `extractIdsFromRequest`'s `body[key] || headers[name]`, kept only when a string: the body
+/// wins, so a header cannot swap out the ids a body-scoped rule already matches.
+fn body_then_header(body: &Value, key: &str, headers: &HeaderMap, name: &str) -> Option<String> {
+    let truthy = |value: &Value| match value {
+        Value::Null => false,
+        Value::Bool(flag) => *flag,
+        Value::Number(number) => number.as_f64().is_some_and(|number| number != 0.0 && !number.is_nan()),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+    };
+    match body.get(key).filter(|value| truthy(value)) {
+        Some(value) => value.as_str().map(str::to_string),
+        None => header(headers, name),
+    }
+}
+
 /// What a refusal says: the matched rule's message key, when it has one.
 #[derive(Debug, Default)]
 pub struct BlockOutcome {
@@ -447,11 +467,9 @@ impl BlacklistRequestInspector {
             self.record_blocked("no_ip");
             return true;
         }
-        // The TS reads `Prosopo-User` and `Prosopo-Site-Key` from the headers under those exact
-        // names, which Node never has (it lower-cases them), so only the body's are ever used.
-        let text = |key: &str| request.body.get(key).and_then(Value::as_str);
-        let user_id: Option<&str> = text("user");
-        let client_id: Option<&str> = text("dapp");
+        let user_id: Option<String> = body_then_header(request.body, "user", request.headers, "prosopo-user");
+        let client_id: Option<String> = body_then_header(request.body, "dapp", request.headers, "prosopo-site-key");
+        let (user_id, client_id) = (user_id.as_deref(), client_id.as_deref());
         let (country_code, asn) = match request.ip_info {
             Some(IpInfoResponse::Valid(info)) => (info.country_code.as_deref(), info.asn_number.map(|asn| asn.get())),
             _ => (None, None),
@@ -580,6 +598,9 @@ fn blocked_session(rule: &AccessRule, request: &InspectedRequest<'_>, client_id:
         record.insert("ruleDescription", description.as_str());
     }
     record.insert("matchedRule", bson::serialize_to_bson(&describe_matched_rule(rule)).map_err(|error| error.to_string())?);
+    for (key, value) in get_raw_tls_signals(request.headers).record_entries() {
+        record.insert(key, json_to_bson(&value));
+    }
     bson::deserialize_from_document(record).map_err(|error| error.to_string())
 }
 
@@ -640,19 +661,14 @@ pub async fn block(State(state): State<Arc<BlockState>>, mut request: Request, n
     if !inspector.should_abort_request(&inspected, &logger, &mut outcome).await {
         return next.run(request).await;
     }
-    let reason: String = match &outcome.message_key {
-        None => "Forbidden".to_string(),
-        Some(key) if is_translation_key(key) => request.extensions().get::<RequestI18n>().map_or_else(|| key.clone(), |i18n| i18n.lookup().t(key)),
-        Some(key) => key.clone(),
-    };
+    // A 403, not a 401: the client is denied, not missing credentials. The request id lets
+    // support find the request from a ticket.
     let request_id: &str = log.as_ref().map_or("unknown", |log| log.request_id.as_str());
-    let mut error: Map<String, Value> = Map::new();
-    error.insert("message".to_string(), json!(format!("{reason}: {request_id}")));
-    error.insert("code".to_string(), json!(403));
-    if let Some(key) = outcome.message_key {
-        error.insert("key".to_string(), json!(key));
-    }
-    send_json(&Requested::of(&request), StatusCode::FORBIDDEN, Vec::new(), &json!({ "error": error }))
+    let error: coded::ProsopoError =
+        coded::ProsopoError::new(error_code_for_reason(outcome.message_key.as_deref(), ErrorCode::Forbidden), ErrorSite::new("PROV-84"))
+            .with_status(403)
+            .with_data(ErrorRecord::new().with("requestId", request_id));
+    send_prosopo_error(&Requested::of(&request), &error)
 }
 
 #[cfg(test)]

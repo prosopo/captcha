@@ -231,9 +231,31 @@ async fn dump(database: &str, collection: &str) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
     while cursor.advance().await.expect("reads") {
         let document: Document = cursor.deserialize_current().expect("a document");
-        out.push(Bson::Document(document).into_canonical_extjson());
+        out.push(as_the_ts_dump_reads(&Bson::Document(document).into_canonical_extjson()));
     }
     out
+}
+
+/// A document as the generators' dump writes it: the JS driver reads a double back as a plain
+/// number, which `EJSON.stringify` then writes as `$numberInt` or `$numberLong` when it is
+/// integral, so an integral double in the Rust's dump is written the same way.
+fn as_the_ts_dump_reads(value: &Value) -> Value {
+    match value {
+        Value::Object(fields) => match fields.get("$numberDouble").and_then(Value::as_str).and_then(|text| text.parse::<f64>().ok()) {
+            Some(double) if fields.len() == 1 && double.fract() == 0.0 && !(double == 0.0 && double.is_sign_negative()) => {
+                if (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&double) {
+                    json!({ "$numberInt": format!("{}", double as i64) })
+                } else if (-9_223_372_036_854_775_808.0..=9_223_372_036_854_775_807.0).contains(&double) {
+                    json!({ "$numberLong": prosopo_util::number_to_string(double) })
+                } else {
+                    value.clone()
+                }
+            }
+            _ => Value::Object(fields.iter().map(|(name, value)| (name.clone(), as_the_ts_dump_reads(value))).collect()),
+        },
+        Value::Array(items) => Value::Array(items.iter().map(as_the_ts_dump_reads).collect()),
+        other => other.clone(),
+    }
 }
 
 /// A ready environment over the live stores, and the app built from it as `start` builds it.
@@ -422,6 +444,7 @@ async fn access_policy_blocks_as_the_express_app_does() {
     variables.insert("NODE_ENV".to_string(), "production".to_string());
     let (router, _env) = live_app(&variables).await;
     restore_hashes(&vectors["redis"]).await;
+    restore_database(database, &vectors["seed"]).await;
     let port: u16 = serve(router).await;
     let (compared, mut failures) = replay(port, &vectors["exchanges"]).await;
     tokio::time::sleep(Duration::from_millis(1000)).await;

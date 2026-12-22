@@ -57,6 +57,14 @@ pub fn json_response(code: u16, reason: &str, body: &Value) -> Response {
 
 /// `handleErrors`: the error as `{ error }`, its status and reason phrase as
 /// `unwrapError` gives them, in the request's language.
+/// `sendProsopoError`: an error raised on purpose, answered with its public form and not
+/// logged.
+pub fn send_prosopo_error(error: &prosopo_common::coded::ProsopoError) -> Response {
+    let body: Value = json!({ "error": prosopo_common::coded::to_public_error(error, prosopo_common::coded::ErrorOrigin::Backend) });
+    let status: StatusCode = StatusCode::from_u16(error.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    json_response(status.as_u16(), status.canonical_reason().unwrap_or_default(), &body)
+}
+
 pub fn error_response(error: &ThrownError, i18n: Option<&RequestI18n>) -> Response {
     let lookup = i18n.map(RequestI18n::lookup);
     let UnwrappedError { code, status_message, json_error } =

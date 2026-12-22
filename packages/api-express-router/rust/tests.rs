@@ -286,16 +286,15 @@ mod adapter {
     }
 
     #[tokio::test]
-    async fn a_rejected_body_is_a_400_parse_error_carrying_the_issues_and_the_endpoint_is_not_called() {
+    async fn a_rejected_body_is_a_400_parse_error_and_the_endpoint_is_not_called() {
         let probe: Arc<Probe<StrictCount>> = Probe::answering(success);
         let answer: Answer = send(router_for(probe.clone(), None), post_to("/endpoint", Some(json!({ "count": "not a number" })))).await;
         assert_eq!(probe.calls(), 0);
         assert_eq!(answer.status, StatusCode::BAD_REQUEST);
-        let error: Value = answer.json()["error"].clone();
-        assert_eq!(error["code"], json!(400));
-        assert_eq!(error["key"], json!("API.PARSE_ERROR"));
-        assert_eq!(error["message"][0]["path"], json!(["count"]));
-        assert_eq!(error["message"][0]["code"], json!("invalid_type"));
+        assert_eq!(
+            answer.json(),
+            json!({ "error": { "code": "INVALID_REQUEST", "errorId": "INVALID_REQUEST:APIX-1", "status": 400, "message": "Error parsing request" } })
+        );
     }
 
     #[tokio::test]
@@ -765,31 +764,27 @@ mod auth {
         let (answer, harness) = run(Some(rejects()), Some(rejects()), AuthMiddlewareOptions::default(), bearer(), false).await;
         assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
         assert_eq!(harness.reached.load(Ordering::SeqCst), 0);
-        assert_eq!(answer.json(), json!({ "error": { "code": 401, "key": "API.UNAUTHORIZED", "message": "API.UNAUTHORIZED" } }));
+        assert_eq!(answer.json(), json!({ "error": { "code": "UNAUTHORIZED", "errorId": "UNAUTHORIZED:APIX-8", "status": 401, "message": "Unauthorized" } }));
     }
 
     #[tokio::test]
-    async fn the_401_message_is_translated_and_carries_no_context() {
+    async fn the_401_does_not_serialise_the_error_context() {
         let (answer, _) = run(Some(rejects()), Some(rejects()), AuthMiddlewareOptions::default(), bearer(), true).await;
         assert!(!answer.text.contains("context"));
-        let english: String = I18N.fixed_t("en").language().to_string();
-        assert_eq!(english, "en");
-        assert_eq!(answer.json()["error"]["key"], json!("API.UNAUTHORIZED"));
-        assert_ne!(answer.json()["error"]["message"], json!("API.UNAUTHORIZED"));
     }
 
     #[tokio::test]
     async fn does_not_echo_what_a_verifier_threw() {
         let (answer, _) = run(Some(explodes("mongodb://admin:hunter2@10.0.0.5/provider")), None, AuthMiddlewareOptions::default(), bearer(), false).await;
         assert!(!answer.text.contains("hunter2"));
-        assert_eq!(answer.json(), json!({ "error": { "code": 401, "key": "API.UNAUTHORIZED", "message": "API.UNAUTHORIZED" } }));
+        assert_eq!(answer.json(), json!({ "error": { "code": "UNAUTHORIZED", "errorId": "UNAUTHORIZED:APIX-8", "status": 401, "message": "Unauthorized" } }));
     }
 
     #[tokio::test]
-    async fn reports_only_the_translation_key_of_a_prosopo_error() {
+    async fn reports_a_prosopo_errors_code_and_site_but_not_its_context() {
         let (answer, _) = run(Some(accepts()), None, AuthMiddlewareOptions::default(), Vec::new(), false).await;
         assert!(!answer.text.contains("Missing Authorization header"));
-        assert_eq!(answer.json(), json!({ "error": { "code": 401, "key": "GENERAL.MISSING_AUTH_HEADER", "message": "GENERAL.MISSING_AUTH_HEADER" } }));
+        assert_eq!(answer.json(), json!({ "error": { "code": "UNAUTHORIZED", "errorId": "UNAUTHORIZED:APIX-3", "status": 401, "message": "Missing authorization header" } }));
     }
 
     #[tokio::test]
@@ -813,9 +808,9 @@ mod auth {
     #[tokio::test]
     async fn a_header_rejection_is_logged() {
         let (_, harness) = run(Some(accepts()), None, AuthMiddlewareOptions::default(), Vec::new(), false).await;
-        let errors: Vec<Value> = harness.lines.of(ConsoleMethod::Error);
-        assert_eq!(errors.len(), 1);
-        assert_eq!(errors[0]["msg"], json!("Auth Middleware Error"));
+        let debugs: Vec<Value> = harness.lines.of(ConsoleMethod::Debug);
+        assert_eq!(debugs.len(), 1);
+        assert_eq!(debugs[0]["msg"], json!("Auth Middleware Error"));
     }
 
     #[tokio::test]
@@ -841,7 +836,52 @@ mod auth {
         assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
         assert_eq!(harness.reached.load(Ordering::SeqCst), 0);
         assert!(pair.verified.lock().expect("lock").is_empty());
-        assert_eq!(harness.lines.of(ConsoleMethod::Error)[0]["msg"], json!("Auth Middleware Error"));
+        assert_eq!(harness.lines.of(ConsoleMethod::Debug)[0]["msg"], json!("Auth Middleware Error"));
+    }
+
+    /// A key that refuses on lifetime under a cap and accepts without one.
+    fn overlong(sub: &'static str) -> Arc<Key> {
+        key_that(move |_, options| {
+            let payload = prosopo_util_crypto::js::JsonValue::Object(vec![
+                ("sub".to_string(), prosopo_util_crypto::js::JsonValue::String(sub.to_string())),
+                ("iat".to_string(), prosopo_util_crypto::js::JsonValue::Number(1000.0)),
+                ("exp".to_string(), prosopo_util_crypto::js::JsonValue::Number(1000.0 + 86_400.0)),
+            ]);
+            if options.max_lifetime_seconds.is_some() {
+                let mut refused: JwtVerifyResult = result(false, None);
+                refused.error = Some(prosopo_util_crypto::jwt::JWT_LIFETIME_EXCEEDED_ERROR.to_string());
+                Ok(refused)
+            } else {
+                Ok(result(true, Some(payload)))
+            }
+        })
+    }
+
+    fn capped() -> AuthMiddlewareOptions {
+        AuthMiddlewareOptions {
+            verify: JwtVerifyOptions { max_lifetime_seconds: Some(3600.0), ..JwtVerifyOptions::default() },
+            replay_guard: None,
+        }
+    }
+
+    // authMiddleware.unit.test.ts: "a correctly signed token past the lifetime cap"
+    #[tokio::test]
+    async fn an_overlong_correctly_signed_token_is_answered_401_and_warned_about_once_per_subject() {
+        let (answer, harness) = run(Some(overlong("0xlifetime-a")), None, capped(), bearer(), false).await;
+        assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+        let warnings: Vec<Value> = harness.lines.of(ConsoleMethod::Warn);
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0]["data"], json!({ "sub": "0xlifetime-a", "lifetimeSeconds": 86400, "maxLifetimeSeconds": 3600 }));
+        let (_, again) = run(Some(overlong("0xlifetime-a")), None, capped(), bearer(), false).await;
+        assert!(again.lines.of(ConsoleMethod::Warn).is_empty());
+    }
+
+    #[tokio::test]
+    async fn no_warning_for_a_token_refused_for_another_reason_or_without_a_cap() {
+        let (_, harness) = run(Some(rejects()), None, capped(), bearer(), false).await;
+        assert!(harness.lines.of(ConsoleMethod::Warn).is_empty());
+        let (_, uncapped) = run(Some(overlong("0xlifetime-b")), None, AuthMiddlewareOptions::default(), bearer(), false).await;
+        assert!(uncapped.lines.of(ConsoleMethod::Warn).is_empty());
     }
 
     #[tokio::test]
@@ -910,9 +950,10 @@ mod auth {
                 signature_valid: false,
                 signatures: Mutex::new(Vec::new()),
             };
-            let error: ProsopoError = verify_signature("0x0102", "sign me", &pair).expect_err("fails");
-            assert_eq!(error.code(), Some(401));
-            let context = error.context().expect("a context").to_json();
+            let error = verify_signature("0x0102", "sign me", &pair).expect_err("fails");
+            assert_eq!(error.status(), 401);
+            assert_eq!(error.error_id(), "UNAUTHORIZED:APIX-5");
+            let context = error.context().to_json();
             assert_eq!(context["account"], json!("5Test"));
             assert_eq!(context["message"], json!("sign me"));
             assert_eq!(context["signature"], json!("0x0102"));
@@ -1010,6 +1051,29 @@ mod request_logger {
         let bare: Logged = through_logger(post_with(vec![("prosopo-user", "")], Some(json!({ "sessionId": "" })))).await;
         let line: Value = handled(&bare);
         for absent in ["user", "siteKey", "sessionId"] {
+            assert!(line["data"].get(absent).is_none(), "{absent}");
+        }
+    }
+
+    // requestLoggerMiddleware.unit.test.ts: the integration and the bundle's version and origin
+    #[tokio::test]
+    async fn binds_the_widgets_integration_version_and_origin_and_drops_malformed_ones() {
+        let logged: Logged = through_logger(post_with(
+            vec![("x-prosopo-integration", "MC4WP"), ("x-prosopo-bundle-version", "3.9.6-rc.1"), ("x-prosopo-bundle-origin", "https://js.prosopo.io/path?q=1")],
+            None,
+        ))
+        .await;
+        let line: Value = handled(&logged);
+        assert_eq!(line["data"]["integration"], json!("mc4wp"));
+        assert_eq!(line["data"]["bundleVersion"], json!("3.9.6-rc.1"));
+        assert_eq!(line["data"]["bundleOrigin"], json!("https://js.prosopo.io"));
+        let bad: Logged = through_logger(post_with(
+            vec![("x-prosopo-integration", "not a slug"), ("x-prosopo-bundle-version", "latest"), ("x-prosopo-bundle-origin", "ftp://x")],
+            None,
+        ))
+        .await;
+        let line: Value = handled(&bad);
+        for absent in ["integration", "bundleVersion", "bundleOrigin"] {
             assert!(line["data"].get(absent).is_none(), "{absent}");
         }
     }

@@ -91,6 +91,17 @@ pub async fn request_logger_middleware(State(base): State<Logger>, mut request: 
     if let Some(site_key) = header_value(&request, "prosopo-site-key") {
         bindings.insert("siteKey".to_string(), json!(site_key));
     }
+    use prosopo_types::bundle_headers::{normalise_bundle_origin, normalise_bundle_version, normalise_integration};
+    let widget: [(&str, Option<String>); 3] = [
+        ("integration", normalise_integration(header_value(&request, "x-prosopo-integration").as_deref())),
+        ("bundleVersion", normalise_bundle_version(header_value(&request, "x-prosopo-bundle-version").as_deref())),
+        ("bundleOrigin", normalise_bundle_origin(header_value(&request, "x-prosopo-bundle-origin").as_deref())),
+    ];
+    for (key, value) in widget {
+        if let Some(value) = value {
+            bindings.insert(key.to_string(), json!(value));
+        }
+    }
     let session_id: Option<Value> = request
         .extensions()
         .get::<RequestBody>()

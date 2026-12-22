@@ -19,7 +19,7 @@
 import { writeFileSync } from "node:fs";
 import type { AddressInfo, Server } from "node:net";
 import { fileURLToPath } from "node:url";
-import { ALWAYS_PASS_SITE_KEY } from "@prosopo/types";
+import { ALWAYS_PASS_SITE_KEY, type IUserDataSlim, Tier } from "@prosopo/types";
 import { type AccessRuleEntry, accessRuleInput } from "@prosopo/user-access-policy";
 import { getJA4 } from "../../src/api/ja4Middleware.js";
 import { startProviderApi } from "../../src/api/startProviderApi.js";
@@ -30,6 +30,7 @@ import {
 	alpn,
 	clientHello,
 	dumpCollection,
+	dumpDatabase,
 	dumpRedisHashes,
 	fakeIpapi,
 	liveEnvironment,
@@ -51,6 +52,9 @@ const SITE_A = "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y";
 const SITE_B = "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy";
 const SITE_C = "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw";
 const USER_BAD = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
+const USER_OK = "5Ck5SLSHYac6WFt5UZRSsdJjwmpSZq85fd5TRNAdZQVzEAPT";
+// A site that strips the values of two URL parameters from the referer it is sent.
+const SITE_R = "5CiPPseXPECbkjWCa6MnjNokrgYjMqmKndv2rSnekmSK2DjL";
 const HELLO = clientHello(0x0303, [0x1301, 0x1302, 0xc02b], [
 	{ id: 0, data: sni("example.com") },
 	{ id: 16, data: alpn(["h2"]) },
@@ -131,6 +135,46 @@ const steps: Step[] = [
 	post([], { user: USER_BAD, dapp: SITE_A }),
 	post([], { user: USER_BAD, dapp: SITE_C }),
 	post([["Prosopo-User", USER_BAD], ["Prosopo-Site-Key", SITE_A]]),
+	post([["Prosopo-User", USER_BAD], ["Prosopo-Site-Key", SITE_A]], { user: USER_OK }),
+	post([["Prosopo-User", USER_BAD], ["Prosopo-Site-Key", SITE_C]], { dapp: SITE_A }),
+	post([["Prosopo-User", USER_BAD]], { dapp: SITE_A }),
+	post([["Prosopo-User", USER_BAD], ["Prosopo-Site-Key", SITE_A]], { user: "" }),
+	{ method: "POST", path: "/v1/prosopo/provider/x", headers: [json, ["Prosopo-User", USER_BAD], ["Prosopo-Site-Key", SITE_A]], body: JSON.stringify({ user: 5 }) },
+	post([
+		from("203.0.113.66"),
+		["X-TLS-Syn-Ns", "1700000000000000000"],
+		["X-TLS-Synack-Ns", "1700000000000100000"],
+		["X-TLS-Tcp-Mss", "1460"],
+		["X-TLS-Tcp-Opts-Kinds", "578437695752307201"],
+		["X-TLS-Handshake-Rtt-Us", "12345"],
+		["X-TLS-Observed-Ttl", "12abc"],
+		["X-Tcp-Probe", Buffer.from(JSON.stringify({ v: 2, hit: false, reason: "no_entry", extra: 1 })).toString("base64url")],
+	]),
+	post([
+		from("203.0.113.66"),
+		[
+			"X-Tcp-Probe",
+			Buffer.from(
+				JSON.stringify({
+					v: 2, hit: true, flags: 1, remote_ip: "203.0.113.66", remote_port: 4000, local_ip: "10.0.0.1", local_port: 443, is_v6: false,
+					syn_ns: 1700000000000000000, est_ns: 1700000000000200000, est_srtt_us: 9000, est_mss: 1448, ack_window: 501, ack_tsval: 7, ack_tsecr: 8, retrans: 0, last_state: 1,
+					rtt_us: [9000], pkts: [{ ns: 1700000000000300000, tsval: 9, len: 517, window: 501, flags: 24 }], tcp_info: { rtt: 9000 },
+				}),
+			).toString("base64url"),
+		],
+	]),
+	{
+		method: "POST",
+		path: "/v1/prosopo/provider/client/captcha/pow",
+		headers: [json, from("203.0.113.66"), ["Prosopo-User", USER_OK], ["Prosopo-Site-Key", SITE_R], ["Referer", "https://shop.example/basket?email=a%40b.c&x=1&token=secret#top"]],
+		body: "{}",
+	},
+	{
+		method: "POST",
+		path: "/v1/prosopo/provider/client/captcha/pow",
+		headers: [json, from("203.0.113.66"), ["Prosopo-User", USER_OK], ["Prosopo-Site-Key", SITE_A], ["Referer", "https://shop.example/basket?email=a%40b.c"]],
+		body: "{}",
+	},
 	post([["X-TLS-ClientHello", HELLO]]),
 	post([["User-Agent", FIREFOX]], { dapp: SITE_B }),
 	post([["User-Agent", FIREFOX]]),
@@ -153,6 +197,11 @@ const env = await liveEnvironment(variables);
 const entries: AccessRuleEntry[] = rules.map((rule) => ({ rule: accessRuleInput.parse(rule) }));
 await env.getDb().getUserAccessRulesStorage().insertRules(entries);
 const redis = await dumpRedisHashes();
+await env.getDb().updateClientRecords([
+	{ account: SITE_R, settings: { domains: ["shop.example"], redactedUrlParameters: ["email", "token"] }, tier: Tier.Free } as unknown as IUserDataSlim,
+	{ account: SITE_A, settings: { domains: ["shop.example"] }, tier: Tier.Free } as unknown as IUserDataSlim,
+]);
+const seed = await dumpDatabase(DATABASE);
 
 const server: Server = await startProviderApi(env, false, 0);
 const port = (server.address() as AddressInfo).port;
@@ -169,7 +218,7 @@ await ipapi.close();
 
 writeFileSync(
 	fileURLToPath(new URL("./block-vectors.json", import.meta.url)),
-	`${JSON.stringify({ database: DATABASE, variables: { ...variables, PROSOPO_IPAPI_URL: "{{IPAPI_URL}}" }, ipapi: IPAPI, redis, exchanges, sessions })}\n`,
+	`${JSON.stringify({ database: DATABASE, variables: { ...variables, PROSOPO_IPAPI_URL: "{{IPAPI_URL}}" }, ipapi: IPAPI, redis, seed, exchanges, sessions })}\n`,
 );
 console.log(`wrote block-vectors.json (${(redis as Json[]).length} Redis hashes, ${steps.length} requests, ${(sessions as Json[]).length} blocked sessions)`);
 process.exit(0);

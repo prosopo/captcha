@@ -24,6 +24,7 @@ pub mod detector;
 pub mod challenge;
 pub mod dns_event_url;
 pub mod domain;
+pub mod error_code_for_reason;
 pub mod express;
 pub mod frictionless;
 pub mod healthz_geo;

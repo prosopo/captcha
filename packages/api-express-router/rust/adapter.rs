@@ -16,13 +16,12 @@
 //! endpoint's failure becomes a response.
 
 use crate::context::{RequestBody, RequestI18n, RequestLog};
-use crate::errors::{error_response, json_response};
+use crate::errors::{error_response, json_response, send_prosopo_error};
 use axum::extract::Request;
 use axum::response::Response;
-use prosopo_api_route::{ApiRequestError, BoxFuture, DynApiEndpoint, ValidationError};
-use prosopo_common::{
-    ContextValue, ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError, ThrownError, ZodLikeError,
-};
+use prosopo_api_route::{ApiRequestError, BoxFuture, DynApiEndpoint};
+use prosopo_common::coded;
+use prosopo_common::{ContextValue, ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError, ThrownError};
 use prosopo_logger::{get_logger, LogLevel, LogRecord, Logger};
 use serde_json::Value;
 use std::sync::Arc;
@@ -67,20 +66,14 @@ impl DefaultEndpointAdapter {
     }
 }
 
-/// `new ProsopoApiError("API.PARSE_ERROR", { context: { code: 400, error } })`.
-fn parse_error(issues: &ValidationError) -> ProsopoError {
-    let cause: ZodLikeError = ZodLikeError {
-        message: issues.message(),
-        issues: issues.issues.iter().filter_map(|issue| serde_json::to_value(issue).ok()).collect(),
-    };
-    ProsopoError::new(
-        ErrorClass::Api,
-        ErrorSource::key("API.PARSE_ERROR"),
-        ErrorOptions {
-            context: Some(ErrorContext::new().with("code", 400).with_error(cause)),
-            ..ErrorOptions::default()
-        },
-    )
+/// `logUnhandledError`: a fault as an error, a client's mistake only at debug.
+fn log_unhandled_error(logger: &Logger, error: &coded::ProsopoError) {
+    let record = || LogRecord::msg(error.error_id()).with_data(serde_json::json!({ "error": coded::describe_error(&coded::Thrown::from(error.clone())).to_json() }));
+    if coded::is_severe_error(error) {
+        logger.error(record);
+    } else {
+        logger.debug(record);
+    }
 }
 
 impl EndpointAdapter for DefaultEndpointAdapter {
@@ -98,7 +91,18 @@ impl EndpointAdapter for DefaultEndpointAdapter {
                     let body: Value = serde_json::to_value(&response).unwrap_or(Value::Null);
                     json_response(200, "OK", &body)
                 }
-                Err(ApiRequestError::Parse(issues)) => error_response(&ThrownError::from(parse_error(&issues)), i18n.as_ref()),
+                Err(ApiRequestError::Parse(issues)) => {
+                    let error: coded::ProsopoError = coded::ProsopoError::new(coded::ErrorCode::InvalidRequest, coded::ErrorSite::new("APIX-1"))
+                        .with_message("Error parsing request")
+                        .with_cause(coded::JsError::new(issues.message()).with_name("ZodError"));
+                    log_unhandled_error(&logger, &error);
+                    send_prosopo_error(&error)
+                }
+                Err(ApiRequestError::Process(error)) if error.downcast_ref::<coded::ProsopoError>().is_some() => {
+                    let error: coded::ProsopoError = error.downcast_ref::<coded::ProsopoError>().cloned().expect("checked above");
+                    log_unhandled_error(&logger, &error);
+                    send_prosopo_error(&error)
+                }
                 Err(ApiRequestError::Process(error)) => {
                     logger.error(|| LogRecord::default().with_err(error.to_string()));
                     error_response(&ThrownError::from(self.response_error(error.as_ref())), i18n.as_ref())
