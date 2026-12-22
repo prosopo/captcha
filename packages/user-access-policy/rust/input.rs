@@ -14,9 +14,9 @@
 
 //! The rule schemas (src/ruleInput): what Redis records and API bodies are parsed with.
 //! Built on `prosopo_api_route::schema`, so they accept, reject and output what the zod ones
-//! do. Where a TS transform throws (an IP the address library rejects), the Rust schema
-//! reports an issue instead.
+//! do.
 
+use crate::bypass_key::is_bypass_key_hash;
 use crate::rule::{AccessPolicyType, AccessRule, UserScope, GLOBAL_CLIENT_SCOPE_SENTINEL};
 use crate::storage::{AccessRulesFilter, FilterScopeMatch, PolicyScope};
 use prosopo_api_route::schema::{
@@ -181,6 +181,10 @@ fn user_attributes_shape() -> Vec<(&'static str, Schema)> {
                 })
                 .optional(),
         ),
+        (
+            "bypassKeyHash",
+            string().regex(is_bypass_key_hash).optional(),
+        ),
     ]
 }
 
@@ -193,7 +197,7 @@ fn user_ip_shape() -> Vec<(&'static str, Schema)> {
 }
 
 /// The fields of `userScopeSchema`, in its order: the ones a strict query accounts for.
-pub const USER_SCOPE_FIELDS: [&str; 18] = [
+pub const USER_SCOPE_FIELDS: [&str; 19] = [
     "numericIp",
     "numericIpMaskMin",
     "numericIpMaskMax",
@@ -212,6 +216,7 @@ pub const USER_SCOPE_FIELDS: [&str; 18] = [
     "headerValue",
     "headerOperator",
     "webBotAuthAgent",
+    "bypassKeyHash",
 ];
 
 fn hex_sha256(text: &str) -> String {
@@ -234,16 +239,16 @@ fn user_attributes_input() -> Schema {
 }
 
 /// `ipMask` as the range it covers: IPv4 CIDR if `Address4` accepts it, else IPv6.
-fn ip_mask_range(mask: &str) -> Result<(u128, u128), String> {
+fn ip_mask_range(mask: &str) -> Option<(u128, u128)> {
     if Address4::is_valid(mask) {
-        let address: Address4 = Address4::new(mask).map_err(|e| e.message().to_string())?;
-        return Ok((
+        let address: Address4 = Address4::new(mask).ok()?;
+        return Some((
             address.start_address_big_int(),
             address.end_address_big_int(),
         ));
     }
-    let address: Address6 = Address6::new(mask).map_err(|e| e.message().to_string())?;
-    Ok((
+    let address: Address6 = Address6::new(mask).ok()?;
+    Some((
         address.start_address_big_int(),
         address.end_address_big_int(),
     ))
@@ -265,12 +270,15 @@ fn user_ip_input() -> Schema {
                         Value::String(address.big_int().to_string()),
                     );
                 }
-                Err(error) => ctx.add_issue(custom_issue("ip", error.message())),
+                Err(_) => {
+                    ctx.add_issue(custom_issue("ip", "Invalid IP address"));
+                    return Some(Value::Object(scope));
+                }
             }
         }
         if let Some(Value::String(mask)) = ip_mask {
             match ip_mask_range(&mask) {
-                Ok((min, max)) => {
+                Some((min, max)) => {
                     scope.insert(
                         "numericIpMaskMin".to_string(),
                         Value::String(min.to_string()),
@@ -280,7 +288,10 @@ fn user_ip_input() -> Schema {
                         Value::String(max.to_string()),
                     );
                 }
-                Err(message) => ctx.add_issue(custom_issue("ipMask", message)),
+                None => {
+                    ctx.add_issue(custom_issue("ipMask", "Invalid IP mask"));
+                    return Some(Value::Object(scope));
+                }
             }
         }
         Some(Value::Object(scope))

@@ -69,6 +69,7 @@ pub fn access_rules_redis_index() -> RedisIndex {
         .with("headerValue", tag())
         .with("headerOperator", tag())
         .with("webBotAuthAgent", tag())
+        .with("bypassKeyHash", tag())
         .with("numericIpMaskMin", numeric())
         .with("numericIpMaskMax", numeric())
         .with("numericIp", numeric())

@@ -121,7 +121,7 @@ fn rule_hashes_match_the_ts() {
             case["rule"]
         );
     }
-    assert_eq!(cases.len(), 613);
+    assert_eq!(cases.len(), 616);
 }
 
 fn infinite_rule(field: &str, value: f64) -> AccessRule {
@@ -308,7 +308,6 @@ fn check_parse(schema: &Schema, case: &Value, label: &str) {
     }
 }
 
-/// A TS throw out of `safeParse`, which the Rust reports as issues (see MIGRATION-LOG).
 fn ts_threw(case: &Value) -> bool {
     case["output"].get("error").is_some()
 }
@@ -331,7 +330,7 @@ fn rule_inputs_match_the_ts() {
             assert_eq!(&ts_rule, rule, "typed {}", case["input"]);
         }
     }
-    assert_eq!(cases.iter().filter(|case| ts_threw(case)).count(), 6);
+    assert_eq!(cases.iter().filter(|case| ts_threw(case)).count(), 0);
 }
 
 #[test]
@@ -511,7 +510,7 @@ fn rule_queries_match_the_ts() {
             "{case}"
         );
     }
-    assert_eq!(cases.len(), 618);
+    assert_eq!(cases.len(), 644);
     let clauses: &Value = &DATA["blockPoolClauses"];
     assert_eq!(text(&clauses["deferred"]), get_block_pool_clause(true));
     assert_eq!(text(&clauses["plain"]), get_block_pool_clause(false));
@@ -534,8 +533,6 @@ fn split_sub_queries_match_the_ts() {
 
 // ---------------------------------------------------------------- rate limits
 
-/// Deviation, best-effort per MIGRATION.md §0: a negative limit (`"-3"`), which the TS hands
-/// to express-rate-limit as it is, falls back to the default here; `ApiRouteLimit` is unsigned.
 #[test]
 fn rate_limits_match_the_ts() {
     for case in section("rateLimits") {
@@ -544,19 +541,46 @@ fn rate_limits_match_the_ts() {
         for route in AccessRuleApiPath::ALL {
             let expected: &Value = &case["limits"][route.path()];
             let actual = limits.get(*route);
-            let negative: bool = expected["limit"].as_i64().is_some_and(|limit| limit < 0);
-            let expected_limit: u64 = if negative {
-                5
-            } else {
-                expected["limit"].as_u64().expect("a limit")
-            };
-            assert_eq!(expected_limit, actual.limit, "{case} {route:?}");
+            assert_eq!(
+                expected["limit"].as_u64(),
+                Some(actual.limit),
+                "{case} {route:?}"
+            );
             assert_eq!(
                 expected["windowMs"].as_u64(),
                 Some(actual.window_ms),
                 "{case} {route:?}"
             );
         }
+    }
+}
+
+// ---------------------------------------------------------------- bypass keys and records
+
+#[test]
+fn bypass_key_hashes_match_the_ts() {
+    for case in section("bypassKeyHashes") {
+        let hash: String = hash_bypass_key(text(&case["key"]));
+        assert_eq!(text(&case["hash"]), hash, "{case}");
+        assert!(is_bypass_key_hash(&hash), "{case}");
+    }
+}
+
+#[test]
+fn redis_record_batches_parse_as_in_the_ts() {
+    let logger = prosopo_logger::get_logger(prosopo_logger::LogLevel::Fatal, "uap-equivalence");
+    for case in section("redisRecordBatches") {
+        let records: &Vec<Value> = case["records"].as_array().expect("records");
+        let rules: Vec<AccessRule> =
+            crate::redis::parse_redis_records(records, parse_access_rule, &logger)
+                .into_iter()
+                .map(|(_, rule): (usize, AccessRule)| rule)
+                .collect();
+        assert!(
+            same(&decode(&case["rules"]), &encode(&rules)),
+            "{case}\nRust {}",
+            encode(&rules)
+        );
     }
 }
 
@@ -592,10 +616,10 @@ fn user_scope_record_fields_match_the_ts() {
     );
 }
 
-/// production's `_index_hashes` value for the rules index; another hash would make the Rust
-/// service drop and rebuild the index at start-up.
+/// The `_index_hashes` value main's TS stores for the rules index (with `bypassKeyHash`);
+/// another hash would make the Rust service drop and rebuild the index at start-up.
 const PRODUCTION_INDEX_HASH: &str =
-    "307752cbe2d708646962bced56d045fea16afea7b734f1d0f0cc7b65580cacd8";
+    "b3f6828598cdcbf3cb5847c7643eed7377f7123b64496d926f394eb70eac7c7c";
 
 #[test]
 fn the_rules_index_hashes_as_the_ts_stored_it() {
@@ -617,8 +641,8 @@ fn stored(rule: &AccessRule) -> Map<String, Value> {
         .collect()
 }
 
-/// Against a live Redis Stack at redis://localhost:6379 (password root), where generate.ts
-/// records the `redis` section: the TS's writes are reproduced by the Rust's, and what the
+/// Against a live Redis Stack at [`crate::live::redis_url`] (password root), where
+/// generate.ts records the `redis` section: the TS's writes are reproduced by the Rust's, and what the
 /// Rust reads back from either matches what the TS read.
 mod live {
     use super::*;
@@ -629,7 +653,7 @@ mod live {
     async fn client() -> RedisClient {
         let logger: Logger = get_logger(LogLevel::Fatal, "uap-live");
         let mut client: RedisClient = connect_to_redis(RedisOptions {
-            url: Some("redis://localhost:6379".to_string()),
+            url: Some(crate::live::redis_url()),
             password: Some("root".to_string()),
             logger,
         })
@@ -682,7 +706,10 @@ mod live {
                 case["filter"],
                 encode(&rules)
             );
-            let mut rule_ids: Vec<String> = reader.find_rule_ids(&filter, matching).await;
+            let mut rule_ids: Vec<String> = reader
+                .find_rule_ids(&filter, matching)
+                .await
+                .expect("finds rule ids");
             rule_ids.sort();
             assert_eq!(
                 case["ruleIds"],
@@ -703,7 +730,7 @@ mod live {
     }
 
     #[tokio::test]
-    #[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
+    #[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
     async fn rust_writes_what_the_ts_wrote_and_reads_it_back_the_same() {
         let _live = crate::live::LIVE.lock().await;
         let client: RedisClient = client().await;
@@ -714,10 +741,11 @@ mod live {
 
         let section: &Value = redis_section();
         let inserted: Vec<String> = writer.insert_rules(&corpus()).await.expect("inserts");
+        assert_eq!(ids(), inserted, "every id, without the prefix");
         assert_eq!(
-            ids(),
-            inserted,
-            "every id, without the prefix (the TS drops 4 per batch; MIGRATION-LOG)"
+            section["insertedIds"],
+            json!(inserted),
+            "what the TS returned"
         );
         let mut redis: RedisClient = client.clone();
         for case in section["stored"].as_array().expect("stored") {
@@ -755,7 +783,7 @@ mod live {
     }
 
     #[tokio::test]
-    #[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
+    #[ignore = "needs Redis Stack at $PROSOPO_TEST_REDIS_URL, else redis://localhost:6379 (password root)"]
     async fn rust_reads_the_hashes_the_ts_stored() {
         let _live = crate::live::LIVE.lock().await;
         let client: RedisClient = client().await;

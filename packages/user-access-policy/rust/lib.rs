@@ -16,6 +16,7 @@
 //! through an admin API.
 
 pub mod api;
+mod bypass_key;
 mod input;
 mod matching;
 mod record;
@@ -24,6 +25,7 @@ mod rule;
 mod storage;
 mod transform;
 
+pub use bypass_key::{hash_bypass_key, is_bypass_key_hash, BYPASS_KEY_HASH_PATTERN};
 pub use input::{
     access_policy_input, access_policy_input_shape, access_rule_input, access_rules_filter_input,
     excluded_client_ids_input, get_access_rule_filters_from_input, parse_access_rule,

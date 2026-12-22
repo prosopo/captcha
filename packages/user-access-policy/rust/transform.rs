@@ -14,6 +14,7 @@
 
 //! The rule hash and the rule ↔ record transforms (src/transformRule.ts).
 
+use crate::bypass_key::is_bypass_key_hash;
 use crate::record::AccessRuleRecord;
 use crate::rule::{AccessRule, RuleValue, GLOBAL_CLIENT_SCOPE_SENTINEL};
 use md5::{Digest, Md5};
@@ -158,6 +159,13 @@ pub fn transform_access_rule_into_record(
         ),
         None => None,
     };
+    if scope
+        .bypass_key_hash
+        .as_deref()
+        .is_some_and(|hash: &str| !is_bypass_key_hash(hash))
+    {
+        return Err(RecordError::Invalid("bypassKeyHash"));
+    }
     let excluded_client_ids: Option<Vec<String>> = record_exclusions(&rule.excluded_client_ids)?;
     let ip: Option<String> = scope.numeric_ip.as_ref().map(ip_from_numeric).transpose()?;
     let ip_mask: Option<String> = match (&scope.numeric_ip_mask_min, &scope.numeric_ip_mask_max) {
@@ -185,6 +193,7 @@ pub fn transform_access_rule_into_record(
         header_value: scope.header_value.clone(),
         header_operator: scope.header_operator.clone(),
         web_bot_auth_agent,
+        bypass_key_hash: scope.bypass_key_hash.clone(),
         rule_group_id: rule.group_id.clone(),
         user_agent: scope.user_agent_hash.clone(),
         ip,

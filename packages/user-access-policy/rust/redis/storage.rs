@@ -132,13 +132,13 @@ impl AccessRulesReader for RedisAccessRulesStorage {
         &'a self,
         filter: &'a AccessRulesFilter,
         matching_fields_only: bool,
-    ) -> BoxFuture<'a, Vec<String>> {
+    ) -> BoxFuture<'a, Result<Vec<String>>> {
         Box::pin(async move {
             match self.reader().await {
                 Some(reader) => reader.find_rule_ids(filter, matching_fields_only).await,
                 None => {
                     self.not_ready("findRuleIds", Some(json!({ "filter": filter })));
-                    Vec::new()
+                    Ok(Vec::new())
                 }
             }
         })

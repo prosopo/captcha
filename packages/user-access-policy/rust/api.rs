@@ -282,7 +282,7 @@ impl ApiEndpoint for FindRuleIdsEndpoint {
         let mut ids: Vec<String> = Vec::new();
         for input in &args.0 {
             for filter in get_access_rule_filters_from_input(input) {
-                ids.extend(self.storage.find_rule_ids(&filter, false).await);
+                ids.extend(self.storage.find_rule_ids(&filter, false).await?);
             }
         }
         let unique_ids: Vec<String> = unique(ids.clone());
@@ -357,7 +357,7 @@ impl ApiEndpoint for DeleteRulesEndpoint {
         let mut deleted: usize = 0;
         for input in &args.0 {
             for filter in get_access_rule_filters_from_input(input) {
-                let ids: Vec<String> = unique(self.storage.find_rule_ids(&filter, false).await);
+                let ids: Vec<String> = unique(self.storage.find_rule_ids(&filter, false).await?);
                 if !ids.is_empty() {
                     self.storage.delete_rules(&ids).await?;
                     deleted += ids.len();
@@ -433,7 +433,9 @@ impl ApiEndpoint for DeleteRuleGroupsEndpoint {
                 .iter()
                 .map(|filter| self.storage.find_rule_ids(filter, false)),
         )
-        .await;
+        .await
+        .into_iter()
+        .collect::<crate::storage::Result<Vec<Vec<String>>>>()?;
         let ids: Vec<String> = unique(found.concat());
         if !ids.is_empty() {
             self.storage.delete_rules(&ids).await?;
@@ -659,15 +661,19 @@ impl ApiRoutesProvider for AccessRuleApiRoutes {
     }
 }
 
-const DEFAULT_LIMIT: u64 = 5;
+const DEFAULT_LIMIT: u64 = 10;
 const DEFAULT_WINDOW_MS: u64 = 10 * 1_000;
 
-/// `parseInt` of the variable when it is an integer other than zero. A negative one, which
-/// the TS would pass on to express-rate-limit, falls back to the default.
+/// The variable when the whole of it is a positive integer; anything else (`"12abc"`, which
+/// `parseInt` would take as 12, included) is unset, so the default applies.
 fn int_variable(env: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<u64> {
-    let value: String = env(name).filter(|value: &String| !value.is_empty())?;
-    let parsed: f64 = prosopo_util::parse_int(&value, 0);
-    (parsed.is_finite() && parsed >= 1.0).then_some(parsed as u64)
+    let value: String = env(name)?;
+    prosopo_util::parse_integer(
+        prosopo_util::NumericInput::Str(&value),
+        prosopo_util::ParseIntegerOptions::min(1.0),
+    )
+    .ok()
+    .map(|parsed: f64| parsed as u64)
 }
 
 /// `getExpressApiRuleRateLimits`: `PROSOPO_USER_ACCESS_POLICY_RULE_<NAME>_WINDOW` and

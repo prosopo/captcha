@@ -241,6 +241,9 @@ pub struct UserScope {
     /// The canonical Web Bot Auth Signature-Agent URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web_bot_auth_agent: Option<String>,
+    /// SHA-256 (hex) of a site bypass key; see [`crate::hash_bypass_key`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bypass_key_hash: Option<String>,
 }
 
 /// `AccessRule`.
@@ -297,7 +300,7 @@ impl AccessRule {
         fn big(value: &Option<BigInt>) -> Option<RuleValue<'_>> {
             value.as_ref().map(RuleValue::Big)
         }
-        let candidates: [(&'static str, Option<RuleValue<'_>>); 31] = [
+        let candidates: [(&'static str, Option<RuleValue<'_>>); 32] = [
             ("type", Some(RuleValue::Text(policy.kind.as_str()))),
             (
                 "captchaType",
@@ -345,6 +348,7 @@ impl AccessRule {
             ("headerValue", text(&scope.header_value)),
             ("headerOperator", text(&scope.header_operator)),
             ("webBotAuthAgent", text(&scope.web_bot_auth_agent)),
+            ("bypassKeyHash", text(&scope.bypass_key_hash)),
         ];
         let mut entries: Vec<(&'static str, RuleValue<'_>)> = candidates
             .into_iter()

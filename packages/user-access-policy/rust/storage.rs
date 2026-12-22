@@ -107,7 +107,8 @@ pub trait RuleIdBatchHandler: Send {
     fn handle(&mut self, rule_ids: Vec<String>) -> BoxFuture<'_, Result<()>>;
 }
 
-/// `AccessRulesReader`. The finders never fail: they log and return nothing, as the TS does.
+/// `AccessRulesReader`. `find_rules` never fails: it logs and returns nothing, as the TS
+/// does.
 pub trait AccessRulesReader: Send + Sync {
     fn fetch_rules<'a>(
         &'a self,
@@ -130,7 +131,7 @@ pub trait AccessRulesReader: Send + Sync {
         &'a self,
         filter: &'a AccessRulesFilter,
         matching_fields_only: bool,
-    ) -> BoxFuture<'a, Vec<String>>;
+    ) -> BoxFuture<'a, Result<Vec<String>>>;
 
     fn fetch_all_rule_ids<'a>(
         &'a self,
