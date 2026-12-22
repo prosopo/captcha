@@ -182,10 +182,7 @@ fn documents_are_the_bytes_mongoose_sends_and_mongod_stores() {
                         .as_array()
                         .expect("errors")
                         .iter()
-                        .map(|pair| Issue {
-                            path: pair[0].as_str().expect("path").to_string(),
-                            kind: pair[1].as_str().expect("kind").to_string(),
-                        })
+                        .map(|pair| Issue::new(pair[0].as_str().expect("path"), pair[1].as_str().expect("kind")))
                         .collect();
                     if expected != error.issues {
                         failures.push(format!("{name} #{index}: errors {:?}, mongoose {:?}", error.issues, expected));

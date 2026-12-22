@@ -37,11 +37,132 @@ use std::fmt;
 use std::sync::LazyLock;
 
 /// A validation failure, as mongoose names it in `ValidationError.errors`: the path and the
-/// validator's kind (`required`, `enum`, `min`, `max`), or the type a cast failed for.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+/// validator's kind (`required`, `enum`, `min`, `max`), or the type a cast failed for. Two
+/// issues are the same issue when their path and kind are; the message is mongoose's wording.
+#[derive(Debug, Clone)]
 pub struct Issue {
     pub path: String,
     pub kind: String,
+    pub message: String,
+}
+
+impl Issue {
+    /// An issue with mongoose's message for its kind where it needs no value.
+    pub fn new(path: impl Into<String>, kind: impl Into<String>) -> Issue {
+        let (path, kind): (String, String) = (path.into(), kind.into());
+        let message: String = match kind.as_str() {
+            "required" => format!("Path `{path}` is required."),
+            "strict" => format!("Path \"{path}\" is not in schema, strict mode is `true`, and upsert is `true`."),
+            other => format!("Validator failed for path `{path}` ({other})"),
+        };
+        Issue { path, kind, message }
+    }
+
+    /// A failed cast of `value` to `kind`, worded as mongoose's `CastError`.
+    pub fn cast(path: impl Into<String>, kind: impl Into<String>, value: &Bson) -> Issue {
+        let (path, kind): (String, String) = (path.into(), kind.into());
+        let message: String = format!("Cast to {kind} failed for value {} (type {}) at path \"{path}\"", cast_string_value(value), value_type(value));
+        Issue { path, kind, message }
+    }
+
+    pub fn with_message(mut self, message: impl Into<String>) -> Issue {
+        self.message = message.into();
+        self
+    }
+
+    fn key(&self) -> (&str, &str) {
+        (&self.path, &self.kind)
+    }
+}
+
+impl PartialEq for Issue {
+    fn eq(&self, other: &Issue) -> bool {
+        self.key() == other.key()
+    }
+}
+
+impl Eq for Issue {}
+
+impl PartialOrd for Issue {
+    fn partial_cmp(&self, other: &Issue) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Issue {
+    fn cmp(&self, other: &Issue) -> std::cmp::Ordering {
+        self.key().cmp(&other.key())
+    }
+}
+
+/// `util.inspect` as mongoose's `CastError` reads a value: strings single-quoted, objects as
+/// `{ key: value }`.
+pub fn inspect(value: &Bson) -> String {
+    match value {
+        Bson::String(text) => {
+            if text.contains('\'') && !text.contains('"') {
+                format!("\"{text}\"")
+            } else {
+                format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'").replace('\n', "\\n"))
+            }
+        }
+        Bson::Null => "null".to_string(),
+        Bson::Undefined => "undefined".to_string(),
+        Bson::Boolean(flag) => flag.to_string(),
+        Bson::Int64(long) => long.to_string(),
+        Bson::DateTime(date) => date.try_to_rfc3339_string().unwrap_or_else(|_| "Invalid Date".to_string()),
+        Bson::ObjectId(id) => format!("new ObjectId('{id}')"),
+        Bson::Array(items) if items.is_empty() => "[]".to_string(),
+        Bson::Array(items) => format!("[ {} ]", items.iter().map(inspect).collect::<Vec<String>>().join(", ")),
+        Bson::Document(fields) if fields.is_empty() => "{}".to_string(),
+        Bson::Document(fields) => {
+            let entries: Vec<String> = fields
+                .iter()
+                .map(|(key, value)| {
+                    let identifier: bool = key.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
+                        && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
+                    let key: String = if identifier { key.clone() } else { inspect(&Bson::String(key.clone())) };
+                    format!("{key}: {}", inspect(value))
+                })
+                .collect();
+            format!("{{ {} }}", entries.join(", "))
+        }
+        number => as_js_number(number).map(number_to_js_string).unwrap_or_else(|| number.to_string()),
+    }
+}
+
+/// mongoose's `getStringValue`: the inspected value, its single quotes made double, quoted if
+/// it was not a string.
+fn cast_string_value(value: &Bson) -> String {
+    let inspected: String = inspect(value);
+    let mut quoted: String = inspected.strip_prefix('\'').map(|rest| format!("\"{rest}")).unwrap_or(inspected);
+    if quoted.ends_with('\'') {
+        quoted.pop();
+        quoted.push('"');
+    }
+    if quoted.starts_with('"') {
+        quoted
+    } else {
+        format!("\"{quoted}\"")
+    }
+}
+
+/// mongoose's `getValueType`.
+fn value_type(value: &Bson) -> &'static str {
+    match value {
+        Bson::String(_) => "string",
+        Bson::Null => "null",
+        Bson::Undefined => "undefined",
+        Bson::Boolean(_) => "boolean",
+        Bson::Int32(_) | Bson::Double(_) => "number",
+        Bson::Int64(_) => "bigint",
+        Bson::Array(_) => "Array",
+        Bson::DateTime(_) => "Date",
+        Bson::ObjectId(_) => "ObjectId",
+        Bson::Binary(_) => "Buffer",
+        Bson::Decimal128(_) => "Decimal128",
+        _ => "Object",
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,9 +170,16 @@ pub struct ValidationError {
     pub issues: Vec<Issue>,
 }
 
+impl ValidationError {
+    /// The message mongoose gives `<model> validation failed: path: message, ...`.
+    pub fn message_for_model(&self, model: &str) -> String {
+        format!("{model} {self}")
+    }
+}
+
 impl fmt::Display for ValidationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let paths: Vec<String> = self.issues.iter().map(|issue| format!("{} ({})", issue.path, issue.kind)).collect();
+        let paths: Vec<String> = self.issues.iter().map(|issue| format!("{}: {}", issue.path, issue.message)).collect();
         write!(f, "validation failed: {}", paths.join(", "))
     }
 }
@@ -594,11 +722,8 @@ fn default_for(leaf: &Path, path: &str, ids: &mut dyn Ids, issues: &mut Vec<Issu
     cast(&leaf.kind, &value, path, ids, issues)
 }
 
-fn cast_issue(issues: &mut Vec<Issue>, path: &str, kind: &str) -> Option<Bson> {
-    issues.push(Issue {
-        path: path.to_string(),
-        kind: kind.to_string(),
-    });
+fn cast_issue(issues: &mut Vec<Issue>, path: &str, kind: &str, value: &Bson) -> Option<Bson> {
+    issues.push(Issue::cast(path, kind, value));
     None
 }
 
@@ -610,34 +735,34 @@ pub(crate) fn cast(kind: &Kind, value: &Bson, path: &str, ids: &mut dyn Ids, iss
     match kind {
         Kind::String => match cast_string(value) {
             Some(text) => Some(Bson::String(text)),
-            None => cast_issue(issues, path, "String"),
+            None => cast_issue(issues, path, "String", value),
         },
         Kind::Number => match cast_number(value) {
             Some(Some(number)) => Some(js_number(number)),
             Some(None) => Some(Bson::Null),
-            None => cast_issue(issues, path, "Number"),
+            None => cast_issue(issues, path, "Number", value),
         },
         Kind::Boolean => match cast_boolean(value) {
             Some(flag) => Some(Bson::Boolean(flag)),
-            None => cast_issue(issues, path, "Boolean"),
+            None => cast_issue(issues, path, "Boolean", value),
         },
         Kind::Date => match cast_date(value) {
             Some(Some(date)) => Some(Bson::DateTime(date)),
             Some(None) => Some(Bson::Null),
-            None => cast_issue(issues, path, "date"),
+            None => cast_issue(issues, path, "date", value),
         },
         Kind::ObjectId => match value {
             Bson::ObjectId(_) => Some(value.clone()),
             Bson::String(text) if text.len() == 24 => match ObjectId::parse_str(text) {
                 Ok(id) => Some(Bson::ObjectId(id)),
-                Err(_) => cast_issue(issues, path, "ObjectId"),
+                Err(_) => cast_issue(issues, path, "ObjectId", value),
             },
-            _ => cast_issue(issues, path, "ObjectId"),
+            _ => cast_issue(issues, path, "ObjectId", value),
         },
         Kind::Mixed => Some(mixed(value)),
         Kind::Buffer => match cast_buffer(value) {
             Some(binary) => Some(Bson::Binary(binary)),
-            None => cast_issue(issues, path, "Buffer"),
+            None => cast_issue(issues, path, "Buffer", value),
         },
         Kind::IpHalf => match value {
             Bson::Decimal128(_) => Some(value.clone()),
@@ -646,15 +771,15 @@ pub(crate) fn cast(kind: &Kind, value: &Bson, path: &str, ids: &mut dyn Ids, iss
                 Ok(integer) if text.bytes().all(|b| b.is_ascii_digit() || b == b'-') => {
                     Some(Bson::Decimal128(decimal128_from_integer(integer)))
                 }
-                _ => cast_issue(issues, path, "Decimal128"),
+                _ => cast_issue(issues, path, "Decimal128", value),
             },
             Bson::Int32(_) | Bson::Double(_) => match as_js_number(value) {
                 Some(number) if number.fract() == 0.0 && number.abs() < 1e30 => {
                     Some(Bson::Decimal128(decimal128_from_integer(number as i128)))
                 }
-                _ => cast_issue(issues, path, "Decimal128"),
+                _ => cast_issue(issues, path, "Decimal128", value),
             },
-            _ => cast_issue(issues, path, "Decimal128"),
+            _ => cast_issue(issues, path, "Decimal128", value),
         },
         Kind::Array(element) => {
             let items: Vec<Bson> = match value {
@@ -669,12 +794,12 @@ pub(crate) fn cast(kind: &Kind, value: &Bson, path: &str, ids: &mut dyn Ids, iss
         }
         Kind::DocumentArray(schema) => {
             let Bson::Array(items) = value else {
-                return cast_issue(issues, path, "DocumentArray");
+                return cast_issue(issues, path, "DocumentArray", value);
             };
             let mut out: Vec<Bson> = Vec::with_capacity(items.len());
             for (index, item) in items.iter().enumerate() {
                 let Bson::Document(given) = item else {
-                    return cast_issue(issues, path, "DocumentArray");
+                    return cast_issue(issues, path, "DocumentArray", value);
                 };
                 out.push(Bson::Document(construct(schema, given, &join(path, &index.to_string()), ids, issues)));
             }
@@ -682,16 +807,16 @@ pub(crate) fn cast(kind: &Kind, value: &Bson, path: &str, ids: &mut dyn Ids, iss
         }
         Kind::Subdocument(schema) => match value {
             Bson::Document(given) => Some(Bson::Document(construct(schema, given, path, ids, issues))),
-            _ => cast_issue(issues, path, "Embedded"),
+            _ => cast_issue(issues, path, "Embedded", value),
         },
         Kind::Map(schema) => {
             let Bson::Document(entries) = value else {
-                return cast_issue(issues, path, "Map");
+                return cast_issue(issues, path, "Map", value);
             };
             let mut out: Document = Document::new();
             for (key, entry) in entries {
                 let Bson::Document(given) = entry else {
-                    return cast_issue(issues, path, "Map");
+                    return cast_issue(issues, path, "Map", value);
                 };
                 out.insert(key, construct(schema, given, &join(path, key), ids, issues));
             }
@@ -699,7 +824,7 @@ pub(crate) fn cast(kind: &Kind, value: &Bson, path: &str, ids: &mut dyn Ids, iss
         }
         Kind::ValueMap(element) => {
             let Bson::Document(entries) = value else {
-                return cast_issue(issues, path, "Map");
+                return cast_issue(issues, path, "Map", value);
             };
             let mut out: Document = Document::new();
             for (key, entry) in entries {
@@ -837,16 +962,20 @@ pub fn validate(schema: &Schema, document: &Document, prefix: &str, issues: &mut
 /// One path's validators on its value: required, then enum or the bounds, then a subdocument's
 /// own paths.
 pub(crate) fn validate_path(leaf: &Path, required: bool, value: Option<&Bson>, full: &str, issues: &mut Vec<Issue>) {
-    let push = |issues: &mut Vec<Issue>, kind: &str| {
-        issues.push(Issue {
-            path: full.to_string(),
-            kind: kind.to_string(),
-        })
-    };
     if required && !satisfies_required(&leaf.kind, value) {
-        push(issues, "required");
+        issues.push(Issue::new(full, "required"));
         return;
     }
+    let shown: String = value.map(inspect).unwrap_or_default();
+    let push = |issues: &mut Vec<Issue>, kind: &str| {
+        let message: String = match kind {
+            "enum" => format!("`{}` is not a valid enum value for path `{full}`.", shown.trim_matches('\'')),
+            "min" => format!("Path `{full}` ({shown}) is less than minimum allowed value ({}).", number_to_js_string(leaf.min.unwrap_or_default())),
+            "max" => format!("Path `{full}` ({shown}) is more than maximum allowed value ({}).", number_to_js_string(leaf.max.unwrap_or_default())),
+            _ => Issue::new(full, kind).message,
+        };
+        issues.push(Issue::new(full, kind).with_message(message))
+    };
     match (&leaf.kind, value) {
         (Kind::String, Some(Bson::String(text))) => {
             if let Some(values) = &leaf.enum_values {
@@ -894,10 +1023,10 @@ fn validate_element_enum(element: &Kind, items: &[Bson], values: &[String], path
         let at: String = join(path, &index.to_string());
         match (element, item) {
             (Kind::Array(inner), Bson::Array(nested)) => validate_element_enum(inner, nested, values, &at, issues),
-            (Kind::String, Bson::String(text)) if !values.iter().any(|allowed| allowed == text) => issues.push(Issue {
-                path: at,
-                kind: "enum".to_string(),
-            }),
+            (Kind::String, Bson::String(text)) if !values.iter().any(|allowed| allowed == text) => {
+                let message: String = format!("`{text}` is not a valid enum value for path `{at}`.");
+                issues.push(Issue::new(at, "enum").with_message(message))
+            }
             _ => {}
         }
     }

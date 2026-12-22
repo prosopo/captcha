@@ -46,19 +46,25 @@ impl Source for PinnedSource {
 }
 
 #[derive(Default)]
-struct Warnings(Mutex<usize>);
+struct Warnings(Mutex<Vec<String>>);
 
 impl Sink for Warnings {
-    fn write(&self, method: ConsoleMethod, _line: &str) {
+    fn write(&self, method: ConsoleMethod, line: &str) {
         if method == ConsoleMethod::Warn {
-            *self.0.lock().expect("lock") += 1;
+            self.0.lock().expect("lock").push(line.to_string());
         }
     }
 }
 
 impl Warnings {
     fn count(&self) -> usize {
-        *self.0.lock().expect("lock")
+        self.0.lock().expect("lock").len()
+    }
+
+    /// The `data` of the last warning logged.
+    fn last_data(&self) -> Value {
+        let line: String = self.0.lock().expect("lock").last().cloned().expect("a warning logged");
+        serde_json::from_str::<Value>(&line).expect("a JSON log line")["data"].clone()
     }
 }
 
@@ -267,21 +273,21 @@ mod session_escalation_mapping {
     async fn a_failed_set_is_false_and_a_warning() {
         let fixture: Fixture = fails_quietly("SET").await;
         assert!(!fixture.queue.cache_session_escalation("origin-A", "escalation-B", None).await);
-        assert!(fixture.warnings.count() > 0);
+        assert_eq!(fixture.warnings.last_data(), serde_json::json!({ "originSessionId": "origin-A", "escalationSessionId": "escalation-B" }));
     }
 
     #[tokio::test]
     async fn a_failed_get_is_nothing_and_a_warning() {
         let fixture: Fixture = fails_quietly("GET").await;
         assert_eq!(fixture.queue.get_cached_session_escalation("origin-A").await, None);
-        assert!(fixture.warnings.count() > 0);
+        assert_eq!(fixture.warnings.last_data(), serde_json::json!({ "originSessionId": "origin-A" }));
     }
 
     #[tokio::test]
     async fn a_failed_delete_is_a_warning() {
         let fixture: Fixture = fails_quietly("DEL").await;
         fixture.queue.invalidate_cached_session_escalation("origin-A").await;
-        assert!(fixture.warnings.count() > 0);
+        assert_eq!(fixture.warnings.last_data(), serde_json::json!({ "originSessionId": "origin-A" }));
     }
 
     #[tokio::test]
@@ -508,15 +514,18 @@ mod provider_redis {
     #[test]
     fn the_redis_getters_fail_until_redis_is_set_up() {
         let db: ProviderDatabase = provider();
-        assert_eq!(db.get_redis_connection().err().and_then(|error| error.translation_key().map(str::to_string)).as_deref(), Some("DATABASE.REDIS_ACCESS_RULES_CONNECTION_UNDEFINED"));
-        assert_eq!(
-            db.get_redis_access_rules_connection().err().and_then(|error| error.translation_key().map(str::to_string)).as_deref(),
-            Some("DATABASE.REDIS_ACCESS_RULES_CONNECTION_UNDEFINED")
-        );
-        assert_eq!(
-            db.get_user_access_rules_storage().err().and_then(|error| error.translation_key().map(str::to_string)).as_deref(),
-            Some("DATABASE.USER_ACCESS_RULES_STORAGE_UNDEFINED")
-        );
+        let failure = |error: Option<crate::errors::Thrown>| -> Option<(String, String, String)> {
+            match error? {
+                crate::errors::Thrown::Prosopo(error) => {
+                    Some((error.code().as_str().to_string(), error.error_site().as_str().to_string(), error.message().to_string()))
+                }
+                _ => None,
+            }
+        };
+        let expected = |site: &str, message: &str| Some(("DB_UNAVAILABLE".to_string(), site.to_string(), message.to_string()));
+        assert_eq!(failure(db.get_redis_connection().err()), expected("DBSE-7", "Redis connection undefined"));
+        assert_eq!(failure(db.get_redis_access_rules_connection().err()), expected("DBSE-6", "Redis access rules connection undefined"));
+        assert_eq!(failure(db.get_user_access_rules_storage().err()), expected("DBSE-8", "User access rules storage undefined"));
     }
 
     #[tokio::test]

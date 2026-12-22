@@ -15,13 +15,13 @@
 //! The challenge records: PoW, puzzle, audio and icon-order (provider.ts).
 
 use crate::operation::{Operation, Reply, UpdateStatement};
-use crate::provider::{collections, db_error, decode, ProviderDatabase};
+use crate::errors::{db_error, mongoose, raw, ErrorCode, ErrorRecord, JsError, ProsopoError, Thrown};
+use crate::provider::{collections, decode, ProviderDatabase};
 use crate::records::{coords_bson, ChallengeRecord, CompositeIpAddress, StoredIconTarget, StoredResult};
 use crate::captcha::StoredKind;
 use crate::source::SourceIds;
 use crate::streamer::MarkStored;
 use bson::{doc, Bson, DateTime, Document};
-use prosopo_common::{ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError};
 use prosopo_types::captcha_type::CaptchaType;
 use prosopo_types::datasets::{CaptchaStatus, PoWChallengeComponents};
 use prosopo_types::reasons::ResultReason;
@@ -77,6 +77,16 @@ impl Interactive {
         }
     }
 
+    /// The fields the central copy needs beyond the by-challenge read: the render inputs and
+    /// the drop position are patched on after the record is first streamed.
+    fn stream_projection(self) -> Document {
+        match self {
+            Interactive::Puzzle => doc! { "render": 1, "finalX": 1, "finalY": 1, "distanceFromTarget": 1 },
+            Interactive::IconOrder => doc! { "render": 1 },
+            Interactive::Audio => Document::new(),
+        }
+    }
+
     /// The fields grading reads, added to the by-challenge projection.
     fn answer_projection(self) -> Document {
         match self {
@@ -104,6 +114,8 @@ pub enum InteractiveAnswer {
     IconOrder {
         targets: Vec<StoredIconTarget>,
         tolerance: f64,
+        /// `IconOrderRenderRecord`, for the portal's redraw.
+        render: Option<Document>,
     },
 }
 
@@ -117,6 +129,8 @@ pub struct NewChallenge<'a> {
     pub ja4: &'a str,
     pub session_id: Option<&'a str>,
     pub ip_info: Option<&'a Bson>,
+    /// `FingerprintSummaryStored`, kept on PoW and puzzle records.
+    pub fingerprint_summary: Option<&'a Document>,
 }
 
 /// `isBlockingCaptchaResult` on a stored result: every disapproved PoW is a block; any other
@@ -133,31 +147,44 @@ fn optional(value: Option<&str>) -> Bson {
 }
 
 
-fn check_coords(coords: Option<&Coords>) -> Result<(), ProsopoError> {
+fn check_coords(coords: Option<&Coords>) -> Result<(), Thrown> {
     match coords {
-        Some(coords) => prosopo_util::assert_coords_safe(coords, "coords").map_err(|error| {
-            ProsopoError::new(
-                ErrorClass::Prosopo,
-                ErrorSource::message(error.to_string()),
-                ErrorOptions {
-                    silent: true,
-                    ..ErrorOptions::default()
-                },
-            )
-        }),
+        Some(coords) => prosopo_util::assert_coords_safe(coords, "coords").map_err(|error| Thrown::from(JsError::new(error.to_string()))),
         None => Ok(()),
     }
 }
 
-/// The by-challenge projection every challenge read starts from.
+/// A captcha write that failed: `Failed to update captcha` at `site`, the cause kept.
+fn update_failed(site: u32, cause: Thrown, challenge: &str) -> Thrown {
+    db_error(ErrorCode::DbQueryFailed, site, "Failed to update captcha")
+        .with_cause(cause)
+        .with_context(ErrorRecord::new().with("challenge", challenge))
+        .into()
+}
+
+fn get_failed(site: u32, cause: Option<Thrown>, challenge: &str) -> ProsopoError {
+    let error: ProsopoError = db_error(ErrorCode::DbQueryFailed, site, "Failed to get captcha")
+        .with_context(ErrorRecord::new().with("challenge", challenge));
+    match cause {
+        Some(cause) => error.with_cause(cause),
+        None => error,
+    }
+}
+
+/// The by-challenge projection every challenge read starts from: the PoW one with its outcome
+/// times and difficulty, the interactive one with `lastUpdatedTimestamp`, which the streamer
+/// orders central writes by.
 fn challenge_projection(with_difficulty: bool) -> Document {
     let mut out: Document = doc! {
         "challenge": 1,
         "userAccount": 1,
         "dappAccount": 1,
         "requestedAtTimestamp": 1,
-        "submittedAtTimestamp": 1,
     };
+    if !with_difficulty {
+        out.insert("lastUpdatedTimestamp", 1);
+    }
+    out.insert("submittedAtTimestamp", 1);
     if with_difficulty {
         out.insert("verifiedAtTimestamp", 1);
         out.insert("failedAtTimestamp", 1);
@@ -173,6 +200,7 @@ fn challenge_projection(with_difficulty: bool) -> Document {
         "ipInfo",
         "deviceCapability",
         "behavioralDataPacked",
+        "input",
         "serverChecked",
         "userSubmitted",
         "coords",
@@ -184,20 +212,16 @@ fn challenge_projection(with_difficulty: bool) -> Document {
 }
 
 impl ProviderDatabase {
-    fn update_failed(&self, context: ErrorContext) -> ProsopoError {
-        db_error("DATABASE.CAPTCHA_UPDATE_FAILED", context, Some(self.logger()))
-    }
-
-    /// The new record as the TS literal lists it, through `Model.create`, inserted.
-    async fn create_record(&self, schema: &Schema, collection: &str, input: Document, challenge: &str) -> Result<(), ProsopoError> {
-        let document: Document = create(schema, &input, &mut SourceIds(self.source()))
-            .map_err(|error| self.update_failed(ErrorContext::new().with("error", error.to_string()).with("challenge", challenge)))?;
+    /// The new record as the TS literal lists it, through `Model.create`, inserted; a failure is
+    /// `Failed to update captcha` at `site`.
+    async fn create_record(&self, schema: &Schema, collection: &str, input: Document, challenge: &str, site: u32) -> Result<(), Thrown> {
+        let document: Document = create(schema, &input, &mut SourceIds(self.source())).map_err(|error| update_failed(site, mongoose(error, schema), challenge))?;
         self.run(Operation::Insert {
             collection: collection.to_string(),
             documents: vec![document],
         })
         .await
-        .map_err(|error| self.update_failed(ErrorContext::new().with("error", error.to_string()).with("challenge", challenge)))?;
+        .map_err(|error| update_failed(site, error, challenge))?;
         Ok(())
     }
 
@@ -231,8 +255,8 @@ impl ProviderDatabase {
         server_checked: bool,
         user_submitted: bool,
         user_signature: Option<&str>,
-    ) -> Result<(), ProsopoError> {
-        let record: Document = doc! {
+    ) -> Result<(), Thrown> {
+        let mut record: Document = doc! {
             "challenge": new.challenge,
             "userAccount": new.components.user_account.as_str(),
             "dappAccount": new.components.dapp_account.as_str(),
@@ -251,7 +275,10 @@ impl ProviderDatabase {
             "sessionId": optional(new.session_id),
             "ipInfo": new.ip_info.cloned().unwrap_or(Bson::Undefined),
         };
-        self.create_record(&POW_CAPTCHA_RECORD, collections::POW_CAPTCHA, record.clone(), new.challenge).await?;
+        if let Some(summary) = new.fingerprint_summary {
+            record.insert("fingerprintSummary", summary.clone());
+        }
+        self.create_record(&POW_CAPTCHA_RECORD, collections::POW_CAPTCHA, record.clone(), new.challenge, 18).await?;
         self.stream_record(StoredKind::Pow, record, self.mark_challenge_stored(collections::POW_CAPTCHA, &POW_CAPTCHA_RECORD, new.challenge));
         Ok(())
     }
@@ -272,30 +299,34 @@ impl ProviderDatabase {
         self.stream_update(StoredKind::Pow, read, self.mark_challenge_stored(collections::POW_CAPTCHA, &POW_CAPTCHA_RECORD, challenge));
     }
 
-    fn interactive_read(&self, kind: Interactive, challenge: &str) -> Operation {
+    pub(crate) fn interactive_read(&self, kind: Interactive, challenge: &str) -> Operation {
         let mut projection: Document = challenge_projection(false);
         projection.extend(kind.answer_projection());
         self.find_challenge_operation(kind.collection(), kind.schema(), challenge, projection)
     }
 
     fn stream_interactive_update(&self, kind: Interactive, challenge: &str) {
-        let read: Operation = self.interactive_read(kind, challenge);
+        let mut projection: Document = challenge_projection(false);
+        projection.extend(kind.answer_projection());
+        projection.extend(kind.stream_projection());
+        let read: Operation = self.find_challenge_operation(kind.collection(), kind.schema(), challenge, projection);
         self.stream_update(kind.stored_kind(), read, self.mark_challenge_stored(kind.collection(), kind.schema(), challenge));
     }
 
-    async fn find_challenge(&self, collection: &str, schema: &Schema, challenge: &str, projection: Document) -> Result<Option<ChallengeRecord>, ProsopoError> {
+    async fn find_challenge(&self, read: Operation, challenge: &str, site: u32) -> Result<Option<ChallengeRecord>, Thrown> {
         let found: Option<Document> = self
-            .find(self.find_challenge_operation(collection, schema, challenge, projection))
+            .find(read)
             .await
-            .map_err(|error| db_error("DATABASE.CAPTCHA_GET_FAILED", ErrorContext::new().with("error", error.to_string()), Some(self.logger())))?
+            .map_err(|error| Thrown::from(get_failed(site, Some(error), challenge)))?
             .into_iter()
             .next();
         Ok(found.and_then(decode))
     }
 
     /// `getPowCaptchaRecordByChallenge`.
-    pub async fn get_pow_captcha_record_by_challenge(&self, challenge: &str) -> Result<Option<ChallengeRecord>, ProsopoError> {
-        self.find_challenge(collections::POW_CAPTCHA, &POW_CAPTCHA_RECORD, challenge, challenge_projection(true)).await
+    pub async fn get_pow_captcha_record_by_challenge(&self, challenge: &str) -> Result<Option<ChallengeRecord>, Thrown> {
+        let read: Operation = self.find_challenge_operation(collections::POW_CAPTCHA, &POW_CAPTCHA_RECORD, challenge, challenge_projection(true));
+        self.find_challenge(read, challenge, 20).await
     }
 
     /// `updatePowCaptchaRecordResult`: a pipeline update, so the submit and failure times keep the
@@ -308,7 +339,7 @@ impl ProviderDatabase {
         user_submitted: bool,
         user_signature: Option<&str>,
         coords: Option<&Coords>,
-    ) -> Result<(), ProsopoError> {
+    ) -> Result<(), Thrown> {
         check_coords(coords)?;
         let timestamp: DateTime = self.source().now();
         let mut set_stage: Document = doc! {
@@ -331,32 +362,31 @@ impl ProviderDatabase {
         }
         let filter: Document = self.filter(&POW_CAPTCHA_RECORD, doc! { "challenge": challenge });
         let statement: UpdateStatement = UpdateStatement::pipeline(filter, vec![doc! { "$set": set_stage }]);
-        self.expect_match(collections::POW_CAPTCHA, statement, challenge).await?;
+        self.expect_match(collections::POW_CAPTCHA, statement, challenge, (21, 22)).await?;
         self.stream_pow_update(challenge);
         Ok(())
     }
 
-    /// Runs a result update, failing as the TS does when nothing matched.
-    async fn expect_match(&self, collection: &str, statement: UpdateStatement, challenge: &str) -> Result<(), ProsopoError> {
+    /// Runs a result update, failing as the TS does when nothing matched: `Failed to get
+    /// captcha` at the first site, wrapped in `Failed to update captcha` at the second.
+    async fn expect_match(&self, collection: &str, statement: UpdateStatement, challenge: &str, (missing, failed): (u32, u32)) -> Result<(), Thrown> {
         let reply: Reply = self
             .run(Operation::update(collection, vec![statement]))
             .await
-            .map_err(|error| self.update_failed(ErrorContext::new().with("error", error.to_string()).with("challenge", challenge)))?;
+            .map_err(|error| update_failed(failed, error, challenge))?;
         match reply {
-            Reply::Update { matched: 0, upserted: 0, .. } => Err(self.update_failed(
-                ErrorContext::new().with("error", "DATABASE.CAPTCHA_GET_FAILED").with("challenge", challenge),
-            )),
+            Reply::Update { matched: 0, upserted: 0, .. } => Err(update_failed(failed, get_failed(missing, None, challenge).into(), challenge)),
             _ => Ok(()),
         }
     }
 
     /// `updatePowCaptchaRecord`: the given fields, flagged for the next stage.
-    pub async fn update_pow_captcha_record(&self, challenge: &str, updates: &Document) -> Result<(), ProsopoError> {
+    pub async fn update_pow_captcha_record(&self, challenge: &str, updates: &Document) -> Result<(), Thrown> {
         let mut set: Document = updates.clone();
         set.insert("pendingStage", true);
         let statement: UpdateStatement = self
             .statement(&POW_CAPTCHA_RECORD, UpdateMethod::UpdateOne, doc! { "challenge": challenge }, doc! { "$set": set }, false)
-            .map_err(|error| self.update_failed(ErrorContext::new().with("error", error)))?
+            .map_err(raw)?
             .no_upsert();
         self.run(Operation::update(collections::POW_CAPTCHA, vec![statement])).await?;
         self.stream_pow_update(challenge);
@@ -364,7 +394,7 @@ impl ProviderDatabase {
     }
 
     /// `storePuzzleCaptchaRecord`, `storeAudioCaptchaRecord` and `storeIconOrderCaptchaRecord`.
-    pub async fn store_interactive_captcha_record(&self, new: &NewChallenge<'_>, answer: &InteractiveAnswer) -> Result<(), ProsopoError> {
+    pub async fn store_interactive_captcha_record(&self, new: &NewChallenge<'_>, answer: &InteractiveAnswer) -> Result<(), Thrown> {
         let mut record: Document = self.pending_record(new);
         let kind: Interactive = match answer {
             InteractiveAnswer::Puzzle {
@@ -379,19 +409,25 @@ impl ProviderDatabase {
                 record.insert("targetY", js_number(*target_y));
                 record.insert("originX", js_number(*origin_x));
                 record.insert("originY", js_number(*origin_y));
+                if let Some(summary) = new.fingerprint_summary {
+                    record.insert("fingerprintSummary", summary.clone());
+                }
                 Interactive::Puzzle
             }
             InteractiveAnswer::Audio { answer } => {
                 record.insert("answer", answer.as_str());
                 Interactive::Audio
             }
-            InteractiveAnswer::IconOrder { targets, tolerance } => {
+            InteractiveAnswer::IconOrder { targets, tolerance, render } => {
                 record.insert("targets", targets.iter().map(|target| Bson::Document(target.to_document())).collect::<Vec<Bson>>());
                 record.insert("tolerance", js_number(*tolerance));
+                if let Some(render) = render {
+                    record.insert("render", render.clone());
+                }
                 Interactive::IconOrder
             }
         };
-        self.create_record(kind.schema(), kind.collection(), record.clone(), new.challenge).await?;
+        self.create_record(kind.schema(), kind.collection(), record.clone(), new.challenge, 23).await?;
         self.stream_record(kind.stored_kind(), record, self.mark_challenge_stored(kind.collection(), kind.schema(), new.challenge));
         Ok(())
     }
@@ -401,43 +437,53 @@ impl ProviderDatabase {
         &self,
         kind: Interactive,
         challenge: &str,
-    ) -> Result<Option<ChallengeRecord>, ProsopoError> {
-        let found: Option<Document> = self
-            .find(self.interactive_read(kind, challenge))
-            .await
-            .map_err(|error| db_error("DATABASE.CAPTCHA_GET_FAILED", ErrorContext::new().with("error", error.to_string()), Some(self.logger())))?
-            .into_iter()
-            .next();
-        Ok(found.and_then(decode))
+    ) -> Result<Option<ChallengeRecord>, Thrown> {
+        self.find_challenge(self.interactive_read(kind, challenge), challenge, 25).await
     }
 
-    /// `claimIconOrderCaptchaSubmission` and `claimAudioCaptchaSubmission`: true only for the
-    /// one caller whose update set `userSubmitted`.
-    pub async fn claim_interactive_captcha_submission(&self, kind: Interactive, challenge: &str) -> Result<bool, ProsopoError> {
-        self.claim(kind, challenge, doc! { "userSubmitted": true, "submittedAtTimestamp": self.source().now() }).await
-    }
-
-    /// The puzzle's claim, which the TS makes by reading `userSubmitted` off the record, made
-    /// atomic: `userSubmitted` alone, so the submission time is still written by the result,
-    /// where the TS writes it, and the record's fields keep their order.
-    pub async fn claim_puzzle_captcha_submission(&self, challenge: &str) -> Result<bool, ProsopoError> {
-        self.claim(Interactive::Puzzle, challenge, doc! { "userSubmitted": true }).await
-    }
-
-    async fn claim(&self, kind: Interactive, challenge: &str, set: Document) -> Result<bool, ProsopoError> {
+    /// `claimPuzzleCaptchaSubmission`, `claimIconOrderCaptchaSubmission` and
+    /// `claimAudioCaptchaSubmission`: true only for the one caller whose update set
+    /// `userSubmitted`.
+    pub async fn claim_interactive_captcha_submission(&self, kind: Interactive, challenge: &str) -> Result<bool, Thrown> {
         let statement: UpdateStatement = self
             .statement(
                 kind.schema(),
                 UpdateMethod::UpdateOne,
                 doc! { "challenge": challenge, "userSubmitted": { "$ne": true } },
-                doc! { "$set": set },
+                doc! { "$set": { "userSubmitted": true, "submittedAtTimestamp": self.source().now() } },
                 false,
             )
-            .map_err(|error| self.update_failed(ErrorContext::new().with("error", error)))?;
+            .map_err(|error| update_failed(26, raw(error), challenge))?;
         let reply: Reply = self
             .run(Operation::update(kind.collection(), vec![statement]))
             .await
-            .map_err(|error| self.update_failed(ErrorContext::new().with("error", error.to_string()).with("challenge", challenge)))?;
+            .map_err(|error| update_failed(26, error, challenge))?;
+        Ok(matches!(reply, Reply::Update { modified: 1, .. }))
+    }
+
+    /// `claimPuzzleCaptchaSubmission`.
+    pub async fn claim_puzzle_captcha_submission(&self, challenge: &str) -> Result<bool, Thrown> {
+        self.claim_interactive_captcha_submission(Interactive::Puzzle, challenge).await
+    }
+
+    /// `claimPuzzleCaptchaRetry`: takes a failed puzzle for one retry. Succeeds once per puzzle,
+    /// and only for one that was submitted and disapproved.
+    pub async fn claim_puzzle_captcha_retry(&self, challenge: &str) -> Result<bool, Thrown> {
+        let statement: UpdateStatement = self
+            .statement(
+                &PUZZLE_CAPTCHA_RECORD,
+                UpdateMethod::UpdateOne,
+                doc! {
+                    "challenge": challenge,
+                    "userSubmitted": true,
+                    "result.status": CaptchaStatus::Disapproved.as_str(),
+                    "retried": { "$ne": true },
+                },
+                doc! { "$set": { "retried": true } },
+                false,
+            )
+            .map_err(raw)?;
+        let reply: Reply = self.run(Operation::update(collections::PUZZLE_CAPTCHA, vec![statement])).await?;
         Ok(matches!(reply, Reply::Update { modified: 1, .. }))
     }
 
@@ -454,7 +500,7 @@ impl ProviderDatabase {
         user_signature: Option<&str>,
         coords: Option<&Coords>,
         last_updated_timestamp: Option<DateTime>,
-    ) -> Result<(), ProsopoError> {
+    ) -> Result<(), Thrown> {
         let timestamp: DateTime = last_updated_timestamp.unwrap_or_else(|| self.source().now());
         check_coords(coords)?;
         let mut set_stage: Document = doc! {
@@ -477,17 +523,18 @@ impl ProviderDatabase {
         }
         let statement: UpdateStatement = self
             .statement(kind.schema(), UpdateMethod::UpdateOne, doc! { "challenge": challenge }, doc! { "$set": set_stage }, false)
-            .map_err(|error| self.update_failed(ErrorContext::new().with("error", error)))?;
-        self.expect_match(kind.collection(), statement, challenge).await?;
+            .map_err(|error| update_failed(28, raw(error), challenge))?;
+        self.expect_match(kind.collection(), statement, challenge, (27, 28)).await?;
         self.stream_interactive_update(kind, challenge);
         Ok(())
     }
 
     /// `updatePuzzleCaptchaRecord` and the audio and icon-order ones: the given fields, with the
     /// verify, submit and failure times their values imply.
-    pub async fn update_interactive_captcha_record(&self, kind: Interactive, challenge: &str, updates: &Document) -> Result<(), ProsopoError> {
+    pub async fn update_interactive_captcha_record(&self, kind: Interactive, challenge: &str, updates: &Document) -> Result<(), Thrown> {
         let timestamp: DateTime = self.source().now();
         let mut set: Document = updates.clone();
+        set.insert("lastUpdatedTimestamp", timestamp);
         set.insert("pendingStage", true);
         if updates.get_bool("serverChecked").ok() == Some(true) {
             set.insert("verifiedAtTimestamp", timestamp);
@@ -505,7 +552,7 @@ impl ProviderDatabase {
         }
         let statement: UpdateStatement = self
             .statement(kind.schema(), UpdateMethod::UpdateOne, doc! { "challenge": challenge }, doc! { "$set": set }, false)
-            .map_err(|error| self.update_failed(ErrorContext::new().with("error", error)))?;
+            .map_err(raw)?;
         self.run(Operation::update(kind.collection(), vec![statement])).await?;
         self.stream_interactive_update(kind, challenge);
         Ok(())
@@ -513,7 +560,7 @@ impl ProviderDatabase {
 
     /// `markPuzzleCaptchaRecordChecked` and the audio and icon-order ones: true only for the one
     /// caller whose update set `serverChecked`.
-    pub async fn mark_interactive_captcha_record_checked(&self, kind: Interactive, challenge: &str) -> Result<bool, ProsopoError> {
+    pub async fn mark_interactive_captcha_record_checked(&self, kind: Interactive, challenge: &str) -> Result<bool, Thrown> {
         let timestamp: DateTime = self.source().now();
         let statement: UpdateStatement = self
             .statement(
@@ -528,7 +575,7 @@ impl ProviderDatabase {
                 } },
                 false,
             )
-            .map_err(|error| self.update_failed(ErrorContext::new().with("error", error)))?;
+            .map_err(raw)?;
         let reply: Reply = self.run(Operation::update(kind.collection(), vec![statement])).await?;
         if matches!(reply, Reply::Update { modified: 0, .. }) {
             return Ok(false);
@@ -537,13 +584,21 @@ impl ProviderDatabase {
         Ok(true)
     }
 
-    /// `countCommitmentsByNormalisedEmail`: server-checked records of the dapp with this
-    /// normalised email, across the image, PoW, puzzle, icon-order and audio collections.
-    pub async fn count_commitments_by_normalised_email(&self, dapp_account: &str, email_normalised: &str) -> Result<u64, ProsopoError> {
+    /// `countCommitmentsByNormalisedEmail`: approved, server-checked records of the dapp with
+    /// this normalised email, across the image, PoW, puzzle, icon-order and audio collections.
+    /// A refused verification backed no submission, so it does not count.
+    pub async fn count_commitments_by_normalised_email(&self, dapp_account: &str, email_normalised: &str) -> Result<u64, Thrown> {
         if email_normalised.is_empty() {
             return Ok(0);
         }
-        let filter = || doc! { "dappAccount": dapp_account, "serverChecked": true, "metadata.emailNormalised": email_normalised };
+        let filter = || {
+            doc! {
+                "dappAccount": dapp_account,
+                "serverChecked": true,
+                "metadata.emailNormalised": email_normalised,
+                "result.status": CaptchaStatus::Approved.as_str(),
+            }
+        };
         let mut total: u64 = 0;
         for (collection, schema) in [
             (collections::COMMITMENT, &*USER_COMMITMENT_RECORD),
@@ -558,7 +613,7 @@ impl ProviderDatabase {
     }
 
     /// `countDocuments`, as mongoose sends it: an aggregation.
-    pub(crate) async fn count_documents(&self, collection: &str, filter: Document) -> Result<u64, ProsopoError> {
+    pub(crate) async fn count_documents(&self, collection: &str, filter: Document) -> Result<u64, Thrown> {
         let documents: Vec<Document> = self
             .find(Operation::aggregate(
                 collection,
@@ -575,8 +630,34 @@ impl ProviderDatabase {
             .unwrap_or(0))
     }
 
+    /// `getUnstoredPuzzleCaptchaRecords` and the icon-order and audio ones: a keyset page of the
+    /// records flagged `pendingStage`. Without `after_id`, `since` bounds the first page by
+    /// insert time, through an id made from it.
+    pub async fn get_unstored_interactive_captcha_records(
+        &self,
+        kind: Interactive,
+        limit: Option<f64>,
+        after_id: Option<&Bson>,
+        since: Option<DateTime>,
+    ) -> Result<Vec<Document>, Thrown> {
+        let from_time: Option<Bson> = since.map(|since| {
+            let seconds: u32 = (since.timestamp_millis() as f64 / 1000.0).floor() as u32;
+            let mut bytes: [u8; 12] = [0; 12];
+            bytes[..4].copy_from_slice(&seconds.to_be_bytes());
+            Bson::ObjectId(bson::oid::ObjectId::from_bytes(bytes))
+        });
+        let lower_bound: Option<&Bson> = after_id.or(from_time.as_ref());
+        self.unstored(kind.collection(), kind.schema(), limit.unwrap_or(1000.0), lower_bound).await
+    }
+
+    /// `markInteractiveCaptchaRecordsStored`: as for the image and PoW records, a record changed
+    /// since `as_of` is left for the next sweep.
+    pub async fn mark_interactive_captcha_records_stored(&self, kind: Interactive, challenges: &[String], as_of: Option<DateTime>) -> Result<(), Thrown> {
+        self.mark_stored(kind.collection(), kind.schema(), "challenge", challenges, as_of).await
+    }
+
     /// The records a sweep stages, as stored: the keyset page of records flagged `pendingStage`.
-    pub(crate) async fn unstored(&self, collection: &str, schema: &Schema, limit: f64, after_id: Option<&Bson>) -> Result<Vec<Document>, ProsopoError> {
+    pub(crate) async fn unstored(&self, collection: &str, schema: &Schema, limit: f64, after_id: Option<&Bson>) -> Result<Vec<Document>, Thrown> {
         let mut filter: Document = doc! { "pendingStage": true };
         if let Some(after) = after_id {
             filter.insert("_id", doc! { "$gt": after.clone() });
@@ -592,12 +673,12 @@ impl ProviderDatabase {
     }
 
     /// `getUnstoredDappUserPoWCommitments`.
-    pub async fn get_unstored_dapp_user_pow_commitments(&self, limit: Option<f64>, after_id: Option<&Bson>) -> Result<Vec<Document>, ProsopoError> {
+    pub async fn get_unstored_dapp_user_pow_commitments(&self, limit: Option<f64>, after_id: Option<&Bson>) -> Result<Vec<Document>, Thrown> {
         self.unstored(collections::POW_CAPTCHA, &POW_CAPTCHA_RECORD, limit.unwrap_or(1000.0), after_id).await
     }
 
     /// Clears `pendingStage` on the records not changed since `as_of`.
-    pub(crate) async fn mark_stored(&self, collection: &str, schema: &Schema, key: &str, ids: &[String], as_of: Option<DateTime>) -> Result<(), ProsopoError> {
+    pub(crate) async fn mark_stored(&self, collection: &str, schema: &Schema, key: &str, ids: &[String], as_of: Option<DateTime>) -> Result<(), Thrown> {
         let as_of: DateTime = as_of.unwrap_or_else(|| self.source().now());
         let statement: UpdateStatement = self
             .statement(
@@ -607,19 +688,19 @@ impl ProviderDatabase {
                 doc! { "$set": { "storedAtTimestamp": self.source().now() }, "$unset": { "pendingStage": 1 } },
                 false,
             )
-            .map_err(|error| db_error("DATABASE.QUERY_ERROR", ErrorContext::new().with("error", error), None))?
+            .map_err(raw)?
             .no_upsert();
         self.run(Operation::update(collection, vec![statement])).await?;
         Ok(())
     }
 
     /// `markDappUserPoWCommitmentsStored`.
-    pub async fn mark_dapp_user_pow_commitments_stored(&self, challenges: &[String], as_of: Option<DateTime>) -> Result<(), ProsopoError> {
+    pub async fn mark_dapp_user_pow_commitments_stored(&self, challenges: &[String], as_of: Option<DateTime>) -> Result<(), Thrown> {
         self.mark_stored(collections::POW_CAPTCHA, &POW_CAPTCHA_RECORD, "challenge", challenges, as_of).await
     }
 
     /// `markDappUserPoWCommitmentsChecked`: the number this call newly marked.
-    pub async fn mark_dapp_user_pow_commitments_checked(&self, challenges: &[String]) -> Result<u64, ProsopoError> {
+    pub async fn mark_dapp_user_pow_commitments_checked(&self, challenges: &[String]) -> Result<u64, Thrown> {
         let timestamp: DateTime = self.source().now();
         let filter: Document = self.filter(
             &POW_CAPTCHA_RECORD,

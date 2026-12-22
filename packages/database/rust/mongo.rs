@@ -18,7 +18,7 @@ use crate::options::{get_mongo_connection_options, ConnectionArgs, ConnectionOpt
 use bson::doc;
 use mongodb::options::ClientOptions;
 use mongodb::{Client, Database};
-use prosopo_common::{ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError};
+use crate::errors::{db_error, ErrorCode, ErrorRecord, Thrown};
 use prosopo_logger::{get_logger, LogLevel, LogRecord, Logger};
 use serde_json::{json, Map, Value};
 use std::fmt;
@@ -64,6 +64,32 @@ impl fmt::Display for MongoError {
 }
 
 impl std::error::Error for MongoError {}
+
+impl MongoError {
+    /// The server's error code, as the TS reads `err.code`.
+    pub fn code(&self) -> Option<i32> {
+        match self {
+            MongoError::Write { code, .. } => Some(*code),
+            MongoError::Driver(error) => match error.kind.as_ref() {
+                mongodb::error::ErrorKind::Command(command) => Some(command.code),
+                mongodb::error::ErrorKind::Write(mongodb::error::WriteFailure::WriteError(write)) => Some(write.code),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The server's code name, as the TS reads `err.codeName`.
+    pub fn code_name(&self) -> Option<&str> {
+        match self {
+            MongoError::Driver(error) => match error.kind.as_ref() {
+                mongodb::error::ErrorKind::Command(command) => Some(command.code_name.as_str()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
 
 impl From<mongodb::error::Error> for MongoError {
     fn from(error: mongodb::error::Error) -> MongoError {
@@ -111,18 +137,27 @@ fn set_search_param(url: &mut Url, name: &str, value: &str) {
     url.set_query(Some(&query));
 }
 
-/// The URL without its credentials, for the logs.
+/// `redactCredentials`: the URL as `protocol//host/path?search`, with `<Credentials>@` in place
+/// of any user or password.
 pub fn mask_credentials(url: &str) -> String {
-    let Ok(mut parsed) = Url::parse(url) else {
+    let Ok(parsed) = Url::parse(url) else {
         return url.to_string();
     };
-    if parsed.username().is_empty() && parsed.password().is_none() {
-        return parsed.to_string();
-    }
-    if parsed.set_password(None).is_err() || parsed.set_username("<Credentials>").is_err() {
-        return "[unparseable mongo url]".to_string();
-    }
-    parsed.to_string()
+    let credentials: &str = if parsed.username().is_empty() && parsed.password().is_none() {
+        ""
+    } else {
+        "<Credentials>@"
+    };
+    let host: String = match (parsed.host_str(), parsed.port()) {
+        (Some(host), Some(port)) => format!("{host}:{port}"),
+        (Some(host), None) => host.to_string(),
+        (None, _) => String::new(),
+    };
+    let search: String = match parsed.query() {
+        Some(query) if !query.is_empty() => format!("?{query}"),
+        _ => String::new(),
+    };
+    format!("{}:{}{}{}{}{}", parsed.scheme(), if parsed.has_authority() { "//" } else { "" }, credentials, host, parsed.path(), search)
 }
 
 pub struct MongoDatabase {
@@ -227,19 +262,13 @@ impl MongoDatabase {
         MongoError::Driver(error)
     }
 
-    /// The open database, or `DATABASE.CONNECTION_UNDEFINED` before `connect`.
-    pub async fn database(&self) -> Result<Database, ProsopoError> {
+    /// The open database, or `DB_UNAVAILABLE` (`DBSE-1`) before `connect`.
+    pub async fn database(&self) -> Result<Database, Thrown> {
         match self.client.lock().await.as_ref() {
             Some(client) => Ok(client.database(&self.dbname)),
-            None => Err(ProsopoError::new(
-                ErrorClass::Db,
-                ErrorSource::key("DATABASE.CONNECTION_UNDEFINED"),
-                ErrorOptions {
-                    context: Some(ErrorContext::new().with("failedFuncName", "getConnection")),
-                    logger: Some(&self.logger),
-                    ..ErrorOptions::default()
-                },
-            )),
+            None => Err(db_error(ErrorCode::DbUnavailable, 1, "Connection undefined")
+                .with_context(ErrorRecord::new().with("failedFuncName", "getConnection"))
+                .into()),
         }
     }
 

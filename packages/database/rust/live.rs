@@ -264,6 +264,36 @@ mod server_check_claims_are_single_use_under_concurrency {
         })
         .await;
         assert_eq!(wins, 1);
+        assert_eq!(live.db.get_pending_image_commitment(request_hash).await.expect("reads"), None);
+        live.finish().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn claims_a_puzzle_submission_for_exactly_one_of_n_concurrent_submits() {
+        let live: Live = Live::new("claim-puzzle-submit").await;
+        let challenge: &str = "1___user___dapp___puzzle-submit";
+        live.create(
+            &PUZZLE_CAPTCHA_RECORD,
+            collections::PUZZLE_CAPTCHA,
+            with(
+                base_challenge(challenge),
+                doc! { "userSubmitted": false, "targetX": 1, "targetY": 1, "originX": 0, "originY": 0, "tolerance": 10 },
+            ),
+        )
+        .await;
+        let wins: usize = concurrent_wins(&live.db, move |db| async move {
+            db.claim_puzzle_captcha_submission(challenge).await.expect("claims")
+        })
+        .await;
+        assert_eq!(wins, 1);
+        let record = live
+            .db
+            .get_interactive_captcha_record_by_challenge(Interactive::Puzzle, challenge)
+            .await
+            .expect("reads")
+            .expect("exists");
+        assert_eq!(record.user_submitted, Some(true));
         live.finish().await;
     }
 }
@@ -416,6 +446,34 @@ mod count_commitments_by_normalised_email {
         assert_eq!(live.db.count_commitments_by_normalised_email("dapp-B", "alice@gmail.com").await.expect("counts"), 1);
         live.finish().await;
     }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn does_not_count_refused_verifications_towards_the_per_email_limit() {
+        let live: Live = Live::new("count-refused").await;
+        let record = |challenge: &str, status: &str| {
+            doc! {
+                "challenge": challenge,
+                "userAccount": "u1",
+                "dappAccount": "dapp-C",
+                "requestedAtTimestamp": DateTime::now(),
+                "ipAddress": ip(1),
+                "headers": { "host": "example.com" },
+                "ja4": "j",
+                "result": { "status": status },
+                "userSubmitted": true,
+                "serverChecked": true,
+                "difficulty": 4,
+                "providerSignature": "sig",
+                "metadata": { "email": "bob@example.com", "emailNormalised": "bob@example.com" },
+            }
+        };
+        for (challenge, status) in [("1___u1___dapp-C___ok", "Approved"), ("2___u1___dapp-C___no", "Disapproved"), ("3___u1___dapp-C___no", "Disapproved")] {
+            live.create(&POW_CAPTCHA_RECORD, collections::POW_CAPTCHA, record(challenge, status)).await;
+        }
+        assert_eq!(live.db.count_commitments_by_normalised_email("dapp-C", "bob@example.com").await.expect("counts"), 1);
+        live.finish().await;
+    }
 }
 
 mod update_dapp_user_commitment {
@@ -553,6 +611,8 @@ mod commitment_upsert {
             label_reason: None,
             labelled_by: None,
             labelled_at: None,
+            input: None,
+            fingerprint_summary: None,
         }
     }
 
@@ -707,6 +767,7 @@ mod dapp_user_commitment_projection {
         );
         assert_eq!(got.result.status, prosopo_types::datasets::CaptchaStatus::Approved);
         assert!(got.submitted_at_timestamp.is_some());
+        assert_eq!(got.ja4.as_deref(), Some("ja4-projection"));
         live.finish().await;
     }
 
@@ -750,6 +811,7 @@ mod dapp_user_commitment_projection {
             assert!(record.session_id.is_some());
             assert!(record.server_checked.is_some());
             assert!(record.submitted_at_timestamp.is_some());
+            assert!(record.ja4.is_some());
         }
         assert_eq!(by_id, by_account);
         live.finish().await;
@@ -1642,6 +1704,299 @@ mod central_database {
         assert_eq!(provided.get("upper"), Some(&expected));
         central.finish().await;
     }
+
+    /// saveCaptchasStoredAt.integration.test.ts.
+    fn stored_at() -> DateTime {
+        DateTime::parse_rfc3339_str("2026-01-01T00:30:00Z").expect("a date")
+    }
+
+    fn stamped(key: &str, value: &str) -> Document {
+        doc! { key: value, "userAccount": "user1", "dappAccount": "dapp1", "lastUpdatedTimestamp": DateTime::now(), "storedAtTimestamp": stored_at() }
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn save_captchas_does_not_write_stored_at_timestamp_to_any_central_collection() {
+        let central: Central = Central::new("stored-at").await;
+        let batch: CaptchaBatch = CaptchaBatch {
+            sessions: vec![doc! { "sessionId": "session-stored-at", "createdAt": DateTime::now(), "token": "tok", "siteKey": "site-key-1", "storedAtTimestamp": stored_at() }],
+            commitments: vec![stamped("id", "commitment-stored-at")],
+            pow: vec![stamped("challenge", "pow-stored-at")],
+            puzzle: vec![stamped("challenge", "puzzle-stored-at")],
+            ..CaptchaBatch::default()
+        };
+        central.database.save_captchas(&batch).await.expect("saves");
+        let mut found: Vec<Document> = Vec::new();
+        for (kind, key, value) in [
+            (StoredKind::Session, "sessionId", "session-stored-at"),
+            (StoredKind::Commitment, "id", "commitment-stored-at"),
+            (StoredKind::Pow, "challenge", "pow-stored-at"),
+            (StoredKind::Puzzle, "challenge", "puzzle-stored-at"),
+        ] {
+            found.extend(central.find(kind, doc! { key: value }).await);
+        }
+        assert_eq!(found.len(), 4);
+        assert!(found.iter().all(|document| !document.contains_key("storedAtTimestamp")));
+        central.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn save_captchas_does_not_write_the_session_token_to_central() {
+        let central: Central = Central::new("stored-token").await;
+        let record: Document = doc! { "sessionId": "session-token", "createdAt": DateTime::now(), "token": "tok", "siteKey": "site-key-1", "storedAtTimestamp": stored_at() };
+        central.database.save_captchas(&sessions(vec![record])).await.expect("saves");
+        let found: Vec<Document> = central.find(StoredKind::Session, doc! { "sessionId": "session-token" }).await;
+        assert_eq!(found[0].get_str("siteKey").ok(), Some("site-key-1"));
+        assert!(!found[0].contains_key("token"));
+        central.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn save_captchas_leaves_a_stored_at_timestamp_already_on_central_untouched() {
+        let central: Central = Central::new("stored-at-kept").await;
+        let executor: DriverExecutor = DriverExecutor::new(central.mongo.database().await.expect("open"));
+        executor
+            .run(Operation::Insert {
+                collection: StoredKind::Pow.collection().to_string(),
+                documents: vec![doc! { "challenge": "pow-already-stamped", "storedAtTimestamp": stored_at() }],
+            })
+            .await
+            .expect("inserts");
+        let mut record: Document = stamped("challenge", "pow-already-stamped");
+        record.insert("storedAtTimestamp", DateTime::now());
+        let batch: CaptchaBatch = CaptchaBatch { pow: vec![record], ..CaptchaBatch::default() };
+        central.database.save_captchas(&batch).await.expect("saves");
+        let found: Vec<Document> = central.find(StoredKind::Pow, doc! { "challenge": "pow-already-stamped" }).await;
+        assert_eq!(found[0].get_datetime("storedAtTimestamp").ok(), Some(&stored_at()));
+        assert_eq!(found[0].get_str("userAccount").ok(), Some("user1"));
+        central.finish().await;
+    }
+
+    /// interactiveCentralOrdering.integration.test.ts.
+    fn at(text: &str) -> DateTime {
+        DateTime::parse_rfc3339_str(text).expect("a date")
+    }
+
+    fn icon_order(challenge: &str, extra: Document) -> Document {
+        with(
+            doc! {
+                "challenge": challenge,
+                "userAccount": "u1",
+                "dappAccount": "dapp-A",
+                "requestedAtTimestamp": at("2026-11-09T02:18:40Z"),
+                "lastUpdatedTimestamp": at("2026-11-09T02:18:41Z"),
+                "ipAddress": ip(3_405_803_783),
+                "headers": { "host": "example.com" },
+                "ja4": "j",
+                "result": { "status": "Pending" },
+                "userSubmitted": false,
+                "serverChecked": false,
+                "tolerance": 0.75,
+                "targets": [{ "x": 10, "y": 20, "size": 30, "kind": "star" }],
+                "providerSignature": "sig",
+            },
+            extra,
+        )
+    }
+
+    async fn stream_and_land(central: &Central, record: Document) {
+        let landed: Arc<Mutex<Option<DateTime>>> = Arc::new(Mutex::new(None));
+        let mark = landed.clone();
+        let mark_stored: MarkStored = Box::new(move |stamp: DateTime| {
+            *mark.lock().expect("lock") = Some(stamp);
+            Box::pin(async { Ok(()) })
+        });
+        central.streamer.stream_record(StoredKind::IconOrder, record, Some(mark_stored));
+        central.streamer.idle().await;
+        assert!(landed.lock().expect("lock").is_some(), "the snapshot landed");
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn keeps_the_graded_result_when_an_older_snapshot_lands_after_it() {
+        let central: Central = Central::new("ordering-stale").await;
+        let challenge: &str = "1___u1___dapp-A___stale-stream";
+        let graded: Document = icon_order(
+            challenge,
+            doc! { "lastUpdatedTimestamp": at("2026-11-09T02:18:55Z"), "userSubmitted": true, "result": { "status": "Approved" }, "coords": [[[1, 2]]] },
+        );
+        stream_and_land(&central, graded).await;
+        stream_and_land(&central, icon_order(challenge, doc! { "lastUpdatedTimestamp": at("2026-11-09T02:18:54Z"), "userSubmitted": true })).await;
+        let stored: Vec<Document> = central.find(StoredKind::IconOrder, doc! { "challenge": challenge }).await;
+        assert_eq!(stored[0].get_document("result").and_then(|result| result.get_str("status")).ok(), Some("Approved"));
+        assert_eq!(stored[0].get("coords"), Some(&Bson::from(vec![Bson::from(vec![Bson::from(vec![Bson::Int32(1), Bson::Int32(2)])])])));
+        central.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn applies_a_newer_snapshot_over_an_older_one() {
+        let central: Central = Central::new("ordering-newer").await;
+        let challenge: &str = "1___u1___dapp-A___newer-stream";
+        stream_and_land(&central, icon_order(challenge, Document::new())).await;
+        stream_and_land(
+            &central,
+            icon_order(challenge, doc! { "lastUpdatedTimestamp": at("2026-11-09T02:18:55Z"), "userSubmitted": true, "result": { "status": "Approved" } }),
+        )
+        .await;
+        let stored: Vec<Document> = central.find(StoredKind::IconOrder, doc! { "challenge": challenge }).await;
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].get_document("result").and_then(|result| result.get_str("status")).ok(), Some("Approved"));
+        central.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn the_sweeps_batch_write_does_not_replace_a_newer_central_copy() {
+        let central: Central = Central::new("ordering-sweep").await;
+        let challenge: &str = "1___u1___dapp-A___stale-sweep";
+        stream_and_land(&central, icon_order(challenge, doc! { "lastUpdatedTimestamp": at("2026-11-09T02:18:55Z"), "result": { "status": "Approved" } }))
+            .await;
+        let batch: CaptchaBatch = CaptchaBatch { icon_order: vec![icon_order(challenge, Document::new())], ..CaptchaBatch::default() };
+        central.database.save_captchas(&batch).await.expect("saves");
+        let stored: Vec<Document> = central.find(StoredKind::IconOrder, doc! { "challenge": challenge }).await;
+        assert_eq!(stored[0].get_document("result").and_then(|result| result.get_str("status")).ok(), Some("Approved"));
+        central.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn clears_pending_stage_once_the_snapshot_of_an_update_has_landed() {
+        let central: Central = Central::new("ordering-update").await;
+        let live: Live = Live::new("ordering-update").await;
+        live.db.set_central_db_streamer(central.streamer.clone());
+        let challenge: &str = "1___u1___dapp-A___update-stored";
+        let now: i64 = DateTime::now().timestamp_millis();
+        live.create(
+            &ICON_ORDER_CAPTCHA_RECORD,
+            collections::ICON_ORDER_CAPTCHA,
+            icon_order(
+                challenge,
+                doc! { "requestedAtTimestamp": DateTime::from_millis(now - 1000), "lastUpdatedTimestamp": DateTime::from_millis(now - 500), "pendingStage": true },
+            ),
+        )
+        .await;
+        live.db
+            .update_interactive_captcha_record(Interactive::IconOrder, challenge, &doc! { "clicks": [{ "x": 10, "y": 20 }] })
+            .await
+            .expect("updates");
+        central.streamer.idle().await;
+        let local: Vec<Document> = live.db.find(Operation::find(collections::ICON_ORDER_CAPTCHA, doc! { "challenge": challenge })).await.expect("reads");
+        assert!(!local[0].contains_key("pendingStage"));
+        let stored: Vec<Document> = central.find(StoredKind::IconOrder, doc! { "challenge": challenge }).await;
+        assert_eq!(stored[0].get_array("clicks").ok(), Some(&vec![Bson::Document(doc! { "x": 10, "y": 20 })]));
+        live.finish().await;
+        central.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn only_sweeps_pending_records_inserted_inside_the_window_and_marks_them_stored() {
+        let live: Live = Live::new("ordering-window").await;
+        let (recent, old): (&str, &str) = ("1___u1___dapp-A___sweep-recent", "1___u1___dapp-A___sweep-old");
+        let now: DateTime = DateTime::now();
+        let seconds = |millis: i64| u32::try_from(millis / 1000).expect("a time after 1970");
+        let mut old_id: [u8; 12] = [0; 12];
+        old_id[..4].copy_from_slice(&seconds(now.timestamp_millis() - 72 * 3_600_000).to_be_bytes());
+        live.create(
+            &ICON_ORDER_CAPTCHA_RECORD,
+            collections::ICON_ORDER_CAPTCHA,
+            icon_order(old, doc! { "lastUpdatedTimestamp": now, "_id": bson::oid::ObjectId::from_bytes(old_id), "pendingStage": true }),
+        )
+        .await;
+        live.create(&ICON_ORDER_CAPTCHA_RECORD, collections::ICON_ORDER_CAPTCHA, icon_order(recent, doc! { "lastUpdatedTimestamp": now, "pendingStage": true }))
+            .await;
+        let since: DateTime = DateTime::from_millis(now.timestamp_millis() - 48 * 3_600_000);
+        let swept: Vec<Document> =
+            live.db.get_unstored_interactive_captcha_records(Interactive::IconOrder, Some(1000.0), None, Some(since)).await.expect("sweeps");
+        let challenges: Vec<&str> = swept.iter().filter_map(|record| record.get_str("challenge").ok()).collect();
+        assert!(challenges.contains(&recent));
+        assert!(!challenges.contains(&old));
+        live.db
+            .mark_interactive_captcha_records_stored(Interactive::IconOrder, &[recent.to_string()], Some(DateTime::from_millis(now.timestamp_millis() + 1000)))
+            .await
+            .expect("marks");
+        let after: Vec<Document> = live.db.find(Operation::find(collections::ICON_ORDER_CAPTCHA, doc! { "challenge": recent })).await.expect("reads");
+        assert!(!after[0].contains_key("pendingStage"));
+        live.finish().await;
+    }
+
+    /// puzzleRenderStreaming.integration.test.ts.
+    fn render() -> Document {
+        doc! {
+            "pieceSize": 60,
+            "geometry": { "width": 300, "height": 200, "notchSize": 44 },
+            "settings": { "decoyCount": 5, "decoyEdgeDarkness": 0.5, "decoyBodyBrightness": 0.5, "holeDarken": 0.5, "decoyHoleDarken": 0.5 },
+            "backgroundSeed": "00112233445566778899aabbccddeeff",
+            "renderSeed": "ffeeddccbbaa99887766554433221100",
+        }
+    }
+
+    fn render_puzzle(challenge: &str) -> Document {
+        doc! {
+            "challenge": challenge,
+            "userAccount": "u1",
+            "dappAccount": "dapp-A",
+            "requestedAtTimestamp": DateTime::now(),
+            "ipAddress": ip(1),
+            "headers": { "host": "example.com" },
+            "ja4": "j",
+            "result": { "status": "Pending" },
+            "userSubmitted": false,
+            "serverChecked": false,
+            "targetX": 200,
+            "targetY": 100,
+            "originX": 30,
+            "originY": 100,
+            "tolerance": 10,
+            "providerSignature": "sig",
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn streams_render_when_it_is_patched_on_but_no_ordinary_read_returns_it() {
+        let central: Central = Central::new("puzzle-render").await;
+        let live: Live = Live::new("puzzle-render").await;
+        live.db.set_central_db_streamer(central.streamer.clone());
+        let challenge: &str = "1___u1___dapp-A___puzzle-render";
+        live.create(&PUZZLE_CAPTCHA_RECORD, collections::PUZZLE_CAPTCHA, render_puzzle(challenge)).await;
+        live.db.update_interactive_captcha_record(Interactive::Puzzle, challenge, &doc! { "render": render() }).await.expect("updates");
+        central.streamer.idle().await;
+        let stored: Vec<Document> = central.find(StoredKind::Puzzle, doc! { "challenge": challenge }).await;
+        assert_eq!(stored[0].get_document("render").ok(), Some(&render()));
+        let read: Document = live.db.find(live.db.interactive_read(Interactive::Puzzle, challenge)).await.expect("reads").remove(0);
+        assert_eq!(read.get("targetX").and_then(prosopo_types_database::number::as_js_number), Some(200.0));
+        assert!(!read.contains_key("render"));
+        live.finish().await;
+        central.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn stores_the_submitted_drop_position_locally_and_streams_it_to_the_central_copy() {
+        let central: Central = Central::new("puzzle-drop").await;
+        let live: Live = Live::new("puzzle-drop").await;
+        live.db.set_central_db_streamer(central.streamer.clone());
+        let challenge: &str = "1___u1___dapp-A___puzzle-drop";
+        live.create(&PUZZLE_CAPTCHA_RECORD, collections::PUZZLE_CAPTCHA, render_puzzle(challenge)).await;
+        live.db
+            .update_interactive_captcha_record(Interactive::Puzzle, challenge, &doc! { "finalX": 203, "finalY": 104, "distanceFromTarget": 5 })
+            .await
+            .expect("updates");
+        central.streamer.idle().await;
+        let local: Document = live.db.find(Operation::find(collections::PUZZLE_CAPTCHA, doc! { "challenge": challenge })).await.expect("reads").remove(0);
+        let stored: Document = central.find(StoredKind::Puzzle, doc! { "challenge": challenge }).await.remove(0);
+        for document in [&local, &stored] {
+            for (key, value) in [("finalX", 203.0), ("finalY", 104.0), ("distanceFromTarget", 5.0)] {
+                assert_eq!(document.get(key).and_then(prosopo_types_database::number::as_js_number), Some(value), "{key}");
+            }
+        }
+        live.finish().await;
+        central.finish().await;
+    }
 }
 
 /// getUpdatedClients.integration.test.ts.
@@ -1682,6 +2037,18 @@ mod updated_clients {
                 .run(Operation::Insert {
                     collection: ACCOUNTS.to_string(),
                     documents: vec![document],
+                })
+                .await
+                .expect("inserts");
+        }
+
+        /// An account written as it is, as the TS's `collection.insertOne` writes it.
+        async fn insert_raw(&self, input: Document) {
+            let executor: DriverExecutor = DriverExecutor::new(self.mongo.database().await.expect("open"));
+            executor
+                .run(Operation::Insert {
+                    collection: ACCOUNTS.to_string(),
+                    documents: vec![input],
                 })
                 .await
                 .expect("inserts");
@@ -1761,6 +2128,109 @@ mod updated_clients {
         portal.finish().await;
     }
 
+    fn accounts_of(records: &[ClientRecord]) -> Vec<&str> {
+        records.iter().filter_map(|record| record.account.as_deref()).collect()
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn carries_an_unstamped_site_whose_accounts_other_sites_are_older_than_the_cutoff() {
+        let portal: Portal = Portal::new("unstamped").await;
+        let mut unstamped: Document = site("c", "unstampedKey", "c.example.com", 0);
+        unstamped.remove("updatedAt");
+        portal
+            .insert_raw(account(
+                "unstamped@example.com",
+                "free",
+                "active",
+                vec![site("a", "stampedKeyA", "a.example.com", 500), site("b", "stampedKeyB", "b.example.com", 100), unstamped],
+            ))
+            .await;
+        let records: Vec<ClientRecord> = portal.clients.get_updated_clients(1000.0).await.expect("reads");
+        assert_eq!(accounts_of(&records), vec!["unstampedKey"]);
+        portal.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn puts_the_accounts_market_countries_into_the_sites_traffic_filter() {
+        let portal: Portal = Portal::new("market").await;
+        let mut market: Document = site("m", "marketKey", "m.example.com", 900);
+        market.insert(
+            "settings",
+            doc! {
+                "domains": ["m.example.com"],
+                "trafficFilter": { "proxy": { "action": "block", "exceptions": [{ "inMarket": true, "action": "challenge" }] } },
+            },
+        );
+        let mut owner: Document = account("market@example.com", "professional", "active", vec![market]);
+        owner.insert("marketCountries", vec!["GB", "IE"]);
+        portal.insert_raw(owner).await;
+        let records: Vec<ClientRecord> = portal.clients.get_updated_clients(100.0).await.expect("reads");
+        let traffic_filter: &Document = records[0].settings.as_ref().expect("settings").get_document("trafficFilter").expect("a traffic filter");
+        assert_eq!(traffic_filter.get_array("marketCountries").ok(), Some(&vec![Bson::from("GB"), Bson::from("IE")]));
+        assert_eq!(
+            traffic_filter.get_document("proxy").and_then(|proxy| proxy.get_array("exceptions")).ok(),
+            Some(&vec![Bson::Document(doc! { "inMarket": true, "action": "challenge" })])
+        );
+        portal.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn skips_a_disabled_account_even_when_its_site_is_inside_the_window() {
+        let portal: Portal = Portal::new("disabled").await;
+        let mut banned: Document = account("banned@example.com", "free", "active", vec![site("b", "bannedKey", "b.example.com", 900)]);
+        banned.insert("accountDisabled", true);
+        portal.account(banned).await;
+        assert!(portal.clients.get_updated_clients(100.0).await.expect("reads").is_empty());
+        portal.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn skips_an_inactive_site_on_a_live_account() {
+        let portal: Portal = Portal::new("inactive-site").await;
+        let mut gone: Document = site("gone", "deletedKey", "gone.example.com", 900);
+        gone.insert("active", false);
+        portal.account(account("deleted-site@example.com", "free", "active", vec![gone, site("live", "liveKey", "live.example.com", 900)])).await;
+        let records: Vec<ClientRecord> = portal.clients.get_updated_clients(100.0).await.expect("reads");
+        assert_eq!(accounts_of(&records), vec!["liveKey"]);
+        portal.finish().await;
+    }
+
+    fn bare_site(name: &str, site_key: &str, active: bool) -> Document {
+        doc! { "name": name, "siteKey": site_key, "active": active, "updatedAt": 1 }
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn revoked_site_keys_are_every_site_of_a_disabled_account_and_inactive_sites_of_live_ones() {
+        let portal: Portal = Portal::new("revoked").await;
+        let mut banned: Document = account("banned@example.com", "free", "active", vec![bare_site("a", "bannedA", true), bare_site("b", "bannedB", true)]);
+        banned.insert("accountDisabled", true);
+        let mut live: Document = account("live@example.com", "free", "active", vec![bare_site("c", "deletedC", false), bare_site("d", "liveD", true)]);
+        live.insert("accountDisabled", false);
+        for owner in [banned, live, account("untouched@example.com", "free", "active", vec![bare_site("e", "liveE", true)])] {
+            portal.account(owner).await;
+        }
+        let mut revoked: Vec<String> = portal.clients.get_revoked_site_keys().await.expect("reads");
+        revoked.sort();
+        assert_eq!(revoked, vec!["bannedA", "bannedB", "deletedC"]);
+        portal.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn revoked_site_keys_can_be_read_after_the_updated_clients() {
+        let portal: Portal = Portal::new("revoked-after").await;
+        let mut banned: Document = account("banned-late@example.com", "free", "active", vec![site("x", "bannedLate", "x.example.com", 900)]);
+        banned.insert("accountDisabled", true);
+        portal.account(banned).await;
+        assert!(portal.clients.get_updated_clients(100.0).await.expect("reads").is_empty());
+        assert_eq!(portal.clients.get_revoked_site_keys().await.expect("reads"), vec!["bannedLate"]);
+        portal.finish().await;
+    }
 }
 
 mod central_indexes {
@@ -1797,5 +2267,334 @@ mod central_indexes {
         central.close().await;
         mongo.database().await.expect("open").drop().await.expect("drops");
         mongo.close().await;
+    }
+}
+
+/// scheduledTaskLease.integration.test.ts.
+mod scheduled_task_lease {
+    use super::*;
+    use prosopo_types::client::ScheduledTaskNames;
+
+    const TASK: ScheduledTaskNames = ScheduledTaskNames::StoreCommitmentsExternal;
+    const TTL_MS: f64 = 60_000.0;
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn lets_exactly_one_of_many_simultaneous_callers_take_the_lease() {
+        let live: Live = Live::new("lease-race").await;
+        let handles: Vec<tokio::task::JoinHandle<(String, bool)>> = (0..20)
+            .map(|index| {
+                let db: Arc<ProviderDatabase> = live.db.clone();
+                tokio::spawn(async move {
+                    let holder: String = format!("container-{index}");
+                    let won: bool = db.acquire_scheduled_task_lease(TASK, &holder, TTL_MS).await.expect("acquires");
+                    (holder, won)
+                })
+            })
+            .collect();
+        let mut winners: Vec<String> = Vec::new();
+        for handle in handles {
+            let (holder, won) = handle.await.expect("joins");
+            if won {
+                winners.push(holder);
+            }
+        }
+        assert_eq!(winners.len(), 1);
+        let stored: Vec<Document> =
+            live.db.find(Operation::find(collections::SCHEDULER_LEASE, doc! { "_id": TASK.as_str() })).await.expect("reads");
+        assert_eq!(stored[0].get_str("holder").ok(), Some(winners[0].as_str()));
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn lets_the_holder_renew_and_refuses_everyone_else_until_it_expires_or_is_released() {
+        let live: Live = Live::new("lease-renew").await;
+        let db: &ProviderDatabase = &live.db;
+        assert!(db.acquire_scheduled_task_lease(TASK, "a", TTL_MS).await.expect("acquires"));
+        assert!(db.acquire_scheduled_task_lease(TASK, "a", TTL_MS).await.expect("acquires"));
+        assert!(!db.acquire_scheduled_task_lease(TASK, "b", TTL_MS).await.expect("acquires"));
+        db.release_scheduled_task_lease(TASK, "b").await.expect("releases");
+        assert!(!db.acquire_scheduled_task_lease(TASK, "b", TTL_MS).await.expect("acquires"));
+        db.release_scheduled_task_lease(TASK, "a").await.expect("releases");
+        assert!(db.acquire_scheduled_task_lease(TASK, "b", TTL_MS).await.expect("acquires"));
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn hands_an_expired_lease_to_the_next_caller() {
+        let live: Live = Live::new("lease-expired").await;
+        let db: &ProviderDatabase = &live.db;
+        assert!(db.acquire_scheduled_task_lease(TASK, "a", 1.0).await.expect("acquires"));
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        assert!(db.acquire_scheduled_task_lease(TASK, "b", TTL_MS).await.expect("acquires"));
+        assert!(!db.acquire_scheduled_task_lease(TASK, "a", TTL_MS).await.expect("acquires"));
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn keeps_leases_on_different_tasks_independent() {
+        let live: Live = Live::new("lease-tasks").await;
+        assert!(live.db.acquire_scheduled_task_lease(TASK, "a", TTL_MS).await.expect("acquires"));
+        assert!(live.db.acquire_scheduled_task_lease(ScheduledTaskNames::GetClientList, "b", TTL_MS).await.expect("acquires"));
+        live.finish().await;
+    }
+}
+
+/// spamEmailDomains.integration.test.ts.
+mod spam_email_domains {
+    use super::*;
+    use crate::clients::{HandAddedSpamEmailDomainKind, SpamEmailDomainChanges, SpamEmailDomainUpdate, StoredSpamEmailDomain};
+
+    const LIST: &str = "https://lists.example/blocklist.txt";
+
+    fn now() -> DateTime {
+        DateTime::parse_rfc3339_str("2026-11-28T00:00:00Z").expect("a date")
+    }
+
+    fn change(domain: &str, missing_since: Option<DateTime>) -> SpamEmailDomainUpdate {
+        SpamEmailDomainUpdate {
+            domain: domain.to_string(),
+            sources: if missing_since.is_some() { Vec::new() } else { vec![LIST.to_string()] },
+            first_seen_at: now(),
+            missing_since,
+        }
+    }
+
+    fn changes(inserts: Vec<SpamEmailDomainUpdate>, updates: Vec<SpamEmailDomainUpdate>, deletes: &[&str]) -> SpamEmailDomainChanges {
+        SpamEmailDomainChanges { inserts, updates, deletes: deletes.iter().map(|domain| domain.to_string()).collect() }
+    }
+
+    async fn rows(live: &Live) -> Vec<StoredSpamEmailDomain> {
+        let mut rows: Vec<StoredSpamEmailDomain> = live.db.get_all_spam_email_domains().await.expect("reads");
+        rows.sort_by(|a, b| a.domain.cmp(&b.domain));
+        rows
+    }
+
+    async fn insert(live: &Live, documents: Vec<Document>) {
+        live.db
+            .run(Operation::Insert { collection: collections::SPAM_EMAIL_DOMAIN.to_string(), documents })
+            .await
+            .expect("inserts");
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn inserts_updates_and_deletes_in_one_pass() {
+        let live: Live = Live::new("spam-pass").await;
+        let db: &ProviderDatabase = &live.db;
+        db.write_spam_email_domain_changes(&changes(vec![change("a.example", None), change("b.example", None), change("c.example", None)], Vec::new(), &[]))
+            .await
+            .expect("writes");
+        db.write_spam_email_domain_changes(&changes(Vec::new(), vec![change("a.example", Some(now()))], &["b.example"])).await.expect("writes");
+        let rows: Vec<StoredSpamEmailDomain> = rows(&live).await;
+        assert_eq!(rows.iter().map(|row| row.domain.as_str()).collect::<Vec<&str>>(), vec!["a.example", "c.example"]);
+        assert_eq!(rows[0].missing_since, Some(now()));
+        assert_eq!(rows[0].sources, Some(Vec::new()));
+        assert_eq!(rows[1].sources, Some(vec![LIST.to_string()]));
+        assert_eq!(rows[1].missing_since, None);
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn clears_missing_since_when_a_list_carries_the_domain_again() {
+        let live: Live = Live::new("spam-again").await;
+        live.db.write_spam_email_domain_changes(&changes(vec![change("a.example", Some(now()))], Vec::new(), &[])).await.expect("writes");
+        live.db.write_spam_email_domain_changes(&changes(Vec::new(), vec![change("a.example", None)], &[])).await.expect("writes");
+        let rows: Vec<StoredSpamEmailDomain> = rows(&live).await;
+        assert_eq!(rows[0].missing_since, None);
+        assert_eq!(rows[0].sources, Some(vec![LIST.to_string()]));
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn dates_rows_from_before_first_seen_at_existed_by_their_insert_time() {
+        let live: Live = Live::new("spam-old").await;
+        live.create(&prosopo_types_database::provider::SPAM_EMAIL_DOMAIN_RECORD, collections::SPAM_EMAIL_DOMAIN, doc! { "domain": "old.example" }).await;
+        let rows: Vec<StoredSpamEmailDomain> = rows(&live).await;
+        assert!((rows[0].first_seen_at.timestamp_millis() - DateTime::now().timestamp_millis()).abs() < 60_000);
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn never_updates_or_deletes_hand_added_rows() {
+        let live: Live = Live::new("spam-hand").await;
+        insert(&live, vec![doc! { "domain": "manual.example", "manual": true }, doc! { "domain": "allowed.example", "allow": true }]).await;
+        live.db
+            .write_spam_email_domain_changes(&changes(Vec::new(), vec![change("manual.example", Some(now()))], &["manual.example", "allowed.example"]))
+            .await
+            .expect("writes");
+        let rows: Vec<StoredSpamEmailDomain> = rows(&live).await;
+        assert_eq!(rows.iter().map(|row| row.domain.as_str()).collect::<Vec<&str>>(), vec!["allowed.example", "manual.example"]);
+        assert_eq!(rows[1].missing_since, None);
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn writes_more_rows_than_one_batch_holds() {
+        let live: Live = Live::new("spam-batches").await;
+        let domains: Vec<String> = (0..2500).map(|index| format!("d{index}.example")).collect();
+        live.db
+            .write_spam_email_domain_changes(&changes(domains.iter().map(|domain| change(domain, None)).collect(), Vec::new(), &[]))
+            .await
+            .expect("writes");
+        let deletes: Vec<&str> = domains[..2100].iter().map(String::as_str).collect();
+        live.db.write_spam_email_domain_changes(&changes(Vec::new(), Vec::new(), &deletes)).await.expect("writes");
+        assert_eq!(live.db.count_documents(collections::SPAM_EMAIL_DOMAIN, Document::new()).await.expect("counts"), 400);
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn does_not_flag_an_allowlisted_domain_or_its_subdomains() {
+        let live: Live = Live::new("spam-allow").await;
+        insert(&live, vec![doc! { "domain": "spam.example" }, doc! { "domain": "fastmail.example", "allow": true }]).await;
+        assert_eq!(live.db.get_spam_email_domain("spam.example").await.expect("reads").map(|row| row.domain), Some("spam.example".to_string()));
+        assert_eq!(live.db.get_spam_email_domain("fastmail.example").await.expect("reads"), None);
+        assert_eq!(live.db.get_spam_email_domain("mail.fastmail.example").await.expect("reads"), None);
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn hand_adds_a_domain_so_the_sync_never_touches_it() {
+        let live: Live = Live::new("spam-hand-add").await;
+        let db: &ProviderDatabase = &live.db;
+        db.write_spam_email_domain_changes(&changes(vec![change("kept.example", Some(now()))], Vec::new(), &[])).await.expect("writes");
+        db.set_hand_added_spam_email_domain("kept.example", HandAddedSpamEmailDomainKind::Block).await.expect("adds");
+        db.set_hand_added_spam_email_domain("real.example", HandAddedSpamEmailDomainKind::Allow).await.expect("adds");
+        db.write_spam_email_domain_changes(&changes(Vec::new(), vec![change("kept.example", Some(now()))], &["kept.example", "real.example"]))
+            .await
+            .expect("writes");
+        let rows: Vec<StoredSpamEmailDomain> = rows(&live).await;
+        let flags: Vec<(&str, Option<bool>, Option<bool>)> = rows.iter().map(|row| (row.domain.as_str(), row.manual, row.allow)).collect();
+        assert_eq!(flags, vec![("kept.example", Some(true), None), ("real.example", None, Some(true))]);
+        assert_eq!(rows[0].missing_since, None);
+        assert_eq!(db.get_spam_email_domain("kept.example").await.expect("reads").map(|row| row.domain), Some("kept.example".to_string()));
+        assert_eq!(db.get_spam_email_domain("real.example").await.expect("reads"), None);
+        live.finish().await;
+    }
+}
+
+/// clientRecordCache.integration.test.ts, each test with a cache of its own, as the TS clears
+/// the process's before each.
+mod client_record_cache {
+    use super::*;
+    use crate::client_record_cache::ClientRecordCache;
+    use crate::clients::ClientRecord;
+    use bson::Bson;
+    use prosopo_types::client::Tier;
+
+    const ACCOUNT: &str = "site-key";
+
+    fn record(domain: &str) -> ClientRecord {
+        ClientRecord { account: Some(ACCOUNT.to_string()), settings: Some(doc! { "domains": [domain] }), tier: Tier::Professional }
+    }
+
+    async fn cached(name: &str) -> (Live, Arc<ClientRecordCache>) {
+        let cache: Arc<ClientRecordCache> = Arc::new(ClientRecordCache::default());
+        let live: Live = Live::new(name).await;
+        let db: ProviderDatabase =
+            ProviderDatabase::with_mongo(live.mongo.clone(), None, Arc::new(SystemSource), get_logger(LogLevel::Error, "test")).with_client_record_cache(cache.clone());
+        (Live { mongo: live.mongo, db: Arc::new(db) }, cache)
+    }
+
+    async fn domains(db: &ProviderDatabase) -> Option<Vec<String>> {
+        let found: ClientRecord = db.get_client_record(ACCOUNT).await.expect("reads")?;
+        let settings: Document = found.settings.expect("settings");
+        Some(settings.get_array("domains").expect("domains").iter().filter_map(Bson::as_str).map(str::to_string).collect())
+    }
+
+    async fn write_behind_the_cache(live: &Live, domain: &str) {
+        let statement = crate::operation::UpdateStatement::one(doc! { "account": ACCOUNT }, doc! { "$set": { "settings.domains": [domain] } });
+        live.db.run(Operation::update(collections::CLIENT, vec![statement])).await.expect("updates");
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn serves_a_repeat_read_without_going_back_to_mongo() {
+        let (live, _cache) = cached("cache-repeat").await;
+        live.db.update_client_records(&[record("first.example")]).await.expect("updates");
+        live.db.get_client_record(ACCOUNT).await.expect("reads");
+        write_behind_the_cache(&live, "second.example").await;
+        assert_eq!(domains(&live.db).await, Some(vec!["first.example".to_string()]));
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn sees_a_write_made_through_update_client_records_straight_away() {
+        let (live, _cache) = cached("cache-write").await;
+        live.db.update_client_records(&[record("first.example")]).await.expect("updates");
+        live.db.get_client_record(ACCOUNT).await.expect("reads");
+        live.db.update_client_records(&[record("second.example")]).await.expect("updates");
+        assert_eq!(domains(&live.db).await, Some(vec!["second.example".to_string()]));
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn sees_a_write_made_through_another_database_instance() {
+        let (live, cache) = cached("cache-other").await;
+        let other: ProviderDatabase =
+            ProviderDatabase::with_mongo(live.mongo.clone(), None, Arc::new(SystemSource), get_logger(LogLevel::Error, "test")).with_client_record_cache(cache);
+        live.db.update_client_records(&[record("first.example")]).await.expect("updates");
+        live.db.get_client_record(ACCOUNT).await.expect("reads");
+        other.update_client_records(&[record("second.example")]).await.expect("updates");
+        assert_eq!(domains(&live.db).await, Some(vec!["second.example".to_string()]));
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn stops_returning_a_removed_site() {
+        let (live, _cache) = cached("cache-removed").await;
+        live.db.update_client_records(&[record("first.example")]).await.expect("updates");
+        live.db.get_client_record(ACCOUNT).await.expect("reads");
+        live.db.remove_client_records(&[ACCOUNT.to_string()]).await.expect("removes");
+        assert_eq!(live.db.get_client_record(ACCOUNT).await.expect("reads"), None);
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn keeps_the_cache_when_none_of_the_removed_sites_were_stored() {
+        let (live, _cache) = cached("cache-kept").await;
+        live.db.update_client_records(&[record("first.example")]).await.expect("updates");
+        live.db.get_client_record(ACCOUNT).await.expect("reads");
+        write_behind_the_cache(&live, "second.example").await;
+        live.db.remove_client_records(&["never-registered".to_string()]).await.expect("removes");
+        assert_eq!(domains(&live.db).await, Some(vec!["first.example".to_string()]));
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn does_not_remember_that_a_site_was_missing() {
+        let (live, _cache) = cached("cache-missing").await;
+        assert_eq!(live.db.get_client_record(ACCOUNT).await.expect("reads"), None);
+        live.create(&prosopo_types_database::provider::CLIENT_RECORD, collections::CLIENT, doc! { "account": ACCOUNT, "tier": "professional", "settings": { "domains": ["first.example"] } })
+            .await;
+        assert_eq!(domains(&live.db).await, Some(vec!["first.example".to_string()]));
+        live.finish().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn hands_each_caller_its_own_copy() {
+        let (live, _cache) = cached("cache-copy").await;
+        live.db.update_client_records(&[record("first.example")]).await.expect("updates");
+        let mut first: ClientRecord = live.db.get_client_record(ACCOUNT).await.expect("reads").expect("a record");
+        if let Some(settings) = first.settings.as_mut() {
+            settings.insert("domains", vec!["first.example", "edited.example"]);
+        }
+        assert_eq!(domains(&live.db).await, Some(vec!["first.example".to_string()]));
+        live.finish().await;
     }
 }

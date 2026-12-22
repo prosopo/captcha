@@ -98,7 +98,7 @@ const toJson = (value: unknown): Json => JSON.parse(EJSON.stringify(value, { rel
 const RELEVANT: Record<string, string[]> = {
 	find: ["find", "filter", "projection", "sort", "limit", "hint", "skip"],
 	aggregate: ["aggregate", "pipeline"],
-	update: ["update", "updates"],
+	update: ["update", "updates", "ordered"],
 	insert: ["insert", "documents"],
 	delete: ["delete", "deletes"],
 	findAndModify: ["findAndModify", "query", "update", "new", "upsert", "fields", "remove"],
@@ -106,6 +106,7 @@ const RELEVANT: Record<string, string[]> = {
 	getMore: ["getMore", "collection"],
 	dropIndexes: ["dropIndexes", "index"],
 	createIndexes: ["createIndexes", "indexes"],
+	listIndexes: ["listIndexes"],
 };
 
 type Command = { central?: true; client?: true; name: string; hex: string; json: Json; reply?: { hex: string; json: Json } };
@@ -164,9 +165,20 @@ let collectionNames: Record<string, string> = {};
 const toRecordable = (value: unknown): unknown => {
 	if (typeof value === "bigint") return { $bigint: value.toString() };
 	if (value === undefined) return { $undefined: true };
+	if (value instanceof Uint8Array) return new BSON.Binary(value, 0);
 	if (Array.isArray(value)) return value.map(toRecordable);
 	if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
 		return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, toRecordable(inner)]));
+	}
+	return value;
+};
+
+// A `Uint8Array` in a result (a module's bytes) as the BSON binary it was read from.
+const withBinaries = (value: unknown): unknown => {
+	if (value instanceof Uint8Array) return new BSON.Binary(value, 0);
+	if (Array.isArray(value)) return value.map(withBinaries);
+	if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
+		return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, withBinaries(inner)]));
 	}
 	return value;
 };
@@ -185,12 +197,13 @@ type Scenario = {
 const scenarios: Scenario[] = [];
 
 const describeError = (error: unknown): Json => {
-	const e = error as { name?: string; message?: string; translationKey?: string; context?: { error?: { message?: string } } };
+	const e = error as { name?: string; message?: string; code?: unknown; errorSite?: string; cause?: { message?: string } };
 	return {
 		name: e?.name ?? null,
 		message: e?.message ?? String(error),
-		translationKey: e?.translationKey ?? null,
-		cause: e?.context?.error?.message ?? null,
+		code: typeof e?.code === "string" ? e.code : null,
+		errorSite: e?.errorSite ?? null,
+		cause: e?.cause?.message ?? null,
 	};
 };
 
@@ -205,7 +218,7 @@ const recordOn = async (target: object, settleMs: number, group: string, name: s
 	try {
 		result = await (target as Record<string, (...a: unknown[]) => Promise<unknown>>)[method](...args);
 		const plain: unknown = result instanceof mongoose.Document ? result.toObject() : result;
-		scenario.result = toJson(plain === undefined ? null : plain);
+		scenario.result = toJson(plain === undefined ? null : withBinaries(plain));
 	} catch (error) {
 		scenario.error = describeError(error);
 	}
@@ -259,8 +272,24 @@ await record("indexes", "load the tables", "autoIndexed", []);
 collectionNames = Object.fromEntries(
 	Object.entries(db.getTables()).map(([table, model]) => [table, (model as mongoose.Model<unknown>).collection.name]),
 );
-// ensureIndexes drops them all and creates them again.
-await record("indexes", "ensure indexes", "ensureIndexes", []);
+// ensureIndexes reconciles each collection's indexes with its schema: nothing to do when they
+// match, and here a TTL changed, an index renamed, one with a changed key, an undeclared one and a
+// leftover bridge are put right.
+await record("indexes", "ensure indexes that already match", "ensureIndexes", []);
+(scenarios[scenarios.length - 1] as Scenario & { unordered?: boolean }).unordered = true;
+await setup("indexes", "indexes that drifted", async () => {
+	const tables = db.getTables();
+	await tables.session.collection.dropIndex("storedAtTimestamp_1");
+	await tables.session.collection.createIndex({ storedAtTimestamp: 1 }, { name: "storedAtTimestamp_1", expireAfterSeconds: 60 });
+	await tables.powcaptcha.collection.createIndex({ challenge: 1, dappAccount: 1 }, { name: "challenge_1_dappAccount_1" });
+	await tables.client.collection.dropIndex("account_1");
+	await tables.client.collection.createIndex({ account: 1 }, { name: "accountIndex" });
+	await tables.decisionMachine.collection.dropIndex("updatedAt_-1");
+	await tables.decisionMachine.collection.createIndex({ updatedAt: 1 }, { name: "updatedAt_-1" });
+	await tables.dataset.collection.createIndex({ datasetId: 1, __reconcileBridge: 1 }, { name: "datasetId_1_reconcile_bridge" });
+});
+(db as unknown as { indexesEnsured: boolean }).indexesEnsured = false;
+await record("indexes", "ensure indexes that drifted", "ensureIndexes", []);
 (scenarios[scenarios.length - 1] as Scenario & { unordered?: boolean }).unordered = true;
 
 // Group 1: datasets, captchas and solutions.
@@ -321,69 +350,129 @@ const ipInfoError = { isValid: false, error: "lookup failed", ip: "10.0.0.1" };
 const components = (n: number) => ({ requestedAtTimestamp: 1_700_000_000_000 + n, userAccount: `user${n}`, dappAccount: "dapp" });
 const challenge = (n: number): string => `${1_700_000_000_000 + n}___user${n}___dapp___nonce${n}`;
 const result = (status: string, reason?: string) => (reason ? { status, reason } : { status });
-await record("challenges", "store a PoW record", "storePowCaptchaRecord", [challenge(1), components(1), 4, "0xprovidersig", ip4, headers, "t13d1516h2_8daaf6152771_02713d6af862", "session-1", false, false, undefined, ipInfo]);
-await record("challenges", "store a PoW record with every flag", "storePowCaptchaRecord", [challenge(2), components(2), 8.5, "0xsig2", ip6, {}, "ja4", undefined, true, true, "0xusersig", ipInfoError]);
-await record("challenges", "store a PoW record without extras", "storePowCaptchaRecord", [challenge(3), components(3), 1, "0xsig3", ip4, headers, "ja4"]);
-await record("challenges", "store a PoW record twice", "storePowCaptchaRecord", [challenge(3), components(3), 1, "0xsig3", ip4, headers, "ja4"]);
+const fingerprintSummary = {
+	root: "0xroot",
+	groupHash: "0xgroup",
+	bucketId: "9f1c3a0e7b2d4c6a",
+	colorDepth: 24,
+	hardwareConcurrency: 8,
+	disclosed: { timezone: "Europe/London", languages: '[["en-GB"]]', architecture: 127, cookiesEnabled: true },
+};
+const powArgs = (n: number, difficulty: number, providerSignature: string, ipAddress: unknown, hdrs: unknown, ja4: string, extra: Record<string, unknown> = {}) => ({
+	challenge: challenge(n),
+	components: components(n),
+	difficulty,
+	providerSignature,
+	ipAddress,
+	headers: hdrs,
+	ja4,
+	...extra,
+});
+await record("challenges", "store a PoW record", "storePowCaptchaRecord", [powArgs(1, 4, "0xprovidersig", ip4, headers, "t13d1516h2_8daaf6152771_02713d6af862", { sessionId: "session-1", serverChecked: false, userSubmitted: false, ipInfo })]);
+await record("challenges", "store a PoW record with every flag", "storePowCaptchaRecord", [powArgs(2, 8.5, "0xsig2", ip6, {}, "ja4", { serverChecked: true, userSubmitted: true, userSignature: "0xusersig", ipInfo: ipInfoError, fingerprintSummary })]);
+await record("challenges", "store a PoW record without extras", "storePowCaptchaRecord", [powArgs(3, 1, "0xsig3", ip4, headers, "ja4")]);
+await record("challenges", "store a PoW record twice", "storePowCaptchaRecord", [powArgs(3, 1, "0xsig3", ip4, headers, "ja4")]);
 await record("challenges", "a PoW record", "getPowCaptchaRecordByChallenge", [challenge(1)]);
 await record("challenges", "a missing PoW record", "getPowCaptchaRecordByChallenge", ["missing"]);
-await record("challenges", "approve a PoW record with unsafe coordinates", "updatePowCaptchaRecordResult", [challenge(1), result("Approved"), true, true, "0xusersig", [[[1, 2], [3.5, 4]]]]);
-await record("challenges", "approve a PoW record", "updatePowCaptchaRecordResult", [challenge(1), result("Approved"), true, true, "0xusersig", [[[1, 2], [3, 4]]]]);
-await record("challenges", "disapprove a PoW record", "updatePowCaptchaRecordResult", [challenge(2), result("Disapproved", "CAPTCHA.INVALID_TIMESTAMP"), false, true]);
-await record("challenges", "update a missing PoW record", "updatePowCaptchaRecordResult", ["missing", result("Approved"), false, false]);
+await record("challenges", "approve a PoW record with unsafe coordinates", "updatePowCaptchaRecordResult", [{ challenge: challenge(1), result: result("Approved"), serverChecked: true, userSubmitted: true, userSignature: "0xusersig", coords: [[[1, 2], [3.5, 4]]] }]);
+await record("challenges", "approve a PoW record", "updatePowCaptchaRecordResult", [{ challenge: challenge(1), result: result("Approved"), serverChecked: true, userSubmitted: true, userSignature: "0xusersig", coords: [[[1, 2], [3, 4]]] }]);
+await record("challenges", "disapprove a PoW record", "updatePowCaptchaRecordResult", [{ challenge: challenge(2), result: result("Disapproved", "CAPTCHA.INVALID_TIMESTAMP"), userSubmitted: true }]);
+await record("challenges", "update a missing PoW record", "updatePowCaptchaRecordResult", [{ challenge: "missing", result: result("Approved"), serverChecked: false, userSubmitted: false }]);
 // A wrong solution still blocks a PoW, unlike the other types.
-await record("challenges", "disapprove a PoW record as a wrong solution", "updatePowCaptchaRecordResult", [challenge(3), result("Disapproved", "CAPTCHA.INVALID_SOLUTION"), false, true]);
+await record("challenges", "disapprove a PoW record as a wrong solution", "updatePowCaptchaRecordResult", [{ challenge: challenge(3), result: result("Disapproved", "CAPTCHA.INVALID_SOLUTION"), serverChecked: false, userSubmitted: true }]);
 await record("challenges", "a PoW record after its result", "getPowCaptchaRecordByChallenge", [challenge(1)]);
 await record("challenges", "patch a PoW record", "updatePowCaptchaRecord", [challenge(3), { serverChecked: true, ipInfo, coords: [[[5, 6]]] }]);
 await record("challenges", "unstored PoW records", "getUnstoredDappUserPoWCommitments", []);
-await record("challenges", "unstored PoW records, a page", "getUnstoredDappUserPoWCommitments", [1]);
-await record("challenges", "unstored PoW records after an id", "getUnstoredDappUserPoWCommitments", [10, new mongoose.Types.ObjectId("000000000000000000000000")]);
+await record("challenges", "unstored PoW records, a page", "getUnstoredDappUserPoWCommitments", [{ limit: 1 }]);
+await record("challenges", "unstored PoW records after an id", "getUnstoredDappUserPoWCommitments", [{ limit: 10, afterId: new mongoose.Types.ObjectId("000000000000000000000000") }]);
 await record("challenges", "mark PoW records stored", "markDappUserPoWCommitmentsStored", [[challenge(1), challenge(3)], new Date(1_710_000_060_123)]);
 await record("challenges", "mark PoW records checked", "markDappUserPoWCommitmentsChecked", [[challenge(2), challenge(3)]]);
 await record("challenges", "mark PoW records checked again", "markDappUserPoWCommitmentsChecked", [[challenge(2)]]);
+const iconOrderRender = {
+	geometry: { width: 300, height: 200, iconSize: 32 },
+	settings: { targetCount: 3, decoyCount: 4, strokeWidth: 2, iconOpacity: 0.9, haloOpacity: 0.3, backgroundClutter: 12 },
+	seed: "00112233445566778899aabbccddeeff",
+};
 for (const [kind, store, get, claim, update, patch, check] of [
-	["puzzle", "storePuzzleCaptchaRecord", "getPuzzleCaptchaRecordByChallenge", null, "updatePuzzleCaptchaRecordResult", "updatePuzzleCaptchaRecord", "markPuzzleCaptchaRecordChecked"],
+	["puzzle", "storePuzzleCaptchaRecord", "getPuzzleCaptchaRecordByChallenge", "claimPuzzleCaptchaSubmission", "updatePuzzleCaptchaRecordResult", "updatePuzzleCaptchaRecord", "markPuzzleCaptchaRecordChecked"],
 	["audio", "storeAudioCaptchaRecord", "getAudioCaptchaRecordByChallenge", "claimAudioCaptchaSubmission", "updateAudioCaptchaRecordResult", "updateAudioCaptchaRecord", "markAudioCaptchaRecordChecked"],
 	["iconOrder", "storeIconOrderCaptchaRecord", "getIconOrderCaptchaRecordByChallenge", "claimIconOrderCaptchaSubmission", "updateIconOrderCaptchaRecordResult", "updateIconOrderCaptchaRecord", "markIconOrderCaptchaRecordChecked"],
 ] as const) {
-	const extra = (n: number): unknown[] =>
+	const extra = (n: number, full: boolean): Record<string, unknown> =>
 		kind === "puzzle"
-			? [120.5 + n, 40, 10, 12, 15]
+			? { targetX: 120.5 + n, targetY: 40, originX: 10, originY: 12, tolerance: 15, ...(full && { fingerprintSummary }) }
 			: kind === "audio"
-				? [`${n}4815`]
-				: [[{ x: 10, y: 20.5, size: 32, kind: "star" }, { x: 100, y: 50, size: 28, kind: "moon" }], 0.75];
-	await record(kind, `store a ${kind} record`, store, [challenge(10), components(10), ...extra(10), "0xsig", ip6, headers, "ja4", "session-10", ipInfo]);
-	await record(kind, `store a ${kind} record without extras`, store, [challenge(11), components(11), ...extra(11), "0xsig", ip4, {}, "ja4"]);
+				? { answer: `${n}4815` }
+				: { targets: [{ x: 10, y: 20.5, size: 32, kind: "star" }, { x: 100, y: 50, size: 28, kind: "moon" }], tolerance: 0.75, ...(full && { render: iconOrderRender }) };
+	const storeArgs = (n: number, ipAddress: unknown, hdrs: unknown, rest: Record<string, unknown> = {}, full = false) => ({
+		challenge: challenge(n),
+		components: components(n),
+		providerSignature: "0xsig",
+		ipAddress,
+		headers: hdrs,
+		ja4: "ja4",
+		...rest,
+		...extra(n, full),
+	});
+	await record(kind, `store a ${kind} record`, store, [storeArgs(10, ip6, headers, { sessionId: "session-10", ipInfo }, true)]);
+	await record(kind, `store a ${kind} record without extras`, store, [storeArgs(11, ip4, {})]);
 	await record(kind, `a ${kind} record`, get, [challenge(10)]);
 	await record(kind, `a missing ${kind} record`, get, ["missing"]);
 	if (claim) {
 		await record(kind, `claim a ${kind} submission`, claim, [challenge(10)]);
 		await record(kind, `claim a ${kind} submission again`, claim, [challenge(10)]);
 	}
-	await record(kind, `approve a ${kind} record`, update, [challenge(10), result("Approved"), true, true, "0xusersig", [[[1, 2]]]]);
-	await record(kind, `disapprove a ${kind} record at a given time`, update, [challenge(11), result("Disapproved", "CAPTCHA.INVALID_SOLUTION"), false, true, undefined, undefined, new Date(1_700_000_123_456)]);
-	await record(kind, `update a missing ${kind} record`, update, ["missing", result("Approved"), false, false]);
+	await record(kind, `approve a ${kind} record`, update, [{ challenge: challenge(10), result: result("Approved"), serverChecked: true, userSubmitted: true, userSignature: "0xusersig", coords: [[[1, 2]]] }]);
+	await record(kind, `disapprove a ${kind} record at a given time`, update, [{ challenge: challenge(11), result: result("Disapproved", "CAPTCHA.INVALID_SOLUTION"), serverChecked: false, userSubmitted: true, lastUpdatedTimestamp: new Date(1_700_000_123_456) }]);
+	await record(kind, `update a missing ${kind} record`, update, [{ challenge: "missing", result: result("Approved"), serverChecked: false, userSubmitted: false }]);
 	await record(kind, `patch a ${kind} record`, patch, [challenge(11), { serverChecked: true, userSubmitted: true, result: result("Disapproved") }]);
 	await record(kind, `patch a ${kind} record lightly`, patch, [challenge(10), { ipInfo: ipInfoError }]);
-	await record(kind, `store a ${kind} record to check`, store, [challenge(12), components(12), ...extra(12), "0xsig", ip4, headers, "ja4"]);
+	if (kind === "puzzle") {
+		await record(kind, "patch the drop position onto a puzzle record", patch, [challenge(11), { finalX: 131.5, finalY: 40, distanceFromTarget: 0.5 }]);
+		await record(kind, "claim a failed puzzle for a retry", "claimPuzzleCaptchaRetry", [challenge(11)]);
+		await record(kind, "claim a failed puzzle for a retry again", "claimPuzzleCaptchaRetry", [challenge(11)]);
+		await record(kind, "claim an approved puzzle for a retry", "claimPuzzleCaptchaRetry", [challenge(10)]);
+	}
+	await record(kind, `store a ${kind} record to check`, store, [storeArgs(12, ip4, headers)]);
 	await record(kind, `mark a fresh ${kind} record checked`, check, [challenge(12)]);
 	await record(kind, `mark a ${kind} record checked`, check, [challenge(11)]);
 	await record(kind, `mark a ${kind} record checked again`, check, [challenge(11)]);
 	await record(kind, `a ${kind} record after its updates`, get, [challenge(11)]);
+	const unstored = kind === "puzzle" ? "getUnstoredPuzzleCaptchaRecords" : kind === "audio" ? "getUnstoredAudioCaptchaRecords" : "getUnstoredIconOrderCaptchaRecords";
+	await record(kind, `unstored ${kind} records`, unstored, []);
+	await record(kind, `unstored ${kind} records, a page`, unstored, [{ limit: 1 }]);
+	await record(kind, `unstored ${kind} records after an id`, unstored, [{ limit: 10, afterId: new mongoose.Types.ObjectId("000000000000000000000000") }]);
+	await record(kind, `unstored ${kind} records since a time`, unstored, [{ since: new Date(1_710_000_000_000) }]);
+	await record(kind, `unstored ${kind} records since a later time`, unstored, [{ since: new Date(1_710_000_120_000), limit: 5 }]);
+	await record(kind, `mark ${kind} records stored`, "markInteractiveCaptchaRecordsStored", [kind, [challenge(10), challenge(12)], new Date(1_710_000_060_123)]);
 }
 await setup("challenges", "a verified record with an email", () =>
 	db.getTables().powcaptcha.collection.updateOne({ challenge: challenge(2) }, { $set: { metadata: { email: "a@b.c", emailNormalised: "ab@b.c" } } }),
 );
 await record("challenges", "count by email", "countCommitmentsByNormalisedEmail", ["dapp", "ab@b.c"]);
+await setup("challenges", "an approved verified record with an email", () =>
+	db.getTables().powcaptcha.collection.updateOne({ challenge: challenge(1) }, { $set: { metadata: { email: "a@b.c", emailNormalised: "ab@b.c" } } }),
+);
+await record("challenges", "count by email, an approved record", "countCommitmentsByNormalisedEmail", ["dapp", "ab@b.c"]);
 await record("challenges", "count by an empty email", "countCommitmentsByNormalisedEmail", ["dapp", ""]);
 await record("challenges", "count by email for another dapp", "countCommitmentsByNormalisedEmail", ["other", "ab@b.c"]);
 
 // Group 4: image commitments, user solutions and pending image requests.
 const requestHash = (n: number): string => hex(0xaa00 + n);
-await record("image", "store a pending request", "storePendingImageCommitment", ["user20", requestHash(1), "0xsalt1", new Date(1_710_000_120_000), new Date(1_710_000_000_000), ip4, 0.8, "session-20", ipInfo]);
-await record("image", "store a pending request without extras", "storePendingImageCommitment", ["user21", requestHash(2), "0xsalt2", new Date(1_710_000_120_000), new Date(1_710_000_000_000), ip6, 1]);
-await record("image", "store a pending request with a non-hex hash", "storePendingImageCommitment", ["user22", "nope", "0xsalt", new Date(0), new Date(0), ip4, 1]);
-await record("image", "store a pending request again", "storePendingImageCommitment", ["user20", requestHash(1), "0xsalt1b", new Date(1_710_000_130_000), new Date(1_710_000_000_000), ip4, 0.5]);
+const pendingRequest = (userAccount: string, hash: string, salt: string, deadline: number, requested: number, ipAddress: unknown, threshold: number, extra: Record<string, unknown> = {}) => ({
+	userAccount,
+	requestHash: hash,
+	salt,
+	deadlineTimestamp: new Date(deadline),
+	requestedAtTimestamp: new Date(requested),
+	ipAddress,
+	threshold,
+	...extra,
+});
+await record("image", "store a pending request", "storePendingImageCommitment", [pendingRequest("user20", requestHash(1), "0xsalt1", 1_710_000_120_000, 1_710_000_000_000, ip4, 0.8, { sessionId: "session-20", ipInfo })]);
+await record("image", "store a pending request without extras", "storePendingImageCommitment", [pendingRequest("user21", requestHash(2), "0xsalt2", 1_710_000_120_000, 1_710_000_000_000, ip6, 1)]);
+await record("image", "store a pending request with a non-hex hash", "storePendingImageCommitment", [pendingRequest("user22", "nope", "0xsalt", 0, 0, ip4, 1)]);
+await record("image", "store a pending request again", "storePendingImageCommitment", [pendingRequest("user20", requestHash(1), "0xsalt1b", 1_710_000_130_000, 1_710_000_000_000, ip4, 0.5)]);
 await record("image", "a pending request", "getPendingImageCommitment", [requestHash(1)]);
 await record("image", "a missing pending request", "getPendingImageCommitment", [requestHash(99)]);
 await record("image", "a pending request with a non-hex hash", "getPendingImageCommitment", ["nope"]);
@@ -423,6 +512,8 @@ await record("image", "store a solution", "storeUserImageCaptchaSolution", [solu
 await record("image", "store a solution with everything", "storeUserImageCaptchaSolution", [
 	solutions(31),
 	commitment(31, {
+		fingerprintSummary,
+		input: { v: 2, movements: [{ x: 1, y: 2, t: 3, dx: [1], dy: [0], dt: [16], pk: 0, sr: 0 }], events: [] },
 		providedIp: ip6,
 		metadata: { email: "a@b.c", emailNormalised: "ab@b.c" },
 		clientMetaData: { hp: "", clientSessionId: "client-31" },
@@ -444,19 +535,18 @@ await record("image", "a solution by commitment", "getDappUserSolutionById", [he
 await record("image", "a missing solution by commitment", "getDappUserSolutionById", [hex(0xc0ff)]);
 await record("image", "approve a commitment", "approveDappUserCommitment", [hex(0xc000 + 30), [[[5, 6]]]]);
 await record("image", "approve a commitment without coordinates", "approveDappUserCommitment", [hex(0xc000 + 32)]);
-await record("image", "disapprove a commitment", "disapproveDappUserCommitment", [hex(0xc000 + 31), "CAPTCHA.INVALID_SOLUTION", [[[7, 8]]]]);
-await record("image", "disapprove a commitment without a reason", "disapproveDappUserCommitment", [hex(0xc000 + 32)]);
+await record("image", "disapprove a commitment", "disapproveDappUserCommitment", [{ commitmentId: hex(0xc000 + 31), reason: "CAPTCHA.INVALID_SOLUTION", coords: [[[7, 8]]] }]);
+await record("image", "disapprove a commitment without a reason", "disapproveDappUserCommitment", [{ commitmentId: hex(0xc000 + 32) }]);
 await record("image", "patch a commitment", "updateDappUserCommitment", [hex(0xc000 + 30), { providedIp: ip4, metadata: { email: "x@y.z", emailNormalised: "x@y.z" } }]);
 await record("image", "mark a fresh commitment checked", "markDappUserCommitmentsChecked", [[hex(0xc000 + 31)]]);
 await record("image", "patch a commitment's flags", "updateDappUserCommitment", [hex(0xc000 + 31), { userSubmitted: true, serverChecked: true, result: { status: "Disapproved", reason: "CAPTCHA.INVALID_SOLUTION" } }]);
 await record("image", "checked commitments", "getCheckedDappUserCommitments", []);
 await record("image", "unstored commitments", "getUnstoredDappUserCommitments", []);
-await record("image", "unstored commitments, a page", "getUnstoredDappUserCommitments", [1]);
+await record("image", "unstored commitments, a page", "getUnstoredDappUserCommitments", [{ limit: 1 }]);
 await record("image", "mark commitments stored", "markDappUserCommitmentsStored", [[hex(0xc000 + 30), hex(0xc000 + 32)], new Date(1_710_000_060_123)]);
 await record("image", "mark commitments checked", "markDappUserCommitmentsChecked", [[hex(0xc000 + 30), hex(0xc000 + 32)]]);
 await record("image", "mark commitments checked again", "markDappUserCommitmentsChecked", [[hex(0xc000 + 30)]]);
 await record("image", "flag solutions processed", "flagProcessedDappUserSolutions", [[hex(0x100), hex(0x101)]]);
-await record("image", "flag commitments processed", "flagProcessedDappUserCommitments", [[hex(0xc000 + 30), hex(0xc000 + 30), hex(0xc000 + 31)]]);
 
 const session = (n: number, extra: Record<string, unknown> = {}) => ({
 	sessionId: `session-s${n}`,
@@ -516,6 +606,16 @@ await record("sessions", "store a session with everything", "storeSessionRecord"
 		tcpTsval: 4_294_967_295,
 		dnsEvent: { resolverIp: "1.1.1.1", receivedAt: new Date(1_710_000_000_900) },
 		clientMetaData: { hp: "", clientSessionId: "client-2" },
+			fingerprintSummary,
+			webrtc: { outcome: "mismatch", clientStatus: "gathered", gatherMs: 40, srflxCount: 1, hostMdnsCount: 1, hostRawCount: 0, requestIpSeen: false, leaked: { ip: "1.2.3.4", asnNumber: 13335, isVPN: true } },
+			challengeParams: { type: "pow", powDifficulty: 4 },
+			escalationDepth: 1,
+			solveDevice: { deviceCapability: "mobile", touchEventCount: 12 },
+			retryOf: challenge(11),
+			shadowRules: ["ruleA"],
+			dSubmit: { b: { x: [1] } },
+			tcpProbe: { v: 2, hit: false, reason: "no_entry" },
+			tlsHandshakeRttUs: 1234,
 	}),
 ]);
 await record("sessions", "store a session with no token", "storeSessionRecord", [session(3, { token: "" })]);
@@ -540,8 +640,13 @@ await record("sessions", "merge a DNS event", "mergeSessionDnsEvent", ["session-
 await record("sessions", "merge another DNS event", "mergeSessionDnsEvent", ["session-s1", { peerIp: "9.9.9.9", pathValid: false }, new Date(1_710_000_002_000)]);
 await record("sessions", "merge an empty DNS event", "mergeSessionDnsEvent", ["session-s2", {}, new Date(1_710_000_003_000)]);
 await record("sessions", "merge a DNS event into a missing session", "mergeSessionDnsEvent", ["session-none", { pathValid: true }, new Date(1_710_000_003_000)]);
+await record("sessions", "merge an asset DNS event", "mergeSessionDnsEvent", ["session-s1", { assetSeen: true }, new Date(1_710_000_004_000)]);
+await record("sessions", "merge submitted detector data", "mergeSessionSubmitDetectorData", ["session-s1", { a: 1, b: { x: [1], y: "z", "bad.key": 2 }, "$bad": 3, c: [1, 2], d: null }]);
+await record("sessions", "merge more submitted detector data", "mergeSessionSubmitDetectorData", ["session-s1", { b: { w: true }, e: { f: { g: 1 } } }]);
+await record("sessions", "merge nothing usable", "mergeSessionSubmitDetectorData", ["session-s1", { "a.b": 1, "": 2 }]);
+await record("sessions", "merge submitted detector data into a missing session", "mergeSessionSubmitDetectorData", ["session-none", { a: 1 }]);
 await record("sessions", "unstored sessions", "getUnstoredSessionRecords", []);
-await record("sessions", "unstored sessions, a page", "getUnstoredSessionRecords", [1]);
+await record("sessions", "unstored sessions, a page", "getUnstoredSessionRecords", [{ limit: 1 }]);
 await record("sessions", "mark sessions stored", "markSessionRecordsStored", [["session-s1", "session-s2"], new Date(1_710_000_060_123)]);
 await record("sessions", "consume a session", "checkAndRemoveSession", ["session-s1"]);
 await record("sessions", "consume a session again", "checkAndRemoveSession", ["session-s1"]);
@@ -560,6 +665,16 @@ await record("scheduler", "update a task without a result", "updateScheduledTask
 await record("scheduler", "the completed task", "getScheduledTaskStatus", [taskId, "Completed"]);
 await record("scheduler", "clean up completed tasks", "cleanupScheduledTaskStatus", ["Completed"]);
 await record("scheduler", "no last task status", "getLastScheduledTaskStatus", ["StoreCommitmentsExternal"]);
+await record("scheduler", "take a lease", "acquireScheduledTaskLease", ["StoreCommitmentsExternal", "holder-a", 60_000]);
+await record("scheduler", "renew the lease", "acquireScheduledTaskLease", ["StoreCommitmentsExternal", "holder-a", 30_000]);
+await record("scheduler", "take a lease someone holds", "acquireScheduledTaskLease", ["StoreCommitmentsExternal", "holder-b", 60_000]);
+await record("scheduler", "release someone else's lease", "releaseScheduledTaskLease", ["StoreCommitmentsExternal", "holder-b"]);
+await record("scheduler", "release the lease", "releaseScheduledTaskLease", ["StoreCommitmentsExternal", "holder-a"]);
+await record("scheduler", "take the released lease", "acquireScheduledTaskLease", ["StoreCommitmentsExternal", "holder-b", 1]);
+await setup("scheduler", "an expired lease", () =>
+	db.getTables().schedulerLease.collection.updateOne({ _id: "GetClientList" as never }, { $set: { holder: "holder-old", expiresAt: new Date(1_000) } }, { upsert: true }),
+);
+await record("scheduler", "take over an expired lease", "acquireScheduledTaskLease", ["GetClientList", "holder-c", 60_000]);
 
 const settings = ClientSettingsSchema.parse({ domains: ["default.example"] });
 const customSettings = ClientSettingsSchema.parse({ captchaType: "pow", domains: ["example.com"], powDifficulty: 5, frictionlessThreshold: 0.75 });
@@ -577,10 +692,14 @@ await record("clients", "update no client records", "updateClientRecords", [[{ a
 await record("clients", "update an empty list of client records", "updateClientRecords", [[]]);
 await record("clients", "all client records", "getAllClientRecords", []);
 await record("clients", "a client record", "getClientRecord", ["client2"]);
+await record("clients", "the same client record, from the cache", "getClientRecord", ["client2"]);
 await record("clients", "a client record without settings", "getClientRecord", ["client3"]);
 await record("clients", "a missing client record", "getClientRecord", ["nobody"]);
 await record("clients", "remove client records", "removeClientRecords", [["client3", "nobody"]]);
 await record("clients", "remove no client records", "removeClientRecords", [[]]);
+await record("clients", "a client record after a removal", "getClientRecord", ["client2"]);
+await record("clients", "remove a missing client record", "removeClientRecords", [["nobody"]]);
+await record("clients", "a client record after removing nothing", "getClientRecord", ["client2"]);
 
 const artifact = (extra: Record<string, unknown> = {}) => ({
 	scope: "global",
@@ -593,9 +712,9 @@ const artifact = (extra: Record<string, unknown> = {}) => ({
 await record("decisionMachines", "upsert a global artifact", "upsertDecisionMachineArtifact", [artifact()]);
 await record("decisionMachines", "upsert a dapp artifact", "upsertDecisionMachineArtifact", [artifact({ scope: "dapp", dappAccount: "dapp1", kind: "decision", language: "ts", name: "dm", version: "1.0.0", captchaType: "puzzle" })]);
 await record("decisionMachines", "upsert the global artifact again", "upsertDecisionMachineArtifact", [artifact({ source: "changed", name: "renamed" })]);
-await record("decisionMachines", "the global artifact", "getDecisionMachineArtifact", ["global"]);
-await record("decisionMachines", "the dapp artifact of a kind", "getDecisionMachineArtifact", ["dapp", "dapp1", "decision"]);
-await record("decisionMachines", "a missing artifact", "getDecisionMachineArtifact", ["dapp", "dapp2"]);
+await record("decisionMachines", "the global artifact", "getDecisionMachineArtifact", [{ scope: "global" }]);
+await record("decisionMachines", "the dapp artifact of a kind", "getDecisionMachineArtifact", [{ scope: "dapp", dappAccount: "dapp1", kind: "decision" }]);
+await record("decisionMachines", "a missing artifact", "getDecisionMachineArtifact", [{ scope: "dapp", dappAccount: "dapp2" }]);
 await record("decisionMachines", "all artifacts", "getAllDecisionMachineArtifacts", []);
 const firstArtifactId = "65ec87bca1b2c3d4e5f00001";
 await setup("decisionMachines", "an artifact with a known id", () =>
@@ -619,15 +738,45 @@ await record("decisionMachines", "remove it again", "removeDecisionMachineArtifa
 await record("decisionMachines", "remove an artifact by a malformed id", "removeDecisionMachineArtifact", ["nope"]);
 await record("decisionMachines", "remove all artifacts", "removeAllDecisionMachineArtifacts", []);
 await record("decisionMachines", "remove all artifacts again", "removeAllDecisionMachineArtifacts", []);
+const wasm = Uint8Array.from([0, 97, 115, 109, 1, 0, 0, 0]);
+await record("decisionMachines", "upsert a module", "upsertDecisionMachineModule", [{ name: "lib", version: "1.0.0", sha256: "ab".repeat(32), wasm }]);
+await record("decisionMachines", "upsert another module", "upsertDecisionMachineModule", [{ name: "other", version: "0.1.0", sha256: "cd".repeat(32), wasm: Uint8Array.from([0, 97, 115, 109]) }]);
+await record("decisionMachines", "replace a module", "upsertDecisionMachineModule", [{ name: "lib", version: "1.0.1", sha256: "ef".repeat(32), wasm: Uint8Array.from([0, 97, 115, 109, 1, 0, 0, 0, 1]) }]);
+await record("decisionMachines", "all modules", "getAllDecisionMachineModules", []);
+await record("decisionMachines", "remove a module", "removeDecisionMachineModule", ["other"]);
+await record("decisionMachines", "remove a missing module", "removeDecisionMachineModule", ["other"]);
+await record("decisionMachines", "the modules left", "getAllDecisionMachineModules", []);
 
-await record("spam", "add spam domains", "bulkUpdateSpamEmailDomains", [[{ filter: { domain: "spam.com" }, update: { domain: "spam.com" } }, { filter: { domain: "junk.co.uk" }, update: { domain: "junk.co.uk" } }], true]);
-await record("spam", "rename a spam domain without upserting", "bulkUpdateSpamEmailDomains", [[{ filter: { domain: "junk.co.uk" }, update: { domain: "junk.org" } }, { filter: { domain: "absent.com" }, update: { domain: "absent.com" } }], false]);
-await record("spam", "update no spam domains", "bulkUpdateSpamEmailDomains", [[], true]);
+const seen = (domain: string, sources: string[], firstSeenAt: number, missingSince: number | null) => ({
+	domain,
+	sources,
+	firstSeenAt: new Date(firstSeenAt),
+	missingSince: missingSince === null ? null : new Date(missingSince),
+});
+await record("spam", "insert spam domains", "writeSpamEmailDomainChanges", [{ inserts: [seen("spam.com", ["https://a"], 1_000, null), seen("junk.co.uk", ["https://a", "https://b"], 2_000, null), seen("gone.com", ["https://a"], 3_000, null)], updates: [], deletes: [] }]);
+await setup("spam", "a spam domain from before the sync fields", () =>
+	db.getTables().spamEmailDomain.collection.insertOne({ _id: new mongoose.Types.ObjectId("65f0a1b2c3d4e5f600000011"), domain: "old.com" }),
+);
+await record("spam", "hand-add a blocked domain", "setHandAddedSpamEmailDomain", ["hand.com", "block"]);
+await record("spam", "hand-allow a listed domain", "setHandAddedSpamEmailDomain", ["junk.co.uk", "allow"]);
+await record("spam", "hand-block an allowed domain", "setHandAddedSpamEmailDomain", ["junk.co.uk", "block"]);
+await record("spam", "hand-allow a new domain", "setHandAddedSpamEmailDomain", ["ok.com", "allow"]);
+await record("spam", "update spam domains", "writeSpamEmailDomainChanges", [{ inserts: [], updates: [seen("gone.com", [], 3_000, 9_000), seen("hand.com", ["https://a"], 4_000, null), seen("spam.com", ["https://b"], 1_000, null)], deletes: [] }]);
+await record("spam", "delete spam domains", "writeSpamEmailDomainChanges", [{ inserts: [], updates: [], deletes: ["gone.com", "hand.com", "ok.com", "absent.com"] }]);
+await record("spam", "write no spam domain changes", "writeSpamEmailDomainChanges", [{ inserts: [], updates: [], deletes: [] }]);
+// The rows come as an async iterable; the recorded result is all of them.
+(db as unknown as { allSpamEmailDomains: () => Promise<unknown[]> }).allSpamEmailDomains = async (): Promise<unknown[]> => {
+	const rows: unknown[] = [];
+	for await (const row of db.getAllSpamEmailDomains()) rows.push(row);
+	return rows;
+};
+await record("spam", "every spam domain", "allSpamEmailDomains", []);
 await record("spam", "a spam domain", "getSpamEmailDomain", ["spam.com"]);
 await record("spam", "a subdomain of a spam domain", "getSpamEmailDomain", ["mail.eu.spam.com"]);
 await record("spam", "a deep subdomain of a spam domain", "getSpamEmailDomain", ["a.b.c.d.e.f.spam.com"]);
 await record("spam", "a clean domain", "getSpamEmailDomain", ["example.com"]);
-await record("spam", "a renamed spam domain", "getSpamEmailDomain", ["junk.org"]);
+await record("spam", "an allowed spam domain", "getSpamEmailDomain", ["ok.com"]);
+await record("spam", "a domain allowed and then blocked", "getSpamEmailDomain", ["junk.co.uk"]);
 await record("spam", "not a domain", "getSpamEmailDomain", ["localhost"]);
 await record("spam", "an empty domain", "getSpamEmailDomain", [""]);
 
@@ -655,10 +804,16 @@ await setup("central", "a commitment whose provided IP a pipeline wrote as a Lon
 	),
 );
 const poisoned = await tables.commitment.find({ id: hex(0xc000 + 31) }).lean();
-await recordCentral("save every kind of record", "saveCaptchas", [leanSessions, leanCommitments, leanPow, leanPuzzle, leanIconOrder, leanAudio]);
-await recordCentral("save them again", "saveCaptchas", [leanSessions, leanCommitments, leanPow, leanPuzzle, leanIconOrder, leanAudio]);
-await recordCentral("save a commitment with a Long provided IP", "saveCaptchas", [[], poisoned, []]);
-await recordCentral("save nothing", "saveCaptchas", [[], [], []]);
+const every = { sessionEvents: leanSessions, imageCaptchaEvents: leanCommitments, powCaptchaEvents: leanPow, puzzleCaptchaEvents: leanPuzzle, iconOrderCaptchaEvents: leanIconOrder, audioCaptchaEvents: leanAudio };
+await recordCentral("save every kind of record", "saveCaptchas", [every]);
+await recordCentral("save them again", "saveCaptchas", [every]);
+const olderPuzzle = leanPuzzle.map((record) => ({ ...record, lastUpdatedTimestamp: new Date(1_000) }));
+const unstampedPuzzle = leanPuzzle.map(({ lastUpdatedTimestamp: _dropped, ...record }) => record);
+await recordCentral("save an older puzzle snapshot", "saveCaptchas", [{ puzzleCaptchaEvents: olderPuzzle }]);
+await recordCentral("save a puzzle snapshot with no update time", "saveCaptchas", [{ puzzleCaptchaEvents: unstampedPuzzle }]);
+await recordCentral("save a commitment with a Long provided IP", "saveCaptchas", [{ imageCaptchaEvents: poisoned }]);
+await recordCentral("save nothing", "saveCaptchas", [{}]);
+await recordCentral("ensure the central indexes", "ensureIndexes", []);
 await recordCentral("read the records", "getCaptchas", []);
 await recordCentral("read the records of a dapp, a page", "getCaptchas", [{ dappAccount: "dapp" }, 2]);
 await recordCentral("read with a filter that cannot cast", "getCaptchas", [{ requestedAtTimestamp: "not a date" }, 1]);
@@ -666,7 +821,7 @@ await recordCentral("read with a filter that cannot cast", "getCaptchas", [{ req
 // The portal's accounts, read for the sites that changed.
 const clients = new ClientDatabase(MONGO_URL, CLIENT_DB_NAME, undefined, silent);
 await clients.connect();
-const accountSettings = (domain: string) => ({ domains: [domain], powDifficulty: 4, captchaType: "pow", frictionlessThreshold: { image: 0.5, puzzle: 0.7 } });
+const accountSettings = (domain: string) => ({ domains: [domain], powDifficulty: 4, captchaType: "pow", frictionlessThreshold: { image: 0.5, puzzle: 0.7 }, trafficFilter: { marketCountries: ["FR"], skipExtrasOnValidDnsPath: true } });
 await setup("client", "accounts", () =>
 	clients.tables.accounts.insertMany([
 		{
@@ -688,6 +843,24 @@ await setup("client", "accounts", () =>
 			sites: [{ name: "x", siteKey: "siteKeyX", secretKey: "sx", settings: accountSettings("x.example.com"), createdAt: 1, updatedAt: 900, active: true }],
 		},
 		{ signupEmail: "nosites@example.com", tier: "enterprise", users: [{ email: "nosites@example.com", status: "active" }] },
+		{
+			signupEmail: "market@example.com",
+			tier: "free",
+			marketCountries: ["GB", "IE"],
+			users: [{ email: "market@example.com", status: "active" }],
+			sites: [
+				{ name: "m", siteKey: "siteKeyM", secretKey: "sm", settings: accountSettings("m.example.com"), createdAt: 1, updatedAt: 50, active: true },
+				{ name: "deleted", siteKey: "siteKeyN", secretKey: "sn", settings: accountSettings("n.example.com"), createdAt: 1, updatedAt: 900, active: false },
+				{ name: "no filter", siteKey: "siteKeyO", secretKey: "so", settings: { domains: ["o.example.com"] }, createdAt: 1, updatedAt: 900 },
+			],
+		},
+		{
+			signupEmail: "banned@example.com",
+			tier: "professional",
+			accountDisabled: true,
+			users: [{ email: "banned@example.com", status: "active" }],
+			sites: [{ name: "b", siteKey: "siteKeyBanned", secretKey: "sb", settings: accountSettings("banned.example.com"), createdAt: 1, updatedAt: 900, active: true }],
+		},
 	]),
 );
 await clients.close();
@@ -699,26 +872,43 @@ const recordClients = async (name: string, method: string, args: unknown[]): Pro
 await recordClients("sites changed since 0", "getUpdatedClients", [0]);
 await recordClients("sites changed since 200", "getUpdatedClients", [200]);
 await recordClients("sites changed since 1000", "getUpdatedClients", [1000]);
+await recordClients("the revoked site keys", "getRevokedSiteKeys", []);
 
 // The streamer: each method's local write, then the record streamed to the central database and
 // the local record marked stored.
 db.setCentralDbStreamer(new CentralDbStreamer(`${MONGO_URL}/${CENTRAL_DB_NAME}`, silent));
 const stream = (name: string, method: string, args: unknown[]): Promise<unknown> => recordOn(db, 300, "streaming", name, method, args);
-await stream("store a PoW record", "storePowCaptchaRecord", [challenge(50), components(50), 4, "0xsig50", ip4, headers, "ja4", "session-50", false, false, undefined, ipInfo]);
-await stream("approve a PoW record", "updatePowCaptchaRecordResult", [challenge(50), result("Approved"), true, true, "0xusersig", [[[1, 2]]]]);
+await stream("store a PoW record", "storePowCaptchaRecord", [powArgs(50, 4, "0xsig50", ip4, headers, "ja4", { sessionId: "session-50", serverChecked: false, userSubmitted: false, ipInfo, fingerprintSummary })]);
+await stream("approve a PoW record", "updatePowCaptchaRecordResult", [{ challenge: challenge(50), result: result("Approved"), serverChecked: true, userSubmitted: true, userSignature: "0xusersig", coords: [[[1, 2]]] }]);
 await stream("patch a PoW record", "updatePowCaptchaRecord", [challenge(50), { serverChecked: true }]);
 await stream("patch a missing PoW record", "updatePowCaptchaRecord", ["missing", { serverChecked: true }]);
-await stream("store a puzzle record", "storePuzzleCaptchaRecord", [challenge(51), components(51), 120.5, 40, 10, 12, 15, "0xsig", ip6, headers, "ja4", "session-51", ipInfo]);
-await stream("approve a puzzle record", "updatePuzzleCaptchaRecordResult", [challenge(51), result("Approved"), true, true, "0xusersig", [[[1, 2]]]]);
+const puzzleArgs = (n: number, ipAddress: unknown, extra: Record<string, unknown> = {}) => ({
+	challenge: challenge(n),
+	components: components(n),
+	targetX: 120.5,
+	targetY: 40,
+	originX: 10,
+	originY: 12,
+	tolerance: 15,
+	providerSignature: "0xsig",
+	ipAddress,
+	headers,
+	ja4: "ja4",
+	...extra,
+});
+await stream("store a puzzle record", "storePuzzleCaptchaRecord", [puzzleArgs(51, ip6, { sessionId: "session-51", ipInfo })]);
+await stream("approve a puzzle record", "updatePuzzleCaptchaRecordResult", [{ challenge: challenge(51), result: result("Approved"), serverChecked: true, userSubmitted: true, userSignature: "0xusersig", coords: [[[1, 2]]] }]);
 await stream("patch a puzzle record", "updatePuzzleCaptchaRecord", [challenge(51), { userSubmitted: true }]);
-await stream("store a puzzle record to check", "storePuzzleCaptchaRecord", [challenge(57), components(57), 120.5, 40, 10, 12, 15, "0xsig", ip4, headers, "ja4"]);
+await stream("patch the render and drop position onto a puzzle record", "updatePuzzleCaptchaRecord", [challenge(51), { finalX: 130, finalY: 41, distanceFromTarget: 1.5, render: { pieceSize: 44, geometry: { width: 300, height: 200, notchSize: 44 }, settings: { decoyCount: 3, decoyEdgeDarkness: 12, decoyBodyBrightness: 4, holeDarken: 0.55, decoyHoleDarken: 0.84, lookalikeDecoys: 1 }, backgroundSeed: "aa", renderSeed: "bb", renderer: 2 } }]);
+await stream("store a puzzle record to check", "storePuzzleCaptchaRecord", [puzzleArgs(57, ip4)]);
 await stream("mark a puzzle record checked", "markPuzzleCaptchaRecordChecked", [challenge(57)]);
 await stream("mark a puzzle record checked again", "markPuzzleCaptchaRecordChecked", [challenge(57)]);
-await stream("store an audio record", "storeAudioCaptchaRecord", [challenge(52), components(52), "524815", "0xsig", ip4, headers, "ja4"]);
-await stream("store an icon-order record", "storeIconOrderCaptchaRecord", [challenge(53), components(53), [{ x: 10, y: 20.5, size: 32, kind: "star" }], 0.75, "0xsig", ip4, headers, "ja4"]);
+await stream("store an audio record", "storeAudioCaptchaRecord", [{ challenge: challenge(52), components: components(52), answer: "524815", providerSignature: "0xsig", ipAddress: ip4, headers, ja4: "ja4" }]);
+await stream("store an icon-order record", "storeIconOrderCaptchaRecord", [{ challenge: challenge(53), components: components(53), targets: [{ x: 10, y: 20.5, size: 32, kind: "star" }], tolerance: 0.75, render: iconOrderRender, providerSignature: "0xsig", ipAddress: ip4, headers, ja4: "ja4" }]);
+await stream("patch an icon-order record", "updateIconOrderCaptchaRecord", [challenge(53), { userSubmitted: true }]);
 await stream("store an image solution", "storeUserImageCaptchaSolution", [solutions(54), commitment(54)]);
 await stream("approve a commitment", "approveDappUserCommitment", [hex(0xc000 + 54), [[[5, 6]]]]);
-await stream("disapprove a commitment", "disapproveDappUserCommitment", [hex(0xc000 + 54), "CAPTCHA.INVALID_SOLUTION"]);
+await stream("disapprove a commitment", "disapproveDappUserCommitment", [{ commitmentId: hex(0xc000 + 54), reason: "CAPTCHA.INVALID_SOLUTION" }]);
 await stream("store a session", "storeSessionRecord", [session(55)]);
 await stream("store a blocked session", "storeBlockedSession", [session(56)]);
 await stream("patch a session and stream it", "updateSessionRecord", ["session-s55", { score: 0.9 }, true]);

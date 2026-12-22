@@ -276,10 +276,14 @@ pub struct UserCommitment {
     pub threshold: f64,
     pub device_capability: Option<String>,
     pub behavioral_data_packed: Option<Bson>,
+    /// `InputBatch`, as parsed.
+    pub input: Option<Bson>,
     pub label: Option<prosopo_types::stored::CaptchaLabel>,
     pub label_reason: Option<String>,
     pub labelled_by: Option<String>,
     pub labelled_at: Option<DateTime>,
+    /// `FingerprintSummary`, as parsed.
+    pub fingerprint_summary: Option<Bson>,
 }
 
 fn put<T: Into<Bson>>(out: &mut Document, key: &str, value: Option<T>) {
@@ -366,10 +370,12 @@ impl UserCommitment {
         out.insert("threshold", js_number(self.threshold));
         put(&mut out, "deviceCapability", self.device_capability.as_deref());
         put(&mut out, "behavioralDataPacked", self.behavioral_data_packed.clone());
+        put(&mut out, "input", self.input.clone());
         put(&mut out, "label", self.label.map(|label| label.as_str()));
         put(&mut out, "labelReason", self.label_reason.as_deref());
         put(&mut out, "labelledBy", self.labelled_by.as_deref());
         put(&mut out, "labelledAt", self.labelled_at);
+        put(&mut out, "fingerprintSummary", self.fingerprint_summary.clone());
         out
     }
 }
@@ -416,12 +422,18 @@ pub struct CommitmentRecord {
     pub ip_info: Option<Bson>,
     #[serde(default)]
     pub behavioral_data_packed: Option<Bson>,
+    /// `InputBatch`.
+    #[serde(default)]
+    pub input: Option<Bson>,
     #[serde(default)]
     pub device_capability: Option<String>,
     #[serde(default)]
     pub coords: Option<Vec<Vec<Vec<f64>>>>,
     #[serde(default)]
     pub client_meta_data: Option<ClientMetaData>,
+    /// Scopes the verify-time hard-block rule lookup.
+    #[serde(default)]
+    pub ja4: Option<String>,
 }
 
 /// A user's solution to one captcha of a commitment.

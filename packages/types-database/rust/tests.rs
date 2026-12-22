@@ -805,7 +805,7 @@ mod rust_only {
     #[test]
     fn create_refuses_an_invalid_document_with_every_issue() {
         let error = create(&BANNED_DOMAIN_RECORD, &doc! {}, &mut FreshIds).expect_err("refused");
-        assert_eq!(error.issues, [Issue { path: "domain".into(), kind: "required".into() }]);
+        assert_eq!(error.issues, [Issue::new("domain", "required")]);
     }
 
     #[test]

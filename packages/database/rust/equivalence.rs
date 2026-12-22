@@ -105,8 +105,7 @@ fn database_urls_and_names_match_the_ts() {
             (Ok((built_url, dbname)), None) => {
                 assert_eq!(json!(built_url), case["url"], "{args}");
                 assert_eq!(json!(dbname), case["dbname"], "{args}");
-                let masked: String = mask_credentials(&built_url);
-                assert!(!masked.contains("pass") && !masked.contains("S3cr3t"), "{masked}");
+                assert_eq!(json!(mask_credentials(&built_url)), case["tsSafeUrl"], "{args}");
             }
             (Err(_), Some(_)) => {}
             (actual, expected) => panic!("{args}: rust {actual:?}, ts {expected:?}"),
