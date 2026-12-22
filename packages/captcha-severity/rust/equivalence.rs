@@ -17,13 +17,15 @@
 use serde::Deserialize;
 
 use crate::{
-    captcha_policy_severity, clamp_difficulty_level, ease_piece_scale_for_touch,
-    ease_tolerance_for_touch, is_stricter_captcha_policy, is_stricter_captcha_type,
+    captcha_policy_severity, clamp_difficulty_level, clamp_tolerance_to_ladder,
+    ease_piece_scale_for_touch, ease_tolerance_for_touch, harshest_policy,
+    is_stricter_captcha_policy, is_stricter_captcha_type, policy_harshness,
     puzzle_difficulty_to_severity, rank_captcha_type, resolve_max_escalation_level,
     severity_to_puzzle_difficulty, CaptchaPolicySeverityInput, PuzzleDifficultyBand,
     PuzzleDifficultyRange, MAX_AUTO_ESCALATION_LEVEL, MAX_AUTO_ESCALATION_LEVEL_TOUCH,
-    MAX_STALE_PAYLOAD_LEVEL, MIN_DECOY_HOLE_DARKEN_MARGIN, PUZZLE_DIFFICULTY_LEVELS,
-    PUZZLE_ROUNDS_PER_DIFFICULTY_LEVEL, TOUCH_MIN_PIECE_SCALE, TOUCH_MIN_TOLERANCE_PX,
+    MAX_HOLE_DARKEN, MAX_STALE_PAYLOAD_LEVEL, MIN_DECOY_HOLE_DARKEN_MARGIN,
+    PUZZLE_DIFFICULTY_LEVELS, PUZZLE_ROUNDS_PER_DIFFICULTY_LEVEL, TOUCH_MIN_PIECE_SCALE,
+    TOUCH_MIN_TOLERANCE_PX,
 };
 
 const VECTORS: &str = include_str!("equivalence/vectors.json");
@@ -91,9 +93,37 @@ impl EncodedPolicy {
         CaptchaPolicySeverityInput {
             captcha_type: self.captcha_type.as_deref(),
             solved_images_count: decode(self.solved_images_count),
+            severity: None,
             pow_difficulty: decode(self.pow_difficulty),
         }
     }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HarshPolicy {
+    captcha_type: Option<String>,
+    solved_images_count: OptionalNumber,
+    severity: OptionalNumber,
+    pow_difficulty: OptionalNumber,
+    blocks: bool,
+}
+
+impl HarshPolicy {
+    fn input(&self) -> CaptchaPolicySeverityInput<'_> {
+        CaptchaPolicySeverityInput {
+            captcha_type: self.captcha_type.as_deref(),
+            solved_images_count: decode(self.solved_images_count),
+            severity: decode(self.severity),
+            pow_difficulty: decode(self.pow_difficulty),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct HarshestCase {
+    list: Vec<usize>,
+    harshest: Option<usize>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -106,6 +136,7 @@ struct Constants {
     MAX_AUTO_ESCALATION_LEVEL: OptionalNumber,
     MAX_AUTO_ESCALATION_LEVEL_TOUCH: OptionalNumber,
     PUZZLE_ROUNDS_PER_DIFFICULTY_LEVEL: OptionalNumber,
+    MAX_HOLE_DARKEN: OptionalNumber,
 }
 
 #[derive(Debug, Deserialize)]
@@ -140,6 +171,11 @@ struct Vectors {
     max_levels: Vec<OptionalNumber>,
     severity_to_puzzle_difficulty: Vec<Vec<Vec<OptionalNumber>>>,
     puzzle_difficulty_to_severity: Vec<Vec<Vec<OptionalNumber>>>,
+    captcha_policy_severity_by_severity: Vec<Vec<Vec<OptionalNumber>>>,
+    harsh_policies: Vec<HarshPolicy>,
+    policy_harshness: Vec<OptionalNumber>,
+    harshest_policy: Vec<HarshestCase>,
+    clamp_tolerance_to_ladder: Vec<Vec<OptionalNumber>>,
 }
 
 fn vectors() -> Vectors {
@@ -150,9 +186,21 @@ fn vectors() -> Vectors {
 fn equivalence_constants() {
     let v: Vectors = vectors();
     let c: &Constants = &v.constants;
-    assert_same(MAX_STALE_PAYLOAD_LEVEL, c.MAX_STALE_PAYLOAD_LEVEL, "MAX_STALE_PAYLOAD_LEVEL");
-    assert_same(TOUCH_MIN_TOLERANCE_PX, c.TOUCH_MIN_TOLERANCE_PX, "TOUCH_MIN_TOLERANCE_PX");
-    assert_same(TOUCH_MIN_PIECE_SCALE, c.TOUCH_MIN_PIECE_SCALE, "TOUCH_MIN_PIECE_SCALE");
+    assert_same(
+        MAX_STALE_PAYLOAD_LEVEL,
+        c.MAX_STALE_PAYLOAD_LEVEL,
+        "MAX_STALE_PAYLOAD_LEVEL",
+    );
+    assert_same(
+        TOUCH_MIN_TOLERANCE_PX,
+        c.TOUCH_MIN_TOLERANCE_PX,
+        "TOUCH_MIN_TOLERANCE_PX",
+    );
+    assert_same(
+        TOUCH_MIN_PIECE_SCALE,
+        c.TOUCH_MIN_PIECE_SCALE,
+        "TOUCH_MIN_PIECE_SCALE",
+    );
     assert_same(
         MIN_DECOY_HOLE_DARKEN_MARGIN,
         c.MIN_DECOY_HOLE_DARKEN_MARGIN,
@@ -173,6 +221,7 @@ fn equivalence_constants() {
         c.PUZZLE_ROUNDS_PER_DIFFICULTY_LEVEL,
         "PUZZLE_ROUNDS_PER_DIFFICULTY_LEVEL",
     );
+    assert_same(MAX_HOLE_DARKEN, c.MAX_HOLE_DARKEN, "MAX_HOLE_DARKEN");
     assert_eq!(
         v.puzzle_difficulty_levels,
         PUZZLE_DIFFICULTY_LEVELS.to_vec()
@@ -215,6 +264,7 @@ fn equivalence_captcha_policy_severity() {
                 let input: CaptchaPolicySeverityInput<'_> = CaptchaPolicySeverityInput {
                     captcha_type: t.as_deref(),
                     solved_images_count: decode(*solved),
+                    severity: None,
                     pow_difficulty: decode(*pow),
                 };
                 assert_same(
@@ -352,6 +402,79 @@ fn equivalence_touch_easing() {
             let context: String = format!("ease_piece_scale_for_touch({min:?}, {max:?})");
             assert_same(eased.min, *expected_min, &context);
             assert_same(eased.max, *expected_max, &context);
+        }
+    }
+}
+
+#[test]
+fn equivalence_puzzle_severity_and_harshness() {
+    let v: Vectors = vectors();
+    assert_eq!(
+        v.captcha_policy_severity_by_severity.len(),
+        v.policy_types.len()
+    );
+    for (t, by_severity) in v
+        .policy_types
+        .iter()
+        .zip(&v.captcha_policy_severity_by_severity)
+    {
+        assert_eq!(by_severity.len(), v.policy_numbers.len());
+        for (severity, by_solved) in v.policy_numbers.iter().zip(by_severity) {
+            assert_eq!(by_solved.len(), v.policy_numbers.len());
+            for (solved, expected) in v.policy_numbers.iter().zip(by_solved) {
+                let input: CaptchaPolicySeverityInput<'_> = CaptchaPolicySeverityInput {
+                    captcha_type: t.as_deref(),
+                    solved_images_count: decode(*solved),
+                    severity: decode(*severity),
+                    pow_difficulty: None,
+                };
+                assert_same(
+                    captcha_policy_severity(&input),
+                    *expected,
+                    &format!("{input:?}"),
+                );
+            }
+        }
+    }
+
+    assert_eq!(v.policy_harshness.len(), v.harsh_policies.len());
+    for (policy, expected) in v.harsh_policies.iter().zip(&v.policy_harshness) {
+        assert_same(
+            policy_harshness(&policy.input(), policy.blocks),
+            *expected,
+            &format!("policy_harshness({policy:?})"),
+        );
+    }
+
+    for case in &v.harshest_policy {
+        let listed: Vec<(usize, &HarshPolicy)> = case
+            .list
+            .iter()
+            .enumerate()
+            .map(|(position, index)| (position, &v.harsh_policies[*index]))
+            .collect();
+        let harshest: Option<usize> = harshest_policy(
+            &listed,
+            |(_, policy): &(usize, &HarshPolicy)| policy.input(),
+            |(_, policy): &(usize, &HarshPolicy)| policy.blocks,
+        )
+        .map(|(position, _)| *position);
+        assert_eq!(harshest, case.harshest, "harshest_policy({:?})", case.list);
+    }
+}
+
+#[test]
+fn equivalence_clamp_tolerance_to_ladder() {
+    let v: Vectors = vectors();
+    assert_eq!(v.clamp_tolerance_to_ladder.len(), v.tolerances.len());
+    for (tolerance, row) in v.tolerances.iter().zip(&v.clamp_tolerance_to_ladder) {
+        assert_eq!(row.len(), v.level_arguments.len());
+        for (max_level, expected) in v.level_arguments.iter().zip(row) {
+            assert_same(
+                clamp_tolerance_to_ladder(require(*tolerance), require(*max_level)),
+                *expected,
+                &format!("clamp_tolerance_to_ladder({tolerance:?}, {max_level:?})"),
+            );
         }
     }
 }
