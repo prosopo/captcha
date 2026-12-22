@@ -212,9 +212,7 @@ describe("a zone that serves only sealed URLs", () => {
 
 		expect(result).toBeInstanceOf(Response);
 		expect((result as Response).status).toBe(404);
-		expect((result as Response).headers.get("cache-control")).toBe(
-			"no-store",
-		);
+		expect((result as Response).headers.get("cache-control")).toBe("no-store");
 	});
 
 	test("still refuses a bad seal", async () => {
