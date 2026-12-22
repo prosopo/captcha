@@ -20,7 +20,7 @@ use crate::jwt;
 use crate::users::StoredUser;
 use http::StatusCode;
 use prosopo_api_route::schema::{object, string, Schema};
-use prosopo_common::{ContextValue, ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError};
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, ProsopoError};
 use prosopo_keyring::{get_pair, KeyringPair, Secret};
 use prosopo_logger::{get_logger, LogLevel, LogRecord, Logger};
 use prosopo_server::ProsopoServer;
@@ -57,22 +57,11 @@ pub fn hash_password(password: &str) -> String {
     blake2_as_hex(U8aLike::Bytes(password.as_bytes()), 512, None).expect("512 bits is a blake2b length")
 }
 
-fn is_truthy(value: Option<&Value>) -> bool {
-    match value {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(flag)) => *flag,
-        Some(Value::Number(number)) => number.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
-        Some(Value::String(text)) => !text.is_empty(),
-        Some(_) => true,
-    }
-}
-
-fn env_error(key: &str) -> String {
-    let mut context: ErrorContext = ErrorContext::new();
-    context.set("missingParams", ContextValue::Json(json!(["PROSOPO_SITE_PRIVATE_KEY"])));
-    ProsopoError::new(ErrorClass::Env, ErrorSource::key(key), ErrorOptions { context: Some(context), ..ErrorOptions::default() })
-        .message()
-        .to_string()
+/// The `CONFIG_INVALID` error for an unset `PROSOPO_SITE_PRIVATE_KEY`, thrown at `site`.
+pub fn mnemonic_undefined(site: ErrorSite) -> ProsopoError {
+    ProsopoError::new(ErrorCode::ConfigInvalid, site)
+        .with_message("Mnemonic Undefined. Please set the mnemonic in environment variables")
+        .with_context(ErrorRecord::new().with("missingParams", json!(["PROSOPO_SITE_PRIVATE_KEY"])))
 }
 
 fn pair_of(secret: &str) -> Result<KeyringPair, String> {
@@ -194,7 +183,7 @@ fn client_ip(headers: &http::HeaderMap) -> Option<String> {
 /// `signup`.
 pub async fn signup(state: &AppState, body: &Value, headers: &http::HeaderMap) -> Answer {
     let attempt = async {
-        let base_secret: String = secret_of(state).ok_or_else(|| env_error("GENERAL.MNEMONIC_UNDEFINED"))?;
+        let base_secret: String = secret_of(state).ok_or_else(|| mnemonic_undefined(ErrorSite::new("CLEX-2")).message().to_string())?;
         let existing: Option<StoredUser> = state.users.find_by_email(body.get("email")).await.map_err(|error| error.0)?;
         let payload: Value = SUBSCRIBE_BODY.validate(Some(body)).map_err(|error| error.message())?;
         let token: &str = payload["procaptcha-response"].as_str().unwrap_or_default();
@@ -240,7 +229,8 @@ pub async fn login(state: &AppState, body: &Value, headers: &http::HeaderMap) ->
         let payload: Value = SUBSCRIBE_BODY.validate(Some(body)).map_err(|error| error.message())?;
         let token: &str = payload["procaptcha-response"].as_str().unwrap_or_default();
         let site_key: &str = payload["siteKey"].as_str().unwrap_or_default();
-        let base_secret: String = secret_of(state).ok_or_else(|| env_error("GENERAL.MISSING_SECRET_KEY"))?;
+        let base_secret: String = secret_of(state)
+            .ok_or_else(|| ProsopoError::new(ErrorCode::ConfigInvalid, ErrorSite::new("CLEX-3")).with_message("Missing secret key").message().to_string())?;
         let (pair, secret) = pair_and_secret_for_site_key(&base_secret, site_key)?;
         let server: ProsopoServer = server_for(state, pair);
         let ip: String = client_ip(headers).unwrap_or_else(|| NO_IP.to_string());
@@ -253,7 +243,7 @@ pub async fn login(state: &AppState, body: &Value, headers: &http::HeaderMap) ->
         };
         let verified: Option<Value> = verify(state, server, verification).await?;
         logger().info(|| LogRecord::default().with_data(json!({ "verified": verified })));
-        if !is_truthy(verified.as_ref()) {
+        if verified != Some(Value::Bool(true)) {
             return Ok(refused(verified));
         }
         let password: &str = body["password"].as_str().unwrap_or_default();
@@ -322,14 +312,5 @@ mod tests {
         assert_eq!(siteverify_body("0x1", "s", "1.2.3.4", Some("a@b.c"), false), json!({ "token": "0x1", "secret": "s", "email": "a@b.c", "ip": "1.2.3.4" }));
         assert_eq!(siteverify_body("0x1", "s", "1.2.3.4", Some("a@b.c"), true), json!({ "token": "0x1", "secret": "s", "email": "a@b.c" }));
         assert_eq!(siteverify_body("0x1", "s", "NO_IP", None, false), json!({ "token": "0x1", "secret": "s", "ip": "NO_IP" }));
-    }
-
-    #[test]
-    fn reads_truthiness_as_javascript_does() {
-        assert!(!is_truthy(None));
-        assert!(!is_truthy(Some(&json!(0))));
-        assert!(!is_truthy(Some(&json!(""))));
-        assert!(is_truthy(Some(&json!("yes"))));
-        assert!(is_truthy(Some(&json!({}))));
     }
 }

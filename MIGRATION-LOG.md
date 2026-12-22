@@ -291,6 +291,21 @@ One line per step: package | status | commit | what is left. Plan: `packages/pro
     - `validateValue` and `validateScheduleExpression` (CLI-1 and CLI-2) and `writeJSONFile`'s bigint and cycle handling. No command calls them; the package only exports them.
     - DEVIATION: a malformed `detector_pool_set` pool is logged with serde's parse message, not V8's.
     - DEVIATION: a refused command line is logged as an error; the binary does not print yargs' usage text. The exit code is the same.
+- client-example-server after the second main merge | DONE | this commit ("Bring the client example server back to equivalence after the main merge") | Main's changes:
+  - `resolve_port` drops any path after the port. The rest must be a whole port from 0 to 65535, otherwise the default port is used.
+  - The errors are coded `CONFIG_INVALID`:
+    - `CLEX-1`: the start-up log of an unset `PROSOPO_SITE_PRIVATE_KEY`.
+    - `CLEX-2`: signup with no secret.
+    - `CLEX-3`: login with no secret, "Missing secret key".
+  - Login accepts only a boolean `true` from the verifier, as signup does.
+  - `is_verified` returns its verdict and never fails, so the server-library path no longer maps an error.
+  - An unreadable JSON body gets express's final-handler page again. The provider's body reader now hands back the refusal (`read_json_body`), so the provider can answer it with its own error handler and the demo, which has none, with express's page.
+  - The certificates are still `certs/` at the repository root, which main now finds from the package directory and the Rust finds from the binary's.
+  - The user model's auto-increment plugin is applied once. The Rust store already numbered each user once.
+  - Proof:
+    - app-vectors.json is regenerated on main with three more siteverify verdicts (`"false"` and `1` on login) and an app with no secret: signup is refused at CLEX-2, login at CLEX-3, and an unknown user still gets 404. All 58 exchanges match, stores included.
+    - Ported: the resolvePort path and bad-port cases.
+    - Mutations that break the tests: login accepting any non-false verdict, and the path left on the port.
 
 ## Node 24
 

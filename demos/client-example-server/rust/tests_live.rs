@@ -122,6 +122,8 @@ fn siteverify_reply(body: &str) -> String {
         "0x02" => r#"{"verified":false,"status":"no"}"#.to_string(),
         "0x03" => "not json".to_string(),
         "0x04" => r#"{"verified":"yes"}"#.to_string(),
+        "0x05" => r#"{"verified":"false"}"#.to_string(),
+        "0x06" => r#"{"verified":1}"#.to_string(),
         _ => r#"{"verified":false}"#.to_string(),
     }
 }
@@ -235,9 +237,11 @@ async fn the_app_answers_and_stores_as_the_express_app_does() {
     let clock: Arc<AtomicI64> = Arc::new(AtomicI64::new(0));
     let users: Arc<UserStore> = Arc::new(UserStore::new(&client(database).await));
     let mut ports: HashMap<String, u16> = HashMap::new();
-    for (name, verify_type) in [("api", VerificationType::Api), ("local", VerificationType::Local)] {
+    let mut no_secret: ProsopoServerConfig = config.clone();
+    no_secret.account.secret = None;
+    for (name, verify_type, served) in [("api", VerificationType::Api, &config), ("local", VerificationType::Local, &config), ("noSecret", VerificationType::Api, &no_secret)] {
         let mut state: AppState =
-            AppState::new(users.clone(), config.clone(), vectors["siteverifyUrl"].as_str().expect("a URL").to_string(), verify_type, false);
+            AppState::new(users.clone(), served.clone(), vectors["siteverifyUrl"].as_str().expect("a URL").to_string(), verify_type, false);
         let now = clock.clone();
         state.now_ms = Arc::new(move || now.load(Ordering::SeqCst) as f64);
         state.providers = Arc::new(ProviderDirectory::new(Arc::new(LoadBalancer::with(Arc::new(ReqwestFetch::default()), env.clone()))));
