@@ -239,6 +239,15 @@ One line per step: package | status | commit | what is left. Plan: `packages/pro
   - The verifier table is the same dispatch the Rust already had.
   - Proof: the generator records every scenario as a result now, plus a provider-list-timeout case. All 313 scenarios match, including the stalled provider (`timedOut`) and the 20 odd timestamps.
   - Ported tests: providerTimeout (timeout flagged, non-timeout not flagged, the list timeout passed on), server (unparseable token, bad timestamps, provider failure, signer failure), and serverEdges (just inside and just outside the future skew). 86 tests pass.
+- datasets-fs after the second main merge | DONE | this commit ("Bring datasets-fs back to equivalence after the main merge") | Main's changes:
+  - Every error is a coded `ProsopoError` at its own site:
+    - DSFS-1: no command, `CLI_INVALID_ARGUMENT`. The binary's subcommand is now optional so it can be raised.
+    - DSFS-2 and DSFS-5: duplicate image, `DATASET_INVALID`.
+    - DSFS-3, 4, 15, 16, 17, 20 and 23: missing or existing paths, `FILE_ERROR`.
+    - DSFS-6 to 14: not enough labels or images, `DATASET_INVALID`.
+  - JSON map files go through `readJsonFile`. A file that is not JSON fails as `JSON in <file>`, and integers past 2^53 round as `JSON.parse` rounds them.
+  - DSFS-18, 19, 21 and 22 are the TS base classes' "not implemented" stubs, which the Rust commands do not have.
+  - Proof: the generator records main's error shape (code, site, message, context) and the `UnwrapError` of an unparseable file. All 74 scenarios match. readJsonFile.unit.test.ts is ported. 13 tests pass.
 
 ## Node 24
 

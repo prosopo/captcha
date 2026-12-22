@@ -458,3 +458,36 @@ mod dataset_commands {
         assert_eq!(hier_count, flat_count);
     }
 }
+
+/// readJsonFile.unit.test.ts.
+mod read_json_file {
+    use super::*;
+
+    fn write(dir: &ScratchDir, name: &str, text: &str) -> String {
+        let file: PathBuf = dir.path().join(name);
+        std::fs::write(&file, text).expect("writes");
+        file.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn parses_a_json_file() {
+        let dir: ScratchDir = ScratchDir::new();
+        assert_eq!(node_fs::read_json(&write(&dir, "ok.json", r#"{"items":[1]}"#)).expect("parses"), json!({ "items": [1] }));
+    }
+
+    #[test]
+    fn names_the_file_when_it_is_not_json() {
+        let dir: ScratchDir = ScratchDir::new();
+        let file: String = write(&dir, "bad.json", "{not json");
+        let error: DatasetsFsError = node_fs::read_json(&file).expect_err("fails");
+        assert!(error.to_string().contains(&file), "{error}");
+    }
+
+    #[test]
+    fn reads_large_integers_as_numbers_as_the_dataset_schemas_expect() {
+        let dir: ScratchDir = ScratchDir::new();
+        let read: Value = node_fs::read_json(&write(&dir, "big.json", "[9007199254740993]")).expect("parses");
+        assert_eq!(read[0].as_f64(), Some(9_007_199_254_740_992.0));
+        assert!(read[0].as_u64().is_none());
+    }
+}

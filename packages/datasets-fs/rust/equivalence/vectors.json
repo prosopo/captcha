@@ -1837,10 +1837,10 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoEnvError",
-				"key": "FS.FILE_ALREADY_EXISTS",
+				"code": "FILE_ERROR",
+				"errorSite": "DSFS-23",
 				"message": "output path already exists: @ROOT@/out",
-				"context": null
+				"context": {}
 			},
 			"seeds": [],
 			"files": {
@@ -1992,7 +1992,8 @@
 				}
 			],
 			"error": {
-				"kind": "json"
+				"kind": "json",
+				"message": "JSON in @ROOT@/in/data.json"
 			},
 			"seeds": [],
 			"files": {
@@ -2524,9 +2525,9 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoDatasetError",
-				"key": "DATASET.DUPLICATE_IMAGE",
-				"message": "DATASET.DUPLICATE_IMAGE",
+				"code": "DATASET_INVALID",
+				"errorSite": "DSFS-2",
+				"message": "duplicate image detected",
 				"context": {
 					"image": "b/two.png"
 				}
@@ -2744,10 +2745,10 @@
 			"setup": [],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoDatasetError",
-				"key": "FS.FILE_NOT_FOUND",
+				"code": "FILE_ERROR",
+				"errorSite": "DSFS-20",
 				"message": "input path does not exist: @ROOT@/in/hier",
-				"context": null
+				"context": {}
 			},
 			"seeds": [],
 			"files": {},
@@ -2774,10 +2775,10 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoEnvError",
-				"key": "FS.FILE_ALREADY_EXISTS",
+				"code": "FILE_ERROR",
+				"errorSite": "DSFS-23",
 				"message": "output path already exists: @ROOT@/out/flat",
-				"context": null
+				"context": {}
 			},
 			"seeds": [],
 			"files": {
@@ -2976,10 +2977,10 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoEnvError",
-				"key": "FS.FILE_ALREADY_EXISTS",
+				"code": "FILE_ERROR",
+				"errorSite": "DSFS-23",
 				"message": "output path already exists: @ROOT@/out/labels.json",
-				"context": null
+				"context": {}
 			},
 			"seeds": [],
 			"files": {
@@ -3398,10 +3399,10 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoDatasetError",
-				"key": "DATASET.NOT_ENOUGH_IMAGES",
+				"code": "DATASET_INVALID",
+				"errorSite": "DSFS-13",
 				"message": "not enough images for target (cat)",
-				"context": null
+				"context": {}
 			},
 			"seeds": [
 				"a1104e4922047e9d9eb735e1247cfb2d",
@@ -3586,9 +3587,9 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoDatasetError",
-				"key": "DATASET.DUPLICATE_IMAGE",
-				"message": "DATASET.DUPLICATE_IMAGE",
+				"code": "DATASET_INVALID",
+				"errorSite": "DSFS-5",
+				"message": "duplicate image detected",
 				"context": {
 					"error": "Duplicate data entry in unlabelled data: {\"hash\":\"0xcb0921ffcdcd10f17cdc682bf131ca5c30527bf54601c5d852871e2f1e1bcdff090e8f8d0cca43804ad4fe47b4e8deb9b7e1ce5958b940245caabcb4034f0e0a\",\"data\":\"${repo}/packages/datasets-fs/src/tests/data/flat_resized/images/0xcb0921ffcdcd10f17cdc682bf131ca5c30527bf54601c5d852871e2f1e1bcdff090e8f8d0cca43804ad4fe47b4e8deb9b7e1ce5958b940245caabcb4034f0e0a.jpg\",\"type\":\"image\",\"label\":\"bird\"}"
 				}
@@ -3654,10 +3655,10 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoDatasetError",
-				"key": "DATASET.NOT_ENOUGH_LABELS",
+				"code": "DATASET_INVALID",
+				"errorSite": "DSFS-11",
 				"message": "not enough different labels in labelled data",
-				"context": null
+				"context": {}
 			},
 			"seeds": [],
 			"files": {},
@@ -3686,10 +3687,10 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoDatasetError",
-				"key": "DATASET.NOT_ENOUGH_IMAGES",
+				"code": "DATASET_INVALID",
+				"errorSite": "DSFS-13",
 				"message": "not enough images for target (bus)",
-				"context": null
+				"context": {}
 			},
 			"seeds": [
 				"1e318e4d4d593c1950238658b8e6d167"
@@ -3761,10 +3762,10 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoDatasetError",
-				"key": "FS.FILE_NOT_FOUND",
+				"code": "FILE_ERROR",
+				"errorSite": "DSFS-3",
 				"message": "labelled map file does not exist: @ROOT@/in/missing.json",
-				"context": null
+				"context": {}
 			},
 			"seeds": [],
 			"files": {},
@@ -4030,10 +4031,10 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoEnvError",
-				"key": "DATASET.NOT_ENOUGH_IMAGES",
+				"code": "DATASET_INVALID",
+				"errorSite": "DSFS-7",
 				"message": "not enough images for target (bird)",
-				"context": null
+				"context": {}
 			},
 			"seeds": [],
 			"files": {},
@@ -4232,10 +4233,10 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoDatasetError",
-				"key": "DATASET.NOT_ENOUGH_IMAGES",
+				"code": "DATASET_INVALID",
+				"errorSite": "DSFS-9",
 				"message": "unlabelled map file does not contain enough data",
-				"context": null
+				"context": {}
 			},
 			"seeds": [],
 			"files": {},
@@ -4262,10 +4263,10 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoDatasetError",
-				"key": "DATASET.NOT_ENOUGH_LABELS",
+				"code": "DATASET_INVALID",
+				"errorSite": "DSFS-10",
 				"message": "no labels found for unlabelled data",
-				"context": null
+				"context": {}
 			},
 			"seeds": [],
 			"files": {},
@@ -4295,10 +4296,10 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoEnvError",
-				"key": "DATASET.NOT_ENOUGH_IMAGES",
+				"code": "DATASET_INVALID",
+				"errorSite": "DSFS-7",
 				"message": "not enough images for target (bird)",
-				"context": null
+				"context": {}
 			},
 			"seeds": [],
 			"files": {},
@@ -4328,10 +4329,10 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoDatasetError",
-				"key": "DATASET.NOT_ENOUGH_IMAGES",
+				"code": "DATASET_INVALID",
+				"errorSite": "DSFS-8",
 				"message": "not enough non-matching images for target (bird)",
-				"context": null
+				"context": {}
 			},
 			"seeds": [],
 			"files": {},
@@ -4358,10 +4359,10 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoDatasetError",
-				"key": "DATASET.NOT_ENOUGH_LABELS",
+				"code": "DATASET_INVALID",
+				"errorSite": "DSFS-6",
 				"message": "not enough different labels in labelled data",
-				"context": null
+				"context": {}
 			},
 			"seeds": [],
 			"files": {},
@@ -4389,10 +4390,10 @@
 			],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoEnvError",
-				"key": "DATASET.NOT_ENOUGH_IMAGES",
+				"code": "DATASET_INVALID",
+				"errorSite": "DSFS-7",
 				"message": "not enough images for target (bird)",
-				"context": null
+				"context": {}
 			},
 			"seeds": [],
 			"files": {},
@@ -4476,10 +4477,10 @@
 			"setup": [],
 			"error": {
 				"kind": "prosopo",
-				"class": "ProsopoDatasetError",
-				"key": "FS.FILE_NOT_FOUND",
+				"code": "FILE_ERROR",
+				"errorSite": "DSFS-20",
 				"message": "input path does not exist: @ROOT@/in/data.json",
-				"context": null
+				"context": {}
 			},
 			"seeds": [],
 			"files": {},

@@ -16,11 +16,11 @@
 
 use super::{prepare_input_output, read_items, text, validate, Context};
 use crate::args::ResizeArgs;
-use crate::error::{wrapped, DatasetsFsError, Result};
+use crate::error::{coded, DatasetsFsError, Result};
 use crate::node_fs;
 use crate::progress::Progress;
 use crate::vips::{Fit, Vips};
-use prosopo_common::ErrorClass;
+use prosopo_common::coded::{ErrorCode, ErrorSite};
 use prosopo_logger::LogRecord;
 use prosopo_types::datasets::data_schema;
 use prosopo_util_crypto::js::js_number_to_string;
@@ -52,19 +52,11 @@ pub fn resize(args: &ResizeArgs, context: &mut Context) -> Result<()> {
     };
     let map_file: &str = &args.input;
     if !node_fs::exists(map_file) {
-        return Err(wrapped(
-            ErrorClass::Dataset,
-            format!("Map file does not exist: {map_file}"),
-            "FS.FILE_NOT_FOUND",
-        ));
+        return Err(coded(ErrorCode::FileError, ErrorSite::new("DSFS-16"), format!("Map file does not exist: {map_file}")));
     }
     let out_dir: &str = &args.output;
     if args.overwrite != Some(true) && node_fs::exists(out_dir) {
-        return Err(wrapped(
-            ErrorClass::Env,
-            format!("Output directory already exists: {out_dir}"),
-            "FS.FILE_NOT_FOUND",
-        ));
+        return Err(coded(ErrorCode::FileError, ErrorSite::new("DSFS-17"), format!("Output directory already exists: {out_dir}")));
     }
     let image_dir: String = format!("{out_dir}/images");
     node_fs::mkdir_all(&image_dir)?;

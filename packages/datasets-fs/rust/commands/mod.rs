@@ -29,11 +29,11 @@ pub use labels::labels;
 pub use relocate::relocate;
 pub use resize::resize;
 
-use crate::error::{wrapped, DatasetsFsError, Result};
+use crate::error::{coded, DatasetsFsError, Result};
 use crate::node_fs;
 use crate::salt::{OsRandom, RandomBytes};
 use prosopo_api_route::schema::Schema;
-use prosopo_common::ErrorClass;
+use prosopo_common::coded::{ErrorCode, ErrorSite};
 use prosopo_logger::{get_logger, LogLevel, LogRecord, Logger};
 use serde_json::Value;
 
@@ -63,11 +63,7 @@ fn check_input(input: &str) -> Result<()> {
     if node_fs::exists(input) {
         Ok(())
     } else {
-        Err(wrapped(
-            ErrorClass::Dataset,
-            format!("input path does not exist: {input}"),
-            "FS.FILE_NOT_FOUND",
-        ))
+        Err(coded(ErrorCode::FileError, ErrorSite::new("DSFS-20"), format!("input path does not exist: {input}")))
     }
 }
 
@@ -75,11 +71,7 @@ fn check_input(input: &str) -> Result<()> {
 fn check_output(output: &str, overwrite: Option<bool>) -> Result<bool> {
     let exists: bool = node_fs::exists(output);
     if exists && overwrite != Some(true) {
-        return Err(wrapped(
-            ErrorClass::Env,
-            format!("output path already exists: {output}"),
-            "FS.FILE_ALREADY_EXISTS",
-        ));
+        return Err(coded(ErrorCode::FileError, ErrorSite::new("DSFS-23"), format!("output path already exists: {output}")));
     }
     Ok(exists)
 }
