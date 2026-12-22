@@ -121,7 +121,7 @@ fn rejects_the_empty_string() {
 
 #[test]
 fn rejects_a_regional_variant_of_a_supported_language() {
-    assert!(!is_language("en-GB"));
+    assert!(!is_language("en-AU"));
 }
 
 #[test]

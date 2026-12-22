@@ -14,7 +14,8 @@
 
 //! JavaScript `Math` semantics, so the pixel maths rounds exactly as V8 does.
 //!
-//! `exp` and `pow` are V8's own fdlibm port (see `fdlibm.rs`); the rest are
+//! `exp` and the trigonometry are V8's own fdlibm port (see `fdlibm.rs`), and
+//! `pow` follows V8 13.6 (see [`pow`]); the rest are
 //! the builtins' semantics where they differ from Rust's (`Math.round` ties,
 //! `Math.max`/`Math.min` NaN and signed-zero handling, `Math.hypot`).
 
@@ -55,7 +56,7 @@ pub(crate) fn min(a: f64, b: f64) -> f64 {
     }
 }
 
-pub(crate) use crate::fdlibm::exp;
+pub(crate) use crate::fdlibm::{atan2, cos, exp, sin, tan};
 
 /// `Math.pow` as V8 13.6 (Node 24) computes it: JS's `NaN` cases, `x * x` for a square, and
 /// otherwise the system libm `pow`, which is also what `f64::powf` calls. The Rust image

@@ -54,6 +54,7 @@ pub fn access_policy_input_shape() -> Vec<(&'static str, Schema)> {
         ("captchaType", selectable_captcha_type_schema().optional()),
         ("description", coerce_string().optional()),
         ("solvedImagesCount", coerce_number().optional()),
+        ("severity", coerce_number().optional()),
         ("imageThreshold", coerce_number().optional()),
         ("powDifficulty", coerce_number().optional()),
         ("unsolvedImagesCount", coerce_number().optional()),
@@ -91,6 +92,12 @@ pub fn access_policy_input() -> Schema {
             ctx.add_issue(custom_issue(
                 "solvedImagesCount",
                 "Block policies cannot set solvedImagesCount — the field only applies to Restrict policies that adjust image-captcha rounds.",
+            ));
+        }
+        if policy.get("severity").is_some_and(|value: &Value| !value.is_null()) {
+            ctx.add_issue(custom_issue(
+                "severity",
+                "Block policies cannot set severity — the field only applies to Restrict policies that serve a puzzle.",
             ));
         }
     })

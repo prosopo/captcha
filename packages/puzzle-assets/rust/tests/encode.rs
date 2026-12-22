@@ -18,7 +18,7 @@
 use crate::{
     create_background, encode_background, encode_piece, encode_png, render_puzzle_to_rgba,
     to_data_uri, NotchPlacement, PuzzleAssetsError, RgbaImage, DEFAULT_GEOMETRY,
-    DEFAULT_RENDER_SETTINGS,
+    DEFAULT_RENDER_SETTINGS, PUZZLE_RENDERER_VERSION,
 };
 
 fn rendered() -> (RgbaImage, RgbaImage) {
@@ -33,6 +33,7 @@ fn rendered() -> (RgbaImage, RgbaImage) {
         &DEFAULT_GEOMETRY,
         &DEFAULT_RENDER_SETTINGS,
         Some(seed),
+        PUZZLE_RENDERER_VERSION,
     )
     .unwrap();
     (out.background, out.piece)

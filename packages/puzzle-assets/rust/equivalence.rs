@@ -17,12 +17,16 @@
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
+use crate::presentation::effect_numbers;
 use crate::{
-    best_pair_contrast, contrast_ratio, coverage_from_distance, create_notch_shape, create_prng,
-    cut_notch, draw_palette, generate_background, hsl_to_rgb, jsmath, paint_decoy_piece,
-    paint_decoys, piece_rim_geometry, relative_luminance, render_puzzle_to_rgba, simulate_vision,
-    worst_case_contrast, NotchPlacement, PuzzleAssetsError, PuzzleGeometry, PuzzleRenderSettings,
-    Rgb, RgbaImage, VISION_TYPES,
+    apply_effects, best_pair_contrast, contrast_ratio, coverage_from_distance, create_notch_shape,
+    create_prng, cut_notch, draw_palette, draw_regrain_seed, generate_background, hsl_to_rgb,
+    jsmath, paint_decoy_piece, paint_decoys, piece_mask, piece_rim_geometry, place_piece,
+    recess_shadow, regrain, relative_luminance, render_puzzle_to_rgba, sample_presentation,
+    simulate_vision, towards_grey, worst_case_contrast, Blotch, BoardEffect, CellSite, DecoyLayout,
+    DecoyOptions, NoiseLattice, NotchPlacement, Point, PuzzleAssetsError, PuzzleGeometry,
+    PuzzleRenderSettings, PuzzleRendererVersion, RecessStyle, Rgb, RgbaImage,
+    DEFAULT_RENDER_SETTINGS, PUZZLE_RENDERER_VERSION, VISION_TYPES,
 };
 
 const VECTORS: &str = include_str!("equivalence/vectors.json");
@@ -258,6 +262,31 @@ struct Settings {
     decoy_body_brightness: f64,
     hole_darken: f64,
     decoy_hole_darken: f64,
+    lookalike_decoys: Option<f64>,
+}
+
+impl Settings {
+    fn to_settings(&self) -> PuzzleRenderSettings {
+        PuzzleRenderSettings {
+            decoy_count: self.decoy_count,
+            decoy_edge_darkness: self.decoy_edge_darkness,
+            decoy_body_brightness: self.decoy_body_brightness,
+            lookalike_decoys: self.lookalike_decoys,
+            hole_darken: self.hole_darken,
+            decoy_hole_darken: self.decoy_hole_darken,
+        }
+    }
+}
+
+impl Geometry {
+    fn to_geometry(&self) -> PuzzleGeometry {
+        PuzzleGeometry {
+            width: self.width,
+            height: self.height,
+            notch_size: self.notch_size,
+            piece_size: self.piece_size,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -292,6 +321,468 @@ struct Vectors {
     decoy_pieces: Vec<DecoyPieceVector>,
     cuts: Vec<CutVector>,
     renders: Vec<RenderVector>,
+    trig: TrigVectors,
+    presentations: Vec<PresentationVector>,
+    recess_shadows: Vec<ScalarVector>,
+    towards_grey: Vec<GreyVector>,
+    fixed_effects: Vec<FixedEffectVector>,
+    sampled_effects: Vec<SampledEffectVector>,
+    regrains: Vec<RegrainVector>,
+    regrain_seeds: Vec<RegrainSeedVector>,
+    styled_decoys: Vec<StyledDecoyVector>,
+    styled_decoy_pieces: Vec<StyledDecoyPieceVector>,
+    styled_cuts: Vec<StyledCutVector>,
+    renderer_version: u8,
+    default_settings: Settings,
+    renders_v2: Vec<RenderV2Vector>,
+    placements: Vec<PlacementVector>,
+}
+
+#[derive(Deserialize)]
+struct TrigVectors {
+    sin: Vec<(Bits, Bits)>,
+    cos: Vec<(Bits, Bits)>,
+    tan: Vec<(Bits, Bits)>,
+    atan2: Vec<(Bits, Bits, Bits)>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PresentationVector {
+    seed: String,
+    width: u32,
+    height: u32,
+    recess: [Bits; 3],
+    kinds: Vec<String>,
+    numbers_sha256: String,
+    piece_offset: [Bits; 2],
+    next_after: Bits,
+}
+
+#[derive(Deserialize)]
+struct ScalarVector {
+    inputs: Vec<Bits>,
+    value: Bits,
+}
+
+#[derive(Deserialize)]
+struct GreyVector {
+    inputs: Vec<Bits>,
+    value: [Bits; 3],
+}
+
+#[derive(Deserialize)]
+struct JsPoint {
+    x: f64,
+    y: f64,
+}
+
+#[derive(Deserialize)]
+struct JsBlotch {
+    x: f64,
+    y: f64,
+    sigma: f64,
+    gain: f64,
+}
+
+#[derive(Deserialize)]
+struct JsCellSite {
+    x: f64,
+    y: f64,
+    hue: f64,
+    gain: f64,
+}
+
+#[derive(Deserialize)]
+struct JsLattice {
+    spacing: f64,
+    columns: usize,
+    rows: usize,
+    values: Vec<f64>,
+}
+
+/// `BoardEffect` as the TS serialises it.
+#[derive(Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum JsEffect {
+    Stripes {
+        angle: f64,
+        period: f64,
+        amplitude: f64,
+    },
+    Waves {
+        angle: f64,
+        period: f64,
+        amplitude: f64,
+        wavelength: f64,
+        sway: f64,
+    },
+    Sawtooth {
+        angle: f64,
+        period: f64,
+        amplitude: f64,
+    },
+    Polynomial {
+        angle: f64,
+        period: f64,
+        amplitude: f64,
+        coefficients: Vec<f64>,
+        mid: f64,
+        half_range: f64,
+    },
+    Tangent {
+        angle: f64,
+        period: f64,
+        amplitude: f64,
+        limit: f64,
+    },
+    Dots {
+        spacing: f64,
+        radius: f64,
+        amplitude: f64,
+    },
+    Blotches {
+        blotches: Vec<JsBlotch>,
+    },
+    Rings {
+        x: f64,
+        y: f64,
+        period: f64,
+        amplitude: f64,
+    },
+    Swirl {
+        x: f64,
+        y: f64,
+        degrees_per_turn: f64,
+        degrees_per_pixel: f64,
+    },
+    Scribbles {
+        strokes: Vec<Vec<JsPoint>>,
+        width: f64,
+        darkness: f64,
+    },
+    Cells {
+        sites: Vec<JsCellSite>,
+        softness: f64,
+    },
+    Marble {
+        octaves: Vec<JsLattice>,
+        angle: f64,
+        frequency: f64,
+        turbulence: f64,
+        amplitude: f64,
+        hue: f64,
+    },
+}
+
+impl JsEffect {
+    fn to_effect(&self) -> BoardEffect {
+        match self {
+            JsEffect::Stripes {
+                angle,
+                period,
+                amplitude,
+            } => BoardEffect::Stripes {
+                angle: *angle,
+                period: *period,
+                amplitude: *amplitude,
+            },
+            JsEffect::Waves {
+                angle,
+                period,
+                amplitude,
+                wavelength,
+                sway,
+            } => BoardEffect::Waves {
+                angle: *angle,
+                period: *period,
+                amplitude: *amplitude,
+                wavelength: *wavelength,
+                sway: *sway,
+            },
+            JsEffect::Sawtooth {
+                angle,
+                period,
+                amplitude,
+            } => BoardEffect::Sawtooth {
+                angle: *angle,
+                period: *period,
+                amplitude: *amplitude,
+            },
+            JsEffect::Polynomial {
+                angle,
+                period,
+                amplitude,
+                coefficients,
+                mid,
+                half_range,
+            } => BoardEffect::Polynomial {
+                angle: *angle,
+                period: *period,
+                amplitude: *amplitude,
+                coefficients: coefficients.clone(),
+                mid: *mid,
+                half_range: *half_range,
+            },
+            JsEffect::Tangent {
+                angle,
+                period,
+                amplitude,
+                limit,
+            } => BoardEffect::Tangent {
+                angle: *angle,
+                period: *period,
+                amplitude: *amplitude,
+                limit: *limit,
+            },
+            JsEffect::Dots {
+                spacing,
+                radius,
+                amplitude,
+            } => BoardEffect::Dots {
+                spacing: *spacing,
+                radius: *radius,
+                amplitude: *amplitude,
+            },
+            JsEffect::Blotches { blotches } => BoardEffect::Blotches {
+                blotches: blotches
+                    .iter()
+                    .map(|b| Blotch {
+                        x: b.x,
+                        y: b.y,
+                        sigma: b.sigma,
+                        gain: b.gain,
+                    })
+                    .collect(),
+            },
+            JsEffect::Rings {
+                x,
+                y,
+                period,
+                amplitude,
+            } => BoardEffect::Rings {
+                x: *x,
+                y: *y,
+                period: *period,
+                amplitude: *amplitude,
+            },
+            JsEffect::Swirl {
+                x,
+                y,
+                degrees_per_turn,
+                degrees_per_pixel,
+            } => BoardEffect::Swirl {
+                x: *x,
+                y: *y,
+                degrees_per_turn: *degrees_per_turn,
+                degrees_per_pixel: *degrees_per_pixel,
+            },
+            JsEffect::Scribbles {
+                strokes,
+                width,
+                darkness,
+            } => BoardEffect::Scribbles {
+                strokes: strokes
+                    .iter()
+                    .map(|s| s.iter().map(|p| Point { x: p.x, y: p.y }).collect())
+                    .collect(),
+                width: *width,
+                darkness: *darkness,
+            },
+            JsEffect::Cells { sites, softness } => BoardEffect::Cells {
+                sites: sites
+                    .iter()
+                    .map(|s| CellSite {
+                        x: s.x,
+                        y: s.y,
+                        hue: s.hue,
+                        gain: s.gain,
+                    })
+                    .collect(),
+                softness: *softness,
+            },
+            JsEffect::Marble {
+                octaves,
+                angle,
+                frequency,
+                turbulence,
+                amplitude,
+                hue,
+            } => BoardEffect::Marble {
+                octaves: octaves
+                    .iter()
+                    .map(|o| NoiseLattice {
+                        spacing: o.spacing,
+                        columns: o.columns,
+                        rows: o.rows,
+                        values: o.values.clone(),
+                    })
+                    .collect(),
+                angle: *angle,
+                frequency: *frequency,
+                turbulence: *turbulence,
+                amplitude: *amplitude,
+                hue: *hue,
+            },
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct SquareSpec {
+    size: u32,
+    inset: u32,
+}
+
+#[derive(Deserialize)]
+struct FixedEffectVector {
+    name: String,
+    effect: JsEffect,
+    image: SquareSpec,
+    offset: (f64, f64),
+    result: ImageDigest,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SampledEffectVector {
+    presentation_seed: String,
+    background_seed: String,
+    board: ImageDigest,
+    piece: ImageDigest,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RegrainVector {
+    image_seed: String,
+    width: u32,
+    height: u32,
+    seed: String,
+    result: ImageDigest,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RegrainSeedVector {
+    seed: String,
+    regrain_seed: String,
+    next_after: Bits,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Style {
+    light_angle: f64,
+    light_bias: f64,
+    desaturate: f64,
+}
+
+impl Style {
+    fn to_style(&self) -> RecessStyle {
+        RecessStyle {
+            light_angle: self.light_angle,
+            light_bias: self.light_bias,
+            desaturate: self.desaturate,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Layout {
+    lookalikes: f64,
+    clearance: f64,
+    attempts: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StyledDecoyVector {
+    background_seed: String,
+    decoy_seed: String,
+    target_count: f64,
+    notch_size: u32,
+    notch: Placement,
+    edge_darkness: f64,
+    body_brightness: f64,
+    hole_darken: f64,
+    shared_shape: bool,
+    style: Option<Style>,
+    layout: Option<Layout>,
+    image: ImageDigest,
+    next_after: Bits,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StyledDecoyPieceVector {
+    background_seed: String,
+    shape_seed: String,
+    size: u32,
+    cx: f64,
+    cy: f64,
+    edge_darkness: f64,
+    body_brightness: f64,
+    hole_darken: f64,
+    style: Style,
+    image: ImageDigest,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StyledCutVector {
+    seed: String,
+    width: u32,
+    height: u32,
+    size: u32,
+    placement: Placement,
+    hole_darken: f64,
+    style: Style,
+    background: ImageDigest,
+    piece: ImageDigest,
+    next_after: Bits,
+}
+
+#[derive(Deserialize)]
+struct Start {
+    x: f64,
+    y: f64,
+    board: ImageDigest,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RenderV2Vector {
+    background_seed: String,
+    render_seed: String,
+    geometry: Geometry,
+    settings: Settings,
+    placement: Placement,
+    renderer_version: u8,
+    background: ImageDigest,
+    piece: ImageDigest,
+    piece_size: u32,
+    starts: Vec<Start>,
+    mask: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlacementVector {
+    board_seed: String,
+    board_width: u32,
+    board_height: u32,
+    piece_seed: String,
+    piece_width: u32,
+    piece_height: u32,
+    centre_x: f64,
+    centre_y: f64,
+    board: ImageDigest,
+    mask: String,
 }
 
 fn vectors() -> Vectors {
@@ -478,12 +969,17 @@ fn equivalence_decoys() {
         paint_decoys(
             &mut background,
             &mut prng,
-            vector.target_count,
-            vector.notch_size,
-            &vector.notch.to_placement(),
-            vector.edge_darkness,
-            vector.body_brightness,
-            vector.hole_darken,
+            &DecoyOptions {
+                target_count: vector.target_count,
+                shape: None,
+                notch_size: vector.notch_size,
+                notch: vector.notch.to_placement(),
+                edge_darkness: vector.edge_darkness,
+                body_brightness: vector.body_brightness,
+                hole_darken: vector.hole_darken,
+                style: None,
+                layout: None,
+            },
         );
         check_image(&background, &vector.image, &vector.decoy_seed);
         same(prng.next(), &vector.next_after, &vector.decoy_seed);
@@ -491,15 +987,17 @@ fn equivalence_decoys() {
     for vector in &v.decoy_pieces {
         let mut background = background_for(&vector.background_seed, 300, 200);
         let mut prng = create_prng(&seed(&vector.decoy_seed)).expect("seed");
+        let shape = create_notch_shape(&mut prng, vector.size);
         paint_decoy_piece(
             &mut background,
-            &mut prng,
+            &shape,
             vector.size,
             vector.cx,
             vector.cy,
             vector.edge_darkness,
             vector.body_brightness,
             vector.hole_darken,
+            None,
         );
         check_image(&background, &vector.image, &vector.decoy_seed);
     }
@@ -518,6 +1016,7 @@ fn equivalence_cuts() {
             vector.size,
             &vector.placement.to_placement(),
             vector.hole_darken,
+            None,
         );
         let context = format!("{} size {}", vector.seed, vector.size);
         check_image(&background, &vector.background, &context);
@@ -529,19 +1028,8 @@ fn equivalence_cuts() {
 #[test]
 fn equivalence_renders() {
     for vector in &vectors().renders {
-        let geometry = PuzzleGeometry {
-            width: vector.geometry.width,
-            height: vector.geometry.height,
-            notch_size: vector.geometry.notch_size,
-            piece_size: vector.geometry.piece_size,
-        };
-        let settings = PuzzleRenderSettings {
-            decoy_count: vector.settings.decoy_count,
-            decoy_edge_darkness: vector.settings.decoy_edge_darkness,
-            decoy_body_brightness: vector.settings.decoy_body_brightness,
-            hole_darken: vector.settings.hole_darken,
-            decoy_hole_darken: vector.settings.decoy_hole_darken,
-        };
+        let geometry = vector.geometry.to_geometry();
+        let settings = vector.settings.to_settings();
         let background = background_for(&vector.background_seed, geometry.width, geometry.height);
         let rendered = render_puzzle_to_rgba(
             background,
@@ -549,6 +1037,7 @@ fn equivalence_renders() {
             &geometry,
             &settings,
             Some(seed(&vector.render_seed)),
+            PuzzleRendererVersion::V1,
         )
         .expect("render");
         let context = format!("{} / {}", vector.background_seed, vector.render_seed);
@@ -556,5 +1045,355 @@ fn equivalence_renders() {
         check_image(&rendered.piece, &vector.piece, &context);
         assert_eq!(rendered.piece_size, vector.piece_size, "{context}");
         assert_eq!(rendered.seed, seed(&vector.render_seed));
+    }
+}
+
+fn check_unary(cases: &[(Bits, Bits)], function: fn(f64) -> f64, name: &str) {
+    for (x, want) in cases {
+        let x = f(x);
+        let got = function(x);
+        let want = f(want);
+        assert!(
+            got.to_bits() == want.to_bits() || (got.is_nan() && want.is_nan()),
+            "{name}({x:e}) = {got:e}, want {want:e}"
+        );
+    }
+}
+
+#[test]
+fn equivalence_trigonometry() {
+    let v = vectors();
+    check_unary(&v.trig.sin, jsmath::sin, "sin");
+    check_unary(&v.trig.cos, jsmath::cos, "cos");
+    check_unary(&v.trig.tan, jsmath::tan, "tan");
+    for (y, x, want) in &v.trig.atan2 {
+        let (y, x) = (f(y), f(x));
+        let got = jsmath::atan2(y, x);
+        let want = f(want);
+        assert!(
+            got.to_bits() == want.to_bits() || (got.is_nan() && want.is_nan()),
+            "atan2({y:e}, {x:e}) = {got:e}, want {want:e}"
+        );
+    }
+}
+
+fn bits_of(value: f64) -> String {
+    format!("{:016x}", value.to_bits())
+}
+
+#[test]
+fn equivalence_presentations() {
+    for vector in &vectors().presentations {
+        let mut prng = create_prng(&seed(&vector.seed)).expect("seed");
+        let presentation = sample_presentation(&mut prng, vector.width, vector.height);
+        let context = format!("{} {}x{}", vector.seed, vector.width, vector.height);
+        same(presentation.recess.light_angle, &vector.recess[0], &context);
+        same(presentation.recess.light_bias, &vector.recess[1], &context);
+        same(presentation.recess.desaturate, &vector.recess[2], &context);
+        let kinds: Vec<&str> = presentation
+            .effects
+            .iter()
+            .map(|e| e.kind().name())
+            .collect();
+        assert_eq!(kinds, vector.kinds, "{context}");
+        let numbers: String = presentation
+            .effects
+            .iter()
+            .flat_map(effect_numbers)
+            .map(bits_of)
+            .collect();
+        assert_eq!(
+            hex::encode(Sha256::digest(numbers.as_bytes())),
+            vector.numbers_sha256,
+            "{context}"
+        );
+        same(
+            presentation.piece_offset.x,
+            &vector.piece_offset[0],
+            &context,
+        );
+        same(
+            presentation.piece_offset.y,
+            &vector.piece_offset[1],
+            &context,
+        );
+        same(prng.next(), &vector.next_after, &context);
+    }
+}
+
+#[test]
+fn equivalence_recess_shading() {
+    let v = vectors();
+    for vector in &v.recess_shadows {
+        let i: Vec<f64> = vector.inputs.iter().map(|b| f(b)).collect();
+        let style = RecessStyle {
+            light_angle: i[5],
+            light_bias: i[6],
+            desaturate: i[7],
+        };
+        same(
+            recess_shadow(i[0], i[1], i[2], i[3], i[4], &style),
+            &vector.value,
+            "recessShadow",
+        );
+    }
+    for vector in &v.towards_grey {
+        let i: Vec<f64> = vector.inputs.iter().map(|b| f(b)).collect();
+        let [r, g, b] = towards_grey(i[0], i[1], i[2], i[3]);
+        same(r, &vector.value[0], "towardsGrey r");
+        same(g, &vector.value[1], "towardsGrey g");
+        same(b, &vector.value[2], "towardsGrey b");
+    }
+}
+
+/// `solidSquare` in generate.ts: a patterned square, opaque inside `inset`
+/// and partly transparent outside it.
+fn patterned_square(size: u32, inset: u32) -> RgbaImage {
+    let mut data = vec![0u8; (size * size * 4) as usize];
+    for y in 0..size {
+        for x in 0..size {
+            let i = ((y * size + x) * 4) as usize;
+            data[i] = ((x * 37 + y * 11) % 256) as u8;
+            data[i + 1] = ((x * 5 + y * 53 + 90) % 256) as u8;
+            data[i + 2] = ((x * y + 200) % 256) as u8;
+            let inside = x >= inset && x + inset < size && y >= inset && y + inset < size;
+            data[i + 3] = if inside {
+                255
+            } else if (x + y) % 3 == 0 {
+                0
+            } else {
+                128
+            };
+        }
+    }
+    RgbaImage {
+        data,
+        width: size,
+        height: size,
+    }
+}
+
+#[test]
+fn equivalence_fixed_effects() {
+    let v = vectors();
+    let named: Vec<BoardEffect> = v
+        .fixed_effects
+        .iter()
+        .filter(|vector| {
+            vector.name != "all" && vector.image.size == 20 && vector.offset == (0.0, 0.0)
+        })
+        .map(|vector| vector.effect.to_effect())
+        .collect();
+    for vector in &v.fixed_effects {
+        let mut image = patterned_square(vector.image.size, vector.image.inset);
+        let effects = if vector.name == "all" {
+            named.clone()
+        } else {
+            vec![vector.effect.to_effect()]
+        };
+        apply_effects(&mut image, &effects, vector.offset.0, vector.offset.1);
+        let context = format!(
+            "{} on {} at {:?}",
+            vector.name, vector.image.size, vector.offset
+        );
+        check_image(&image, &vector.result, &context);
+    }
+}
+
+#[test]
+fn equivalence_sampled_effects() {
+    for vector in &vectors().sampled_effects {
+        let mut prng = create_prng(&seed(&vector.presentation_seed)).expect("seed");
+        let presentation = sample_presentation(&mut prng, 300, 200);
+        let mut board = background_for(&vector.background_seed, 300, 200);
+        apply_effects(&mut board, &presentation.effects, 0.0, 0.0);
+        let mut piece = patterned_square(44, 6);
+        apply_effects(
+            &mut piece,
+            &presentation.effects,
+            presentation.piece_offset.x,
+            presentation.piece_offset.y,
+        );
+        check_image(&board, &vector.board, &vector.presentation_seed);
+        check_image(&piece, &vector.piece, &vector.presentation_seed);
+    }
+}
+
+/// `randomImage` in generate.ts.
+fn random_image(seed_hex: &str, width: u32, height: u32) -> RgbaImage {
+    let mut prng = create_prng(&seed(seed_hex)).expect("seed");
+    let data = (0..width as usize * height as usize * 4)
+        .map(|i| {
+            if i % 4 == 3 {
+                prng.int(0, 255) as u8
+            } else {
+                (prng.next() * 256.0).floor() as u8
+            }
+        })
+        .collect();
+    RgbaImage {
+        data,
+        width,
+        height,
+    }
+}
+
+#[test]
+fn equivalence_regrain() {
+    let v = vectors();
+    for vector in &v.regrains {
+        let mut image = random_image(&vector.image_seed, vector.width, vector.height);
+        regrain(&mut image, &seed(&vector.seed)).expect("seed");
+        check_image(&image, &vector.result, &vector.seed);
+    }
+    for vector in &v.regrain_seeds {
+        let mut prng = create_prng(&seed(&vector.seed)).expect("seed");
+        assert_eq!(
+            hex::encode(draw_regrain_seed(&mut prng)),
+            vector.regrain_seed,
+            "{}",
+            vector.seed
+        );
+        same(prng.next(), &vector.next_after, &vector.seed);
+    }
+}
+
+#[test]
+fn equivalence_styled_decoys() {
+    let v = vectors();
+    for vector in &v.styled_decoys {
+        let mut background = background_for(&vector.background_seed, 300, 200);
+        let mut prng = create_prng(&seed(&vector.decoy_seed)).expect("seed");
+        let shape = vector
+            .shared_shape
+            .then(|| create_notch_shape(&mut prng, vector.notch_size));
+        let style = vector.style.as_ref().map(Style::to_style);
+        paint_decoys(
+            &mut background,
+            &mut prng,
+            &DecoyOptions {
+                target_count: vector.target_count,
+                shape: shape.as_ref(),
+                notch_size: vector.notch_size,
+                notch: vector.notch.to_placement(),
+                edge_darkness: vector.edge_darkness,
+                body_brightness: vector.body_brightness,
+                hole_darken: vector.hole_darken,
+                style: style.as_ref(),
+                layout: vector.layout.as_ref().map(|l| DecoyLayout {
+                    lookalikes: l.lookalikes,
+                    clearance: l.clearance,
+                    attempts: l.attempts,
+                }),
+            },
+        );
+        check_image(&background, &vector.image, &vector.decoy_seed);
+        same(prng.next(), &vector.next_after, &vector.decoy_seed);
+    }
+    for vector in &v.styled_decoy_pieces {
+        let mut background = background_for(&vector.background_seed, 300, 200);
+        let shape = create_notch_shape(
+            &mut create_prng(&seed(&vector.shape_seed)).expect("seed"),
+            vector.size,
+        );
+        paint_decoy_piece(
+            &mut background,
+            &shape,
+            vector.size,
+            vector.cx,
+            vector.cy,
+            vector.edge_darkness,
+            vector.body_brightness,
+            vector.hole_darken,
+            Some(&vector.style.to_style()),
+        );
+        check_image(&background, &vector.image, &vector.shape_seed);
+    }
+}
+
+#[test]
+fn equivalence_styled_cuts() {
+    for vector in &vectors().styled_cuts {
+        let mut prng = create_prng(&seed(&vector.seed)).expect("seed");
+        let mut background = generate_background(&mut prng, vector.width, vector.height);
+        let shape = create_notch_shape(&mut prng, vector.size);
+        let piece = cut_notch(
+            &mut prng,
+            &mut background,
+            &shape,
+            vector.size,
+            &vector.placement.to_placement(),
+            vector.hole_darken,
+            Some(&vector.style.to_style()),
+        );
+        let context = format!("{} size {}", vector.seed, vector.size);
+        check_image(&background, &vector.background, &context);
+        check_image(&piece, &vector.piece, &context);
+        same(prng.next(), &vector.next_after, &context);
+    }
+}
+
+#[test]
+fn equivalence_renderer_defaults() {
+    let v = vectors();
+    assert_eq!(PUZZLE_RENDERER_VERSION.number(), v.renderer_version);
+    assert_eq!(DEFAULT_RENDER_SETTINGS, v.default_settings.to_settings());
+}
+
+#[test]
+fn equivalence_renders_v2() {
+    for vector in &vectors().renders_v2 {
+        let geometry = vector.geometry.to_geometry();
+        let background = background_for(&vector.background_seed, geometry.width, geometry.height);
+        let version = PuzzleRendererVersion::from_number(vector.renderer_version).expect("version");
+        let rendered = render_puzzle_to_rgba(
+            background,
+            &vector.placement.to_placement(),
+            &geometry,
+            &vector.settings.to_settings(),
+            Some(seed(&vector.render_seed)),
+            version,
+        )
+        .expect("render");
+        let context = format!(
+            "{} / {} v{}",
+            vector.background_seed, vector.render_seed, vector.renderer_version
+        );
+        check_image(&rendered.background, &vector.background, &context);
+        check_image(&rendered.piece, &vector.piece, &context);
+        assert_eq!(rendered.piece_size, vector.piece_size, "{context}");
+        assert_eq!(
+            hex::encode(Sha256::digest(piece_mask(&rendered.piece))),
+            vector.mask,
+            "{context}"
+        );
+        for start in &vector.starts {
+            let mut board = rendered.background.clone();
+            place_piece(&mut board, &rendered.piece, start.x, start.y);
+            check_image(
+                &board,
+                &start.board,
+                &format!("{context} start {} {}", start.x, start.y),
+            );
+        }
+    }
+}
+
+#[test]
+fn equivalence_placements() {
+    for vector in &vectors().placements {
+        let mut board = random_image(&vector.board_seed, vector.board_width, vector.board_height);
+        let piece = random_image(&vector.piece_seed, vector.piece_width, vector.piece_height);
+        place_piece(&mut board, &piece, vector.centre_x, vector.centre_y);
+        let context = format!(
+            "{} at {} {}",
+            vector.board_seed, vector.centre_x, vector.centre_y
+        );
+        check_image(&board, &vector.board, &context);
+        assert_eq!(
+            hex::encode(Sha256::digest(piece_mask(&piece))),
+            vector.mask,
+            "{context}"
+        );
     }
 }

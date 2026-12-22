@@ -16,7 +16,6 @@
 //! `{{var}}` (escaped unless `escapeValue` is off), `{{- var}}` (never
 //! escaped), `skipOnVariables` on, at most 1000 replacements per pattern.
 
-use std::cell::Cell;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -33,7 +32,7 @@ static VARIABLE: LazyLock<Regex> =
 static UNESCAPED_VARIABLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\{\{-([^\n\r\u{2028}\u{2029}]+?)\}\}").expect("valid regex"));
 pub(crate) static NESTING: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"\$t\(((?:[^()"']+|"[^"]*"|'[^']*'|\((?:[^()]|"[^"]*"|'[^']*')*\))*?)\)"#)
+    Regex::new(r#"\$t\(((?:[^()"']|"[^"]*"|'[^']*'|\((?:[^()"']|"[^"]*"|'[^']*')*\))*?)\)"#)
         .expect("valid regex")
 });
 
@@ -54,40 +53,10 @@ pub fn escape(value: &str) -> String {
     escaped
 }
 
-/// The `lastIndex` of the interpolator's global nesting regex, which i18next
-/// shares between a nesting loop and every translation nested inside it.
-#[derive(Debug, Default)]
-pub(crate) struct NestingCursor(Cell<usize>);
-
-impl NestingCursor {
-    pub(crate) fn get(&self) -> usize {
-        self.0.get()
-    }
-
-    pub(crate) fn set(&self, index: usize) {
-        self.0.set(index);
-    }
-
-    /// `String.prototype.match` with the global nesting regex: the number of
-    /// matches, leaving `lastIndex` at 0.
-    pub(crate) fn count_matches(&self, text: &str) -> usize {
-        self.set(0);
-        NESTING.find_iter(text).count()
-    }
-
-    /// `RegExp.prototype.exec` from the current `lastIndex`.
-    pub(crate) fn exec<'t>(&self, text: &'t str) -> Option<regex::Captures<'t>> {
-        let found =
-            byte_offset(text, self.get()).and_then(|start| NESTING.captures_at(text, start));
-        match &found {
-            Some(captures) => {
-                let end: usize = captures.get(0).map_or(0, |m| m.end());
-                self.set(utf16_offset(text, end));
-            }
-            None => self.set(0),
-        }
-        found
-    }
+/// `String.prototype.match` with the global nesting regex: the number of
+/// matches.
+pub(crate) fn count_nesting_matches(text: &str) -> usize {
+    NESTING.find_iter(text).count()
 }
 
 /// `deepFindWithDefaults(data, {}, key)`.
@@ -118,9 +87,7 @@ pub(crate) fn interpolate(
     data: &Map<String, Value>,
     options: Option<&Map<String, Value>>,
     escape_value: bool,
-    cursor: &NestingCursor,
 ) -> String {
-    cursor.set(0);
     let data: Value = Value::Object(data.clone());
     let mut text: String = text.to_owned();
     for (pattern, escaped) in [(&*UNESCAPED_VARIABLE, false), (&*VARIABLE, escape_value)] {

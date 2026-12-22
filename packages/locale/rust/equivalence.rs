@@ -15,7 +15,7 @@
 use serde_json::{Map, Value};
 
 use crate::catalogue::Catalogues;
-use crate::error_message::{localise_error_message, KeyedErrorMessage};
+use crate::error_message::{localise_error, to_callback_error, CallbackError, DisplayedError};
 use crate::js::number_to_string;
 use crate::language_preference::{
     language_headers, match_language_tag, parse_language_list, request_language, LanguageRequest,
@@ -228,15 +228,30 @@ fn equivalence_leaf_paths() {
 fn equivalence_error_messages() {
     let vectors: Value = vectors();
     let i18n: &I18n = files_i18n();
-    for case in vectors["errorMessages"].as_array().expect("cases") {
+    let cases: &Vec<Value> = vectors["errorMessages"].as_array().expect("cases");
+    assert!(cases.len() > 500);
+    for case in cases {
         let fixed = i18n.fixed_t(string(&case["language"]));
-        let error: KeyedErrorMessage = KeyedErrorMessage {
-            message: string(&case["message"]).to_owned(),
-            key: optional_string(&case["key"]),
+        let error: DisplayedError = DisplayedError {
+            code: string(&case["code"]).to_owned(),
+            error_id: string(&case["errorId"]).to_owned(),
+            message: optional_string(&case["message"]),
         };
         assert_eq!(
-            localise_error_message(Some(&fixed), &error),
+            localise_error(Some(&fixed), &error),
             string(&case["result"]),
+            "{case}"
+        );
+        let callback: CallbackError = to_callback_error(Some(&fixed), &error);
+        assert_eq!(
+            callback.message,
+            string(&case["callback"]["message"]),
+            "{case}"
+        );
+        assert_eq!(callback.code, string(&case["callback"]["code"]), "{case}");
+        assert_eq!(
+            callback.error_id,
+            string(&case["callback"]["errorId"]),
             "{case}"
         );
     }

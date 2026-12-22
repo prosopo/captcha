@@ -13,12 +13,12 @@
 // limitations under the License.
 
 //! Replays rust/equivalence/vectors.json, recorded from the TS by generate.ts. Errors are
-//! compared as generate.ts describes them: class, translation key, context and the error
-//! they wrap. Where the TS sorts a caller's array in place, the array after the call is
+//! compared as generate.ts describes them: class, code, errorId, message, status, visibility,
+//! context and cause. Where the TS sorts a caller's array in place, the array after the call is
 //! compared too.
 
 use crate::*;
-use prosopo_common::{ContextValue, ProsopoError, ThrownError};
+use prosopo_common::coded::{ProsopoError, Thrown};
 use prosopo_logger::ErrorObject;
 use prosopo_types::api_types::{CaptchaSolution, SolutionRecord};
 use prosopo_types::datasets::{Captcha, CaptchaItem, DatasetRaw, SolutionEntry};
@@ -97,36 +97,33 @@ fn describe_plain(error: &ErrorObject) -> Value {
     json!({ "class": error.name, "message": plain_message(error) })
 }
 
-fn describe_thrown(error: &ThrownError) -> Value {
+fn describe_thrown(error: &Thrown) -> Value {
     match error {
-        ThrownError::Prosopo(error) => describe_prosopo(error),
-        ThrownError::Zod(error) => json!({ "class": "ZodError", "issues": error.issues }),
-        ThrownError::Other(error) => describe_plain(error),
+        Thrown::Prosopo(error) => describe_prosopo(error),
+        Thrown::Error(error) if error.name() == "ZodError" => {
+            let issues: Value = error
+                .props()
+                .get("issues")
+                .map_or(Value::Null, Thrown::to_json);
+            json!({ "class": "ZodError", "issues": issues })
+        }
+        Thrown::Error(error) => json!({ "class": error.name(), "message": error.message() }),
+        Thrown::Value(Value::String(text)) => json!({ "string": text }),
+        Thrown::Value(other) => panic!("no TS description for a thrown {other}"),
     }
 }
 
 fn describe_prosopo(error: &ProsopoError) -> Value {
     let mut described: Map<String, Value> = Map::new();
-    described.insert("class".into(), json!(error.error_type()));
-    described.insert("key".into(), json!(error.translation_key()));
-    let mut context: Map<String, Value> = Map::new();
-    let mut wrapped: Option<Value> = None;
-    if let Some(entries) = error.context() {
-        for (key, value) in entries.entries() {
-            match (key, value) {
-                ("error", ContextValue::Json(Value::String(error))) => {
-                    wrapped = Some(json!({ "string": error }))
-                }
-                ("error", ContextValue::Thrown(error)) => wrapped = Some(describe_thrown(error)),
-                (key, value) => {
-                    context.insert(key.to_string(), value.to_json());
-                }
-            }
-        }
-    }
-    described.insert("context".into(), Value::Object(context));
-    if let Some(wrapped) = wrapped {
-        described.insert("error".into(), wrapped);
+    described.insert("class".into(), json!(ProsopoError::NAME));
+    described.insert("code".into(), json!(error.code().as_str()));
+    described.insert("errorId".into(), json!(error.error_id()));
+    described.insert("message".into(), json!(error.message()));
+    described.insert("status".into(), json!(error.status()));
+    described.insert("isPublic".into(), json!(error.is_public()));
+    described.insert("context".into(), error.context().to_json());
+    if let Some(cause) = error.cause() {
+        described.insert("cause".into(), describe_thrown(cause));
     }
     Value::Object(described)
 }
@@ -619,8 +616,8 @@ async fn item_hashes_match_the_ts() {
             });
         let Ok(item) = serde_json::from_value::<CaptchaItem>(case["item"].clone()) else {
             assert_eq!(
-                case["result"]["error"]["key"],
-                json!("CAPTCHA.INVALID_ITEM_FORMAT"),
+                case["result"]["error"]["errorId"],
+                json!("INVALID_DATA:DSET-6"),
                 "{case}"
             );
             continue;

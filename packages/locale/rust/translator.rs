@@ -24,7 +24,7 @@ use serde_json::{Map, Number, Value};
 
 use crate::catalogue::Catalogues;
 use crate::detector::detect_language;
-use crate::interpolator::{interpolate, NestingCursor};
+use crate::interpolator::{count_nesting_matches, interpolate, NESTING};
 use crate::js::{is_truthy, js_trim, make_string, number_to_string};
 use crate::language_preference::LanguageRequest;
 use crate::language_utils::{best_match_from_codes, to_resolve_hierarchy, CIMODE};
@@ -218,7 +218,6 @@ impl I18n {
         let translator: Translator<'_> = Translator {
             i18n: self,
             language,
-            cursor: NestingCursor::default(),
         };
         make_string(&translator.translate(key, options.to_map(), None, 0))
     }
@@ -232,7 +231,6 @@ impl I18n {
         let translator: Translator<'_> = Translator {
             i18n: self,
             language,
-            cursor: NestingCursor::default(),
         };
         translator.resolve(key, &options.to_map()).found.is_some()
     }
@@ -273,7 +271,6 @@ struct Resolved {
 struct Translator<'a> {
     i18n: &'a I18n,
     language: &'a str,
-    cursor: NestingCursor,
 }
 
 fn looks_like_object_path(key: &str) -> bool {
@@ -313,7 +310,7 @@ impl Translator<'_> {
         let namespaces: Vec<String> = namespaces_of(options);
         let would_check_for_ns: bool = key.contains(NS_SEPARATOR);
         if would_check_for_ns && looks_like_object_path(key) {
-            if self.cursor.count_matches(key) > 0 {
+            if count_nesting_matches(key) > 0 {
                 return (key.to_owned(), namespaces);
             }
             let mut parts = key.split(NS_SEPARATOR);
@@ -401,18 +398,11 @@ impl Translator<'_> {
             return result;
         }
         let Value::String(text) = result else {
-            self.cursor.set(0);
             return result;
         };
-        let before: usize = self.cursor.count_matches(&text);
-        let text: String = interpolate(
-            &text,
-            options,
-            Some(options),
-            self.i18n.escape_value,
-            &self.cursor,
-        );
-        let after: usize = self.cursor.count_matches(&text);
+        let before: usize = count_nesting_matches(&text);
+        let text: String = interpolate(&text, options, Some(options), self.i18n.escape_value);
+        let after: usize = count_nesting_matches(&text);
         if before < after {
             options.insert("nest".to_owned(), Value::Bool(false));
         }
@@ -434,13 +424,8 @@ impl Translator<'_> {
         let parts: Vec<&str> = OPTIONS_START.split(key).collect();
         let key: &str = parts[0];
         let options_string: String = format!("{{{}", parts.get(1).copied().unwrap_or("undefined"));
-        let mut options_string: String = interpolate(
-            &options_string,
-            options,
-            None,
-            self.i18n.escape_value,
-            &self.cursor,
-        );
+        let mut options_string: String =
+            interpolate(&options_string, options, None, self.i18n.escape_value);
         let single_quotes: usize = options_string.matches('\'').count();
         let double_quotes: usize = options_string.matches('"').count();
         if (single_quotes % 2 == 0 && double_quotes == 0) || double_quotes % 2 != 0 {
@@ -464,20 +449,21 @@ impl Translator<'_> {
         key.to_owned()
     }
 
-    /// `Interpolator.nest`: replaces each `$t(key)` with that key's text.
+    /// `Interpolator.nest`: replaces each `$t(key)` with that key's text. The
+    /// replacements are not scanned again; a nested translation nests its own.
     fn nest(
         &self,
-        mut text: String,
+        text: String,
         options: &Map<String, Value>,
         key_in: &str,
         last_key: Option<&str>,
         depth: usize,
     ) -> Value {
-        loop {
-            let (whole, inner) = match self.cursor.exec(&text) {
-                Some(captures) => (captures[0].to_owned(), captures[1].to_owned()),
-                None => break,
-            };
+        let mut out: String = String::new();
+        let mut last_end: usize = 0;
+        while let Some(captures) = NESTING.captures_at(&text, last_end) {
+            let matched = captures.get(0).expect("whole match");
+            let (whole, inner): (&str, String) = (matched.as_str(), captures[1].to_owned());
             let mut cloned: Map<String, Value> = options.clone();
             cloned.insert("applyPostProcessor".to_owned(), Value::Bool(false));
             cloned.remove("defaultValue");
@@ -513,7 +499,13 @@ impl Translator<'_> {
             if !formatters.is_empty() {
                 value = js_trim(&value).to_owned();
             }
-            text = text.replacen(&whole, &value, 1);
+            out.push_str(&text[last_end..matched.start()]);
+            out.push_str(&value);
+            last_end = matched.end();
+        }
+        if last_end > 0 {
+            out.push_str(&text[last_end..]);
+            return Value::String(out);
         }
         Value::String(text)
     }

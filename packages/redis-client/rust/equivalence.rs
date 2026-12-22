@@ -43,7 +43,7 @@ const SECTIONS: [(&str, usize); 3] = [("indexes", 19), ("redact", 34), ("clientO
 /// The hash production Redis holds in `_index_hashes` for user-access-policy's index. If the
 /// Rust definition ever hashes differently, the service drops and rebuilds it at start-up.
 const ACCESS_RULES_INDEX_HASH: &str =
-    "307752cbe2d708646962bced56d045fea16afea7b734f1d0f0cc7b65580cacd8";
+    "b3f6828598cdcbf3cb5847c7643eed7377f7123b64496d926f394eb70eac7c7c";
 const ACCESS_RULES_LABEL: &str = "user-access-policy accessRulesRedisIndex";
 const RENAMED_ACCESS_RULES_LABEL: &str =
     "user-access-policy index renamed like database/provider.ts";
@@ -154,6 +154,7 @@ fn access_rules_redis_index() -> RedisIndex {
         .with("headerValue", tag())
         .with("headerOperator", tag())
         .with("webBotAuthAgent", tag())
+        .with("bypassKeyHash", tag())
         .with("numericIpMaskMin", numeric())
         .with("numericIpMaskMax", numeric())
         .with("numericIp", numeric())

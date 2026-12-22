@@ -31,10 +31,10 @@ fn supports_exactly_the_declared_language_codes() {
     assert_eq!(supported, declared);
 }
 
-// nonExplicitSupportedLngs is false: `en-GB` is not itself supported, so it
-// resolves through its base language rather than being served as `en-GB`.
+// nonExplicitSupportedLngs is false: `en-AU` is not itself supported, so it
+// resolves through its base language rather than being served as `en-AU`.
 #[test]
 fn does_not_accept_non_explicit_regional_variants() {
-    assert_eq!(to_resolve_hierarchy("en-GB"), ["en"]);
+    assert_eq!(to_resolve_hierarchy("en-AU"), ["en"]);
     assert_eq!(to_resolve_hierarchy("de-AT"), ["de", "en"]);
 }

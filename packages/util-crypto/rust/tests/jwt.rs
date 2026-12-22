@@ -15,7 +15,10 @@
 // Ported from src/jwt/jwtVerify.spec.ts
 use crate::base::{base64_url_decode, base64_url_encode};
 use crate::js::{json_parse, JsonValue};
-use crate::jwt::{jwt_verify, now_millis, sr25519_jwt_issue, JwtIssueOptions, JwtVerifyOptions, JwtVerifyResult};
+use crate::jwt::{
+    jwt_verify, now_millis, sr25519_jwt_issue, JwtIssueOptions, JwtVerifyOptions, JwtVerifyResult,
+    CLOCK_SKEW_LEEWAY_SECONDS,
+};
 use crate::key::KeypairType;
 use crate::sr25519::{sr25519_from_seed, sr25519_sign, Keypair};
 use crate::u8a::{u8a_to_hex, u8a_to_string, u8a_wrap_bytes};
@@ -74,7 +77,8 @@ mod jwt_signature_verify {
     #[test]
     fn returns_false_on_expired_sr25519_jwt() {
         let pair = pair(1);
-        assert!(!verify(&issue(&pair, Some(-1.0), &[]), &pair.public_key, &JwtVerifyOptions::default()).is_valid);
+        let expired = issue(&pair, Some(-(CLOCK_SKEW_LEEWAY_SECONDS + 5.0)), &[]);
+        assert!(!verify(&expired, &pair.public_key, &JwtVerifyOptions::default()).is_valid);
     }
 
     #[test]
@@ -309,7 +313,7 @@ mod time_and_payload_claims {
     }
 
     #[test]
-    fn still_rejects_a_future_nbf() {
+    fn still_rejects_a_far_future_nbf() {
         let pair = claims_pair();
         let options = JwtIssueOptions {
             expires_in: None,
@@ -319,5 +323,56 @@ mod time_and_payload_claims {
         let result = check(&token);
         assert!(!result.is_valid);
         assert_eq!(result.error.as_deref(), Some("JWT not valid yet"));
+    }
+
+    /// describe("jwtVerify clock skew slack")
+    mod clock_skew_slack {
+        use super::*;
+
+        fn verify_claims(overrides: &[(&str, &str)]) -> JwtVerifyResult {
+            check(&sign_raw_payload(&claims_json(overrides)))
+        }
+
+        fn seconds(offset: f64) -> String {
+            (now_seconds() + offset).to_string()
+        }
+
+        #[test]
+        fn uses_a_5_second_slack() {
+            assert_eq!(CLOCK_SKEW_LEEWAY_SECONDS, 5.0);
+        }
+
+        #[test]
+        fn accepts_nbf_and_iat_just_inside_the_slack() {
+            let ahead = seconds(CLOCK_SKEW_LEEWAY_SECONDS - 1.0);
+            assert!(verify_claims(&[("nbf", &ahead), ("iat", &ahead)]).is_valid);
+        }
+
+        #[test]
+        fn rejects_nbf_just_outside_the_slack() {
+            let result = verify_claims(&[("nbf", &seconds(CLOCK_SKEW_LEEWAY_SECONDS + 2.0))]);
+            assert!(!result.is_valid);
+            assert_eq!(result.error.as_deref(), Some("JWT not valid yet"));
+        }
+
+        #[test]
+        fn rejects_iat_just_outside_the_slack() {
+            let result = verify_claims(&[("iat", &seconds(CLOCK_SKEW_LEEWAY_SECONDS + 2.0))]);
+            assert!(!result.is_valid);
+            assert_eq!(result.error.as_deref(), Some("JWT issued in the future"));
+        }
+
+        #[test]
+        fn accepts_exp_just_inside_the_slack() {
+            let just_expired = seconds(-CLOCK_SKEW_LEEWAY_SECONDS + 1.0);
+            assert!(verify_claims(&[("exp", &just_expired)]).is_valid);
+        }
+
+        #[test]
+        fn rejects_exp_just_outside_the_slack() {
+            let result = verify_claims(&[("exp", &seconds(-CLOCK_SKEW_LEEWAY_SECONDS - 2.0))]);
+            assert!(!result.is_valid);
+            assert_eq!(result.error.as_deref(), Some("JWT expired"));
+        }
     }
 }

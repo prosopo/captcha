@@ -31,72 +31,83 @@ fn is_js_whitespace(c: char) -> bool {
     )
 }
 
-/// `Number.parseInt(value, 10)`: leading whitespace, an optional sign, then the longest run
-/// of digits; `None` is `NaN`.
-pub(crate) fn parse_int_10(value: &str) -> Option<f64> {
-    let rest: &str = value.trim_start_matches(is_js_whitespace);
-    let (sign, digits): (f64, &str) = match rest.strip_prefix('-') {
-        Some(rest) => (-1.0, rest),
-        None => (1.0, rest.strip_prefix('+').unwrap_or(rest)),
-    };
-    let run: &str = &digits[..digits.bytes().take_while(u8::is_ascii_digit).count()];
-    if run.is_empty() {
-        return None;
+fn parse_radix(digits: &str, radix: u32) -> f64 {
+    if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+        return f64::NAN;
     }
-    run.parse::<f64>().ok().map(|parsed| sign * parsed)
+    digits.chars().fold(0.0, |acc: f64, c: char| {
+        acc * f64::from(radix) + f64::from(c.to_digit(radix).unwrap_or(0))
+    })
 }
 
-/// `Number.parseFloat(value)`: the longest prefix (after leading whitespace) that is a
-/// decimal literal or `Infinity`; `None` is `NaN`.
-pub(crate) fn parse_float(value: &str) -> Option<f64> {
-    let rest: &str = value.trim_start_matches(is_js_whitespace);
-    let (sign, body): (f64, &str) = match rest.strip_prefix('-') {
-        Some(body) => (-1.0, body),
-        None => (1.0, rest.strip_prefix('+').unwrap_or(rest)),
+fn is_str_unsigned_decimal_literal(s: &str) -> bool {
+    let bytes: &[u8] = s.as_bytes();
+    let mut i: usize = 0;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    let mut digit_count: usize = i;
+    if i < bytes.len() && bytes[i] == b'.' {
+        i += 1;
+        let frac_start: usize = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        digit_count += i - frac_start;
+    }
+    if digit_count == 0 {
+        return false;
+    }
+    if i < bytes.len() && (bytes[i] == b'e' || bytes[i] == b'E') {
+        i += 1;
+        if i < bytes.len() && (bytes[i] == b'+' || bytes[i] == b'-') {
+            i += 1;
+        }
+        let exp_start: usize = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i == exp_start {
+            return false;
+        }
+    }
+    i == bytes.len()
+}
+
+/// `Number(value)` for a string (ECMA-262 StringToNumber): the whole trimmed string must be a
+/// numeric literal, so `"0.5abc"` is `NaN` where `parseFloat` would read `0.5`.
+pub(crate) fn string_to_number(value: &str) -> f64 {
+    let trimmed: &str = value.trim_matches(is_js_whitespace);
+    if trimmed.is_empty() {
+        return 0.0;
+    }
+    for (prefix, radix) in [
+        ("0x", 16),
+        ("0X", 16),
+        ("0o", 8),
+        ("0O", 8),
+        ("0b", 2),
+        ("0B", 2),
+    ] {
+        if let Some(rest) = trimmed.strip_prefix(prefix) {
+            return parse_radix(rest, radix);
+        }
+    }
+    let (negative, unsigned): (bool, &str) = match trimmed.as_bytes()[0] {
+        b'-' => (true, &trimmed[1..]),
+        b'+' => (false, &trimmed[1..]),
+        _ => (false, trimmed),
     };
-    if body.starts_with("Infinity") {
-        return Some(sign * f64::INFINITY);
-    }
-    let bytes: &[u8] = body.as_bytes();
-    let mut end: usize = 0;
-    while end < bytes.len() && bytes[end].is_ascii_digit() {
-        end += 1;
-    }
-    let integer_digits: usize = end;
-    let mut fraction_digits: usize = 0;
-    if end < bytes.len() && bytes[end] == b'.' {
-        let mut probe: usize = end + 1;
-        while probe < bytes.len() && bytes[probe].is_ascii_digit() {
-            probe += 1;
-        }
-        fraction_digits = probe - end - 1;
-        if integer_digits > 0 || fraction_digits > 0 {
-            end = probe;
-        }
-    }
-    if integer_digits == 0 && fraction_digits == 0 {
-        return None;
-    }
-    if end < bytes.len() && (bytes[end] == b'e' || bytes[end] == b'E') {
-        let mut probe: usize = end + 1;
-        if probe < bytes.len() && (bytes[probe] == b'+' || bytes[probe] == b'-') {
-            probe += 1;
-        }
-        let exponent_start: usize = probe;
-        while probe < bytes.len() && bytes[probe].is_ascii_digit() {
-            probe += 1;
-        }
-        if probe > exponent_start {
-            end = probe;
-        }
-    }
-    let literal: &str = &body[..end];
-    let normalised: String = if literal.starts_with('.') {
-        format!("0{literal}")
-    } else if literal.ends_with('.') {
-        format!("{literal}0")
+    let magnitude: f64 = if unsigned == "Infinity" {
+        f64::INFINITY
+    } else if is_str_unsigned_decimal_literal(unsigned) {
+        unsigned.parse::<f64>().unwrap_or(f64::NAN)
     } else {
-        literal.to_string()
+        return f64::NAN;
     };
-    normalised.parse::<f64>().ok().map(|parsed| sign * parsed)
+    if negative {
+        -magnitude
+    } else {
+        magnitude
+    }
 }

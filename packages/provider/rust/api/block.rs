@@ -30,7 +30,7 @@ use http::{HeaderMap, StatusCode};
 use indexmap::IndexMap;
 use num_bigint::BigInt;
 use prosopo_api_router::{RequestBody, RequestI18n, RequestLog};
-use prosopo_captcha_severity::{captcha_policy_severity, CaptchaPolicySeverityInput};
+use prosopo_captcha_severity::{policy_harshness, CaptchaPolicySeverityInput};
 use prosopo_database::provider::ProviderDatabase;
 use prosopo_database::session::Session;
 use prosopo_locale::{is_translation_key, I18nLookup};
@@ -331,17 +331,18 @@ fn specificity(rule: &AccessRule, client_id: Option<&str>) -> f64 {
     (client + scalars + usize::from(has_ip_constraint(rule))) as f64
 }
 
-/// Block outranks every Restrict; Restricts rank by the shared captcha severity.
+/// `ruleHarshness`: Block outranks every Restrict; Restricts rank by the shared captcha
+/// severity, a puzzle on its `severity` before its `solvedImagesCount`.
 fn harshness(rule: &AccessRule) -> f64 {
-    if rule.policy.kind == AccessPolicyType::Block {
-        return 9_007_199_254_740_991.0;
-    }
-    captcha_policy_severity(&CaptchaPolicySeverityInput {
-        captcha_type: rule.policy.captcha_type.map(|captcha_type| captcha_type.as_str()),
-        solved_images_count: rule.policy.solved_images_count().map(|count| count.get()),
-        severity: None,
-        pow_difficulty: rule.policy.pow_difficulty.map(|difficulty| difficulty.get()),
-    })
+    policy_harshness(
+        &CaptchaPolicySeverityInput {
+            captcha_type: rule.policy.captcha_type.map(|captcha_type| captcha_type.as_str()),
+            solved_images_count: rule.policy.solved_images_count().map(|count| count.get()),
+            severity: rule.policy.severity.map(|severity| severity.get()),
+            pow_difficulty: rule.policy.pow_difficulty.map(|difficulty| difficulty.get()),
+        },
+        rule.policy.kind == AccessPolicyType::Block,
+    )
 }
 
 /// `rankCandidateRules`: the rules that apply, most specific first, harshest first among

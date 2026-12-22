@@ -18,7 +18,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ProsopoBaseError } from "@prosopo/common";
+import { isProsopoError } from "@prosopo/common";
 import {
 	type AssetsResolver,
 	type Captcha,
@@ -88,21 +88,21 @@ const clone = <T>(value: T): T => structuredClone(value);
 const json = (value: unknown): Json =>
 	JSON.parse(JSON.stringify(value ?? null)) as Json;
 
-/** The parts of a thrown value the Rust reproduces: class, key, context, and what it wraps. */
+/** The parts of a thrown value the Rust reproduces: its code, site, status, context and cause. */
 const describeError = (e: unknown): Json => {
 	if (typeof e === "string") {
 		return { string: e };
 	}
-	if (e instanceof ProsopoBaseError) {
-		const { error, ...rest } = (e.context ?? {}) as {
-			error?: unknown;
-			[key: string]: unknown;
-		};
+	if (isProsopoError(e)) {
 		return {
-			class: e.constructor.name,
-			key: e.translationKey ?? null,
-			context: json(rest),
-			...(error === undefined ? {} : { error: describeError(error) }),
+			class: e.name,
+			code: e.code,
+			errorId: e.errorId,
+			message: e.message,
+			status: e.status,
+			isPublic: e.isPublic,
+			context: json(e.context),
+			...(e.cause === undefined ? {} : { cause: describeError(e.cause) }),
 		};
 	}
 	if ((e as Error).name === "ZodError") {
@@ -896,6 +896,29 @@ for (const key of ENV_KEYS) {
 		});
 	}
 }
+
+// #3638: only a whole positive integer is a TTL; anything else means the default.
+const ENV_TTL_EDGES: string[] = [
+	"30s",
+	"1.5",
+	"1",
+	"2",
+	"-0",
+	"45 ",
+	"\n45\n",
+	"00045",
+	"1.0",
+	"0b11",
+	"9007199254740991",
+	"9007199254740992",
+	"-1",
+	"300",
+];
+for (const ttl of ENV_TTL_EDGES) {
+	process.env.PROSOPO_ASSET_TOKEN_TTL_SECONDS = ttl;
+	envOptions.push({ key: "k", ttl, result: json(assetTokenOptionsFromEnv()) });
+}
+process.env.PROSOPO_ASSET_TOKEN_TTL_SECONDS = "0";
 
 // ---------------------------------------------------------------- building and downloading
 

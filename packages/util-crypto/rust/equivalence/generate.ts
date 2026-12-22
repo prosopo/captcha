@@ -1431,6 +1431,35 @@ jwtTokens.push({ name: "fourParts", token: `${VALID_TOKEN}.x` });
 jwtTokens.push({ name: "emptyHeader", token: `.${vp}.${vs}` });
 jwtTokens.push({ name: "blah", token: "blah.blah.blah" });
 jwtTokens.push({ name: "tamperedPayload", token: `${vh}.${base64URLEncode(claims({ role: '"x"' }))}.${vs}` });
+// #3929: 5 seconds of clock skew either side of now, and a new iat-in-the-future check.
+const NOW_FRACTIONAL_S = NOW_MS / 1000;
+for (const [name, payload] of [
+	["skewNbf4", claims({ nbf: String(NOW_S + 4) })],
+	["skewNbf5", claims({ nbf: String(NOW_S + 5) })],
+	["skewNbf6", claims({ nbf: String(NOW_S + 6) })],
+	["skewNbf7", claims({ nbf: String(NOW_S + 7) })],
+	["skewNbfEdge", claims({ nbf: String(NOW_FRACTIONAL_S + 5) })],
+	["skewNbfPastEdge", claims({ nbf: String(NOW_FRACTIONAL_S + 5.001) })],
+	["skewIat4", claims({ iat: String(NOW_S + 4), nbf: String(NOW_S) })],
+	["skewIat5", claims({ iat: String(NOW_S + 5) })],
+	["skewIat6", claims({ iat: String(NOW_S + 6) })],
+	["skewIat7", claims({ iat: String(NOW_S + 7) })],
+	["skewIatEdge", claims({ iat: String(NOW_FRACTIONAL_S + 5) })],
+	["skewIatPastEdge", claims({ iat: String(NOW_FRACTIONAL_S + 5.001) })],
+	["skewIatFarFuture", claims({ iat: String(NOW_S + 600) })],
+	["skewIatAndNbfFuture", claims({ iat: String(NOW_S + 60), nbf: String(NOW_S + 60) })],
+	["skewIatFutureExpired", claims({ iat: String(NOW_S + 60), exp: String(NOW_S - 60) })],
+	["skewIatFutureStringNbf", claims({ iat: String(NOW_S + 60), nbf: '"x"' })],
+	["skewExp4", claims({ exp: String(NOW_S - 4) })],
+	["skewExp5", claims({ exp: String(NOW_S - 5) })],
+	["skewExp6", claims({ exp: String(NOW_S - 6) })],
+	["skewExp7", claims({ exp: String(NOW_S - 7) })],
+	["skewExpEdge", claims({ exp: String(NOW_FRACTIONAL_S - 5) })],
+	["skewExpPastEdge", claims({ exp: String(NOW_FRACTIONAL_S - 5.001) })],
+	["skewLifetimeFutureIat", claims({ iat: String(NOW_S + 4), exp: String(NOW_S + 3600) })],
+] as [string, string][]) {
+	jwtTokens.push({ name, token: rawToken(HEADER, payload, jwtSigner) });
+}
 
 const VERIFY_OPTIONS: [string, JWTVerifyOptions | undefined][] = [
 	["none", undefined],

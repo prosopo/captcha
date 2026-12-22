@@ -32,7 +32,7 @@ fn only(present: &[&str]) -> impl Fn(&Path) -> bool {
 fn carries_the_shared_options_through() {
     assert_eq!(best_match_from_codes(&["xx"]), "en");
     assert!(is_supported_code("en"));
-    assert!(!is_supported_code("en-GB"));
+    assert!(!is_supported_code("en-AU"));
 }
 
 #[test]

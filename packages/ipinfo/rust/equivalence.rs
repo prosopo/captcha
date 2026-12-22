@@ -168,6 +168,56 @@ struct Vectors {
     ipapi: Vec<IpapiVector>,
     service: Vec<ServiceVector>,
     configured: Vec<ConfiguredVector>,
+    lookup_cache: Vec<CacheVector>,
+    reputation: Vec<ReputationVector>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReputationVector {
+    reputation: Value,
+    detector_risk: Option<f64>,
+    reputation_score: Option<ReputationScoreJson>,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+struct ReputationScoreJson {
+    score: f64,
+    band: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CacheConfigJson {
+    ttl_ms: u64,
+    max_entries: usize,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+enum CacheStep {
+    Lookup { ips: Vec<String> },
+    Advance { ms: u64 },
+}
+
+#[derive(Debug, Deserialize)]
+struct CacheScenario {
+    label: String,
+    config: CacheConfigJson,
+    outcomes: Vec<String>,
+    steps: Vec<CacheStep>,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+struct CacheStepResult {
+    calls: Vec<String>,
+    valid: Vec<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CacheVector {
+    scenario: CacheScenario,
+    results: Vec<CacheStepResult>,
 }
 
 fn vectors() -> Vectors {
@@ -490,5 +540,101 @@ async fn configured_service_matches_the_ts() {
             "{label}: available"
         );
         assert_eq!(sink.logs(), vector.logs, "{label}: logs");
+    }
+}
+
+/// `Promise.all`: polls every future in order on each wake, so lookups start in the order
+/// the TS starts them.
+async fn join_in_order<F: std::future::Future>(futures: Vec<F>) -> Vec<F::Output> {
+    let mut pending: Vec<std::pin::Pin<Box<F>>> = futures.into_iter().map(Box::pin).collect();
+    let mut outputs: Vec<Option<F::Output>> = pending.iter().map(|_| None).collect();
+    std::future::poll_fn(|cx| {
+        for (future, output) in pending.iter_mut().zip(outputs.iter_mut()) {
+            if output.is_none() {
+                if let std::task::Poll::Ready(value) = future.as_mut().poll(cx) {
+                    *output = Some(value);
+                }
+            }
+        }
+        if outputs.iter().all(Option::is_some) {
+            std::task::Poll::Ready(())
+        } else {
+            std::task::Poll::Pending
+        }
+    })
+    .await;
+    outputs.into_iter().flatten().collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn lookup_cache_matches_the_ts() {
+    let vectors: Vec<CacheVector> = vectors().lookup_cache;
+    assert!(!vectors.is_empty());
+    for vector in vectors {
+        let scenario: &CacheScenario = &vector.scenario;
+        let cache: LookupCache = LookupCache::new(LookupCacheConfig {
+            ttl_ms: scenario.config.ttl_ms,
+            max_entries: scenario.config.max_entries,
+        });
+        let outcomes: Mutex<std::collections::VecDeque<String>> =
+            Mutex::new(scenario.outcomes.iter().cloned().collect());
+        let mut results: Vec<CacheStepResult> = Vec::new();
+        for step in &scenario.steps {
+            let ips: &Vec<String> = match step {
+                CacheStep::Advance { ms } => {
+                    tokio::time::advance(std::time::Duration::from_millis(*ms)).await;
+                    continue;
+                }
+                CacheStep::Lookup { ips } => ips,
+            };
+            let calls: Mutex<Vec<String>> = Mutex::new(Vec::new());
+            let lookup = |ip: String| {
+                calls.lock().expect("calls").push(ip.clone());
+                async {
+                    tokio::task::yield_now().await;
+                    let outcome: Option<String> = outcomes.lock().expect("outcomes").pop_front();
+                    if outcome.as_deref() == Some("invalid") {
+                        IpInfoResponse::error("Request timed out after 700ms", ip)
+                    } else {
+                        IpInfoResponse::Valid(Box::new(prosopo_types::ipapi::IpInfoResult {
+                            ip: Some(ip),
+                            ..Default::default()
+                        }))
+                    }
+                }
+            };
+            let answers: Vec<IpInfoResponse> = join_in_order(
+                ips.iter()
+                    .map(|ip| cache.get_or_lookup(ip, lookup))
+                    .collect(),
+            )
+            .await;
+            results.push(CacheStepResult {
+                calls: calls.into_inner().expect("calls"),
+                valid: answers.iter().map(IpInfoResponse::is_valid).collect(),
+            });
+        }
+        assert_eq!(results, vector.results, "{}", scenario.label);
+    }
+}
+
+#[test]
+fn reputation_parsers_match_the_ts() {
+    let vectors: Vec<ReputationVector> = vectors().reputation;
+    assert!(!vectors.is_empty());
+    for vector in vectors {
+        let section: Option<&Value> = Some(&vector.reputation).filter(|value| !value.is_null());
+        assert_eq!(
+            parse_detector_risk(section),
+            vector.detector_risk,
+            "{}",
+            vector.reputation
+        );
+        let score: Option<ReputationScoreJson> =
+            parse_reputation_score(section).map(|score| ReputationScoreJson {
+                score: score.score,
+                band: score.band,
+            });
+        assert_eq!(score, vector.reputation_score, "{}", vector.reputation);
     }
 }

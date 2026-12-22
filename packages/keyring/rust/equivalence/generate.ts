@@ -20,7 +20,7 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { u8aToHex } from "@polkadot/util";
-import { ProsopoEnvError } from "@prosopo/common";
+import { isProsopoError } from "@prosopo/common";
 import type { KeyringPair, KeyringPair$Json } from "@prosopo/types";
 import {
 	type KeypairType,
@@ -447,10 +447,18 @@ const getPairVectors = GET_PAIR.map((input) => {
 		const pair = getPair(input.secret as string | KeyringPair$Json | undefined, account, input.type, input.ss58);
 		outcome = { result: pairState(pair) };
 	} catch (e) {
-		outcome =
-			e instanceof ProsopoEnvError
-				? { envError: { message: e.message, translationKey: e.translationKey ?? null, hasCause: e.context?.error !== undefined } }
-				: { error: (e as Error).message };
+		outcome = isProsopoError(e)
+			? {
+					prosopoError: {
+						code: e.code,
+						errorId: e.errorId,
+						message: e.message,
+						status: e.status,
+						isPublic: e.isPublic,
+						cause: e.cause instanceof Error ? e.cause.name : null,
+					},
+				}
+			: { error: (e as Error).message };
 	}
 	return { ...input, secret: input.secret ?? null, json: input.json ?? false, account: input.account ?? null, type: input.type ?? null, ss58: input.ss58 ?? null, ...(outcome as { [key: string]: Json }) };
 });
@@ -467,6 +475,51 @@ const testing = [
 		.map(pairState),
 }));
 
+// vrfVerify checks against the signer it is given (#3785), as an address, a hex key or bytes.
+const seedPair = (byte: number): KeyringPair => new Keyring().addFromSeed(new Uint8Array(32).fill(byte));
+const vrfAlice = seedPair(1);
+const vrfBob = seedPair(2);
+type Signer = { text: string } | { bytes: string };
+const signerArg = (signer: Signer): string | Uint8Array =>
+	"text" in signer ? signer.text : new Uint8Array(Buffer.from(signer.bytes.slice(2), "hex"));
+const VRF_SIGNERS: Signer[] = [
+	{ bytes: hex(vrfAlice.publicKey) },
+	{ text: vrfAlice.address },
+	{ text: hex(vrfAlice.publicKey) },
+	{ text: encodeAddress(vrfAlice.publicKey, 2) },
+	{ bytes: hex(vrfBob.publicKey) },
+	{ text: vrfBob.address },
+	{ text: hex(vrfBob.publicKey) },
+	{ text: "not-an-address" },
+	{ text: "0x1234" },
+	{ bytes: "0x" },
+];
+const vrfSigners = [
+	["msg", undefined, undefined],
+	["msg", "ctx", "extra"],
+].map(([m, context, extra]) => {
+	const signed = captured(() => hex(vrfAlice.vrfSign(m as string, context, extra)));
+	const output = new Uint8Array(Buffer.from(("result" in signed ? (signed.result as string) : "0x").slice(2), "hex"));
+	return {
+		message: m as string,
+		context: context ?? null,
+		extra: extra ?? null,
+		signed,
+		checks: [
+			{ verifier: 1, message: m as string },
+			{ verifier: 2, message: m as string },
+			{ verifier: 2, message: `${m as string}!` },
+		].flatMap(({ verifier, message }) =>
+			VRF_SIGNERS.map((signer: Signer) => ({
+				verifier,
+				message,
+				signer,
+				...captured(() => (verifier === 1 ? vrfAlice : vrfBob).vrfVerify(message, output, signerArg(signer), context, extra)),
+			})),
+		),
+	};
+});
+
 const output = fileURLToPath(new URL("./vectors.json", import.meta.url));
 writeFileSync(
 	output,
@@ -481,11 +534,12 @@ writeFileSync(
 			pairs: pairsScript,
 			getPair: getPairVectors,
 			testing,
+			vrfSigners,
 		},
 		null,
 		"\t",
 	)}\n`,
 );
 process.stdout.write(
-	`wrote ${uri.length} uri, ${json.length} json, ${ops.length} pair-op, ${decodes.length} decode, ${getPairVectors.length} getPair and ${testing.length} test-keyring vectors\n`,
+	`wrote ${uri.length} uri, ${json.length} json, ${ops.length} pair-op, ${decodes.length} decode, ${getPairVectors.length} getPair, ${testing.length} test-keyring and ${vrfSigners.length} vrf-signer vectors\n`,
 );

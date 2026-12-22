@@ -21,7 +21,7 @@ mod locale_placeholders;
 mod locales;
 mod port_extras;
 mod request_language_detector;
-mod thrown_error_keys;
+mod result_reason_keys;
 mod translation_key;
 mod translations;
 

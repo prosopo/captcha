@@ -16,8 +16,9 @@
 
 use crate::{
     coverage_from_distance, create_background, create_notch_shape, create_prng, create_seed,
-    cut_notch, generate_background, paint_decoy_piece, paint_decoys, render_puzzle, NotchPlacement,
-    PuzzleGeometry, PuzzleRenderSettings, RgbaImage, DEFAULT_GEOMETRY, DEFAULT_RENDER_SETTINGS,
+    cut_notch, generate_background, paint_decoy_piece, paint_decoys, render_puzzle, DecoyOptions,
+    NotchPlacement, PuzzleGeometry, PuzzleRenderSettings, RgbaImage, DEFAULT_GEOMETRY,
+    DEFAULT_RENDER_SETTINGS, PUZZLE_RENDERER_VERSION,
 };
 
 const SEED_A: &[u8] = b"0123456789abcdef";
@@ -152,6 +153,7 @@ mod cut_notch {
             geometry.notch_size,
             &PLACEMENT,
             DEFAULT_RENDER_SETTINGS.hole_darken,
+            None,
         );
 
         let centre = (100 * geometry.width as usize + 200) * 4;
@@ -178,6 +180,7 @@ mod cut_notch {
             geometry.notch_size,
             &PLACEMENT,
             DEFAULT_RENDER_SETTINGS.hole_darken,
+            None,
         );
 
         let half = size / 2;
@@ -200,6 +203,7 @@ mod cut_notch {
             geometry.notch_size,
             &overhang,
             DEFAULT_RENDER_SETTINGS.hole_darken,
+            None,
         );
 
         let half = size as f64 / 2.0;
@@ -240,6 +244,7 @@ mod cut_notch {
             geometry.notch_size,
             &PLACEMENT,
             DEFAULT_RENDER_SETTINGS.hole_darken,
+            None,
         );
 
         let half = size as f64 / 2.0;
@@ -276,6 +281,7 @@ mod render_puzzle {
             &DEFAULT_GEOMETRY,
             &DEFAULT_RENDER_SETTINGS,
             None,
+            PUZZLE_RENDERER_VERSION,
         )
         .unwrap();
         assert_eq!(&rendered.background[0..4], b"RIFF");
@@ -296,6 +302,7 @@ mod render_puzzle {
             &geometry,
             &DEFAULT_RENDER_SETTINGS,
             None,
+            PUZZLE_RENDERER_VERSION,
         )
         .unwrap();
         assert_eq!(rendered.piece_size, 180);
@@ -309,6 +316,7 @@ mod render_puzzle {
             &DEFAULT_GEOMETRY,
             &DEFAULT_RENDER_SETTINGS,
             None,
+            PUZZLE_RENDERER_VERSION,
         )
         .unwrap();
         let base64_bytes =
@@ -354,12 +362,17 @@ mod paint_decoys {
         paint_decoys(
             bg,
             &mut create_prng(seed).unwrap(),
-            count,
-            DEFAULT_GEOMETRY.notch_size,
-            &NOTCH,
-            S.decoy_edge_darkness,
-            S.decoy_body_brightness,
-            S.decoy_hole_darken,
+            &DecoyOptions {
+                target_count: count,
+                shape: None,
+                notch_size: DEFAULT_GEOMETRY.notch_size,
+                notch: NOTCH,
+                edge_darkness: S.decoy_edge_darkness,
+                body_brightness: S.decoy_body_brightness,
+                hole_darken: S.decoy_hole_darken,
+                style: None,
+                layout: None,
+            },
         );
     }
 
@@ -394,13 +407,17 @@ mod paint_decoys {
         let (cx, cy) = (150usize, 100usize);
         paint_decoy_piece(
             &mut bg,
-            &mut create_prng(SEED_B).unwrap(),
+            &create_notch_shape(
+                &mut create_prng(SEED_B).unwrap(),
+                DEFAULT_GEOMETRY.notch_size,
+            ),
             DEFAULT_GEOMETRY.notch_size,
             cx as f64,
             cy as f64,
             0.0,
             0.0,
             0.0,
+            None,
         );
         let i = (cy * bg.width as usize + cx) * 4;
         assert_eq!(&bg.data[i..i + 3], &[0, 0, 0]);
@@ -421,6 +438,7 @@ mod render_puzzle_with_decoys {
                 ..DEFAULT_RENDER_SETTINGS
             },
             None,
+            PUZZLE_RENDERER_VERSION,
         )
         .unwrap();
         assert!(!rendered.background.is_empty());
@@ -439,6 +457,7 @@ mod render_puzzle_with_decoys {
                 ..DEFAULT_RENDER_SETTINGS
             },
             None,
+            PUZZLE_RENDERER_VERSION,
         )
         .unwrap();
         assert!(!rendered.background.is_empty());

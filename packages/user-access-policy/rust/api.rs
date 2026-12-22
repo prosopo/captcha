@@ -105,6 +105,7 @@ pub fn sanitize_access_policy(policy: &AccessPolicy) -> AccessPolicy {
     AccessPolicy {
         captcha_type: None,
         challenge_level: None,
+        severity: None,
         ..policy.clone()
     }
 }

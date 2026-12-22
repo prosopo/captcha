@@ -14,9 +14,12 @@
 
 // Ported from src/tests/renderReplay.unit.test.ts
 
+use sha2::{Digest, Sha256};
+
 use crate::{
-    create_background, render_puzzle, NotchPlacement, PuzzleGeometry, PuzzleRenderSettings,
-    RenderedPuzzle, DEFAULT_GEOMETRY, DEFAULT_RENDER_SETTINGS,
+    create_background, render_puzzle, render_puzzle_to_rgba, NotchPlacement, PuzzleGeometry,
+    PuzzleRenderSettings, PuzzleRendererVersion, RenderedPuzzle, DEFAULT_GEOMETRY,
+    DEFAULT_RENDER_SETTINGS, PUZZLE_RENDERER_VERSION,
 };
 
 fn hex_seed(hex_seed: &str) -> Vec<u8> {
@@ -43,6 +46,7 @@ struct Overrides {
     placement: Option<NotchPlacement>,
     geometry: Option<PuzzleGeometry>,
     settings: Option<PuzzleRenderSettings>,
+    renderer_version: Option<PuzzleRendererVersion>,
 }
 
 fn render(overrides: Overrides) -> RenderedPuzzle {
@@ -57,6 +61,9 @@ fn render(overrides: Overrides) -> RenderedPuzzle {
         &geometry,
         &overrides.settings.unwrap_or(DEFAULT_RENDER_SETTINGS),
         Some(overrides.render_seed.unwrap_or_else(render_seed)),
+        overrides
+            .renderer_version
+            .unwrap_or(PUZZLE_RENDERER_VERSION),
     )
     .unwrap()
 }
@@ -68,6 +75,66 @@ fn reproduces_the_same_imagery_from_the_same_stored_inputs() {
     assert_eq!(replayed.background, served.background);
     assert_eq!(replayed.piece, served.piece);
     assert_eq!(replayed.piece_size, served.piece_size);
+}
+
+#[test]
+fn returns_the_renderer_version_it_drew_with_so_the_record_can_store_it() {
+    for version in [PuzzleRendererVersion::V1, PuzzleRendererVersion::V2] {
+        let rendered = render(Overrides {
+            renderer_version: Some(version),
+            ..Overrides::default()
+        });
+        assert_eq!(rendered.renderer_version, version);
+    }
+}
+
+#[test]
+fn changes_the_imagery_when_only_the_renderer_version_differs() {
+    let first = render(Overrides {
+        renderer_version: Some(PuzzleRendererVersion::V1),
+        ..Overrides::default()
+    });
+    let second = render(Overrides {
+        renderer_version: Some(PuzzleRendererVersion::V2),
+        ..Overrides::default()
+    });
+    assert_ne!(second.background, first.background);
+    assert_ne!(second.piece, first.piece);
+}
+
+// Pins renderer 1 to the pixels it produced before renderer 2 existed, so
+// records stored without a version still replay as they were served.
+#[test]
+fn redraws_renderer_1_puzzles_pixel_for_pixel() {
+    let geometry = PuzzleGeometry {
+        piece_size: Some(61),
+        ..DEFAULT_GEOMETRY
+    };
+    let renderer_1_settings = PuzzleRenderSettings {
+        decoy_count: 5.0,
+        decoy_edge_darkness: 20.0,
+        decoy_body_brightness: 4.0,
+        lookalike_decoys: None,
+        hole_darken: 0.55,
+        decoy_hole_darken: 0.7,
+    };
+    let rendered = render_puzzle_to_rgba(
+        create_background(&geometry, &background_seed()).unwrap(),
+        &PLACEMENT,
+        &geometry,
+        &renderer_1_settings,
+        Some(render_seed()),
+        PuzzleRendererVersion::V1,
+    )
+    .unwrap();
+    let digest = Sha256::new()
+        .chain_update(&rendered.background.data)
+        .chain_update(&rendered.piece.data)
+        .finalize();
+    assert_eq!(
+        hex::encode(digest),
+        "54bbed14ffcc8a9d3f161f6e9f3f3922794389ae946649fd62ca8e16312f391b"
+    );
 }
 
 #[test]
@@ -84,6 +151,7 @@ fn mints_a_fresh_render_seed_when_none_is_supplied() {
             &DEFAULT_GEOMETRY,
             &DEFAULT_RENDER_SETTINGS,
             None,
+            PUZZLE_RENDERER_VERSION,
         )
         .unwrap()
     };
@@ -185,6 +253,14 @@ fn changes_the_imagery_when_only_hole_darken_differs() {
 fn changes_the_imagery_when_only_decoy_hole_darken_differs() {
     assert_setting_changes_imagery(PuzzleRenderSettings {
         decoy_hole_darken: 0.95,
+        ..DEFAULT_RENDER_SETTINGS
+    });
+}
+
+#[test]
+fn changes_the_imagery_when_only_lookalike_decoys_differs() {
+    assert_setting_changes_imagery(PuzzleRenderSettings {
+        lookalike_decoys: Some(2.0),
         ..DEFAULT_RENDER_SETTINGS
     });
 }

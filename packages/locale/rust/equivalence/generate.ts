@@ -18,7 +18,11 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import express, { type Request, type Response } from "express";
 import i18next, { type InitOptions, type i18n } from "i18next";
-import { localiseErrorMessage } from "../../src/errorMessage.js";
+import {
+	type DisplayedError,
+	localiseError,
+	toCallbackError,
+} from "../../src/errorMessage.js";
 import { i18nSharedOptions } from "../../src/i18SharedOptions.js";
 import i18nMiddleware from "../../src/i18nMiddleware.js";
 import {
@@ -43,6 +47,7 @@ import {
 	isWidgetTranslationKey,
 } from "../../src/translationKey.js";
 import { LanguageCodes } from "../../src/translations.js";
+import enWidget from "../../src/locales/en/widget.json" with { type: "json" };
 
 // The vectors are what Node 24, the production runtime, produces.
 if (!process.version.startsWith("v24.")) {
@@ -228,6 +233,14 @@ const syntheticResources = {
 			nestLngOption: '$t(plain, {"lng": "de"})',
 			nestBraceNoComma: "$t({plain})",
 			nestBraceText: "$t(plain, b {c})",
+			echoRaw: "[$t(plain)]",
+			nestEcho: '$t(echoRaw, {"nest": false}) $t(plain)',
+			nestRepeatedRaw: '$t(plain) $t(echoRaw, {"nest": false}) $t(plain)',
+			dollarRaw: "cost $& $1 $$ $`",
+			nestDollarValue: "[$t(dollarRaw)] $t(plain)",
+			nestParenQuote: "$t(plain, (it's)) $t(plain)",
+			nestParenQuoted: "$t(plain, ('a(b)')) $t(plain, (\"x\"))",
+			nestVarT: "{{v}} and $t(plain)",
 			unicode: "é😀 {{a}} ü {{b}}",
 			terminators: "{{a\nb}} {{a b}} {{a\rb}} {{a}}",
 			injection: "{{a}} {{b}}",
@@ -324,6 +337,13 @@ const SYNTHETIC_CALLS: readonly [string, CallOptions | null][] = [
 	["nestLngOption", null],
 	["nestBraceNoComma", null],
 	["nestBraceText", null],
+	["nestEcho", null],
+	["nestRepeatedRaw", null],
+	["nestDollarValue", null],
+	["nestParenQuote", null],
+	["nestParenQuoted", null],
+	["nestVarT", { values: { v: "$t(plain)" } }],
+	["nestVarT", { values: { v: "$t(echoRaw)" } }],
 	["unicode", { values: { a: "😀😀", b: "ß" } }],
 	["unicode", { values: { a: "", b: "x" } }],
 	["terminators", { values: { a: "A", "a\nb": "nl" } }],
@@ -749,31 +769,55 @@ const LEAF_TREES: readonly TranslationNode[] = [
 	{ b: "1", "2": "two", a: "3", "1": "one", "01": "zero-one" },
 ];
 
-const ERROR_MESSAGES: readonly { message: string; key?: string }[] = [
-	{ message: "Invalid site key", key: "API.INVALID_SITE_KEY" },
-	{ message: "upstream timed out", key: "API.NOT_A_REAL_KEY" },
-	{ message: "Datenbankfehler", key: "DATABASE.UNKNOWN" },
-	{ message: "Invalid site key" },
-	{ message: "Invalid site key", key: "" },
-	{ message: "Owl", key: "TARGET.owl" },
-	{ message: "<b>", key: "WIDGET.NEXT" },
+const ERROR_CODES: readonly string[] = [
+	...Object.keys(enWidget.ERRORS),
+	"DOMAIN_LIMIT_REACHED",
+	"NOPE",
+	"",
+	"site_key_invalid",
+	"SITE_KEY_INVALID.MORE",
+	"NEXT",
+	"<b>",
+	"__proto__",
+	"constructor",
 ];
+
+const ERROR_CASES: readonly DisplayedError[] = ERROR_CODES.flatMap(
+	(code: string): DisplayedError[] => [
+		{ code, errorId: `${code}:PROV-1` },
+		{ code, errorId: `${code}:PROV-2`, message: "Provider <b>message</b>" },
+		{ code, errorId: "", message: "" },
+	],
+);
 
 const main = async (): Promise<void> => {
 	await loadI18next(true);
 	await i18next.loadLanguages([...LanguageCodes]);
 	const files: i18n = i18next;
 
-	const errorMessages: { language: string; message: string; key: string | null; result: string }[] =
-		[];
-	for (const language of ["de", "tr", "en"]) {
+	const errorMessages: {
+		language: string;
+		code: string;
+		errorId: string;
+		message: string | null;
+		result: string;
+		callback: { message: string; code: string; errorId: string };
+	}[] = [];
+	for (const language of ["de", "tr", "en", "en-GB"]) {
 		const clone: i18n = await fixedInstance(files, language);
-		for (const error of ERROR_MESSAGES) {
+		for (const error of ERROR_CASES) {
+			const callback = toCallbackError(clone, error);
 			errorMessages.push({
 				language,
-				message: error.message,
-				key: error.key ?? null,
-				result: localiseErrorMessage(clone, error),
+				code: error.code,
+				errorId: error.errorId,
+				message: error.message ?? null,
+				result: localiseError(clone, error),
+				callback: {
+					message: callback.message,
+					code: callback.code,
+					errorId: callback.errorId,
+				},
 			});
 		}
 	}

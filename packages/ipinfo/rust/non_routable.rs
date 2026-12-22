@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::js::parse_int_10;
-
 /// `isNonRoutable`: loopback, link-local and private addresses, which no backend has data
 /// for. It reads prefixes and does not check that the input is an address at all.
 pub fn is_non_routable(ip: &str) -> bool {
@@ -26,8 +24,12 @@ pub fn is_non_routable(ip: &str) -> bool {
         return true;
     }
     if normalised.starts_with("172.") {
-        let second: Option<f64> = parse_int_10(normalised.split('.').nth(1).unwrap_or(""));
-        if second.is_some_and(|second| (16.0..=31.0).contains(&second)) {
+        let octet: &str = normalised.split('.').nth(1).unwrap_or("");
+        // Whole octet only, `/^\d{1,3}$/`: parseInt would read "16abc" as 16.
+        let second: Option<u16> = (octet.len() <= 3 && octet.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| octet.parse().ok())
+            .flatten();
+        if second.is_some_and(|second| (16..=31).contains(&second)) {
             return true;
         }
     }

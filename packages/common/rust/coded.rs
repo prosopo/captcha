@@ -176,6 +176,15 @@ impl JsError {
         }
     }
 
+    /// A built-in error such as a `TypeError`, whose name comes from its prototype and so is
+    /// not one of its own properties.
+    pub fn builtin(name: impl Into<String>, message: impl Into<String>) -> JsError {
+        JsError {
+            name: name.into(),
+            ..JsError::new(message)
+        }
+    }
+
     pub fn from_std(error: &dyn std::error::Error) -> JsError {
         JsError::new(error.to_string())
     }

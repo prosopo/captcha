@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Ports of src/tests/{ipapi,maxmind,ipInfoService}.unit.test.ts. src/tests/ipinfo.test-d.ts
+//! Ports of src/tests/{ipapi,maxmind,ipInfoService,lookupCache}.unit.test.ts. src/tests/ipinfo.test-d.ts
 //! checks TS types only. Five cases have no Rust counterpart, because the types rule them
 //! out: a non-string IP from an untyped caller, a model whose getters throw while being
 //! mapped (two cases), a backend that throws, and a failed result without an `error`.
@@ -203,6 +203,77 @@ mod ipapi {
     fn reports_a_non_numeric_score_as_unknown_never_nan() {
         assert_eq!(parse_abuser_score(Some("unknown")), None);
         assert_eq!(parse_abuser_score(Some("(Low)")), None);
+    }
+
+    #[test]
+    fn rejects_a_partly_numeric_or_infinite_score_rather_than_its_prefix() {
+        assert_eq!(parse_abuser_score(Some("0.5abc (Low)")), None);
+        assert_eq!(parse_abuser_score(Some("Infinity")), None);
+    }
+
+    // The detector risk and reputation score cases that read the parsers directly. NaN and
+    // Infinity cannot occur in a JSON body, so those inputs have no Rust counterpart; the
+    // cases that read the values off a lookup result wait on prosopo-types.
+    #[test]
+    fn detector_risk_keeps_both_ends_of_the_range() {
+        assert_eq!(
+            parse_detector_risk(Some(&json!({ "detector_risk": 0 }))),
+            Some(0.0)
+        );
+        assert_eq!(
+            parse_detector_risk(Some(&json!({ "detector_risk": 1 }))),
+            Some(1.0)
+        );
+    }
+
+    #[test]
+    fn detector_risk_drops_a_risk_outside_0_to_1_rather_than_clamping_it() {
+        assert_eq!(
+            parse_detector_risk(Some(&json!({ "detector_risk": -0.1 }))),
+            None
+        );
+        assert_eq!(
+            parse_detector_risk(Some(&json!({ "detector_risk": 1.5 }))),
+            None
+        );
+    }
+
+    #[test]
+    fn reputation_score_keeps_both_ends_of_the_range() {
+        for score in [0.0, 1.0] {
+            assert_eq!(
+                parse_reputation_score(Some(
+                    &json!({ "assessment": { "state": "scored", "score": score } })
+                )),
+                Some(ReputationScore { score, band: None })
+            );
+        }
+    }
+
+    #[test]
+    fn reputation_score_ignores_a_score_that_is_not_under_a_scored_state() {
+        assert_eq!(
+            parse_reputation_score(Some(
+                &json!({ "assessment": { "state": "no_evidence", "score": 0.9 } })
+            )),
+            None
+        );
+        assert_eq!(
+            parse_reputation_score(Some(&json!({ "assessment": { "score": 0.9 } }))),
+            None
+        );
+    }
+
+    #[test]
+    fn reputation_score_drops_a_score_outside_0_to_1() {
+        for score in [-0.1, 1.5] {
+            assert_eq!(
+                parse_reputation_score(Some(
+                    &json!({ "assessment": { "state": "scored", "score": score } })
+                )),
+                None
+            );
+        }
     }
 
     #[test]
@@ -1295,6 +1366,7 @@ mod service {
         assert!(!is_non_routable("172.15.0.1"));
         assert!(!is_non_routable("172.32.0.1"));
         assert!(!is_non_routable("172.217.16.1"));
+        assert!(!is_non_routable("172.16abc.0.1"));
     }
 
     #[test]
@@ -1634,5 +1706,184 @@ mod service {
     fn country_has_no_answer_when_the_address_is_absent_from_the_database() {
         let (maxmind, _) = stub(true, result("maxmind"), None);
         assert_eq!(service(Some(maxmind), None, None).country(IP), None);
+    }
+}
+
+mod lookup_cache {
+    use super::*;
+
+    fn valid(ip: &str) -> IpInfoResponse {
+        IpInfoResponse::Valid(Box::new(IpInfoResult {
+            ip: Some(ip.to_string()),
+            is_vpn: Some(false),
+            is_tor: Some(false),
+            is_proxy: Some(false),
+            is_datacenter: Some(false),
+            is_abuser: Some(false),
+            is_mobile: Some(false),
+            is_satellite: Some(false),
+            is_crawler: Some(false),
+            ..IpInfoResult::default()
+        }))
+    }
+
+    fn failed(ip: &str) -> IpInfoResponse {
+        IpInfoResponse::error("Request timed out after 700ms", ip)
+    }
+
+    /// The vitest `vi.fn` lookup: records each call and answers from `answer`.
+    #[derive(Default)]
+    struct Calls(Mutex<Vec<String>>);
+
+    impl Calls {
+        fn record(&self, ip: &str) {
+            self.0.lock().expect("calls").push(ip.to_string());
+        }
+
+        fn take(&self) -> Vec<String> {
+            std::mem::take(&mut *self.0.lock().expect("calls"))
+        }
+
+        fn count(&self) -> usize {
+            self.0.lock().expect("calls").len()
+        }
+    }
+
+    async fn get(cache: &LookupCache, calls: &Calls, ip: &str) -> IpInfoResponse {
+        cache
+            .get_or_lookup(ip, |ip: String| async move {
+                calls.record(&ip);
+                valid(&ip)
+            })
+            .await
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn answers_a_repeat_lookup_from_the_cache() {
+        let cache: LookupCache = LookupCache::new(LookupCacheConfig {
+            ttl_ms: 1000,
+            max_entries: 10,
+        });
+        let calls: Calls = Calls::default();
+        get(&cache, &calls, "8.8.8.8").await;
+        let second: IpInfoResponse = get(&cache, &calls, "8.8.8.8").await;
+        assert_eq!(second, valid("8.8.8.8"));
+        assert_eq!(calls.count(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn shares_one_call_between_concurrent_lookups_of_the_same_address() {
+        let cache: LookupCache = LookupCache::new(LookupCacheConfig {
+            ttl_ms: 1000,
+            max_entries: 10,
+        });
+        let calls: Calls = Calls::default();
+        let slow = |ip: String| {
+            calls.record(&ip);
+            async move {
+                tokio::task::yield_now().await;
+                valid(&ip)
+            }
+        };
+        tokio::join!(
+            cache.get_or_lookup("8.8.8.8", slow),
+            cache.get_or_lookup("8.8.8.8", slow),
+            cache.get_or_lookup("8.8.8.8", slow),
+        );
+        assert_eq!(calls.count(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn looks_up_again_once_the_entry_has_expired() {
+        let cache: LookupCache = LookupCache::new(LookupCacheConfig {
+            ttl_ms: 1000,
+            max_entries: 10,
+        });
+        let calls: Calls = Calls::default();
+        get(&cache, &calls, "8.8.8.8").await;
+        tokio::time::advance(Duration::from_millis(1001)).await;
+        get(&cache, &calls, "8.8.8.8").await;
+        assert_eq!(calls.count(), 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn does_not_remember_a_failed_lookup() {
+        let cache: LookupCache = LookupCache::new(LookupCacheConfig {
+            ttl_ms: 1000,
+            max_entries: 10,
+        });
+        let calls: Calls = Calls::default();
+        let calls_ref: &Calls = &calls;
+        let first: IpInfoResponse = cache
+            .get_or_lookup("8.8.8.8", |ip: String| async move {
+                calls_ref.record(&ip);
+                failed(&ip)
+            })
+            .await;
+        let second: IpInfoResponse = get(&cache, &calls, "8.8.8.8").await;
+        assert!(!first.is_valid());
+        assert!(second.is_valid());
+        assert_eq!(calls.count(), 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn evicts_the_least_recently_used_address_when_full() {
+        let cache: LookupCache = LookupCache::new(LookupCacheConfig {
+            ttl_ms: 1000,
+            max_entries: 2,
+        });
+        let calls: Calls = Calls::default();
+        for ip in ["1.1.1.1", "2.2.2.2", "1.1.1.1", "3.3.3.3"] {
+            get(&cache, &calls, ip).await;
+        }
+        calls.take();
+        get(&cache, &calls, "1.1.1.1").await;
+        get(&cache, &calls, "2.2.2.2").await;
+        assert_eq!(calls.take(), vec!["2.2.2.2".to_string()]);
+    }
+
+    struct CountingIpapi(Arc<AtomicUsize>);
+
+    impl RemoteBackend for CountingIpapi {
+        fn is_available(&self) -> bool {
+            true
+        }
+
+        fn lookup<'a>(&'a self, ip: &'a str) -> LookupFuture<'a> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move { valid(ip) })
+        }
+    }
+
+    fn service_counting(lookups: &Arc<AtomicUsize>) -> IpInfoService {
+        IpInfoService::with_backends(
+            None,
+            IpInfoBackends {
+                maxmind: None,
+                ipapi: Some(Box::new(CountingIpapi(Arc::clone(lookups)))),
+            },
+        )
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_service_asks_the_sidecar_once_for_an_address_looked_up_twice() {
+        let lookups: Arc<AtomicUsize> = Arc::new(AtomicUsize::new(0));
+        let service: IpInfoService =
+            service_counting(&lookups).with_lookup_cache(LookupCacheConfig {
+                ttl_ms: 60_000,
+                max_entries: 10,
+            });
+        service.lookup("8.8.8.8").await;
+        service.lookup("8.8.8.8").await;
+        assert_eq!(lookups.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_service_asks_the_sidecar_every_time_when_no_cache_is_configured() {
+        let lookups: Arc<AtomicUsize> = Arc::new(AtomicUsize::new(0));
+        let service: IpInfoService = service_counting(&lookups);
+        service.lookup("8.8.8.8").await;
+        service.lookup("8.8.8.8").await;
+        assert_eq!(lookups.load(Ordering::SeqCst), 2);
     }
 }

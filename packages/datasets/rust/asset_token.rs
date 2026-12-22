@@ -18,7 +18,7 @@
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use prosopo_util::parse_int;
+use prosopo_util::{parse_integer, NumericInput, ParseIntegerOptions};
 use prosopo_util_crypto::js::js_number_to_string;
 use prosopo_util_crypto::sha256_as_u8a;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -98,19 +98,23 @@ pub fn sign_asset_url(url: &str, options: &SignAssetUrlOptions) -> String {
 }
 
 /// Signing options from `PROSOPO_ASSET_TOKEN_KEY` and `PROSOPO_ASSET_TOKEN_TTL_SECONDS`, read
-/// through `env`; none without a key. A TTL that `parseInt` cannot read falls back to 300.
+/// through `env`; none without a key. Only a whole positive integer is a TTL (#3638): `parseInt`
+/// used to read "30s" as 30 and let "0" or "-5" mint URLs already expired. Anything else is 300.
 pub fn asset_token_options_from(
     env: impl Fn(&str) -> Option<String>,
 ) -> Option<SignAssetUrlOptions> {
     let security_key: String = env(ASSET_TOKEN_KEY_ENV).filter(|key: &String| !key.is_empty())?;
-    let ttl: f64 = parse_int(&env(ASSET_TOKEN_TTL_ENV).unwrap_or_default(), 10);
+    let ttl: Option<String> = env(ASSET_TOKEN_TTL_ENV);
+    let ttl_input: NumericInput<'_> = match &ttl {
+        Some(ttl) => NumericInput::Str(ttl),
+        None => NumericInput::Undefined,
+    };
     Some(SignAssetUrlOptions {
         security_key,
-        ttl_seconds: Some(if ttl.is_nan() {
-            DEFAULT_ASSET_TOKEN_TTL_SECONDS
-        } else {
-            ttl
-        }),
+        ttl_seconds: Some(
+            parse_integer(ttl_input, ParseIntegerOptions::min(1.0))
+                .unwrap_or(DEFAULT_ASSET_TOKEN_TTL_SECONDS),
+        ),
         client_ip: None,
         now_ms: None,
     })

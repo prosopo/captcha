@@ -28,7 +28,8 @@ url = "2.5"
 
 [features]
 default = ["io"]
-# The file cache and the conditional fetches, over the filesystem and HTTP. Without it the crate
+# The file cache, the conditional fetches and the package directory lookup, over the
+# filesystem and HTTP. Without it the crate
 # builds for WebAssembly.
 io = ["dep:futures-util", "dep:reqwest", "dep:tokio", "dep:tokio-util"]
 

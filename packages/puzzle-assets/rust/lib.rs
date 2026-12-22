@@ -21,11 +21,14 @@ mod background;
 mod compose;
 mod contrast;
 mod decoys;
+mod draw;
 mod encode;
 mod fdlibm;
 mod jsmath;
 mod notch;
 mod palette;
+mod placement;
+mod presentation;
 mod prng;
 mod types;
 
@@ -42,14 +45,24 @@ pub use contrast::{
     best_pair_contrast, contrast_ratio, relative_luminance, simulate_vision, worst_case_contrast,
     VisionType, VISION_TYPES,
 };
-pub use decoys::{paint_decoy_piece, paint_decoys};
+pub use decoys::{
+    paint_decoy_piece, paint_decoys, DecoyLayout, DecoyOptions, DECOY_CLEARANCE,
+    DECOY_PLACEMENT_ATTEMPTS,
+};
+pub use draw::{draw_puzzle, PUZZLE_RENDERER_VERSION};
 pub use encode::{encode_background, encode_piece, encode_png, to_data_uri};
 pub use notch::{coverage_from_distance, create_notch_shape, NotchShape};
 pub use palette::{draw_palette, hsl_to_rgb, Rgb, MIN_PALETTE_CONTRAST};
+pub use placement::{piece_mask, place_piece};
+pub use presentation::{
+    apply_effects, draw_regrain_seed, recess_shadow, regrain, sample_presentation, towards_grey,
+    Blotch, BoardEffect, CellSite, EffectKind, NoiseLattice, Point, Presentation, RecessStyle,
+    Stroke, EVEN_RECESS_STYLE,
+};
 pub use prng::{create_prng, create_seed, Prng, SEED_BYTES};
 pub use types::{
-    NotchPlacement, PuzzleGeometry, PuzzleRenderSettings, RenderedPuzzle, RenderedPuzzleRgba,
-    RgbaImage,
+    NotchPlacement, PuzzleGeometry, PuzzleRenderSettings, PuzzleRendererVersion, RenderedPuzzle,
+    RenderedPuzzleBoard, RenderedPuzzleRgba, RgbaImage,
 };
 
 /// The errors the TS throws, plus encoder failures (sharp's in the TS).
@@ -91,11 +104,12 @@ pub const DEFAULT_GEOMETRY: PuzzleGeometry = PuzzleGeometry {
 /// Defaults for the per-render tunables, overridable per client and per
 /// traffic category.
 pub const DEFAULT_RENDER_SETTINGS: PuzzleRenderSettings = PuzzleRenderSettings {
-    decoy_count: 5.0,
-    decoy_edge_darkness: 20.0,
+    decoy_count: 3.0,
+    decoy_edge_darkness: 12.0,
     decoy_body_brightness: 4.0,
+    lookalike_decoys: Some(0.0),
     hole_darken: 0.55,
-    decoy_hole_darken: 0.7,
+    decoy_hole_darken: 0.84,
 };
 
 /// A fresh background. Single-use by contract: serving one background with two
@@ -120,31 +134,19 @@ pub fn render_puzzle_to_rgba(
     geometry: &PuzzleGeometry,
     settings: &PuzzleRenderSettings,
     seed: Option<Vec<u8>>,
+    renderer_version: PuzzleRendererVersion,
 ) -> Result<RenderedPuzzleRgba, PuzzleAssetsError> {
     let seed = seed.unwrap_or_else(create_seed);
     let mut prng = create_prng(&seed)?;
     let piece_size = geometry.piece_size.unwrap_or(geometry.notch_size);
-    // Decoys first, at the real piece's size, so the real cut sits on top of
-    // any overlap and scale does not give the target away.
-    paint_decoys(
+    let piece = draw_puzzle(
         &mut background,
-        &mut prng,
-        settings.decoy_count,
-        piece_size,
         placement,
-        settings.decoy_edge_darkness,
-        settings.decoy_body_brightness,
-        settings.decoy_hole_darken,
-    );
-    let shape = create_notch_shape(&mut prng, piece_size);
-    let piece = cut_notch(
-        &mut prng,
-        &mut background,
-        &shape,
         piece_size,
-        placement,
-        settings.hole_darken,
-    );
+        settings,
+        &mut prng,
+        renderer_version,
+    )?;
     Ok(RenderedPuzzleRgba {
         background,
         piece,
@@ -160,13 +162,53 @@ pub fn render_puzzle(
     geometry: &PuzzleGeometry,
     settings: &PuzzleRenderSettings,
     seed: Option<Vec<u8>>,
+    renderer_version: PuzzleRendererVersion,
 ) -> Result<RenderedPuzzle, PuzzleAssetsError> {
-    let rendered = render_puzzle_to_rgba(background, placement, geometry, settings, seed)?;
+    let rendered = render_puzzle_to_rgba(
+        background,
+        placement,
+        geometry,
+        settings,
+        seed,
+        renderer_version,
+    )?;
     Ok(RenderedPuzzle {
         background: encode_background(&rendered.background)?,
         piece: encode_piece(&rendered.piece)?,
         piece_size: rendered.piece_size,
         seed: rendered.seed,
+        renderer_version,
+    })
+}
+
+/// Cut a notch at `placement`, draw the piece back onto the board centred on
+/// `start`, and encode the board. The piece leaves as its mask alone; the
+/// widget lifts the piece's pixels out of the board with it. Consumes
+/// `background`.
+pub fn render_puzzle_board(
+    background: RgbaImage,
+    placement: &NotchPlacement,
+    start: Point,
+    geometry: &PuzzleGeometry,
+    settings: &PuzzleRenderSettings,
+    seed: Option<Vec<u8>>,
+    renderer_version: PuzzleRendererVersion,
+) -> Result<RenderedPuzzleBoard, PuzzleAssetsError> {
+    let mut rendered = render_puzzle_to_rgba(
+        background,
+        placement,
+        geometry,
+        settings,
+        seed,
+        renderer_version,
+    )?;
+    place_piece(&mut rendered.background, &rendered.piece, start.x, start.y);
+    Ok(RenderedPuzzleBoard {
+        board: encode_background(&rendered.background)?,
+        mask: piece_mask(&rendered.piece),
+        piece_size: rendered.piece_size,
+        seed: rendered.seed,
+        renderer_version,
     })
 }
 
@@ -178,8 +220,16 @@ pub fn create_puzzle(
     settings: &PuzzleRenderSettings,
     background_seed: Option<Vec<u8>>,
     render_seed: Option<Vec<u8>>,
+    renderer_version: PuzzleRendererVersion,
 ) -> Result<RenderedPuzzle, PuzzleAssetsError> {
     let background_seed = background_seed.unwrap_or_else(create_seed);
     let background = create_background(geometry, &background_seed)?;
-    render_puzzle(background, placement, geometry, settings, render_seed)
+    render_puzzle(
+        background,
+        placement,
+        geometry,
+        settings,
+        render_seed,
+        renderer_version,
+    )
 }

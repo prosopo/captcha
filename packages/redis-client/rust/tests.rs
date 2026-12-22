@@ -311,7 +311,7 @@ mod connect_to_redis {
         assert_eq!(records[0]["msg"], "Connecting to Redis");
         assert_eq!(
             records[0]["data"]["url"],
-            "redis://redacted:redacted@redis.internal:6379"
+            "redis://redacted:[redacted]@redis.internal:6379"
         );
     }
 

@@ -18,7 +18,7 @@
 //! `isPuzzleImageSwitchAvailable`, `renderPuzzleImages` over the process's buffer and
 //! piece-size sampler, and puzzleDifficulty.ts's `samplePuzzleDifficulty`.
 
-use prosopo_captcha_severity::{clamp_difficulty_level, PuzzleDifficultyBand, MIN_DECOY_HOLE_DARKEN_MARGIN, PUZZLE_DIFFICULTY_LEVELS};
+use prosopo_captcha_severity::{clamp_difficulty_level, PuzzleDifficultyBand, MAX_HOLE_DARKEN, MIN_DECOY_HOLE_DARKEN_MARGIN, PUZZLE_DIFFICULTY_LEVELS};
 use prosopo_puzzle_assets::{create_background, render_puzzle, to_data_uri, NotchPlacement, PuzzleGeometry, PuzzleRenderSettings, RenderedPuzzle, RgbaImage, DEFAULT_GEOMETRY, DEFAULT_RENDER_SETTINGS};
 use std::sync::OnceLock;
 use prosopo_types::settings::{is_puzzle_image_switch_enabled, AllowedTypes, resolve_allowed_captcha_types, PUZZLE_PIECE_SCALE_MAX_DEFAULT, PUZZLE_PIECE_SCALE_MIN_DEFAULT};
@@ -42,10 +42,15 @@ pub fn resolve_puzzle_render_settings(overrides: &[Option<&Value>]) -> PuzzleRen
         resolved.decoy_body_brightness = defined(over, "decoyBodyBrightness").unwrap_or(resolved.decoy_body_brightness);
         resolved.hole_darken = defined(over, "holeDarken").unwrap_or(resolved.hole_darken);
         resolved.decoy_hole_darken = defined(over, "decoyHoleDarken").unwrap_or(resolved.decoy_hole_darken);
+        resolved.lookalike_decoys = defined(over, "lookalikeDecoys").or(resolved.lookalike_decoys);
+    }
+    // A real cut too close to 1 is lowered rather than letting the decoys' meet it at 1.
+    if resolved.hole_darken > MAX_HOLE_DARKEN {
+        resolved.hole_darken = MAX_HOLE_DARKEN;
     }
     let floor: f64 = resolved.hole_darken + MIN_DECOY_HOLE_DARKEN_MARGIN;
     if resolved.decoy_hole_darken < floor {
-        resolved.decoy_hole_darken = floor.min(1.0);
+        resolved.decoy_hole_darken = floor;
     }
     resolved
 }
@@ -416,7 +421,7 @@ impl PuzzleAssets {
 pub fn render_puzzle_images(buffer: &PuzzleBackgroundBuffer, placement: NotchPlacement, settings: &PuzzleRenderSettings, piece_size: Option<u32>) -> Result<RenderedPuzzleImages, String> {
     let background: SeededBackground = buffer.take()?;
     let geometry: PuzzleGeometry = PuzzleGeometry { piece_size: piece_size.or(DEFAULT_GEOMETRY.piece_size), ..DEFAULT_GEOMETRY };
-    let rendered: RenderedPuzzle = render_puzzle(background.image, &placement, &geometry, settings, None).map_err(|error| error.to_string())?;
+    let rendered: RenderedPuzzle = render_puzzle(background.image, &placement, &geometry, settings, None, prosopo_puzzle_assets::PUZZLE_RENDERER_VERSION).map_err(|error| error.to_string())?;
     Ok(RenderedPuzzleImages {
         background: to_data_uri(&rendered.background),
         piece: to_data_uri(&rendered.piece),
@@ -428,13 +433,17 @@ pub fn render_puzzle_images(buffer: &PuzzleBackgroundBuffer, placement: NotchPla
 
 /// The render settings as the challenge record stores them, in the order the TS writes them.
 pub fn stored_render_settings(settings: &PuzzleRenderSettings) -> Value {
-    json!({
+    let mut stored: Value = json!({
         "decoyCount": settings.decoy_count,
         "decoyEdgeDarkness": settings.decoy_edge_darkness,
         "decoyBodyBrightness": settings.decoy_body_brightness,
         "holeDarken": settings.hole_darken,
         "decoyHoleDarken": settings.decoy_hole_darken,
-    })
+    });
+    if let (Some(object), Some(lookalikes)) = (stored.as_object_mut(), settings.lookalike_decoys) {
+        object.insert("lookalikeDecoys".to_string(), json!(lookalikes));
+    }
+    stored
 }
 
 #[cfg(test)]
@@ -593,7 +602,7 @@ mod tests {
             let (site, routed) = (present(&case["site"]), present(&case["routed"]));
             let resolved: PuzzleRenderSettings = resolve_puzzle_render_settings(&[site.as_ref(), routed.as_ref()]);
             let stored: Value = stored_render_settings(&resolved);
-            for key in ["decoyCount", "decoyEdgeDarkness", "decoyBodyBrightness", "holeDarken", "decoyHoleDarken"] {
+            for key in ["decoyCount", "decoyEdgeDarkness", "decoyBodyBrightness", "holeDarken", "decoyHoleDarken", "lookalikeDecoys"] {
                 assert_eq!(stored[key].as_f64(), case["resolved"][key].as_f64(), "{key} for {case}");
             }
         }

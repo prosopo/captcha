@@ -66,6 +66,9 @@ pub struct AccessPolicy {
     pub captcha_type: Option<CaptchaType>,
     pub description: Option<String>,
     pub challenge_level: Option<ChallengeLevel>,
+    /// A puzzle's difficulty severity. Puzzle rules written before it existed carry it in
+    /// `solvedImagesCount`, which is read as the fallback.
+    pub severity: Option<JsNumber>,
     /// The share of image panels that must be solved per image captcha.
     pub image_threshold: Option<JsNumber>,
     pub pow_difficulty: Option<JsNumber>,
@@ -86,6 +89,7 @@ impl AccessPolicy {
             captcha_type: None,
             description: None,
             challenge_level: None,
+            severity: None,
             image_threshold: None,
             pow_difficulty: None,
             unsolved_images_count: None,
@@ -114,6 +118,8 @@ struct AccessPolicyFields {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     solved_images_count: Option<JsNumber>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    severity: Option<JsNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     image_threshold: Option<JsNumber>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pow_difficulty: Option<JsNumber>,
@@ -136,6 +142,7 @@ impl From<AccessPolicyFields> for AccessPolicy {
             challenge_level: fields
                 .solved_images_count
                 .map(|value: JsNumber| ChallengeLevel::new(fields.captcha_type, value)),
+            severity: fields.severity,
             image_threshold: fields.image_threshold,
             pow_difficulty: fields.pow_difficulty,
             unsolved_images_count: fields.unsolved_images_count,
@@ -150,6 +157,7 @@ impl From<AccessPolicy> for AccessPolicyFields {
     fn from(policy: AccessPolicy) -> AccessPolicyFields {
         AccessPolicyFields {
             solved_images_count: policy.solved_images_count(),
+            severity: policy.severity,
             kind: policy.kind,
             captcha_type: policy.captcha_type,
             description: policy.description,
@@ -289,7 +297,7 @@ impl AccessRule {
         fn big(value: &Option<BigInt>) -> Option<RuleValue<'_>> {
             value.as_ref().map(RuleValue::Big)
         }
-        let candidates: [(&'static str, Option<RuleValue<'_>>); 30] = [
+        let candidates: [(&'static str, Option<RuleValue<'_>>); 31] = [
             ("type", Some(RuleValue::Text(policy.kind.as_str()))),
             (
                 "captchaType",
@@ -299,6 +307,7 @@ impl AccessRule {
             ),
             ("description", text(&policy.description)),
             ("solvedImagesCount", number(policy.solved_images_count())),
+            ("severity", number(policy.severity)),
             ("imageThreshold", number(policy.image_threshold)),
             ("powDifficulty", number(policy.pow_difficulty)),
             ("unsolvedImagesCount", number(policy.unsolved_images_count)),

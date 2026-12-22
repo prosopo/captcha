@@ -146,6 +146,7 @@ mod transform_rule {
             "captchaType": "frictionless",
             "description": "test",
             "solvedImagesCount": 1,
+            "severity": 1,
             "imageThreshold": 1,
             "powDifficulty": 1,
             "unsolvedImagesCount": 1,
@@ -947,6 +948,24 @@ mod policy_input {
             .as_str()
             .expect("a message")
             .contains("Block policies cannot set solvedImagesCount"));
+    }
+
+    #[test]
+    fn should_remove_severity_from_block_policies() {
+        assert_eq!(sanitized(json!({ "type": "block", "severity": 5 })), json!({ "type": "block" }));
+    }
+
+    #[test]
+    fn rejects_block_plus_severity() {
+        let issues = parse(&access_policy_input(), json!({ "type": "block", "severity": 3 })).expect_err("rejected");
+        let issue = issues.iter().find(|i| i["path"] == json!(["severity"])).expect("an issue");
+        assert!(issue["message"].as_str().expect("a message").contains("Block policies cannot set severity"));
+    }
+
+    #[test]
+    fn reads_a_restrict_severity_stored_as_a_redis_string_back_as_a_number() {
+        let parsed: Value = parse(&access_policy_input(), json!({ "type": "restrict", "captchaType": "puzzle", "severity": "6" })).expect("parses");
+        assert_eq!(parsed["severity"], json!(6));
     }
 
     #[test]
