@@ -2624,6 +2624,7 @@ dependencies = [
 name = "prosopo-logger"
 version = "6.0.0"
 dependencies = [
+ "regex",
  "serde",
  "serde_json",
 ]

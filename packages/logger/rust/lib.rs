@@ -20,6 +20,7 @@ mod error;
 mod js;
 mod level;
 mod logger;
+mod redact;
 
 pub use directives::{
     global_directives, parse_directives, resolve_level, set_global_directives, DirectiveStore,
@@ -32,6 +33,7 @@ pub use logger::{
     get_logger, get_logger_with_runtime, Clock, ConsoleMethod, Format, FormatNotImplemented,
     LogObject, LogRecord, LogRuntime, Logger, Sink, StdioSink, SystemClock,
 };
+pub use redact::{redact_secrets, redact_tree, REDACTED};
 
 #[cfg(test)]
 mod equivalence;
