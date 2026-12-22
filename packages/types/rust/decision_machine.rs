@@ -14,7 +14,7 @@
 
 //! The enums, counter keys and output schemas of decisionMachine/index.ts.
 
-use crate::captcha_type::CaptchaType;
+use crate::captcha_type::{challenge_captcha_type_schema, concrete_captcha_type_schema, CaptchaType};
 use crate::settings::{
     icon_order_settings_schema, icon_order_tolerance_field_schema, puzzle_settings_schema,
     puzzle_tolerance_field_schema,
@@ -27,6 +27,7 @@ use prosopo_api_route::schema::{
 wire_enum! {
     pub enum DecisionMachineRuntime {
         Node: "Node" = "node",
+        Wasm: "Wasm" = "wasm",
     }
 }
 
@@ -68,24 +69,9 @@ wire_enum! {
     }
 }
 
-/// `DecisionMachineCaptchaTypeSchema`.
+/// `DecisionMachineCaptchaTypeSchema`, deprecated in the TS for `ChallengeCaptchaTypeSchema`.
 pub fn decision_machine_captcha_type_schema() -> Schema {
-    literal_union(&[
-        CaptchaType::Pow,
-        CaptchaType::Image,
-        CaptchaType::Puzzle,
-        CaptchaType::Audio,
-        CaptchaType::IconOrder,
-    ])
-}
-
-fn literal_union(types: &[CaptchaType]) -> Schema {
-    union(
-        types
-            .iter()
-            .map(|captcha_type| literal(captcha_type.as_str()))
-            .collect(),
-    )
+    challenge_captcha_type_schema()
 }
 
 /// `DecisionMachineOutputSchema`.
@@ -95,6 +81,10 @@ pub fn decision_machine_output_schema() -> Schema {
         ("reason", string().optional()),
         ("score", number().optional()),
         ("tags", array(string()).optional()),
+        (
+            "shadowRules",
+            array(string().max(128.0)).max(64.0).optional(),
+        ),
     ])
 }
 
@@ -143,6 +133,9 @@ wire_enum! {
     pub enum CounterKind {
         Served: "served" = "served",
         Solved: "solved" = "solved",
+        /// Wrong answers that land nowhere near the right one, such as a puzzle piece
+        /// dropped well away from its slot.
+        FarMiss: "farMiss" = "farMiss",
     }
 }
 
@@ -151,6 +144,10 @@ wire_enum! {
         Ip: "ip" = "ip",
         UserAccount: "userAccount" = "userAccount",
         PeerIp: "peerIp" = "peerIp",
+        /// The `bucketId` a verified proof of fingerprint disclosed. It resolves only on a
+        /// request that disclosed one; a spec naming it elsewhere is skipped, so the counter
+        /// reads as absent rather than as zero traffic.
+        DeviceBucket: "deviceBucket" = "deviceBucket",
     }
 }
 
@@ -186,20 +183,15 @@ fn variants(values: &[&'static str]) -> Schema {
 
 /// `CounterSpecSchema`.
 pub fn counter_spec_schema() -> Schema {
-    let counted: Vec<Schema> = [
-        CaptchaType::Pow,
-        CaptchaType::Image,
-        CaptchaType::Puzzle,
-        CaptchaType::Audio,
-        CaptchaType::IconOrder,
-    ]
-    .iter()
-    .map(|captcha_type| literal(captcha_type.as_str()))
-    .chain(std::iter::once(literal(COUNTER_CAPTCHA_ANY)))
-    .collect();
     object(vec![
         ("kind", variants(&CounterKind::ALL.map(CounterKind::as_str))),
-        ("captchaType", union(counted)),
+        (
+            "captchaType",
+            union(vec![
+                challenge_captcha_type_schema(),
+                literal(COUNTER_CAPTCHA_ANY),
+            ]),
+        ),
         (
             "dimension",
             variants(&CounterDimension::ALL.map(CounterDimension::as_str)),
@@ -227,15 +219,7 @@ pub fn encode_counter_key(dapp_account: &str, spec: &CounterSpec, value: &str) -
 /// `RoutingMachineOutputSchema`: what a routing machine may decide.
 pub fn routing_machine_output_schema() -> Schema {
     object(vec![
-        (
-            "captchaType",
-            literal_union(&[
-                CaptchaType::Pow,
-                CaptchaType::Image,
-                CaptchaType::Puzzle,
-                CaptchaType::IconOrder,
-            ]),
-        ),
+        ("captchaType", concrete_captcha_type_schema()),
         ("solvedImagesCount", number().int().positive().optional()),
         ("powDifficulty", number().positive().optional()),
         ("reason", string().optional()),

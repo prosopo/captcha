@@ -16,11 +16,14 @@
 //! the client record, so its defaults and key order are byte-identical to the TS.
 
 use crate::captcha_type::{selectable_captcha_type_schema, CaptchaType};
+use crate::client::{ModeEnum, Tier};
 use crate::number::js_math_round;
+use crate::siteverify::siteverify_settings_schema;
 use crate::timeouts::{DEFAULT_POW_CAPTCHA_SOLUTION_TIMEOUT, DEFAULT_POW_CAPTCHA_VERIFIED_TIMEOUT};
 use crate::wire_enum::wire_enum;
 use prosopo_api_route::schema::{
-    array, boolean, number, object, preprocess, record, string, Data, IssueData, Schema,
+    any, array, boolean, number, object, preprocess, record, string, string_enum,
+    Data, IssueData, Schema,
 };
 use serde_json::{json, Value};
 use std::sync::LazyLock;
@@ -39,11 +42,15 @@ pub const PUZZLE_TOLERANCE_DEFAULT: f64 = 15.0;
 /// Matches `MAX_AUTO_ESCALATION_LEVEL` in captcha-severity; the maximum matches its ladder.
 pub const PUZZLE_MAX_DIFFICULTY_DEFAULT: f64 = 3.0;
 pub const PUZZLE_MAX_DIFFICULTY_MAX: f64 = 4.0;
-pub const PUZZLE_DECOY_COUNT_DEFAULT: f64 = 5.0;
-pub const PUZZLE_DECOY_EDGE_DARKNESS_DEFAULT: f64 = 20.0;
+pub const IP_DETECTOR_RISK_WEIGHT_DEFAULT: f64 = 0.0;
+pub const PUZZLE_DECOY_COUNT_DEFAULT: f64 = 3.0;
+pub const PUZZLE_DECOY_EDGE_DARKNESS_DEFAULT: f64 = 12.0;
 pub const PUZZLE_DECOY_BODY_BRIGHTNESS_DEFAULT: f64 = 4.0;
 pub const PUZZLE_HOLE_DARKEN_DEFAULT: f64 = 0.55;
-pub const PUZZLE_DECOY_HOLE_DARKEN_DEFAULT: f64 = 0.7;
+pub const PUZZLE_DECOY_HOLE_DARKEN_DEFAULT: f64 = 0.84;
+/// Decoys that copy the real piece's outline. None by default; the difficulty ladder adds
+/// them.
+pub const PUZZLE_LOOKALIKE_DECOYS_DEFAULT: f64 = 0.0;
 pub const PUZZLE_PIECE_SCALE_MIN_DEFAULT: f64 = 0.15;
 pub const PUZZLE_PIECE_SCALE_MAX_DEFAULT: f64 = 0.45;
 pub const AUDIO_DIGIT_COUNT_DEFAULT: f64 = 5.0;
@@ -58,17 +65,20 @@ pub const ICON_ORDER_TOLERANCE_DEFAULT: f64 = 0.75;
 pub const ICON_ORDER_GLYPH_VOCABULARY: f64 = 10.0;
 pub const MAX_PAD_BYTES: f64 = 5.0 * 1024.0 * 1024.0;
 pub const DISTANCE_THRESHOLD_KM_DEFAULT: f64 = 1000.0;
-pub const ABUSE_SCORE_THRESHOLD_DEFAULT: f64 = 0.005;
-/// `ipValidationReputationScoreThresholdDefault`: the reputation score (0..1) at or above
-/// which the IP validation rules treat a changed address as abusive.
+/// Reputation score (0..1) at or above which the IP validation rules treat a changed address
+/// as abusive.
 pub const IP_VALIDATION_REPUTATION_SCORE_THRESHOLD_DEFAULT: f64 = 0.26;
 pub const REQUIRE_ALL_CONDITIONS_DEFAULT: bool = false;
 pub const MAX_LOCAL_PART_DOTS_DEFAULT: f64 = 2.0;
-pub const TRAFFIC_FILTER_ABUSER_SCORE_THRESHOLD_DEFAULT: f64 = 0.2;
+/// Reputation score (0..1) at or above which the `abuser` category applies. An address
+/// without a score never meets it.
+pub const TRAFFIC_FILTER_REPUTATION_SCORE_THRESHOLD_DEFAULT: f64 = 0.98;
 const MAX_REGEX_PATTERN_LENGTH: f64 = 256.0;
 const MAX_CUSTOM_REGEX_PATTERNS: f64 = 50.0;
-const MAX_DATACENTER_ALLOWLIST_ENTRIES: f64 = 50.0;
-const MAX_DATACENTER_ALLOWLIST_ENTRY_LENGTH: f64 = 128.0;
+const MAX_NAME_LIST_ENTRIES: f64 = 50.0;
+const MAX_NAME_LIST_ENTRY_LENGTH: f64 = 128.0;
+const MAX_TRAFFIC_CATEGORY_EXCEPTIONS: f64 = 20.0;
+const MAX_COUNTRY_CODES: f64 = 250.0;
 
 fn int(min: f64, max: f64) -> Schema {
     number().int().min(min).max(max)
@@ -98,8 +108,10 @@ pub fn image_min_rounds_field_schema() -> Schema {
     number().int().min(1.0)
 }
 
+/// The floor is the hardest band's tightest tolerance in `PUZZLE_DIFFICULTY_LEVELS`
+/// (captcha-severity); anything lower is off the calibrated ladder.
 pub fn puzzle_tolerance_field_schema() -> Schema {
-    int(5.0, 1000.0)
+    int(6.0, 1000.0)
 }
 
 pub fn puzzle_max_difficulty_field_schema() -> Schema {
@@ -237,6 +249,7 @@ pub fn puzzle_settings_schema() -> Schema {
         ("decoyBodyBrightness", int(-20.0, 20.0).optional()),
         ("decoyHoleDarken", range(0.0, 1.0).optional()),
         ("holeDarken", range(0.0, 1.0).optional()),
+        ("lookalikeDecoys", int(0.0, 200.0).optional()),
         ("pieceScale", puzzle_piece_scale_schema().optional()),
     ])
 }
@@ -307,10 +320,12 @@ fn ip_validation_schema() -> Schema {
                     .map(|key| (*key, IPValidationAction::schema().optional()))
                     .collect(),
             )
-            .partial(),
+            .partial()
+            .default(json!({})),
         ),
         ("distanceThresholdKm", number().positive().optional()),
         ("abuseScoreThreshold", number().positive().optional()),
+        ("reputationScoreThreshold", range(0.0, 1.0).optional()),
         ("requireAllConditions", boolean().optional()),
     ])
 }
@@ -340,7 +355,8 @@ pub fn ip_validation_rules_schema() -> Schema {
                         )
                     })
                     .collect(),
-            ),
+            )
+            .default(json!({})),
         ),
         (
             "distanceThresholdKm",
@@ -349,12 +365,12 @@ pub fn ip_validation_rules_schema() -> Schema {
                 .optional()
                 .default(DISTANCE_THRESHOLD_KM_DEFAULT),
         ),
+        ("abuseScoreThreshold", number().positive().optional()),
         (
-            "abuseScoreThreshold",
-            number()
-                .positive()
+            "reputationScoreThreshold",
+            range(0.0, 1.0)
                 .optional()
-                .default(ABUSE_SCORE_THRESHOLD_DEFAULT),
+                .default(IP_VALIDATION_REPUTATION_SCORE_THRESHOLD_DEFAULT),
         ),
         (
             "requireAllConditions",
@@ -508,10 +524,16 @@ wire_enum! {
     pub enum TrafficFilterAction {
         Block: "Block" = "block",
         Challenge: "Challenge" = "challenge",
+        /// No decision: the IP is treated as if its category had no policy, so the
+        /// site's own settings decide the captcha. The least harsh action — any other
+        /// exception that matches wins over it — which lets a policy act only on part
+        /// of a category ("challenge proxies outside the market, leave the rest").
+        Pass: "Pass" = "pass",
     }
 }
 
-pub fn traffic_category_policy_schema() -> Schema {
+/// `TrafficCategoryActionSchema`: what a category, or one of its exceptions, does.
+fn traffic_category_action_schema() -> Schema {
     object(vec![
         ("action", TrafficFilterAction::schema()),
         ("captchaType", selectable_captcha_type_schema().optional()),
@@ -535,10 +557,69 @@ pub fn traffic_category_policy_schema() -> Schema {
     ])
 }
 
+/// ISO 3166-1 alpha-2 codes, upper-cased, so the UK is "GB".
+fn country_codes_schema() -> Schema {
+    array(string().trim().length(2).transform(|code: Data, _ctx| {
+        code.map(|code| match code {
+            Value::String(code) => Value::String(code.to_uppercase()),
+            other => other,
+        })
+    }))
+    .max(MAX_COUNTRY_CODES)
+}
+
+const EXCEPTION_CONDITIONS: [&str; 6] = [
+    "countries",
+    "inMarket",
+    "minAbuserScore",
+    "minReputationScore",
+    "mobile",
+    "isp",
+];
+
+/// `TrafficCategoryExceptionSchema`: replaces the category's action for IPs meeting every
+/// condition set on it, so it must set at least one.
+pub fn traffic_category_exception_schema() -> Schema {
+    traffic_category_action_schema()
+        .extend(vec![
+            ("countries", country_codes_schema().min(1.0).optional()),
+            ("inMarket", boolean().optional()),
+            ("minAbuserScore", range(0.0, 1.0).optional()),
+            ("minReputationScore", range(0.0, 1.0).optional()),
+            ("mobile", boolean().optional()),
+            ("isp", boolean().optional()),
+        ])
+        .refine(
+            |value: &Data| {
+                EXCEPTION_CONDITIONS
+                    .iter()
+                    .any(|key| value.as_ref().and_then(|value| value.get(*key)).is_some())
+            },
+            refine_message(
+                "An exception needs countries, inMarket, minReputationScore, mobile or isp",
+            ),
+        )
+}
+
 fn name_list() -> Schema {
-    array(string().min(1.0).max(MAX_DATACENTER_ALLOWLIST_ENTRY_LENGTH))
-        .max(MAX_DATACENTER_ALLOWLIST_ENTRIES)
+    array(string().min(1.0).max(MAX_NAME_LIST_ENTRY_LENGTH))
+        .max(MAX_NAME_LIST_ENTRIES)
         .optional()
+}
+
+/// `TrafficCategoryPolicySchema`: a category's action, its exceptions (the harshest match
+/// wins), and the names taken out of it or kept in it.
+pub fn traffic_category_policy_schema() -> Schema {
+    traffic_category_action_schema().extend(vec![
+        (
+            "exceptions",
+            array(traffic_category_exception_schema())
+                .max(MAX_TRAFFIC_CATEGORY_EXCEPTIONS)
+                .optional(),
+        ),
+        ("nameAllowlist", name_list()),
+        ("nameDenylist", name_list()),
+    ])
 }
 
 pub fn traffic_filter_schema() -> Schema {
@@ -548,11 +629,12 @@ pub fn traffic_filter_schema() -> Schema {
         ("proxy", policy()),
         ("tor", policy()),
         ("abuser", policy()),
+        ("abuserScoreThreshold", range(0.0, 1.0).optional()),
         (
-            "abuserScoreThreshold",
+            "reputationScoreThreshold",
             range(0.0, 1.0)
                 .optional()
-                .default(TRAFFIC_FILTER_ABUSER_SCORE_THRESHOLD_DEFAULT),
+                .default(TRAFFIC_FILTER_REPUTATION_SCORE_THRESHOLD_DEFAULT),
         ),
         ("datacenter", policy()),
         ("datacenterNameAllowlist", name_list()),
@@ -564,6 +646,7 @@ pub fn traffic_filter_schema() -> Schema {
         ("mobile", policy()),
         ("satellite", policy()),
         ("crawler", policy()),
+        ("marketCountries", country_codes_schema().optional()),
     ])
 }
 
@@ -592,6 +675,144 @@ pub fn honeypot_settings_schema() -> Schema {
     ])
 }
 
+wire_enum! {
+    /// What a site does when an individual detection rule matches. `shadow`
+    /// records the match on the captcha record and changes nothing; `challenge`
+    /// serves a captcha before the solve and does not deny after it.
+    pub enum DetectionRuleAction {
+        Off: "Off" = "off",
+        Shadow: "Shadow" = "shadow",
+        Challenge: "Challenge" = "challenge",
+        Deny: "Deny" = "deny",
+    }
+}
+
+pub const DETECTION_RULE_ACTION_DEFAULT: DetectionRuleAction = DetectionRuleAction::Shadow;
+
+/// `NonDenyingDetectionRuleActionSchema`: for rules a real browser can also trip.
+pub fn non_denying_detection_rule_action_schema() -> Schema {
+    string_enum(&[
+        DetectionRuleAction::Off.as_str(),
+        DetectionRuleAction::Shadow.as_str(),
+        DetectionRuleAction::Challenge.as_str(),
+    ])
+}
+
+/// `DetectionRuleActionsSchema`: per-rule actions and parameters for the decision machines.
+/// Only `protectChallengeReferer` is read here; the machines own the rest.
+pub fn detection_rule_actions_schema() -> Schema {
+    object(vec![(
+        "protectChallengeReferer",
+        DetectionRuleAction::schema().optional(),
+    )])
+    .catchall(any())
+}
+
+fn captcha_timeout_field_schema() -> Schema {
+    int(1000.0, 600_000.0)
+}
+
+/// `CaptchaTypeTimeoutsSchema`: one type's own windows, in ms. Either may be left unset.
+pub fn captcha_type_timeouts_schema() -> Schema {
+    object(vec![
+        ("solutionTimeout", captcha_timeout_field_schema().optional()),
+        ("verifiedTimeout", captcha_timeout_field_schema().optional()),
+    ])
+}
+
+/// `CaptchaTimeoutsSchema`.
+pub fn captcha_timeouts_schema() -> Schema {
+    object(
+        [
+            CaptchaType::Pow,
+            CaptchaType::Image,
+            CaptchaType::Puzzle,
+            CaptchaType::IconOrder,
+            CaptchaType::Audio,
+        ]
+        .iter()
+        .map(|captcha_type| {
+            (
+                captcha_type.as_str(),
+                captcha_type_timeouts_schema().optional(),
+            )
+        })
+        .collect(),
+    )
+}
+
+/// `HEX_COLOUR`: `/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i`.
+pub fn is_hex_colour(value: &str) -> bool {
+    value
+        .strip_prefix('#')
+        .is_some_and(|digits| matches!(digits.len(), 3 | 6) && digits.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// JS's `\s`.
+fn is_js_whitespace(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}'
+            | '\u{2000}'..='\u{200a}'
+            | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
+    )
+}
+
+/// `FONT_FAMILY_LIST`: `/^[\w\s,'"-]+$/`. Anything that could close the declaration or
+/// pull in a resource is refused.
+pub fn is_font_family_list(value: &str) -> bool {
+    !value.is_empty()
+        && value.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '_' | ',' | '\'' | '"' | '-') || is_js_whitespace(c)
+        })
+}
+
+fn hex_colour_schema() -> Schema {
+    string().regex(is_hex_colour)
+}
+
+/// `SiteAppearanceSchema`: the widget look a site owner saves in the portal.
+pub fn site_appearance_schema() -> Schema {
+    object(vec![
+        ("theme", string_enum(&["light", "dark"]).optional()),
+        ("shape", string_enum(&["rounded", "square"]).optional()),
+        (
+            "font",
+            string()
+                .trim()
+                .max(200.0)
+                .regex(is_font_family_list)
+                .optional(),
+        ),
+        (
+            "palette",
+            object(
+                [
+                    "primary",
+                    "surface",
+                    "background",
+                    "text",
+                    "textSecondary",
+                    "border",
+                    "error",
+                ]
+                .iter()
+                .map(|key| (*key, hex_colour_schema().optional()))
+                .collect(),
+            )
+            .optional(),
+        ),
+    ])
+}
+
+/// `/^(0x[0-9a-fA-F]{64})?$/`: a 32-byte hex hash, or empty.
+fn is_dataset_id(value: &str) -> bool {
+    value.is_empty()
+        || value
+            .strip_prefix("0x")
+            .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 /// `/^\/(?!\/)/`: root-relative, not protocol-relative.
 fn is_root_relative(value: &str) -> bool {
     value.starts_with('/') && !value.starts_with("//")
@@ -616,6 +837,7 @@ pub fn client_settings_schema() -> Schema {
             "solutionTimeout",
             timeout(DEFAULT_POW_CAPTCHA_SOLUTION_TIMEOUT),
         ),
+        ("captchaTimeouts", captcha_timeouts_schema().optional()),
         (
             "frictionlessThreshold",
             frictionless_threshold_schema()
@@ -636,6 +858,7 @@ pub fn client_settings_schema() -> Schema {
             "widgetFeatureFlags",
             widget_feature_flags_schema().optional(),
         ),
+        ("appearance", site_appearance_schema().optional()),
         (
             "powDifficulty",
             pow_difficulty_field_schema()
@@ -661,6 +884,7 @@ pub fn client_settings_schema() -> Schema {
                 .default(IMAGE_MIN_ROUNDS_DEFAULT),
         ),
         ("autoBanScoreThreshold", number().min(0.0).optional()),
+        ("ipDetectorRiskWeight", range(0.0, 1.0).optional()),
         (
             "puzzleTolerance",
             puzzle_tolerance_field_schema()
@@ -688,14 +912,35 @@ pub fn client_settings_schema() -> Schema {
         ("spamEmailDomainCheckEnabled", boolean().optional()),
         ("spamFilter", spam_filter_rules_schema().optional()),
         ("trafficFilter", traffic_filter_schema().optional()),
+        (
+            "detectionRuleActions",
+            detection_rule_actions_schema().optional(),
+        ),
         ("storeMetadata", boolean().optional()),
+        (
+            "redactedUrlParameters",
+            array(string().min(1.0).max(256.0)).max(500.0).optional(),
+        ),
+        ("siteverify", siteverify_settings_schema().optional()),
+        ("alwaysPass", boolean().optional()),
         ("honeypot", honeypot_settings_schema().optional()),
         ("allowAgents", boolean().optional()),
         ("assetOrigin", string().url().optional()),
         (
+            "mode",
+            ModeEnum::schema().optional(),
+        ),
+        ("siteProfile", record(any()).optional()),
+        (
             "clientUrl",
             string()
                 .regex_with_message(is_root_relative, "clientUrl must be a root-relative path")
+                .optional(),
+        ),
+        (
+            "datasetId",
+            string()
+                .regex_with_message(is_dataset_id, "datasetId must be a 32-byte hex hash or empty")
                 .optional(),
         ),
     ])
@@ -746,10 +991,32 @@ fn feature_flag_default(captcha_type: CaptchaType) -> Option<bool> {
     }
 }
 
+/// `captchaTypeFeatureFlagTierDefaults`: where a tier's defaults differ. Only an unset flag
+/// takes these. Free sites may be served icon order so the routing machine can send them a
+/// share of it.
+pub fn captcha_type_feature_flag_tier_default(tier: Tier, captcha_type: CaptchaType) -> Option<bool> {
+    match (tier, captcha_type) {
+        (Tier::Free, CaptchaType::IconOrder) => Some(true),
+        _ => None,
+    }
+}
+
 /// `isCaptchaTypeFeatureEnabled`: types without a feature flag are always enabled.
 pub fn is_captcha_type_feature_enabled(captcha_type: CaptchaType, flags: Option<&Value>) -> bool {
+    is_captcha_type_feature_enabled_for_tier(captcha_type, flags, None)
+}
+
+/// `isCaptchaTypeFeatureEnabled` with the site's tier: the site's flag, then the tier's
+/// default, then the type's.
+pub fn is_captcha_type_feature_enabled_for_tier(
+    captcha_type: CaptchaType,
+    flags: Option<&Value>,
+    tier: Option<Tier>,
+) -> bool {
     match feature_flag_default(captcha_type) {
-        Some(default) => flag(flags, captcha_type.as_str()).unwrap_or(default),
+        Some(default) => flag(flags, captcha_type.as_str())
+            .or_else(|| tier.and_then(|tier| captcha_type_feature_flag_tier_default(tier, captcha_type)))
+            .unwrap_or(default),
         None => true,
     }
 }
@@ -757,14 +1024,23 @@ pub fn is_captcha_type_feature_enabled(captcha_type: CaptchaType, flags: Option<
 /// `resolveAllowedCaptchaTypes`: the owner's `frictionlessTypes` narrowed by Prosopo's
 /// feature flags.
 pub fn resolve_allowed_captcha_types(settings: Option<&Value>) -> AllowedTypes {
+    resolve_allowed_captcha_types_for_tier(settings, None)
+}
+
+/// `resolveAllowedCaptchaTypes` with the site's tier.
+pub fn resolve_allowed_captcha_types_for_tier(
+    settings: Option<&Value>,
+    tier: Option<Tier>,
+) -> AllowedTypes {
     let preferred: AllowedTypes =
         resolve_frictionless_types(settings.and_then(|s| s.get("frictionlessTypes")));
     let flags: Option<&Value> = settings.and_then(|s| s.get("captchaTypeFeatureFlags"));
     AllowedTypes {
         image: preferred.image,
-        puzzle: preferred.puzzle && is_captcha_type_feature_enabled(CaptchaType::Puzzle, flags),
+        puzzle: preferred.puzzle
+            && is_captcha_type_feature_enabled_for_tier(CaptchaType::Puzzle, flags, tier),
         icon_order: preferred.icon_order
-            && is_captcha_type_feature_enabled(CaptchaType::IconOrder, flags),
+            && is_captcha_type_feature_enabled_for_tier(CaptchaType::IconOrder, flags, tier),
     }
 }
 
@@ -844,4 +1120,44 @@ pub fn clamp_image_rounds(requested: f64, min: Option<f64>, max: Option<f64>) ->
         return bounds.min;
     }
     js_min(js_max(js_math_round(requested), bounds.min), bounds.max)
+}
+
+/// `withMarketCountries`: the market is account-owned, so whatever the site's own copy says
+/// is replaced on the way to a provider, and dropped once the account has none.
+pub fn with_market_countries(settings: &Value, market_countries: Option<&[String]>) -> Value {
+    let Some(traffic_filter) = settings.get("trafficFilter").and_then(Value::as_object) else {
+        return settings.clone();
+    };
+    let mut traffic_filter: serde_json::Map<String, Value> = traffic_filter.clone();
+    traffic_filter.shift_remove("marketCountries");
+    if let Some(countries) = market_countries.filter(|countries| !countries.is_empty()) {
+        traffic_filter.insert("marketCountries".to_string(), json!(countries));
+    }
+    let mut settings: Value = settings.clone();
+    settings["trafficFilter"] = Value::Object(traffic_filter);
+    settings
+}
+
+/// A per-type timeout field of `captchaTimeouts`, as stored.
+fn type_timeout(settings: &Value, captcha_type: CaptchaType, field: &str) -> Option<f64> {
+    settings
+        .get("captchaTimeouts")?
+        .get(captcha_type.as_str())?
+        .get(field)?
+        .as_f64()
+}
+
+/// `resolveSolutionTimeout`: how long a user has from issuance to submit a challenge of the
+/// type. A record that pre-dates `solutionTimeout` falls back to `verifiedTimeout`.
+pub fn resolve_solution_timeout(settings: &Value, captcha_type: CaptchaType) -> Option<f64> {
+    type_timeout(settings, captcha_type, "solutionTimeout")
+        .or_else(|| settings.get("solutionTimeout").and_then(Value::as_f64))
+        .or_else(|| settings.get("verifiedTimeout").and_then(Value::as_f64))
+}
+
+/// `resolveVerifiedTimeout`: how long a submitted solution stays verifiable by the site's
+/// server.
+pub fn resolve_verified_timeout(settings: &Value, captcha_type: CaptchaType) -> Option<f64> {
+    type_timeout(settings, captcha_type, "verifiedTimeout")
+        .or_else(|| settings.get("verifiedTimeout").and_then(Value::as_f64))
 }

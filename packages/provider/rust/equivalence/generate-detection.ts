@@ -173,6 +173,17 @@ const loadTrees: { name: string; entries: Record<string, Entry> }[] = [
 		},
 	},
 	{
+		name: "open format",
+		entries: {
+			...bundle("open", { privateKey: "PK", format: "open-v1" }),
+			...bundle("open-with-config", { privateKey: "PK", innerConfig: "C", format: "open-v1", release: "3.6.64" }),
+			...bundle("other-format", { privateKey: "PK", innerConfig: "C", format: "open-v2" }),
+			...bundle("config-number", { privateKey: "PK", innerConfig: 5 }),
+			...bundle("config-empty", { privateKey: "PK", innerConfig: "" }),
+			...bundle("sealed", { privateKey: "PK", innerConfig: "C", payloadLayout: "", keyMap: "K" }),
+		},
+	},
+	{
 		name: "file contents",
 		entries: {
 			"invalid-utf8.js": bytes([
@@ -222,14 +233,17 @@ const describePool = (pool: DetectorBundlePool): Json => {
 
 const loads: Json[] = [];
 for (const tree of loadTrees) {
-	for (const expectedRelease of expectedReleases) {
+	for (const [expectedRelease, openFormat] of [...expectedReleases.map((release) => [release, false] as const), [undefined, true] as const]) {
+		if (openFormat) process.env.PROSOPO_DETECTOR_OPEN_FORMAT = "1";
+		else delete process.env.PROSOPO_DETECTOR_OPEN_FORMAT;
 		const dir = mkdtempSync(join(tmpdir(), "pool-vectors-"));
 		writeTree(dir, tree.entries);
 		const logs: Logged[] = [];
 		const pool = new DetectorBundlePool();
-		pool.loadFromDir(dir, recordingLogger(dir, logs), expectedRelease);
+		pool.loadFromDir({ dir, logger: recordingLogger(dir, logs), expectedRelease });
 		loads.push({
 			name: tree.name,
+			openFormat,
 			entries: tree.entries as unknown as Json,
 			expectedRelease: expectedRelease ?? null,
 			pool: describePool(pool),
@@ -249,9 +263,11 @@ for (const tree of loadTrees) {
 	const logs: Logged[] = [];
 	const missing = join(tmpdir(), "pool-vectors-does-not-exist");
 	const pool = new DetectorBundlePool();
-	pool.loadFromDir(missing, recordingLogger(missing, logs));
+	delete process.env.PROSOPO_DETECTOR_OPEN_FORMAT;
+	pool.loadFromDir({ dir: missing, logger: recordingLogger(missing, logs) });
 	loads.push({
 		name: "missing directory",
+		openFormat: false,
 		entries: null,
 		expectedRelease: null,
 		pool: describePool(pool),

@@ -94,8 +94,7 @@ fn describe(pool: &DetectorBundlePool) -> Value {
                 out.insert("id".into(), json!(bundle_id));
                 out.insert("js".into(), json!(bundle.js));
                 out.insert("privateKey".into(), json!(bundle.private_key));
-                out.insert("innerConfig".into(), json!(bundle.inner_config));
-                for (key, value) in [("release", &bundle.release), ("payloadLayout", &bundle.payload_layout), ("keyMap", &bundle.key_map)] {
+                for (key, value) in [("innerConfig", &bundle.inner_config), ("format", &bundle.format), ("release", &bundle.release), ("payloadLayout", &bundle.payload_layout), ("keyMap", &bundle.key_map)] {
                     if let Some(value) = value {
                         out.insert(key.into(), json!(value));
                     }
@@ -117,7 +116,7 @@ fn equivalence_loads_pool_directories() {
         let logger: Logger = Logger::with_runtime("test", LogRuntime { sink: lines.clone(), ..LogRuntime::default() });
         logger.set_log_level(LogLevel::Info);
         let expected_release: Option<&str> = field(case, "expectedRelease").as_str();
-        let pool: DetectorBundlePool = DetectorBundlePool::load_from_dir(&dir, &logger, expected_release);
+        let pool: DetectorBundlePool = DetectorBundlePool::load_from_dir_with(&dir, &logger, expected_release, case["openFormat"].as_bool().unwrap_or(false));
         assert_eq!(describe(&pool), *field(case, "pool"), "{name} ({expected_release:?})");
         assert_eq!(logged(&lines.0.lock().expect("unpoisoned"), &dir), expected_logs(field(case, "logs")), "{name} ({expected_release:?})");
     }
@@ -182,7 +181,8 @@ fn pool_bundle(value: &Value) -> PoolBundle {
     PoolBundle {
         js: text("js").expect("js"),
         private_key: text("privateKey").expect("privateKey"),
-        inner_config: text("innerConfig").expect("innerConfig"),
+        inner_config: text("innerConfig"),
+        format: text("format"),
         release: text("release"),
         payload_layout: text("payloadLayout"),
         key_map: text("keyMap"),

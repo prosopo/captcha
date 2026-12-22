@@ -26,9 +26,17 @@ const VECTORS: &str = include_str!("equivalence/config-vectors.json");
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Vectors {
+    spam_email_domains: SpamEmailDomains,
     penalty_defaults: Vec<f64>,
     schemas: Vec<String>,
     schema_vectors: Vec<SchemaVector>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SpamEmailDomains {
+    expiry_days: f64,
+    allowlist_urls: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -94,6 +102,7 @@ fn schemas() -> BTreeMap<&'static str, Schema> {
         ("prosopoClientConfig", prosopo_client_config_schema()),
         ("captchaTimeout", captcha_timeout_schema()),
         ("prosopoServerConfig", prosopo_server_config_schema()),
+        ("providerRegion", provider_region_schema()),
     ])
 }
 
@@ -127,6 +136,14 @@ fn schemas_match_the_ts() {
             PENALTY_UNVERIFIED_HOST_DEFAULT,
             PENALTY_WEBVIEW_DEFAULT,
         ]
+    );
+    assert_eq!(
+        vectors.spam_email_domains.expiry_days,
+        SPAM_EMAIL_DOMAINS_DEFAULT_EXPIRY_DAYS
+    );
+    assert_eq!(
+        vectors.spam_email_domains.allowlist_urls,
+        SPAM_EMAIL_DOMAINS_DEFAULT_ALLOWLIST_URLS.to_vec()
     );
     let schemas: BTreeMap<&'static str, Schema> = schemas();
     let mut recorded: Vec<&str> = vectors.schemas.iter().map(String::as_str).collect();

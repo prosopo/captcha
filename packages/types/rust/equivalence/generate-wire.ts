@@ -23,10 +23,19 @@ import { INPUT_LIMITS } from "../../src/api/inputLimits.js";
 import { ApiParams } from "../../src/api/params.js";
 import { boundedArray, boundedString, safeLine, safeText } from "../../src/api/sanitise.js";
 import {
+	CHALLENGE_CAPTCHA_TYPES,
+	CONCRETE_CAPTCHA_TYPES,
 	CaptchaType,
 	CaptchaTypeSchema,
+	ChallengeCaptchaTypeSchema,
+	ConcreteCaptchaTypeSchema,
 	DecisionMachineCaptchaTypeSchema,
+	INTERACTIVE_CAPTCHA_TYPES,
+	InteractiveCaptchaTypeSchema,
 	SelectableCaptchaTypeSchema,
+	isChallengeCaptchaType,
+	isConcreteCaptchaType,
+	isInteractiveCaptchaType,
 } from "../../src/client/captchaType/captchaType.js";
 import * as testSiteKeys from "../../src/client/testSiteKeys.js";
 import { Tier, TierSchema } from "../../src/client/user.js";
@@ -63,6 +72,8 @@ import {
 	encodeCounterKey,
 } from "../../src/decisionMachine/index.js";
 import { BlockRuleType } from "../../src/provider/api.js";
+import { CaptchaLabel, IpAddressType, SimdReadingsStage } from "../../src/provider/database.js";
+import { WebRtcClientStatus, WebRtcOutcome } from "../../src/provider/webrtc.js";
 import { isBlockingCaptchaResult } from "../../src/provider/isBlockingCaptchaResult.js";
 import {
 	FrictionlessReason,
@@ -131,6 +142,11 @@ const ENUMS: Record<string, Record<string, string>> = {
 	DecisionMachineScope,
 	DecisionMachineLanguage,
 	DecisionMachineDecision,
+	CaptchaLabel,
+	IpAddressType,
+	SimdReadingsStage,
+	WebRtcClientStatus,
+	WebRtcOutcome,
 };
 
 const repeat = (unit: string, count: number): string => unit.repeat(count);
@@ -207,6 +223,11 @@ const SCHEMAS: [string, ZodTypeAny, Json[]][] = [
 	["boundedString4", boundedString(4), [...aroundLimit(4), ...CHARACTERS]],
 	["boundedStringId", boundedString(INPUT_LIMITS.ID), aroundLimit(INPUT_LIMITS.ID)],
 	["boundedStringToken", boundedString(INPUT_LIMITS.TOKEN), aroundLimit(INPUT_LIMITS.TOKEN)],
+	[
+		"boundedStringBehaviouralData",
+		boundedString(INPUT_LIMITS.BEHAVIOURAL_DATA),
+		aroundLimit(INPUT_LIMITS.BEHAVIOURAL_DATA),
+	],
 	["boundedStringDefault", boundedString(), aroundLimit(INPUT_LIMITS.TEXT)],
 	["safeText3", safeText(3), [...aroundLimit(3), ...CHARACTERS]],
 	["safeTextLong", safeText(INPUT_LIMITS.LONG_TEXT), [...aroundLimit(INPUT_LIMITS.LONG_TEXT), ...CHARACTERS]],
@@ -225,6 +246,9 @@ const SCHEMAS: [string, ZodTypeAny, Json[]][] = [
 	["captchaType", CaptchaTypeSchema, Object.values(CaptchaType)],
 	["selectableCaptchaType", SelectableCaptchaTypeSchema, Object.values(CaptchaType)],
 	["decisionMachineCaptchaType", DecisionMachineCaptchaTypeSchema, Object.values(CaptchaType)],
+	["challengeCaptchaType", ChallengeCaptchaTypeSchema, Object.values(CaptchaType)],
+	["concreteCaptchaType", ConcreteCaptchaTypeSchema, Object.values(CaptchaType)],
+	["interactiveCaptchaType", InteractiveCaptchaTypeSchema, Object.values(CaptchaType)],
 	["tier", TierSchema, Object.values(Tier)],
 	["mode", Mode, Object.values(ModeEnum)],
 	["inputMethod", InputMethodSchema, Object.values(InputMethod)],
@@ -240,6 +264,21 @@ const SCHEMAS: [string, ZodTypeAny, Json[]][] = [
 			"x___y___z___",
 			"___",
 			"notanumber___u___d___n",
+			" 17 ___u___d___n",
+			"\u00a017\ufeff___u___d___n",
+			"-1___u___d___n",
+			"-0___u___d___n",
+			"+5___u___d___n",
+			"+-5___u___d___n",
+			"9007199254740991___u___d___n",
+			"9007199254740992___u___d___n",
+			"1.5___u___d___n",
+			"1e3___u___d___n",
+			"0x10___u___d___n",
+			"١٢___u___d___n",
+			"___u___d___n",
+			123,
+			["1___u___d___n"],
 		],
 	],
 	[
@@ -263,6 +302,14 @@ const SCHEMAS: [string, ZodTypeAny, Json[]][] = [
 			{ decision: "deny" },
 			{ decision: "maybe" },
 			{ decision: "allow", tags: ["a", 1] },
+			{ decision: "deny", shadowRules: ["a", "b"] },
+			{ decision: "deny", shadowRules: [] },
+			{ decision: "deny", shadowRules: ["x".repeat(128)] },
+			{ decision: "deny", shadowRules: ["x".repeat(129)] },
+			{ decision: "deny", shadowRules: Array.from({ length: 64 }, (_, i) => `r${i}`) },
+			{ decision: "deny", shadowRules: Array.from({ length: 65 }, (_, i) => `r${i}`) },
+			{ decision: "deny", shadowRules: [1] },
+			{ decision: "deny", shadowRules: "a" },
 		],
 	],
 	[
@@ -280,6 +327,8 @@ const SCHEMAS: [string, ZodTypeAny, Json[]][] = [
 			}),
 			{ runtime: "deno", source: "", createdAt: "" },
 			{ runtime: "node", source: "", createdAt: "", captchaType: "frictionless" },
+			{ runtime: "wasm", source: "AGFzbQ==", createdAt: "", captchaType: "audio" },
+			{ runtime: "node", source: "", createdAt: "", captchaType: "authenticated" },
 		],
 	],
 ];
@@ -346,7 +395,20 @@ const siteKeyInputs: string[] = [
 	"5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 ];
 
+const typeSets = {
+	challenge: [...CHALLENGE_CAPTCHA_TYPES],
+	concrete: [...CONCRETE_CAPTCHA_TYPES],
+	interactive: [...INTERACTIVE_CAPTCHA_TYPES],
+	membership: [...Object.values(CaptchaType), undefined].map((captchaType) => ({
+		captchaType: captchaType ?? null,
+		challenge: isChallengeCaptchaType(captchaType),
+		concrete: isConcreteCaptchaType(captchaType),
+		interactive: isInteractiveCaptchaType(captchaType),
+	})),
+};
+
 const vectors = {
+	typeSets,
 	enums: Object.fromEntries(
 		Object.entries(ENUMS).map(([name, values]) => [name, Object.entries(values)]),
 	),

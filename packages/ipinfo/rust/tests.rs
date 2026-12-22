@@ -22,7 +22,10 @@ use prosopo_logger::{
     get_logger_with_runtime, ConsoleMethod, DirectiveStore, LogLevel, LogRuntime, Logger, Sink,
     SystemClock,
 };
-use prosopo_types::ipapi::{IpInfoResponse, IpInfoResult, IpInfoSource, ProviderType, VpnType};
+use prosopo_types::ipapi::{
+    AccountSighting, IpInfoResponse, IpInfoResult, IpInfoSource, ProviderType,
+    ReputationSharedReason, VpnType,
+};
 use prosopo_types::JsNumber;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -211,9 +214,8 @@ mod ipapi {
         assert_eq!(parse_abuser_score(Some("Infinity")), None);
     }
 
-    // The detector risk and reputation score cases that read the parsers directly. NaN and
-    // Infinity cannot occur in a JSON body, so those inputs have no Rust counterpart; the
-    // cases that read the values off a lookup result wait on prosopo-types.
+    // NaN and Infinity cannot occur in a JSON body, so the parser cases that pass them have
+    // no Rust counterpart.
     #[test]
     fn detector_risk_keeps_both_ends_of_the_range() {
         assert_eq!(
@@ -530,6 +532,247 @@ mod ipapi {
             timeout_ms: Some(2000),
         });
         assert!(!backend.lookup(IP).await.is_valid());
+    }
+
+    async fn lookup_with(overrides: Value) -> IpInfoResult {
+        expect_valid(backend(ok(base_response(overrides))).0.lookup(IP).await)
+    }
+
+    fn with_reputation(reputation: Option<Value>) -> Value {
+        reputation.map_or(json!({}), |reputation| json!({ "reputation": reputation }))
+    }
+
+    #[tokio::test]
+    async fn keeps_the_crawler_boolean_and_name_apart() {
+        let result: IpInfoResult =
+            lookup_with(json!({ "is_crawler": true, "crawler": "GoogleBot" })).await;
+        assert_eq!(result.is_crawler, Some(true));
+        assert_eq!(result.crawler_name.as_deref(), Some("GoogleBot"));
+    }
+
+    #[tokio::test]
+    async fn reports_a_crawler_with_no_name_as_a_crawler() {
+        let result: IpInfoResult = lookup_with(json!({ "is_crawler": true })).await;
+        assert_eq!(result.is_crawler, Some(true));
+        assert_eq!(result.crawler_name, None);
+    }
+
+    #[tokio::test]
+    async fn leaves_a_non_crawler_false_and_unnamed() {
+        let result: IpInfoResult = lookup_with(json!({ "is_crawler": false })).await;
+        assert_eq!(result.is_crawler, Some(false));
+        assert_eq!(result.crawler_name, None);
+    }
+
+    async fn lookup_risk(reputation: Option<Value>) -> Option<JsNumber> {
+        lookup_with(with_reputation(reputation)).await.detector_risk
+    }
+
+    #[tokio::test]
+    async fn detector_risk_passes_a_risk_in_range_through() {
+        assert_eq!(
+            lookup_risk(Some(json!({ "detector_risk": 0.42 }))).await,
+            Some(JsNumber(0.42))
+        );
+    }
+
+    #[tokio::test]
+    async fn detector_risk_reads_a_null_risk_as_no_evidence() {
+        assert_eq!(
+            lookup_risk(Some(json!({ "detector_risk": null }))).await,
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn detector_risk_reads_a_missing_risk_or_reputation_section_as_no_evidence() {
+        assert_eq!(lookup_risk(Some(json!({}))).await, None);
+        assert_eq!(lookup_risk(None).await, None);
+    }
+
+    #[tokio::test]
+    async fn detector_risk_drops_a_risk_sent_as_a_string() {
+        assert_eq!(
+            lookup_risk(Some(json!({ "detector_risk": "0.5" }))).await,
+            None
+        );
+    }
+
+    async fn lookup_score(reputation: Option<Value>) -> (Option<JsNumber>, Option<String>) {
+        let result: IpInfoResult = lookup_with(with_reputation(reputation)).await;
+        (result.reputation_score, result.reputation_band)
+    }
+
+    #[tokio::test]
+    async fn reputation_score_carries_a_scored_assessment_score_and_band_onto_the_result() {
+        assert_eq!(
+            lookup_score(Some(
+                json!({ "assessment": { "state": "scored", "score": 0.476, "band": "elevated" } })
+            ))
+            .await,
+            (Some(JsNumber(0.476)), Some("elevated".to_string()))
+        );
+    }
+
+    #[tokio::test]
+    async fn reputation_score_reads_an_unscored_assessment_as_no_score_never_as_0() {
+        assert_eq!(
+            lookup_score(Some(json!({ "assessment": { "state": "no_evidence" } }))).await,
+            (None, None)
+        );
+        assert_eq!(lookup_score(Some(json!({}))).await, (None, None));
+        assert_eq!(lookup_score(None).await, (None, None));
+    }
+
+    #[tokio::test]
+    async fn reputation_score_drops_a_score_sent_as_a_string() {
+        let score = lookup_score(Some(
+            json!({ "assessment": { "state": "scored", "score": "0.9" } }),
+        ))
+        .await;
+        assert_eq!(score.0, None);
+    }
+
+    #[tokio::test]
+    async fn reputation_score_does_not_read_the_abuser_scores() {
+        let result: IpInfoResult = lookup_with(json!({
+            "is_abuser": true,
+            "asn": { "asn": 1, "abuser_score": "0.9 (Very High)" },
+            "company": { "name": "Example", "abuser_score": "0.9 (Very High)" },
+        }))
+        .await;
+        assert_eq!(result.reputation_score, None);
+    }
+
+    #[test]
+    fn shared_reason_reads_a_reason_this_client_knows() {
+        assert_eq!(
+            parse_shared_reason(Some(&json!({ "shared_reason": "many_accounts" }))),
+            Some(ReputationSharedReason::ManyAccounts)
+        );
+    }
+
+    #[test]
+    fn shared_reason_reports_a_null_absent_or_unknown_reason_as_not_shared() {
+        assert_eq!(
+            parse_shared_reason(Some(&json!({ "shared_reason": null }))),
+            None
+        );
+        assert_eq!(parse_shared_reason(Some(&json!({}))), None);
+        assert_eq!(parse_shared_reason(None), None);
+        assert_eq!(
+            parse_shared_reason(Some(&json!({ "shared_reason": "something_new" }))),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn lookup_carries_the_reputation_db_shared_reason_onto_the_result() {
+        let result: IpInfoResult =
+            lookup_with(json!({ "reputation": { "shared_reason": "mobile" } })).await;
+        assert_eq!(result.shared_reason, Some(ReputationSharedReason::Mobile));
+    }
+
+    fn sighting(user_agents_7d: f64, device_types: &[&str]) -> AccountSighting {
+        AccountSighting {
+            user_agents_7d: JsNumber(user_agents_7d),
+            device_types: device_types
+                .iter()
+                .map(|device| device.to_string())
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn account_sighting_reads_a_known_account() {
+        assert_eq!(
+            parse_account_sighting(Some(
+                &json!({ "known": true, "user_agents_7d": 3, "device_types": ["iOS", "Mac"] })
+            )),
+            Some(sighting(3.0, &["iOS", "Mac"]))
+        );
+    }
+
+    #[test]
+    fn account_sighting_has_no_answer_for_an_unknown_account_or_a_malformed_body() {
+        assert_eq!(
+            parse_account_sighting(Some(&json!({ "known": false }))),
+            None
+        );
+        assert_eq!(parse_account_sighting(None), None);
+        assert_eq!(
+            parse_account_sighting(Some(&json!({ "known": true }))),
+            None
+        );
+        assert_eq!(
+            parse_account_sighting(Some(&json!({ "known": true, "user_agents_7d": -1 }))),
+            None
+        );
+        assert_eq!(
+            parse_account_sighting(Some(&json!({ "known": true, "user_agents_7d": 1.5 }))),
+            None
+        );
+    }
+
+    #[test]
+    fn account_sighting_drops_device_types_that_are_not_strings() {
+        let from_the_wire: Value = serde_json::from_str(
+            r#"{"known":true,"user_agents_7d":1,"device_types":["iOS",3,null]}"#,
+        )
+        .expect("JSON");
+        assert_eq!(
+            parse_account_sighting(Some(&from_the_wire)).map(|sighting| sighting.device_types),
+            Some(vec!["iOS".to_string()])
+        );
+    }
+
+    #[tokio::test]
+    async fn account_sighting_asks_for_the_site_account_by_path() {
+        let (backend, requests) = backend(ok(
+            json!({ "known": true, "user_agents_7d": 2, "device_types": [] }),
+        ));
+        assert_eq!(
+            backend.account_sighting("5Site", "5User/x").await,
+            Some(sighting(2.0, &[]))
+        );
+        let requests = requests.lock().expect("requests lock");
+        assert_eq!(
+            requests[0].url,
+            "https://api.ipapi.test/v1/account/5Site/5User%2Fx"
+        );
+        assert_eq!(requests[0].method, "GET");
+    }
+
+    #[tokio::test]
+    async fn account_sighting_has_no_answer_when_the_db_has_no_account_data() {
+        let (backend, _) = backend(respond_with(
+            json!({ "error": "not found" }),
+            404,
+            "Not Found",
+        ));
+        assert_eq!(backend.account_sighting("5Site", "5User").await, None);
+    }
+
+    #[tokio::test]
+    async fn account_sighting_has_no_answer_when_the_db_cannot_be_reached() {
+        let (backend, _) = backend(Box::new(|_| {
+            Some(Err(FetchError::Failed("connection refused".to_string())))
+        }));
+        assert_eq!(backend.account_sighting("5Site", "5User").await, None);
+    }
+
+    #[tokio::test]
+    async fn account_sighting_has_no_answer_when_the_db_is_too_slow() {
+        let (backend, _) = backend_with(respond_never(), None, Some(5), None);
+        assert_eq!(backend.account_sighting("5Site", "5User").await, None);
+    }
+
+    #[tokio::test]
+    async fn account_sighting_does_not_call_out_without_a_site_or_an_account() {
+        let (backend, requests) = backend(ok(json!({})));
+        assert_eq!(backend.account_sighting("", "5User").await, None);
+        assert_eq!(backend.account_sighting("5Site", "").await, None);
+        assert!(requests.lock().expect("requests lock").is_empty());
     }
 }
 

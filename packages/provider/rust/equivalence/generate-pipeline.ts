@@ -156,7 +156,7 @@ const ADMIN_MNEMONIC = "//Bob";
 const keyPair = getPair(MNEMONIC);
 const adminPair = getPair(ADMIN_MNEMONIC);
 const otherPair = getPair("//Dave");
-const issued = (pair: typeof keyPair, payload: Record<string, unknown> = {}) => pair.jwtIssue({ expiresIn: 300, ...payload } as never);
+const issued = (pair: typeof keyPair) => pair.jwtIssue({ expiresIn: 60 * 60 * 24 * 365 * 20 } as never);
 const authorizations = [
 	undefined,
 	"",

@@ -234,7 +234,7 @@ pub fn evaluate_ip_validation_rules(comparison: &IpComparisonResult, rules: &IPV
     let country_override = override_for(&ip2.country_code).or_else(|| override_for(&ip1.country_code));
     let mut actions: IPValidationActions = rules.actions.clone();
     let mut distance_threshold_km: f64 = rules.distance_threshold_km.get();
-    let mut reputation_score_threshold: Option<f64> = rules.reputation_score_threshold.map(|value| value.get());
+    let mut reputation_score_threshold: Option<f64> = Some(rules.reputation_score_threshold.get());
     let mut require_all_conditions: bool = rules.require_all_conditions;
     if let Some(country_override) = country_override {
         let overrides = &country_override.actions;

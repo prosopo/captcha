@@ -12,55 +12,63 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! provider/tcpProbe.ts: the tcp-probe v2 record chaddy forwards. Field names stay as
-//! tcp-probe emits them, so a stored record reads the same as the wire format; the bounds
-//! mirror the capture limits in tcp-probe-common.
+//! provider/tcpProbe.ts: a tcp-probe record as the sidecar emits it and the session stores
+//! it. Field names stay as tcp-probe writes them; bounds mirror its capture limits.
 
-use prosopo_api_route::schema::{array, boolean, literal, number, object, record_with_keys, string, union, Schema};
+use crate::schema_ext::discriminated_union;
+use prosopo_api_route::schema::{
+    array, boolean, literal, number, object, record_with_keys, string, Schema,
+};
+use serde_json::Value;
 
-fn u8_schema() -> Schema {
+fn u8() -> Schema {
     number().int().min(0.0).max(255.0)
 }
 
-fn u16_schema() -> Schema {
+fn u16() -> Schema {
     number().int().min(0.0).max(65_535.0)
 }
 
-fn u32_schema() -> Schema {
+fn u32() -> Schema {
     number().int().min(0.0).max(4_294_967_295.0)
 }
 
-/// Kernel counters are u64 on the wire; past 2^53 `JSON.parse` rounds them, which only costs
-/// nanoseconds, so no safe-integer check applies.
-fn u64_schema() -> Schema {
+/// Kernel counters are u64 on the wire; past 2^53 JSON.parse rounds them, so they are not
+/// held to safe integers.
+fn u64() -> Schema {
     number().min(0.0).max(18_446_744_073_709_551_616.0)
 }
 
-fn hex_schema() -> Schema {
-    string().max(512.0).regex(|text: &str| text.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)))
+fn hex() -> Schema {
+    string()
+        .max(512.0)
+        .regex(|value: &str| value.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
 }
 
-fn ip_schema() -> Schema {
+fn ip() -> Schema {
     string().max(45.0)
 }
 
 fn syn_schema() -> Schema {
     object(vec![
-        ("ttl", u8_schema()),
-        ("tos", u8_schema()),
-        ("total_len", u16_schema()),
-        ("ip_id", u32_schema()),
-        ("frag_flags", u16_schema()),
-        ("flow_label", u32_schema()),
+        ("ttl", u8()),
+        ("tos", u8()),
+        ("total_len", u16()),
+        ("ip_id", u32()),
+        ("frag_flags", u16()),
+        ("flow_label", u32()),
         ("ip_options", boolean()),
-        ("seq", u32_schema()),
-        ("data_offset_resv", u8_schema()),
-        ("tcp_flags", u8_schema()),
-        ("window", u16_schema()),
-        ("urg_ptr", u16_schema()),
-        ("opts", array(object(vec![("kind", u8_schema()), ("data", hex_schema())])).max(40.0)),
+        ("seq", u32()),
+        ("data_offset_resv", u8()),
+        ("tcp_flags", u8()),
+        ("window", u16()),
+        ("urg_ptr", u16()),
+        (
+            "opts",
+            array(object(vec![("kind", u8()), ("data", hex())])).max(40.0),
+        ),
         ("opts_malformed", boolean()),
-        ("raw", hex_schema()),
+        ("raw", hex()),
     ])
 }
 
@@ -69,63 +77,58 @@ pub fn tcp_probe_hit_schema() -> Schema {
     object(vec![
         ("v", literal(2)),
         ("hit", literal(true)),
-        ("flags", u16_schema()),
-        ("remote_ip", ip_schema()),
-        ("remote_port", u16_schema()),
-        ("local_ip", ip_schema()),
-        ("local_port", u16_schema()),
+        ("flags", u16()),
+        ("remote_ip", ip()),
+        ("remote_port", u16()),
+        ("local_ip", ip()),
+        ("local_port", u16()),
         ("is_v6", boolean()),
-        ("syn_ns", u64_schema()),
-        ("est_ns", u64_schema()),
-        ("est_srtt_us", u32_schema()),
-        ("est_mss", u32_schema()),
-        ("ack_window", u32_schema()),
-        ("ack_tsval", u32_schema()),
-        ("ack_tsecr", u32_schema()),
-        ("retrans", u32_schema()),
-        ("last_state", u32_schema()),
-        ("rtt_us", array(u32_schema()).max(8.0)),
+        ("syn_ns", u64()),
+        ("est_ns", u64()),
+        ("est_srtt_us", u32()),
+        ("est_mss", u32()),
+        ("ack_window", u32()),
+        ("ack_tsval", u32()),
+        ("ack_tsecr", u32()),
+        ("retrans", u32()),
+        ("last_state", u32()),
+        ("rtt_us", array(u32()).max(8.0)),
         (
             "pkts",
             array(object(vec![
-                ("ns", u64_schema()),
-                ("tsval", u32_schema()),
-                ("len", u32_schema()),
-                ("window", u32_schema()),
-                ("flags", u32_schema()),
+                ("ns", u64()),
+                ("tsval", u32()),
+                ("len", u32()),
+                ("window", u32()),
+                ("flags", u32()),
             ]))
             .max(16.0),
         ),
         ("syn", syn_schema().optional()),
-        ("tcp_info", record_with_keys(string().max(32.0), u64_schema()).optional()),
+        (
+            "tcp_info",
+            record_with_keys(string().max(32.0), u64()).optional(),
+        ),
     ])
 }
 
 /// `TcpProbeMissSchema`.
 pub fn tcp_probe_miss_schema() -> Schema {
-    object(vec![("v", literal(2)), ("hit", literal(false)), ("reason", string().max(32.0))])
+    object(vec![
+        ("v", literal(2)),
+        ("hit", literal(false)),
+        ("reason", string().max(32.0)),
+    ])
 }
 
-/// `TcpProbeRecordSchema`, discriminated on `hit`: a value passes exactly when one option does,
-/// and comes out as that option parses it.
+/// `TcpProbeRecordSchema`: a hit or a miss, told apart by `hit`. The parsed record is kept as
+/// JSON, which is how the session stores it.
 pub fn tcp_probe_record_schema() -> Schema {
-    union(vec![tcp_probe_hit_schema(), tcp_probe_miss_schema()])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn keeps_a_miss_and_strips_what_it_does_not_know() {
-        let parsed = tcp_probe_record_schema().validate(Some(&json!({ "v": 2, "hit": false, "reason": "no_entry", "extra": 1 }))).expect("parses");
-        assert_eq!(parsed, json!({ "v": 2, "hit": false, "reason": "no_entry" }));
-    }
-
-    #[test]
-    fn refuses_another_version_and_an_out_of_range_field() {
-        assert!(tcp_probe_record_schema().validate(Some(&json!({ "v": 1, "hit": false, "reason": "x" }))).is_err());
-        assert!(tcp_probe_record_schema().validate(Some(&json!({ "v": 2, "hit": false, "reason": "x".repeat(33) }))).is_err());
-    }
+    discriminated_union(
+        "hit",
+        vec![
+            (Value::Bool(true), tcp_probe_hit_schema()),
+            (Value::Bool(false), tcp_probe_miss_schema()),
+        ],
+    )
 }

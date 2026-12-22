@@ -18,22 +18,46 @@
 use crate::api_params::ApiParams;
 use crate::client::{BlockRuleType, ModeEnum, Tier};
 use crate::datasets::{pow_challenge_id_schema, InputMethod};
+use crate::captcha_type::challenge_captcha_type_schema;
 use crate::decision_machine::{
-    decision_machine_captcha_type_schema, DecisionMachineKind, DecisionMachineLanguage,
-    DecisionMachineRuntime, DecisionMachineScope,
+    DecisionMachineKind, DecisionMachineLanguage, DecisionMachineRuntime, DecisionMachineScope,
 };
-use crate::sanitise::{bounded_array, bounded_string, safe_line, safe_text, InputLimits};
+use crate::schema_ext::reraise;
+use crate::webrtc::web_rtc_probe_report_schema;
+use crate::sanitise::{
+    bounded_array, bounded_string, safe_line, safe_line_checks, safe_text, InputLimits,
+};
 use crate::settings::client_settings_schema;
 use crate::timeouts::DEFAULT_IMAGE_MAX_VERIFIED_TIME_CACHED;
 use crate::wire_enum::wire_enum;
 use prosopo_api_route::schema::{
-    any, array, boolean, coerce_number, literal, number, object, record, string, union, Schema,
+    any, array, boolean, coerce_number, literal, number, object, record, string, union, Data,
+    Schema,
 };
 use serde_json::json;
 
 pub const API_PREFIX: &str = "/v1/prosopo";
 pub const DEFAULT_SOLVED_COUNT: f64 = 2.0;
 pub const DEFAULT_UNSOLVED_COUNT: f64 = 0.0;
+
+/// Caps how many concurrent frictionless sessions one user can hold per site key by varying
+/// the slot.
+pub const MAX_WIDGET_SLOT: f64 = 15.0;
+
+/// The header the puzzle key travels in, like `hp`, rather than the JSON body.
+pub const PUZZLE_KEY_HEADER: &str = "x-prosopo-trace";
+
+/// provider/bypassKey.ts.
+pub const BYPASS_KEY_COOKIE_NAME: &str = "prosopo_bypass_key";
+
+/// provider/detection.ts: the pool bundle format of detectors built outside Prosopo, decoded
+/// by the open decoder and only loaded when `PROSOPO_DETECTOR_OPEN_FORMAT=1`.
+pub const OPEN_DETECTOR_FORMAT: &str = "open-v1";
+
+/// The midpoint of the 0 (human) to 1 (bot) scale: a timed-out verify scored nothing, so it
+/// must not read as a confident human.
+pub const TIMED_OUT_VERIFY_SCORE: f64 = 0.5;
+pub const REJECTED_TIMED_OUT_VERIFY_SCORE: f64 = 0.0;
 
 wire_enum! {
     pub enum ClientApiPaths {
@@ -53,10 +77,10 @@ wire_enum! {
         GetIconOrderCaptchaChallenge: "GetIconOrderCaptchaChallenge" = "/v1/prosopo/provider/client/captcha/icon-order",
         SubmitIconOrderCaptchaSolution: "SubmitIconOrderCaptchaSolution" = "/v1/prosopo/provider/client/icon-order/solution",
         VerifyIconOrderCaptchaSolution: "VerifyIconOrderCaptchaSolution" = "/v1/prosopo/provider/client/icon-order/verify",
-        /// Verify path for Web Bot Auth authenticated sessions. Only accepts tokens
-        /// minted with captchaType=authenticated. Requires the operator to forward
-        /// the client IP so the session's `ipAddress` binding can be enforced;
-        /// a leaked authenticated token cannot be replayed from a different IP.
+        /// Verify path for authenticated sessions (minted when an Allow rule
+        /// matched). Only accepts tokens minted with captchaType=authenticated. A
+        /// forwarded client IP is checked against the site's IP validation rules,
+        /// the same as for the other captcha types.
         VerifyAuthenticatedSession: "VerifyAuthenticatedSession" = "/v1/prosopo/provider/client/authenticated/verify",
         GetProviderStatus: "GetProviderStatus" = "/v1/prosopo/provider/client/status",
         SubmitUserEvents: "SubmitUserEvents" = "/v1/prosopo/provider/client/events",
@@ -85,6 +109,9 @@ wire_enum! {
         GetDecisionMachine: "GetDecisionMachine" = "/v1/prosopo/provider/admin/decision-machine/get",
         RemoveDecisionMachine: "RemoveDecisionMachine" = "/v1/prosopo/provider/admin/decision-machine/remove",
         RemoveAllDecisionMachines: "RemoveAllDecisionMachines" = "/v1/prosopo/provider/admin/decision-machine/remove-all",
+        UpdateDecisionMachineModule: "UpdateDecisionMachineModule" = "/v1/prosopo/provider/admin/decision-machine/module/update",
+        GetAllDecisionMachineModules: "GetAllDecisionMachineModules" = "/v1/prosopo/provider/admin/decision-machine/module/get-all",
+        RemoveDecisionMachineModule: "RemoveDecisionMachineModule" = "/v1/prosopo/provider/admin/decision-machine/module/remove",
         ClearAllCounters: "ClearAllCounters" = "/v1/prosopo/provider/admin/counters/clear-all",
         SiteKeyRemove: "SiteKeyRemove" = "/v1/prosopo/provider/admin/sitekey/remove",
         SiteKeysRemove: "SiteKeysRemove" = "/v1/prosopo/provider/admin/sitekeys/remove",
@@ -104,119 +131,47 @@ wire_enum! {
 const MINUTE_MS: u64 = 60_000;
 
 /// `ProviderDefaultRateLimits`: `(path, windowMs, limit)` in the TS object's key order.
-pub const PROVIDER_DEFAULT_RATE_LIMITS: [(&str, u64, u64); 36] = [
-    (
-        ClientApiPaths::GetImageCaptchaChallenge.as_str(),
-        MINUTE_MS,
-        150,
-    ),
-    (
-        ClientApiPaths::GetPowCaptchaChallenge.as_str(),
-        MINUTE_MS,
-        300,
-    ),
-    (
-        ClientApiPaths::SubmitImageCaptchaSolution.as_str(),
-        MINUTE_MS,
-        300,
-    ),
-    (
-        ClientApiPaths::GetFrictionlessCaptchaChallenge.as_str(),
-        MINUTE_MS,
-        300,
-    ),
-    (
-        ClientApiPaths::SubmitPowCaptchaSolution.as_str(),
-        MINUTE_MS,
-        300,
-    ),
-    (
-        ClientApiPaths::VerifyPowCaptchaSolution.as_str(),
-        MINUTE_MS,
-        15000,
-    ),
-    (
-        ClientApiPaths::GetPuzzleCaptchaChallenge.as_str(),
-        MINUTE_MS,
-        300,
-    ),
-    (
-        ClientApiPaths::SubmitPuzzleCaptchaSolution.as_str(),
-        MINUTE_MS,
-        300,
-    ),
-    (
-        ClientApiPaths::VerifyPuzzleCaptchaSolution.as_str(),
-        MINUTE_MS,
-        15000,
-    ),
-    (
-        ClientApiPaths::GetAudioCaptchaChallenge.as_str(),
-        MINUTE_MS,
-        300,
-    ),
-    (
-        ClientApiPaths::SubmitAudioCaptchaSolution.as_str(),
-        MINUTE_MS,
-        300,
-    ),
-    (
-        ClientApiPaths::VerifyAudioCaptchaSolution.as_str(),
-        MINUTE_MS,
-        15000,
-    ),
-    (
-        ClientApiPaths::GetIconOrderCaptchaChallenge.as_str(),
-        MINUTE_MS,
-        300,
-    ),
-    (
-        ClientApiPaths::SubmitIconOrderCaptchaSolution.as_str(),
-        MINUTE_MS,
-        300,
-    ),
-    (
-        ClientApiPaths::VerifyIconOrderCaptchaSolution.as_str(),
-        MINUTE_MS,
-        15000,
-    ),
-    (
-        ClientApiPaths::VerifyImageCaptchaSolutionDapp.as_str(),
-        MINUTE_MS,
-        15000,
-    ),
-    (
-        ClientApiPaths::VerifyAuthenticatedSession.as_str(),
-        MINUTE_MS,
-        15000,
-    ),
-    (ClientApiPaths::GetProviderStatus.as_str(), MINUTE_MS, 60),
-    (ClientApiPaths::CheckSpamEmail.as_str(), MINUTE_MS, 60),
-    (ClientApiPaths::AssignDetectorBundle.as_str(), MINUTE_MS, 60),
-    (PublicApiPaths::GetProviderDetails.as_str(), MINUTE_MS, 60),
-    (ClientApiPaths::SubmitUserEvents.as_str(), MINUTE_MS, 60),
-    (AdminApiPaths::SiteKeyRegister.as_str(), MINUTE_MS, 5),
-    (AdminApiPaths::SiteKeysRegister.as_str(), MINUTE_MS, 5),
-    (AdminApiPaths::ToggleMaintenanceMode.as_str(), MINUTE_MS, 5),
-    (AdminApiPaths::UpdateDecisionMachine.as_str(), MINUTE_MS, 5),
-    (
-        AdminApiPaths::GetAllDecisionMachines.as_str(),
-        MINUTE_MS,
-        60,
-    ),
-    (AdminApiPaths::GetDecisionMachine.as_str(), MINUTE_MS, 60),
-    (AdminApiPaths::RemoveDecisionMachine.as_str(), MINUTE_MS, 5),
-    (
-        AdminApiPaths::RemoveAllDecisionMachines.as_str(),
-        MINUTE_MS,
-        5,
-    ),
-    (AdminApiPaths::GetSession.as_str(), MINUTE_MS, 60),
-    (AdminApiPaths::ClearAllCounters.as_str(), MINUTE_MS, 10),
-    (AdminApiPaths::SiteKeyRemove.as_str(), MINUTE_MS, 5),
-    (AdminApiPaths::SiteKeysRemove.as_str(), MINUTE_MS, 5),
-    (AdminApiPaths::DnsEvent.as_str(), MINUTE_MS, 600),
-    (AdminApiPaths::ReplaceDetectorPool.as_str(), MINUTE_MS, 5),
+/// Counted once per node: every provider container on a node shares one Redis counter.
+pub const PROVIDER_DEFAULT_RATE_LIMITS: [(&str, u64, u64); 39] = [
+    (ClientApiPaths::GetImageCaptchaChallenge.as_str(), MINUTE_MS, 300),
+    (ClientApiPaths::GetPowCaptchaChallenge.as_str(), MINUTE_MS, 600),
+    (ClientApiPaths::SubmitImageCaptchaSolution.as_str(), MINUTE_MS, 600),
+    (ClientApiPaths::GetFrictionlessCaptchaChallenge.as_str(), MINUTE_MS, 600),
+    (ClientApiPaths::SubmitPowCaptchaSolution.as_str(), MINUTE_MS, 600),
+    (ClientApiPaths::VerifyPowCaptchaSolution.as_str(), MINUTE_MS, 30000),
+    (ClientApiPaths::GetPuzzleCaptchaChallenge.as_str(), MINUTE_MS, 600),
+    (ClientApiPaths::SubmitPuzzleCaptchaSolution.as_str(), MINUTE_MS, 600),
+    (ClientApiPaths::VerifyPuzzleCaptchaSolution.as_str(), MINUTE_MS, 30000),
+    (ClientApiPaths::GetAudioCaptchaChallenge.as_str(), MINUTE_MS, 600),
+    (ClientApiPaths::SubmitAudioCaptchaSolution.as_str(), MINUTE_MS, 600),
+    (ClientApiPaths::VerifyAudioCaptchaSolution.as_str(), MINUTE_MS, 30000),
+    (ClientApiPaths::GetIconOrderCaptchaChallenge.as_str(), MINUTE_MS, 600),
+    (ClientApiPaths::SubmitIconOrderCaptchaSolution.as_str(), MINUTE_MS, 600),
+    (ClientApiPaths::VerifyIconOrderCaptchaSolution.as_str(), MINUTE_MS, 30000),
+    (ClientApiPaths::VerifyImageCaptchaSolutionDapp.as_str(), MINUTE_MS, 30000),
+    (ClientApiPaths::VerifyAuthenticatedSession.as_str(), MINUTE_MS, 30000),
+    (ClientApiPaths::GetProviderStatus.as_str(), MINUTE_MS, 120),
+    (ClientApiPaths::CheckSpamEmail.as_str(), MINUTE_MS, 120),
+    (ClientApiPaths::AssignDetectorBundle.as_str(), MINUTE_MS, 600),
+    (PublicApiPaths::GetProviderDetails.as_str(), MINUTE_MS, 120),
+    (ClientApiPaths::SubmitUserEvents.as_str(), MINUTE_MS, 120),
+    (AdminApiPaths::SiteKeyRegister.as_str(), MINUTE_MS, 10),
+    (AdminApiPaths::SiteKeysRegister.as_str(), MINUTE_MS, 10),
+    (AdminApiPaths::ToggleMaintenanceMode.as_str(), MINUTE_MS, 10),
+    (AdminApiPaths::UpdateDecisionMachine.as_str(), MINUTE_MS, 10),
+    (AdminApiPaths::GetAllDecisionMachines.as_str(), MINUTE_MS, 120),
+    (AdminApiPaths::GetDecisionMachine.as_str(), MINUTE_MS, 120),
+    (AdminApiPaths::RemoveDecisionMachine.as_str(), MINUTE_MS, 10),
+    (AdminApiPaths::RemoveAllDecisionMachines.as_str(), MINUTE_MS, 10),
+    (AdminApiPaths::UpdateDecisionMachineModule.as_str(), MINUTE_MS, 10),
+    (AdminApiPaths::GetAllDecisionMachineModules.as_str(), MINUTE_MS, 120),
+    (AdminApiPaths::RemoveDecisionMachineModule.as_str(), MINUTE_MS, 10),
+    (AdminApiPaths::GetSession.as_str(), MINUTE_MS, 120),
+    (AdminApiPaths::ClearAllCounters.as_str(), MINUTE_MS, 20),
+    (AdminApiPaths::SiteKeyRemove.as_str(), MINUTE_MS, 10),
+    (AdminApiPaths::SiteKeysRemove.as_str(), MINUTE_MS, 10),
+    (AdminApiPaths::DnsEvent.as_str(), MINUTE_MS, 1200),
+    (AdminApiPaths::ReplaceDetectorPool.as_str(), MINUTE_MS, 10),
 ];
 
 /// `ApiPathRateLimits`: every path's window and limit, coerced from the environment's
@@ -262,6 +217,10 @@ fn token() -> Schema {
     bounded_string(InputLimits::TOKEN)
 }
 
+fn behavioural_data() -> Schema {
+    bounded_string(InputLimits::BEHAVIOURAL_DATA)
+}
+
 pub fn provider_details_schema() -> Schema {
     object(vec![
         ("version", string()),
@@ -276,6 +235,11 @@ pub fn provider_details_schema() -> Schema {
             ])
             .array(),
         ),
+        // When the node last finished sending its records to the central database; null if
+        // it never has. Absent on nodes that send none, and on older nodes.
+        ("externalStoreCompletedAt", string().nullable().optional()),
+        // The runtimes this node can run, as strings so a newer node's still parse.
+        ("decisionMachineRuntimes", string().array().optional()),
     ])
 }
 
@@ -355,7 +319,7 @@ pub fn captcha_solution_body() -> Schema {
                 ),
             ]),
         ),
-        (ApiParams::BEHAVIORAL_DATA, token().optional()),
+        (ApiParams::BEHAVIORAL_DATA, behavioural_data().optional()),
         (ApiParams::SIMD_READINGS, token().optional()),
         (
             ApiParams::CLIENT_META_DATA,
@@ -461,7 +425,7 @@ pub fn submit_pow_captcha_solution_body() -> Schema {
         (ApiParams::USER, id()),
         (ApiParams::DAPP, id()),
         (ApiParams::NONCE, number()),
-        (ApiParams::BEHAVIORAL_DATA, token().optional()),
+        (ApiParams::BEHAVIORAL_DATA, behavioural_data().optional()),
         (ApiParams::SALT, id().optional()),
         (ApiParams::SIMD_READINGS, token().optional()),
         (
@@ -481,6 +445,7 @@ pub fn get_frictionless_captcha_challenge_request_body() -> Schema {
         (ApiParams::HEAD_HASH, token()),
         (ApiParams::MODE, ModeEnum::schema().optional()),
         (ApiParams::SIMD_READINGS, token().optional()),
+        (ApiParams::BEHAVIORAL_DATA, behavioural_data().optional()),
         (ApiParams::DETECTOR_SESSION_ID, id().optional()),
         (
             ApiParams::CURRENT_URL,
@@ -492,7 +457,16 @@ pub fn get_frictionless_captcha_challenge_request_body() -> Schema {
         ),
         (ApiParams::CLIENT_SESSION_ID, id().optional()),
         (ApiParams::REFRESH_OF, id().optional()),
+        (ApiParams::RETRY_OF, token().optional()),
         (ApiParams::SWITCH_TO_IMAGE, boolean().optional()),
+        (ApiParams::SWITCH_TO_PUZZLE, boolean().optional()),
+        (ApiParams::FINGERPRINT_PROOF, token().optional()),
+        (
+            ApiParams::WIDGET_SLOT,
+            number().int().min(0.0).max(MAX_WIDGET_SLOT).optional(),
+        ),
+        (ApiParams::BYPASS_KEY, id().optional()),
+        (ApiParams::WEBRTC, web_rtc_probe_report_schema().optional()),
     ])
 }
 
@@ -508,21 +482,30 @@ pub fn replace_detector_pool_body() -> Schema {
         record(object(vec![
             ("js", string()),
             ("privateKey", string()),
-            ("innerConfig", string()),
+            // Required for sealed bundles; open-format bundles have no inner layer.
+            ("innerConfig", string().optional()),
+            ("format", literal(OPEN_DETECTOR_FORMAT).optional()),
             ("release", string().optional()),
             ("payloadLayout", string().optional()),
             ("keyMap", string().optional()),
-        ])),
+        ]))
+        // Replacing the pool with nothing would leave the node unable to serve or decode
+        // detectors until the next good push.
+        .refine(
+            |bundles: &Data| {
+                bundles
+                    .as_ref()
+                    .and_then(|bundles| bundles.as_object())
+                    .is_some_and(|bundles| !bundles.is_empty())
+            },
+            Some("bundles must contain at least one bundle".to_string()),
+        ),
     )])
 }
 
 /// `PuzzleEventSchema`, also `IconOrderEventSchema`.
 pub fn puzzle_event_schema() -> Schema {
-    object(vec![("x", number()), ("y", number()), ("t", number())])
-    .ts_documented(
-        "PuzzleEventSchema",
-        "Event captured during a drag of the puzzle piece. `t` is milliseconds\nsince the drag started (not absolute), which is enough for behavioural\nanalysis and lets the trail be replay-portable.",
-    )
+    object(vec![("x", number()), ("y", number()), ("t", number())]).ts_named("PuzzleEventSchema")
 }
 
 fn interactive_solution_tail() -> Vec<(&'static str, Schema)> {
@@ -530,7 +513,7 @@ fn interactive_solution_tail() -> Vec<(&'static str, Schema)> {
         (ApiParams::SIGNATURE, challenge_signature()),
         (ApiParams::USER, id()),
         (ApiParams::DAPP, id()),
-        (ApiParams::BEHAVIORAL_DATA, token().optional()),
+        (ApiParams::BEHAVIORAL_DATA, behavioural_data().optional()),
         (ApiParams::SALT, id().optional()),
         (ApiParams::SIMD_READINGS, token().optional()),
         (
@@ -644,6 +627,24 @@ pub fn remove_sitekeys_body() -> Schema {
     array(object(vec![(ApiParams::SITE_KEY, id())]))
 }
 
+/// `/^[A-Za-z0-9+/]*={0,2}$/`.
+fn is_base64(value: &str) -> bool {
+    let body: &str = value.trim_end_matches('=');
+    value.len() - body.len() <= 2
+        && body
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/')
+}
+
+fn wasm_module_source() -> Schema {
+    string()
+        .min(1.0)
+        .max(InputLimits::WASM_MODULE as f64)
+        .regex_with_message(is_base64, "must be base64")
+}
+
+/// `UpdateDecisionMachineBody`: a `wasm` machine's source is its module, base64; any other is
+/// JavaScript, checked as text.
 pub fn update_decision_machine_body() -> Schema {
     object(vec![
         (
@@ -654,10 +655,7 @@ pub fn update_decision_machine_body() -> Schema {
             ApiParams::DECISION_MACHINE_RUNTIME,
             DecisionMachineRuntime::schema(),
         ),
-        (
-            ApiParams::DECISION_MACHINE_SOURCE,
-            safe_text(InputLimits::LONG_TEXT),
-        ),
+        (ApiParams::DECISION_MACHINE_SOURCE, string()),
         (
             ApiParams::DECISION_MACHINE_LANGUAGE,
             DecisionMachineLanguage::schema().optional(),
@@ -669,7 +667,7 @@ pub fn update_decision_machine_body() -> Schema {
         (ApiParams::DECISION_MACHINE_VERSION, id().optional()),
         (
             ApiParams::DECISION_MACHINE_CAPTCHA_TYPE,
-            decision_machine_captcha_type_schema().optional(),
+            challenge_captcha_type_schema().optional(),
         ),
         (
             ApiParams::DECISION_MACHINE_KIND,
@@ -677,6 +675,30 @@ pub fn update_decision_machine_body() -> Schema {
         ),
         (ApiParams::DAPP, id().optional()),
     ])
+    .super_refine(|body: &Data, ctx| {
+        let Some(body) = body.as_ref() else {
+            return;
+        };
+        let wasm: bool = body.get(ApiParams::DECISION_MACHINE_RUNTIME).and_then(|v| v.as_str())
+            == Some(DecisionMachineRuntime::Wasm.as_str());
+        let source: Schema = if wasm {
+            wasm_module_source()
+        } else {
+            safe_text(InputLimits::DECISION_MACHINE_SOURCE)
+        };
+        let Err(issues) = source.safe_parse(body.get(ApiParams::DECISION_MACHINE_SOURCE)) else {
+            return;
+        };
+        for mut issue in issues {
+            let mut path: Vec<serde_json::Value> =
+                vec![serde_json::Value::from(ApiParams::DECISION_MACHINE_SOURCE)];
+            if let Some(serde_json::Value::Array(inner)) = issue.get("path") {
+                path.extend(inner.iter().cloned());
+            }
+            issue.insert("path".to_string(), serde_json::Value::Array(path));
+            ctx.add_issue(reraise(issue));
+        }
+    })
 }
 
 /// `GetDecisionMachineBody`, also `RemoveDecisionMachineBody`.
@@ -711,10 +733,7 @@ pub fn decision_machine_summary_schema() -> Schema {
         ("language", DecisionMachineLanguage::schema().nullish()),
         ("name", string().nullish()),
         ("version", string().nullish()),
-        (
-            "captchaType",
-            decision_machine_captcha_type_schema().nullish(),
-        ),
+        ("captchaType", challenge_captcha_type_schema().nullish()),
         ("createdAt", string()),
         ("updatedAt", string()),
     ])
@@ -735,6 +754,52 @@ pub fn remove_decision_machine_response() -> Schema {
 
 pub fn remove_all_decision_machines_response() -> Schema {
     object(vec![("success", boolean()), ("deletedCount", number())])
+}
+
+pub fn update_decision_machine_module_body() -> Schema {
+    object(vec![
+        ("name", safe_line_checks(InputLimits::NAME).min(1.0)),
+        ("version", id().min(1.0)),
+        ("wasm", wasm_module_source()),
+    ])
+}
+
+pub fn get_all_decision_machine_modules_body() -> Schema {
+    object(vec![])
+}
+
+pub fn remove_decision_machine_module_body() -> Schema {
+    object(vec![("name", safe_line_checks(InputLimits::NAME).min(1.0))])
+}
+
+pub fn decision_machine_module_summary_schema() -> Schema {
+    object(vec![
+        ("name", string()),
+        ("version", string()),
+        ("sha256", string()),
+        ("bytes", number()),
+        ("createdAt", string()),
+        ("updatedAt", string()),
+    ])
+}
+
+/// `UpdateDecisionMachineModuleResponse`: the summary without `createdAt`.
+pub fn update_decision_machine_module_response() -> Schema {
+    object(vec![
+        ("name", string()),
+        ("version", string()),
+        ("sha256", string()),
+        ("bytes", number()),
+        ("updatedAt", string()),
+    ])
+}
+
+pub fn get_all_decision_machine_modules_response() -> Schema {
+    array(decision_machine_module_summary_schema())
+}
+
+pub fn remove_decision_machine_module_response() -> Schema {
+    object(vec![("success", boolean()), ("name", string())])
 }
 
 pub fn toggle_maintenance_mode_body() -> Schema {

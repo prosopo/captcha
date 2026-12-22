@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import type { Asn, City, Country, ReaderModel } from "@maxmind/geoip2-node";
 import type { LogRecordFn, Logger } from "@prosopo/logger";
 import { IpInfoService, isNonRoutable } from "../../src/IpInfoService.js";
-import { IpapiBackend, parseAbuserScore, parseDetectorRisk, parseReputationScore } from "../../src/backends/ipapi.js";
+import { IpapiBackend, parseAbuserScore, parseAccountSighting, parseDetectorRisk, parseReputationScore, parseSharedReason } from "../../src/backends/ipapi.js";
 import { MaxMindBackend } from "../../src/backends/maxmind.js";
 import { LookupCache, type LookupCacheConfig } from "../../src/lookupCache.js";
 import type { IPInfoResponse } from "@prosopo/types";
@@ -118,7 +118,7 @@ const fakeFetch = (spec: FetchSpec, requests: Json[]) =>
 			url,
 			method: init.method ?? null,
 			headers: init.headers as Json,
-			body: String(init.body),
+			body: init.body === undefined ? null : String(init.body),
 		});
 		if ("networkError" in spec) throw new TypeError(spec.networkError);
 		if ("abort" in spec) {
@@ -267,6 +267,59 @@ const REPUTATIONS: Json[] = [
 	{ assessment: { state: "scored" } }, { assessment: { state: "Scored", score: 0.5 } }, { assessment: { state: "scored", score: 0.5, band: "" } }, { assessment: { state: "scored", score: 0.5, band: null } },
 	{ assessment: { state: "scored", score: 0.5, band: 3 } }, { assessment: null }, { assessment: "scored" }, { assessment: [] }, { assessment: { state: ["scored"], score: 0.5 } },
 	{ assessment: { state: "scored", score: 0.25, band: "low" }, detector_risk: 0.75, shared_reason: "mobile" },
+];
+
+REPUTATIONS.push(
+	...["mobile", "private_relay", "crawler", "many_accounts", "attested_device", "something_new", "MOBILE", " mobile", "", null, 3, true, ["mobile"], { mobile: true }].map(
+		(shared_reason: Json): Json => ({ shared_reason }),
+	),
+	{ assessment: { state: "scored", score: 0.9, band: "high" }, detector_risk: 0.1, shared_reason: "private_relay", extra: 1 },
+);
+
+for (const reputation of REPUTATIONS) {
+	ipapiScenarios.push({
+		label: `reputation ${json(reputation)}`,
+		ip: "8.8.8.8",
+		response: ok(reputation === null ? fullResponse : { ...fullResponse, reputation }),
+	});
+}
+for (const crawler of [{ is_crawler: true, crawler: "GoogleBot" }, { is_crawler: true }, { is_crawler: false }, { is_crawler: true, crawler: "" }, { is_crawler: true, crawler: "Bingbot é😀\"" }]) {
+	ipapiScenarios.push({ label: `crawler ${json(crawler)}`, ip: "8.8.8.8", response: ok({ ...fullResponse, ...crawler }) });
+}
+ipapiScenarios.push({
+	label: "abuser scores are not a reputation score",
+	ip: "8.8.8.8",
+	response: ok({ ...fullResponse, is_abuser: true, asn: { asn: 1, abuser_score: "0.9 (Very High)" }, company: { name: "Example", abuser_score: "0.9 (Very High)" } }),
+});
+
+// A reputation account body as it arrives: cast from JSON, so any shape. null stands for no body.
+const ACCOUNT_BODIES: Json[] = [
+	null, {}, [], "known", 0, true,
+	{ known: true, user_agents_7d: 3, device_types: ["iOS", "Mac"] }, { known: false }, { known: true }, { known: "true", user_agents_7d: 1 }, { known: 1, user_agents_7d: 1 },
+	{ known: true, user_agents_7d: -1 }, { known: true, user_agents_7d: 1.5 }, { known: true, user_agents_7d: 0 }, { known: true, user_agents_7d: -0 }, { known: true, user_agents_7d: "2" },
+	{ known: true, user_agents_7d: null }, { known: true, user_agents_7d: 1e21 }, { known: true, user_agents_7d: 9007199254740993 }, { known: true, user_agents_7d: 2.0000000000000004 },
+	{ known: true, user_agents_7d: 1, device_types: ["iOS", 3, null, "", ["x"], { a: 1 }, "Android"] }, { known: true, user_agents_7d: 1, device_types: "iOS" }, { known: true, user_agents_7d: 1, device_types: null },
+	{ known: true, user_agents_7d: 1, device_types: { 0: "iOS" } }, { known: true, user_agents_7d: 4, device_types: [], first_seen: "x", last_seen: 3 },
+];
+
+type SightingScenario = { label: string; baseUrl: string; siteKey: string; account: string; timeoutMs?: number; response: FetchSpec };
+
+const sightingScenarios: SightingScenario[] = [
+	{ label: "known", baseUrl: "https://api.ipapi.test/", siteKey: "5Site", account: "5User/x", response: ok({ known: true, user_agents_7d: 2, device_types: [] }) },
+	{ label: "path replaced", baseUrl: "https://ipapi.example/api", siteKey: "5Site", account: "5User", response: ok({ known: true, user_agents_7d: 1, device_types: ["iOS"] }) },
+	{ label: "query and port dropped", baseUrl: "http://ipapi.example:8080/x/y?z=1#f", siteKey: "5Site", account: "5User", response: ok({ known: true, user_agents_7d: 1 }) },
+	{ label: "encoded", baseUrl: "https://ipapi.example/", siteKey: "a b?c#d&e=f", account: "é😀%41/..;!~*'()", response: ok({ known: true, user_agents_7d: 1 }) },
+	{ label: "dot segments", baseUrl: "https://ipapi.example/", siteKey: "..", account: ".", response: ok({ known: true, user_agents_7d: 1 }) },
+	{ label: "unknown", baseUrl: "https://ipapi.example/", siteKey: "5Site", account: "5User", response: ok({ known: false }) },
+	{ label: "not found", baseUrl: "https://ipapi.example/", siteKey: "5Site", account: "5User", response: { status: 404, statusText: "Not Found", body: json({ error: "not found" }) } },
+	{ label: "server error", baseUrl: "https://ipapi.example/", siteKey: "5Site", account: "5User", response: { status: 500, statusText: "Internal Server Error", body: "oops" } },
+	{ label: "not json", baseUrl: "https://ipapi.example/", siteKey: "5Site", account: "5User", response: { status: 200, statusText: "OK", body: "<html>" } },
+	{ label: "null body", baseUrl: "https://ipapi.example/", siteKey: "5Site", account: "5User", response: { status: 200, statusText: "OK", body: "null" } },
+	{ label: "unreachable", baseUrl: "https://ipapi.example/", siteKey: "5Site", account: "5User", response: { networkError: "connection refused" } },
+	{ label: "too slow", baseUrl: "https://ipapi.example/", siteKey: "5Site", account: "5User", timeoutMs: 5, response: { abort: true } },
+	{ label: "no site", baseUrl: "https://ipapi.example/", siteKey: "", account: "5User", response: ok({ known: true, user_agents_7d: 1 }) },
+	{ label: "no account", baseUrl: "https://ipapi.example/", siteKey: "5Site", account: "", response: ok({ known: true, user_agents_7d: 1 }) },
+	{ label: "bad base url", baseUrl: "not a url", siteKey: "5Site", account: "5User", response: ok({ known: true, user_agents_7d: 1 }) },
 ];
 
 // LookupCache runs against a fake clock (Date.now) and an inner lookup that answers from a
@@ -422,6 +475,20 @@ const run = async (): Promise<void> => {
 	for (const scenario of cacheScenarios) {
 		lookupCache.push({ scenario, results: await runCacheScenario(scenario) });
 	}
+	const accountSighting = [];
+	for (const scenario of sightingScenarios) {
+		const requests: Json[] = [];
+		const { logger, lines } = capture();
+		const backend = new IpapiBackend({
+			baseUrl: scenario.baseUrl,
+			timeoutMs: scenario.timeoutMs,
+			logger,
+			fetch: fakeFetch(scenario.response, requests),
+		});
+		const result = await backend.accountSighting(scenario.siteKey, scenario.account);
+		accountSighting.push({ scenario, result: result === undefined ? null : json(result as unknown as Json), requests, logs: lines });
+	}
+
 	Date.now = realDateNow;
 
 	const vectors = {
@@ -440,8 +507,18 @@ const run = async (): Promise<void> => {
 		reputation: REPUTATIONS.map((reputation) => {
 			const section = (reputation ?? undefined) as Parameters<typeof parseDetectorRisk>[0];
 			const score = parseReputationScore(section);
-			return { reputation, detectorRisk: parseDetectorRisk(section) ?? null, reputationScore: score ? { score: score.score, band: score.band ?? null } : null };
+			return {
+				reputation,
+				detectorRisk: parseDetectorRisk(section) ?? null,
+				reputationScore: score ? { score: score.score, band: score.band ?? null } : null,
+				sharedReason: parseSharedReason(section) ?? null,
+			};
 		}),
+		accountSightings: ACCOUNT_BODIES.map((body) => {
+			const sighting = parseAccountSighting((body ?? undefined) as Parameters<typeof parseAccountSighting>[0]);
+			return { body, sighting: sighting === undefined ? null : json(sighting as unknown as Json) };
+		}),
+		accountSighting,
 	};
 	const output = fileURLToPath(new URL("./vectors.json", import.meta.url));
 	writeFileSync(output, `${JSON.stringify(vectors, null, "\t")}\n`);

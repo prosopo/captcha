@@ -16,7 +16,7 @@
 
 use crate::settings::*;
 use crate::timeouts::{DEFAULT_POW_CAPTCHA_SOLUTION_TIMEOUT, DEFAULT_POW_CAPTCHA_VERIFIED_TIMEOUT};
-use crate::CaptchaType;
+use crate::{CaptchaType, Tier};
 use prosopo_api_route::schema::Schema;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -369,15 +369,28 @@ mod client_settings_schema_cases {
     }
 
     #[test]
-    fn bounds_puzzle_tolerance_to_5_to_1000() {
+    fn rejects_a_traffic_filter_puzzle_tolerance_below_the_ladder() {
+        let with_proxy_tolerance = |puzzle_tolerance: i64| {
+            settings_accepts(with(
+                minimal(),
+                "trafficFilter",
+                json!({ "proxy": { "action": "challenge", "puzzleTolerance": puzzle_tolerance } }),
+            ))
+        };
+        assert!(!with_proxy_tolerance(5));
+        assert!(with_proxy_tolerance(6));
+    }
+
+    #[test]
+    fn bounds_puzzle_tolerance_to_6_to_1000() {
         assert!(!settings_accepts(with(
             minimal(),
             "puzzleTolerance",
-            json!(4)
+            json!(5)
         )));
         assert_eq!(
-            parse(with(minimal(), "puzzleTolerance", json!(5)))["puzzleTolerance"],
-            5
+            parse(with(minimal(), "puzzleTolerance", json!(6)))["puzzleTolerance"],
+            6
         );
         assert_eq!(
             parse(with(minimal(), "puzzleTolerance", json!(1000)))["puzzleTolerance"],
@@ -408,10 +421,77 @@ mod client_settings_schema_cases {
     }
 
     #[test]
+    fn leaves_the_ip_detector_risk_weight_unset_when_absent_which_the_provider_reads_as_0() {
+        assert_eq!(IP_DETECTOR_RISK_WEIGHT_DEFAULT, 0.0);
+        assert!(parse(minimal()).get("ipDetectorRiskWeight").is_none());
+    }
+
+    #[test]
+    fn accepts_an_ip_detector_risk_weight_from_0_to_1() {
+        for weight in [json!(0), json!(0.5), json!(1)] {
+            assert_eq!(
+                parse(with(minimal(), "ipDetectorRiskWeight", weight.clone()))
+                    ["ipDetectorRiskWeight"],
+                weight
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_an_ip_detector_risk_weight_outside_0_to_1() {
+        for weight in [-0.1, 1.1] {
+            assert!(!settings_accepts(with(
+                minimal(),
+                "ipDetectorRiskWeight",
+                json!(weight)
+            )));
+        }
+    }
+
+    #[test]
     fn accepts_many_domains_and_does_not_deduplicate_them() {
         assert_eq!(
             parse(json!({ "domains": ["a.com", "a.com", "b.com"] }))["domains"],
             json!(["a.com", "a.com", "b.com"])
+        );
+    }
+}
+
+mod detection_rule_actions {
+    use super::*;
+
+    #[test]
+    fn accepts_each_action_for_the_challenge_page_referer_rule_and_leaves_it_unset_by_default() {
+        for action in DetectionRuleAction::ALL {
+            let actions: Value = json!({ "protectChallengeReferer": action.as_str() });
+            assert_eq!(
+                parse(with(minimal(), "detectionRuleActions", actions.clone()))
+                    ["detectionRuleActions"],
+                actions
+            );
+        }
+        assert!(parse(minimal()).get("detectionRuleActions").is_none());
+    }
+
+    #[test]
+    fn rejects_an_unknown_action_for_the_challenge_page_referer_rule() {
+        assert!(!settings_accepts(with(
+            minimal(),
+            "detectionRuleActions",
+            json!({ "protectChallengeReferer": "block" })
+        )));
+    }
+
+    #[test]
+    fn keeps_the_keys_it_does_not_declare_as_they_were_sent() {
+        let actions: Value = json!({
+            "protectChallengeReferer": DetectionRuleAction::Shadow.as_str(),
+            "ruleA": DetectionRuleAction::Challenge.as_str(),
+            "ruleB": [1, 2],
+        });
+        assert_eq!(
+            parse(with(minimal(), "detectionRuleActions", actions.clone()))["detectionRuleActions"],
+            actions
         );
     }
 }
@@ -443,14 +523,41 @@ mod ip_validation_rules {
     fn defaults_the_thresholds_and_the_conjunction_flag() {
         let rules: Value = rules(json!({ "actions": {} }));
         assert_eq!(rules["distanceThresholdKm"], DISTANCE_THRESHOLD_KM_DEFAULT);
-        assert_eq!(rules["abuseScoreThreshold"], ABUSE_SCORE_THRESHOLD_DEFAULT);
+        assert!(rules.get("abuseScoreThreshold").is_none());
+        assert_eq!(
+            rules["reputationScoreThreshold"],
+            IP_VALIDATION_REPUTATION_SCORE_THRESHOLD_DEFAULT
+        );
+        assert_eq!(IP_VALIDATION_REPUTATION_SCORE_THRESHOLD_DEFAULT, 0.26);
         assert_eq!(rules["requireAllConditions"], false);
         assert_eq!(rules["forceConsistentIp"], false);
     }
 
     #[test]
-    fn requires_the_actions_object_even_when_empty() {
-        assert!(!accepts(&ip_validation_rules_schema(), json!({})));
+    fn bounds_the_reputation_score_threshold_to_a_probability() {
+        let schema: Schema = ip_validation_rules_schema();
+        assert!(!accepts(
+            &schema,
+            json!({ "actions": {}, "reputationScoreThreshold": 1.2 })
+        ));
+        assert!(accepts(
+            &schema,
+            json!({ "actions": {}, "reputationScoreThreshold": 0 })
+        ));
+    }
+
+    #[test]
+    fn fills_in_the_default_actions_when_a_stored_record_has_none() {
+        assert_eq!(
+            rules(json!({ "enabled": false }))["actions"],
+            rules(json!({ "actions": {} }))["actions"]
+        );
+    }
+
+    #[test]
+    fn gives_a_country_override_without_actions_an_empty_set() {
+        let rules: Value = rules(json!({ "countryOverrides": { "GB": { "distanceThresholdKm": 500 } } }));
+        assert_eq!(rules["countryOverrides"]["GB"]["actions"], json!({}));
     }
 
     #[test]
@@ -695,11 +802,8 @@ mod traffic_filter {
     }
 
     #[test]
-    fn defaults_the_abuser_score_threshold() {
-        assert_eq!(
-            filter(json!({}))["abuserScoreThreshold"],
-            TRAFFIC_FILTER_ABUSER_SCORE_THRESHOLD_DEFAULT
-        );
+    fn leaves_the_deprecated_abuser_score_threshold_unset() {
+        assert!(filter(json!({})).get("abuserScoreThreshold").is_none());
     }
 
     #[test]
@@ -708,6 +812,115 @@ mod traffic_filter {
         assert!(accepts(&schema, json!({ "abuserScoreThreshold": 0 })));
         assert!(accepts(&schema, json!({ "abuserScoreThreshold": 1 })));
         assert!(!accepts(&schema, json!({ "abuserScoreThreshold": 1.01 })));
+    }
+
+    #[test]
+    fn defaults_the_reputation_score_threshold_to_0_98() {
+        assert_eq!(TRAFFIC_FILTER_REPUTATION_SCORE_THRESHOLD_DEFAULT, 0.98);
+        assert_eq!(
+            filter(json!({}))["reputationScoreThreshold"],
+            TRAFFIC_FILTER_REPUTATION_SCORE_THRESHOLD_DEFAULT
+        );
+    }
+
+    #[test]
+    fn bounds_the_reputation_score_threshold_to_a_probability() {
+        let schema: Schema = traffic_filter_schema();
+        for (threshold, ok) in [(0.0, true), (1.0, true), (1.01, false), (-0.01, false)] {
+            assert_eq!(
+                accepts(&schema, json!({ "reputationScoreThreshold": threshold })),
+                ok,
+                "{threshold}"
+            );
+        }
+    }
+
+    fn proxy_exception(exception: Value) -> Value {
+        json!({ "proxy": { "action": "block", "exceptions": [exception] } })
+    }
+
+    #[test]
+    fn accepts_an_exception_conditioned_only_on_a_minimum_reputation_score() {
+        let filter: Value = filter(proxy_exception(
+            json!({ "minReputationScore": 0.9, "action": "block" }),
+        ));
+        assert_eq!(filter["proxy"]["exceptions"][0]["minReputationScore"], 0.9);
+    }
+
+    #[test]
+    fn still_parses_a_stored_exception_carrying_only_min_abuser_score() {
+        let filter: Value = filter(proxy_exception(
+            json!({ "minAbuserScore": 0.1, "action": "block" }),
+        ));
+        assert_eq!(filter["proxy"]["exceptions"][0]["minAbuserScore"], 0.1);
+    }
+
+    #[test]
+    fn upper_cases_exception_country_codes() {
+        let filter: Value = filter(proxy_exception(
+            json!({ "countries": [" gb "], "action": "challenge" }),
+        ));
+        assert_eq!(filter["proxy"]["exceptions"][0]["countries"], json!(["GB"]));
+    }
+
+    #[test]
+    fn accepts_an_exception_conditioned_only_on_mobile() {
+        let filter: Value = filter(proxy_exception(
+            json!({ "mobile": true, "action": "challenge" }),
+        ));
+        assert_eq!(filter["proxy"]["exceptions"][0]["mobile"], true);
+    }
+
+    #[test]
+    fn accepts_an_exception_conditioned_only_on_the_market() {
+        let mut input: Value =
+            proxy_exception(json!({ "inMarket": false, "action": "challenge" }));
+        input["marketCountries"] = json!(["gb"]);
+        let filter: Value = filter(input);
+        assert_eq!(filter["proxy"]["exceptions"][0]["inMarket"], false);
+        assert_eq!(filter["marketCountries"], json!(["GB"]));
+    }
+
+    #[test]
+    fn rejects_an_invalid_exception() {
+        let schema: Schema = traffic_filter_schema();
+        for exception in [
+            json!({ "action": "challenge" }),
+            json!({ "countries": [], "action": "challenge" }),
+            json!({ "countries": ["GBR"], "action": "challenge" }),
+            json!({ "minAbuserScore": 1.5, "action": "block" }),
+            json!({ "minReputationScore": 1.5, "action": "block" }),
+        ] {
+            assert!(
+                !accepts(&schema, proxy_exception(exception.clone())),
+                "{exception}"
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_name_lists_on_every_category_and_rejects_an_empty_or_overlong_entry() {
+        let schema: Schema = traffic_filter_schema();
+        for key in ["nameAllowlist", "nameDenylist"] {
+            for category in [
+                "vpn",
+                "proxy",
+                "tor",
+                "abuser",
+                "datacenter",
+                "mobile",
+                "satellite",
+                "crawler",
+            ] {
+                let with_list =
+                    |list: Value| accepts(&schema, json!({ category: { "action": "block", key: list } }));
+                assert!(with_list(json!(["VPN by Google"])), "{category} {key}");
+                assert!(with_list(json!([])), "{category} {key}");
+                assert!(!with_list(json!([""])), "{category} {key}");
+                assert!(!with_list(json!(["a".repeat(129)])), "{category} {key}");
+                assert!(!with_list(json!(vec!["a"; 51])), "{category} {key}");
+            }
+        }
     }
 
     #[test]
@@ -764,6 +977,71 @@ mod honeypot_settings {
             &honeypot_settings_schema(),
             json!({ "encodingType": "rot13" })
         ));
+    }
+}
+
+mod per_type_captcha_timeouts {
+    use super::*;
+
+    fn site() -> Value {
+        json!({
+            "solutionTimeout": 60000,
+            "verifiedTimeout": 120000,
+            "captchaTimeouts": {
+                "puzzle": { "solutionTimeout": 20000, "verifiedTimeout": 45000 },
+                "iconOrder": { "solutionTimeout": 30000 },
+            },
+        })
+    }
+
+    #[test]
+    fn uses_a_types_own_windows() {
+        assert_eq!(resolve_solution_timeout(&site(), CaptchaType::Puzzle), Some(20000.0));
+        assert_eq!(resolve_verified_timeout(&site(), CaptchaType::Puzzle), Some(45000.0));
+    }
+
+    #[test]
+    fn keeps_the_site_wide_window_a_type_leaves_unset() {
+        assert_eq!(resolve_solution_timeout(&site(), CaptchaType::IconOrder), Some(30000.0));
+        assert_eq!(resolve_verified_timeout(&site(), CaptchaType::IconOrder), Some(120000.0));
+    }
+
+    #[test]
+    fn keeps_both_site_wide_windows_for_a_type_with_no_entry() {
+        assert_eq!(resolve_solution_timeout(&site(), CaptchaType::Pow), Some(60000.0));
+        assert_eq!(resolve_verified_timeout(&site(), CaptchaType::Pow), Some(120000.0));
+    }
+
+    #[test]
+    fn falls_back_to_verified_timeout_on_a_record_with_no_solution_timeout() {
+        assert_eq!(
+            resolve_solution_timeout(&json!({ "verifiedTimeout": 90000 }), CaptchaType::Audio),
+            Some(90000.0)
+        );
+    }
+
+    #[test]
+    fn rejects_a_window_out_of_bounds_or_fractional() {
+        for ms in [999.0, 600001.0, 1500.5] {
+            assert!(
+                !settings_accepts(json!({
+                    "domains": ["example.com"],
+                    "captchaTimeouts": { "puzzle": { "solutionTimeout": ms } },
+                })),
+                "{ms}"
+            );
+        }
+    }
+
+    #[test]
+    fn parses_per_type_windows_on_the_site_settings() {
+        assert_eq!(
+            parse(json!({
+                "domains": ["example.com"],
+                "captchaTimeouts": { "iconOrder": { "verifiedTimeout": 30000 } },
+            }))["captchaTimeouts"],
+            json!({ "iconOrder": { "verifiedTimeout": 30000 } })
+        );
     }
 }
 
@@ -1067,6 +1345,33 @@ mod resolve_allowed_captcha_types_cases {
         assert_eq!(allowed(json!({})), expected);
     }
 
+    fn allowed_for(settings: Value, tier: Tier) -> AllowedTypes {
+        resolve_allowed_captcha_types_for_tier(Some(&settings), Some(tier))
+    }
+
+    #[test]
+    fn allows_icon_order_on_a_free_site_unless_its_flag_says_otherwise() {
+        assert!(allowed_for(json!({}), Tier::Free).icon_order);
+        assert!(
+            !allowed_for(json!({ "captchaTypeFeatureFlags": { "iconOrder": false } }), Tier::Free)
+                .icon_order
+        );
+        assert!(
+            !allowed_for(
+                json!({ "frictionlessTypes": { "image": true, "puzzle": true, "iconOrder": false } }),
+                Tier::Free
+            )
+            .icon_order
+        );
+    }
+
+    #[test]
+    fn keeps_icon_order_off_by_default_on_paid_sites() {
+        for tier in [Tier::Professional, Tier::Enterprise] {
+            assert!(!allowed_for(json!({}), tier).icon_order);
+        }
+    }
+
     #[test]
     fn matches_the_owners_frictionless_types_when_no_flag_is_set() {
         for image in [true, false] {
@@ -1163,5 +1468,92 @@ mod widget_feature_flags {
             parsed["widgetFeatureFlags"],
             json!({ "puzzleImageSwitch": true })
         );
+    }
+}
+
+mod with_market_countries_cases {
+    use super::*;
+
+    fn settings(traffic_filter: Option<Value>) -> Value {
+        let mut input: Value = json!({ "domains": ["example.com"] });
+        if let Some(traffic_filter) = traffic_filter {
+            input["trafficFilter"] = traffic_filter;
+        }
+        parse(input)
+    }
+
+    fn countries(list: &[&str]) -> Vec<String> {
+        list.iter().map(|code| code.to_string()).collect()
+    }
+
+    #[test]
+    fn sets_the_accounts_market_on_the_traffic_filter() {
+        let result: Value =
+            with_market_countries(&settings(Some(json!({}))), Some(&countries(&["GB", "IE"])));
+        assert_eq!(result["trafficFilter"]["marketCountries"], json!(["GB", "IE"]));
+    }
+
+    #[test]
+    fn replaces_a_stale_copy_saved_on_the_site() {
+        let stale: Value = settings(Some(json!({ "marketCountries": ["FR"] })));
+        assert_eq!(
+            with_market_countries(&stale, Some(&countries(&["GB"])))["trafficFilter"]
+                ["marketCountries"],
+            json!(["GB"])
+        );
+        assert!(with_market_countries(&stale, Some(&[]))["trafficFilter"]
+            .get("marketCountries")
+            .is_none());
+        assert!(with_market_countries(&stale, None)["trafficFilter"]
+            .get("marketCountries")
+            .is_none());
+    }
+
+    #[test]
+    fn leaves_a_site_without_a_traffic_filter_alone() {
+        let bare: Value = settings(None);
+        assert_eq!(with_market_countries(&bare, Some(&countries(&["GB"]))), bare);
+    }
+}
+
+mod site_appearance_schema_cases {
+    use super::*;
+
+    #[test]
+    fn accepts_the_look_a_site_saves_in_the_portal() {
+        let appearance: Value = json!({
+            "theme": "dark",
+            "shape": "square",
+            "font": "Inter, sans-serif",
+            "palette": { "primary": "#0a7d3b", "textSecondary": "#555" },
+        });
+        assert_eq!(parse_with(&site_appearance_schema(), appearance.clone()), appearance);
+    }
+
+    #[test]
+    fn refuses_a_bad_look() {
+        for appearance in [
+            json!({ "palette": { "primary": "red" } }),
+            json!({ "palette": { "surface": "#12345" } }),
+            json!({ "shape": "blob" }),
+            json!({ "theme": "blue" }),
+            json!({ "font": "x;}body{display:none" }),
+            json!({ "font": "url(https://example.com/font)" }),
+            json!({ "font": "a".repeat(201) }),
+        ] {
+            assert!(!accepts(&site_appearance_schema(), appearance.clone()), "{appearance}");
+        }
+    }
+
+    #[test]
+    fn is_kept_with_the_rest_of_a_sites_settings() {
+        let parsed: Value = parse(json!({
+            "domains": ["example.com"],
+            "appearance": { "shape": "square" },
+        }));
+        assert_eq!(parsed["appearance"], json!({ "shape": "square" }));
+        assert!(parse(json!({ "domains": ["example.com"] }))
+            .get("appearance")
+            .is_none());
     }
 }

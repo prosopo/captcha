@@ -29,6 +29,14 @@ import {
 	DEFAULT_POW_CAPTCHA_VERIFIED_TIMEOUT,
 } from "../config/timeouts.js";
 import {
+	ContextType,
+	DetectionRuleAction,
+	DeviceType,
+	EncodingType,
+	IPValidationAction,
+	TrafficFilterAction,
+} from "../generated/wire.js";
+import {
 	FONT_FAMILY_LIST,
 	HEX_COLOUR,
 	type ProcaptchaSiteAppearance,
@@ -40,6 +48,15 @@ import {
 import { SelectableCaptchaTypeSpec } from "./captchaType/captchaTypeSpec.js";
 import { SiteverifySettingsSchema } from "./siteverify.js";
 import { Tier } from "./user.js";
+
+export {
+	DeviceType,
+	ContextType,
+	IPValidationAction,
+	TrafficFilterAction,
+	EncodingType,
+	DetectionRuleAction,
+};
 
 export const captchaTypeDefault = CaptchaType.frictionless;
 export const domainsDefault: string[] = [];
@@ -531,13 +548,6 @@ export const IconOrderSettingsSchema = object({
 
 export type IIconOrderSettings = output<typeof IconOrderSettingsSchema>;
 
-// IP Validation Rules
-export enum IPValidationAction {
-	Allow = "allow",
-	Reject = "reject",
-	Flag = "flag",
-}
-
 export type IPValidateCondition = {
 	met: boolean;
 	action: IPValidationAction;
@@ -616,38 +626,6 @@ export const IPValidationRulesSchema = object({
 	countryOverrides: z.record(string(), IPValidationSchema).optional(),
 	forceConsistentIp: boolean().optional().default(false),
 });
-
-/**
- * The device families a context-aware baseline is held per.
- *
- * Coarse on purpose. A site's `<head>` differs most between a phone-width
- * responsive render, a tablet render and a desktop render; finer splits
- * (vendor, OS version) fracture the sample without changing the DOM.
- */
-export enum DeviceType {
-	Desktop = "desktop",
-	Mobile = "mobile",
-	Tablet = "tablet",
-}
-
-/**
- * Context type — the bucket a session's head hash is averaged into, and the
- * key a context-aware entropy record is stored under.
- *
- * The device family crossed with whether the page is running inside a
- * webview. Both dimensions move the DOM independently: a phone renders
- * different markup from a desktop, and an in-app webview injects and
- * suppresses different things again from the same device's real browser.
- *
- */
-export enum ContextType {
-	Desktop = "desktop",
-	DesktopWebview = "desktop-webview",
-	Mobile = "mobile",
-	MobileWebview = "mobile-webview",
-	Tablet = "tablet",
-	TabletWebview = "tablet-webview",
-}
 
 // Zod schema for context type
 export const ContextTypeSchema = z.nativeEnum(ContextType);
@@ -799,16 +777,6 @@ const nameListSchema = array(string().min(1).max(MAX_NAME_LIST_ENTRY_LENGTH))
 	.max(MAX_NAME_LIST_ENTRIES)
 	.optional();
 
-export enum TrafficFilterAction {
-	Block = "block",
-	Challenge = "challenge",
-	// No decision: the IP is treated as if its category had no policy, so the
-	// site's own settings decide the captcha. The least harsh action — any other
-	// exception that matches wins over it — which lets a policy act only on part
-	// of a category ("challenge proxies outside the market, leave the rest").
-	Pass = "pass",
-}
-
 export const TrafficFilterActionSchema = z.nativeEnum(TrafficFilterAction);
 
 // Per-category policy. When `action === "challenge"`, the optional captcha
@@ -939,27 +907,9 @@ export type IEmailSpamRules = output<typeof EmailSpamRulesSchema>;
 export type ISpamFilterRules = output<typeof SpamFilterRulesSchema>;
 export type ITrafficFilter = output<typeof TrafficFilterSchema>;
 
-// Encoding used when serialising the honeypot question into the rendered
-// hidden input. Humans don't see the field; bots that auto-fill text inputs
-// receive an encoded string they can't trivially decode.
-export enum EncodingType {
-	morse = "morse",
-	semaphore = "semaphore",
-}
-
 export const EncodingTypeSchema = z.nativeEnum(EncodingType);
 
 export const honeypotEncodingTypeDefault = EncodingType.morse;
-
-// What a site does when an individual detection rule matches. `shadow`
-// records the match on the captcha record and changes nothing; `challenge`
-// serves a captcha before the solve and does not deny after it.
-export enum DetectionRuleAction {
-	Off = "off",
-	Shadow = "shadow",
-	Challenge = "challenge",
-	Deny = "deny",
-}
 
 export const detectionRuleActionDefault = DetectionRuleAction.Shadow;
 

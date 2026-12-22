@@ -18,6 +18,7 @@
 //! decoders are not public source (MIGRATION.md §4 hard problem 1), so whoever assembles the
 //! provider supplies them.
 
+use prosopo_types::provider_api::OPEN_DETECTOR_FORMAT;
 use bson::Bson;
 use prosopo_database::provider::ProviderDatabase;
 use prosopo_database::redis_cache::RedisWriteQueue;
@@ -41,10 +42,44 @@ pub const DEFAULT_DETECTOR_POOL_DIR: &str = "/app/data/detector-pool";
 pub struct PoolBundle {
     pub js: String,
     pub private_key: String,
-    pub inner_config: String,
+    /// Present on every sealed bundle; open-format bundles have no inner layer.
+    pub inner_config: Option<String>,
+    /// `OPEN_DETECTOR_FORMAT` for an open-format bundle.
+    pub format: Option<String>,
     pub release: Option<String>,
     pub payload_layout: Option<String>,
     pub key_map: Option<String>,
+}
+
+/// `isOpenDetectorFormatEnabled`: `PROSOPO_DETECTOR_OPEN_FORMAT=1`.
+pub fn is_open_detector_format_enabled() -> bool {
+    std::env::var("PROSOPO_DETECTOR_OPEN_FORMAT").as_deref() == Ok("1")
+}
+
+/// `rejectPoolBundle`: why a bundle cannot be loaded, shared by the disk loader and the admin
+/// push so the two cannot disagree about what is trusted.
+pub fn reject_pool_bundle(bundle: &PoolBundle, open_format_enabled: bool) -> Option<&'static str> {
+    if bundle.format.as_deref() == Some(OPEN_DETECTOR_FORMAT) {
+        return (!open_format_enabled).then_some("open-format bundle on a node without PROSOPO_DETECTOR_OPEN_FORMAT=1");
+    }
+    match bundle.inner_config.as_deref() {
+        Some(config) if !config.is_empty() => None,
+        _ => Some("sealed bundle has no innerConfig"),
+    }
+}
+
+/// `filterPoolBundles`: the bundles `reject_pool_bundle` lets through, each refusal logged.
+pub fn filter_pool_bundles(bundles: HashMap<String, PoolBundle>, open_format_enabled: bool, logger: &Logger) -> HashMap<String, PoolBundle> {
+    bundles
+        .into_iter()
+        .filter(|(bundle_id, bundle)| match reject_pool_bundle(bundle, open_format_enabled) {
+            Some(reason) => {
+                logger.warn(|| LogRecord::msg("bundle pool entry rejected").with_data(json!({ "bundleId": bundle_id, "reason": reason })));
+                false
+            }
+            None => true,
+        })
+        .collect()
 }
 
 /// The pool, immutable once loaded except by [`DetectorBundlePool::replace`].
@@ -78,11 +113,18 @@ fn load_bundle(dir: &Path, bundle_id: &str, expected_release: Option<&str>, unst
     if secrets.is_null() {
         return Err("Cannot read properties of null (reading 'privateKey')".to_string());
     }
-    let (Some(private_key), Some(inner_config)) = (
-        secrets.get("privateKey").and_then(Value::as_str),
-        secrets.get("innerConfig").and_then(Value::as_str),
-    ) else {
+    let Some(private_key) = secrets.get("privateKey").and_then(Value::as_str) else {
         return Ok(Loaded::Malformed);
+    };
+    let inner_config: Option<String> = match secrets.get("innerConfig") {
+        None => None,
+        Some(Value::String(config)) => Some(config.clone()),
+        Some(_) => return Ok(Loaded::Malformed),
+    };
+    let format: Option<String> = match secrets.get("format") {
+        None => None,
+        Some(Value::String(format)) if format == OPEN_DETECTOR_FORMAT => Some(format.clone()),
+        Some(_) => return Ok(Loaded::Malformed),
     };
     let release: Option<String> = present(&secrets, "release");
     if let (Some(expected), Some(release)) = (expected_release.filter(|expected| !expected.is_empty()), &release) {
@@ -96,7 +138,8 @@ fn load_bundle(dir: &Path, bundle_id: &str, expected_release: Option<&str>, unst
     Ok(Loaded::Bundle(Box::new(PoolBundle {
         js: String::from_utf8_lossy(&js_bytes).into_owned(),
         private_key: private_key.to_string(),
-        inner_config: inner_config.to_string(),
+        inner_config,
+        format,
         release,
         payload_layout: present(&secrets, "payloadLayout"),
         key_map: present(&secrets, "keyMap"),
@@ -107,6 +150,11 @@ impl DetectorBundlePool {
     /// `loadFromDir`: every `{id}.js` with a well-formed `{id}.json` beside it, skipping (and
     /// logging) the rest. A missing directory is an empty pool.
     pub fn load_from_dir(dir: &Path, logger: &Logger, expected_release: Option<&str>) -> Self {
+        Self::load_from_dir_with(dir, logger, expected_release, is_open_detector_format_enabled())
+    }
+
+    /// `loadFromDir` with whether open-format bundles are accepted given.
+    pub fn load_from_dir_with(dir: &Path, logger: &Logger, expected_release: Option<&str>, open_format_enabled: bool) -> Self {
         let mut pool: DetectorBundlePool = DetectorBundlePool::default();
         let Ok(entries) = std::fs::read_dir(dir) else {
             logger.warn(|| LogRecord::msg("bundle pool directory does not exist").with_data(json!({ "dir": dir.to_string_lossy() })));
@@ -149,7 +197,7 @@ impl DetectorBundlePool {
                 LogRecord::msg("bundle pool entries have no release stamp").with_data(json!({ "count": unstamped, "expectedRelease": expected_release }))
             });
         }
-        pool.replace(next);
+        pool.replace(filter_pool_bundles(next, open_format_enabled, logger));
         logger.info(|| LogRecord::msg("bundle pool loaded").with_data(json!({ "count": pool.size(), "dir": dir.to_string_lossy() })));
         pool
     }
@@ -207,8 +255,7 @@ pub fn persist_detector_bundle_pool(bundles: &HashMap<String, PoolBundle>, dir: 
         write_then_rename(dir, &js_name, &bundle.js, None)?;
         let mut secrets: Map<String, Value> = Map::new();
         secrets.insert("privateKey".to_string(), Value::String(bundle.private_key.clone()));
-        secrets.insert("innerConfig".to_string(), Value::String(bundle.inner_config.clone()));
-        for (key, value) in [("release", &bundle.release), ("payloadLayout", &bundle.payload_layout), ("keyMap", &bundle.key_map)] {
+        for (key, value) in [("innerConfig", &bundle.inner_config), ("format", &bundle.format), ("release", &bundle.release), ("payloadLayout", &bundle.payload_layout), ("keyMap", &bundle.key_map)] {
             if let Some(value) = value.as_ref().filter(|value| !value.is_empty()) {
                 secrets.insert(key.to_string(), Value::String(value.clone()));
             }
@@ -236,7 +283,8 @@ pub fn persist_detector_bundle_pool(bundles: &HashMap<String, PoolBundle>, dir: 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PoolBundleDecrypt {
     pub key: String,
-    pub inner_config: String,
+    pub inner_config: Option<String>,
+    pub format: Option<String>,
     pub payload_layout: Option<String>,
     pub key_map: Option<String>,
 }
@@ -246,7 +294,8 @@ pub fn resolve_bundle_by_id(pool: Option<&DetectorBundlePool>, bundle_id: Option
     let bundle: &PoolBundle = pool?.get(bundle_id.filter(|id| !id.is_empty())?)?;
     Some(PoolBundleDecrypt {
         key: bundle.private_key.clone(),
-        inner_config: bundle.inner_config.clone(),
+        inner_config: bundle.inner_config.clone().filter(|config| !config.is_empty()),
+        format: bundle.format.clone().filter(|format| !format.is_empty()),
         payload_layout: bundle.payload_layout.clone(),
         key_map: bundle.key_map.clone(),
     })
@@ -440,7 +489,8 @@ impl DetectionServices<'_> {
             self.logger.warn(|| LogRecord::msg("No SIMD decoder in this build — dropping field"));
             return None;
         };
-        match decoder.decrypt_simd_readings(encrypted, &bundle.key, &bundle.inner_config).await {
+        let inner_config: &str = bundle.inner_config.as_deref()?;
+        match decoder.decrypt_simd_readings(encrypted, &bundle.key, inner_config).await {
             Ok(readings) => Some(readings),
             Err(error) => {
                 self.logger.warn(|| {
@@ -461,7 +511,8 @@ impl DetectionServices<'_> {
             self.logger.warn(|| LogRecord::msg("No behavioral data decoder in this build — dropping field"));
             return None;
         };
-        match decoder.decrypt_behavioral_data(encrypted, &bundle.key, &bundle.inner_config).await {
+        let inner_config: &str = bundle.inner_config.as_deref()?;
+        match decoder.decrypt_behavioral_data(encrypted, &bundle.key, inner_config).await {
             Ok(decoded) => {
                 self.logger.info(|| {
                     LogRecord::msg("Behavioral data decrypted successfully").with_data(json!({
@@ -581,7 +632,7 @@ mod tests {
     }
 
     fn bundle(js: &str, private_key: &str, inner_config: &str) -> PoolBundle {
-        PoolBundle { js: js.into(), private_key: private_key.into(), inner_config: inner_config.into(), release: None, payload_layout: None, key_map: None }
+        PoolBundle { js: js.into(), private_key: private_key.into(), inner_config: Some(inner_config.into()), format: None, release: None, payload_layout: None, key_map: None }
     }
 
     #[test]
@@ -797,7 +848,7 @@ mod tests {
     }
 
     fn decrypt_bundle() -> PoolBundleDecrypt {
-        PoolBundleDecrypt { key: "pk".into(), inner_config: "cfg".into(), payload_layout: None, key_map: None }
+        PoolBundleDecrypt { key: "pk".into(), inner_config: Some("cfg".into()), format: None, payload_layout: None, key_map: None }
     }
 
     #[tokio::test]
@@ -852,7 +903,7 @@ mod tests {
             PoolBundle { payload_layout: Some("TFY=".into()), ..bundle("JS", "PK", "C") },
         )]));
         let resolved: PoolBundleDecrypt = resolve_bundle_by_id(Some(&pool), Some("b")).expect("resolves");
-        assert_eq!(resolved, PoolBundleDecrypt { key: "PK".into(), inner_config: "C".into(), payload_layout: Some("TFY=".into()), key_map: None });
+        assert_eq!(resolved, PoolBundleDecrypt { key: "PK".into(), inner_config: Some("C".into()), format: None, payload_layout: Some("TFY=".into()), key_map: None });
         assert_eq!(resolve_bundle_by_id(Some(&pool), Some("missing")), None);
         assert_eq!(resolve_bundle_by_id(Some(&pool), Some("")), None);
         assert_eq!(resolve_bundle_by_id(Some(&pool), None), None);

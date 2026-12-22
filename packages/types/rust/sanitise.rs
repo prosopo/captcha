@@ -31,30 +31,48 @@ impl InputLimits {
     pub const URL: usize = 2048;
     /// General short freetext. Default for `bounded_string` / `safe_text`.
     pub const TEXT: usize = 16384;
-    /// Longer freetext: messages, descriptions, decision-machine source.
+    /// Longer freetext: messages, descriptions.
     pub const LONG_TEXT: usize = 65536;
-    /// Tokens, signatures, base64 payloads, behavioural/simd readings.
+    /// A JavaScript decision machine's compiled source. Every stored machine
+    /// comes back in one admin listing, so this bounds that response as well as
+    /// the upload.
+    pub const DECISION_MACHINE_SOURCE: usize = 65536;
+    /// Tokens, signatures, base64 payloads, simd readings.
     pub const TOKEN: usize = 131072;
+    /// Encrypted behavioural data. The widget keeps up to 2,200 pointer, touch,
+    /// press and scroll points, and the payload is base64-encoded twice, so a
+    /// full buffer is around 340 KB. A visitor who moves around the page for a
+    /// while fills it, and every answer they sent was rejected at TOKEN's size.
+    pub const BEHAVIOURAL_DATA: usize = 524288;
+    /// A base64 WebAssembly module or `wasm` decision machine (about 750 KB once
+    /// decoded). It has to fit inside the provider's 1 MB request body.
+    pub const WASM_MODULE: usize = 1_000_000;
 
     /// The doc comment of each entry, for the generated TypeScript.
-    pub const DOCS: [&'static str; 7] = [
+    pub const DOCS: [&'static str; 10] = [
         "Identifiers, keys, slugs (accounts, site keys, dataset ids, …).",
         "Names, labels, titles.",
         "Email addresses (treated as opaque strings — no format validation).",
         "URLs.",
         "General short freetext. Default for `boundedString` / `safeText`.",
-        "Longer freetext: messages, descriptions, decision-machine source.",
-        "Tokens, signatures, base64 payloads, behavioural/simd readings.",
+        "Longer freetext: messages, descriptions.",
+        "A JavaScript decision machine's compiled source. Every stored machine\ncomes back in one admin listing, so this bounds that response as well as\nthe upload.",
+        "Tokens, signatures, base64 payloads, simd readings.",
+        "Encrypted behavioural data. The widget keeps up to 2,200 pointer, touch,\npress and scroll points, and the payload is base64-encoded twice, so a\nfull buffer is around 340 KB. A visitor who moves around the page for a\nwhile fills it, and every answer they sent was rejected at TOKEN's size.",
+        "A base64 WebAssembly module or `wasm` decision machine (about 750 KB once\ndecoded). It has to fit inside the provider's 1 MB request body.",
     ];
 
-    pub const ENTRIES: [(&'static str, usize); 7] = [
+    pub const ENTRIES: [(&'static str, usize); 10] = [
         ("ID", InputLimits::ID),
         ("NAME", InputLimits::NAME),
         ("EMAIL", InputLimits::EMAIL),
         ("URL", InputLimits::URL),
         ("TEXT", InputLimits::TEXT),
         ("LONG_TEXT", InputLimits::LONG_TEXT),
+        ("DECISION_MACHINE_SOURCE", InputLimits::DECISION_MACHINE_SOURCE),
         ("TOKEN", InputLimits::TOKEN),
+        ("BEHAVIOURAL_DATA", InputLimits::BEHAVIOURAL_DATA),
+        ("WASM_MODULE", InputLimits::WASM_MODULE),
     ];
 }
 
@@ -91,10 +109,16 @@ pub fn safe_text(max: usize) -> Schema {
 
 /// `safeLine(max)`: single-line freetext, for values that reach headers.
 pub fn safe_line(max: usize) -> Schema {
+    safe_line_checks(max)
+        .ts_expression("safeLine({0})", vec![TsArg::Number(max as f64)], vec![("safeLine", SANITISE_MODULE)])
+}
+
+/// `safeLine(max)` as a plain string schema, for a TS chain that adds checks after it
+/// (`safeLine(max).min(1)`).
+pub fn safe_line_checks(max: usize) -> Schema {
     string()
         .max(max as f64)
         .regex_with_message(has_no_control_characters_or_line_breaks, "must not contain control characters or line breaks")
-        .ts_expression("safeLine({0})", vec![TsArg::Number(max as f64)], vec![("safeLine", SANITISE_MODULE)])
 }
 
 /// `boundedArray(item, max)`: the length is checked before any element is parsed.

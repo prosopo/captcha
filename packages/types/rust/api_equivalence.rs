@@ -17,7 +17,15 @@
 
 use crate::api_types::*;
 use crate::provider_api::*;
+use crate::challenge_params::{challenge_params_schema, ChallengeParams};
+use crate::siteverify::SiteverifyTimeoutAction;
+use crate::tcp_probe::{tcp_probe_hit_schema, tcp_probe_miss_schema, tcp_probe_record_schema};
+use crate::webrtc::{
+    web_rtc_probe_report_schema, web_rtc_signal_schema, WebRtcProbeReport, WebRtcSignal,
+    WEBRTC_MAX_CANDIDATES, WEBRTC_MAX_CANDIDATE_LENGTH,
+};
 use crate::BlockRuleType;
+use std::str::FromStr;
 use prosopo_api_route::schema::{Data, Schema};
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -39,8 +47,21 @@ struct Vectors {
     provider_default_rate_limits: Vec<(String, u64, u64)>,
     request_array_limits: Vec<(String, usize)>,
     max_icon_clicks: usize,
+    max_widget_slot: f64,
+    puzzle_key_header: String,
+    bypass_key_cookie_name: String,
+    open_detector_format: String,
+    webrtc_limits: (usize, usize),
+    timed_out_responses: Vec<TimedOut>,
     schemas: Vec<String>,
     schema_vectors: Vec<SchemaVector>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TimedOut {
+    on_timeout: String,
+    response: Value,
 }
 
 #[derive(Debug, Deserialize)]
@@ -205,6 +226,40 @@ fn schemas() -> BTreeMap<&'static str, Schema> {
         ("blockRuleSpec", block_rule_spec()),
         ("dappDomainRequestBody", dapp_domain_request_body()),
         ("apiPathRateLimits", api_path_rate_limits_schema()),
+        (
+            "updateDecisionMachineModuleBody",
+            update_decision_machine_module_body(),
+        ),
+        (
+            "getAllDecisionMachineModulesBody",
+            get_all_decision_machine_modules_body(),
+        ),
+        (
+            "removeDecisionMachineModuleBody",
+            remove_decision_machine_module_body(),
+        ),
+        (
+            "decisionMachineModuleSummary",
+            decision_machine_module_summary_schema(),
+        ),
+        (
+            "updateDecisionMachineModuleResponse",
+            update_decision_machine_module_response(),
+        ),
+        (
+            "getAllDecisionMachineModulesResponse",
+            get_all_decision_machine_modules_response(),
+        ),
+        (
+            "removeDecisionMachineModuleResponse",
+            remove_decision_machine_module_response(),
+        ),
+        ("tcpProbeRecord", tcp_probe_record_schema()),
+        ("tcpProbeHit", tcp_probe_hit_schema()),
+        ("tcpProbeMiss", tcp_probe_miss_schema()),
+        ("challengeParams", challenge_params_schema()),
+        ("webRtcProbeReport", web_rtc_probe_report_schema()),
+        ("webRtcSignal", web_rtc_signal_schema()),
     ])
 }
 
@@ -264,6 +319,22 @@ fn typed_round_trip(schema: &str, value: &Value) -> Option<Option<Value>> {
         "blockRuleSpec" => round_trip::<BlockRule>(value),
         "dappDomainRequestBody" => round_trip::<DappDomainRequestBody>(value),
         "apiPathRateLimits" => round_trip::<ApiPathRateLimits>(value),
+        "updateDecisionMachineModuleBody" => round_trip::<UpdateDecisionMachineModuleBody>(value),
+        "getAllDecisionMachineModulesBody" => round_trip::<EmptyBody>(value),
+        "removeDecisionMachineModuleBody" => round_trip::<RemoveDecisionMachineModuleBody>(value),
+        "decisionMachineModuleSummary" => round_trip::<DecisionMachineModuleSummary>(value),
+        "updateDecisionMachineModuleResponse" => {
+            round_trip::<UpdateDecisionMachineModuleResponse>(value)
+        }
+        "getAllDecisionMachineModulesResponse" => {
+            round_trip::<Vec<DecisionMachineModuleSummary>>(value)
+        }
+        "removeDecisionMachineModuleResponse" => {
+            round_trip::<RemoveDecisionMachineModuleResponse>(value)
+        }
+        "challengeParams" => round_trip::<ChallengeParams>(value),
+        "webRtcProbeReport" => round_trip::<WebRtcProbeReport>(value),
+        "webRtcSignal" => round_trip::<WebRtcSignal>(value),
         _ => return None,
     };
     Some(round_tripped)
@@ -392,4 +463,20 @@ fn paths_and_limits_match_the_ts() {
     ];
     assert_eq!(arrays, vectors.request_array_limits);
     assert_eq!(MAX_ICON_CLICKS, vectors.max_icon_clicks);
+    assert_eq!(MAX_WIDGET_SLOT, vectors.max_widget_slot);
+    assert_eq!(PUZZLE_KEY_HEADER, vectors.puzzle_key_header);
+    assert_eq!(BYPASS_KEY_COOKIE_NAME, vectors.bypass_key_cookie_name);
+    assert_eq!(OPEN_DETECTOR_FORMAT, vectors.open_detector_format);
+    assert_eq!(
+        (WEBRTC_MAX_CANDIDATES, WEBRTC_MAX_CANDIDATE_LENGTH),
+        vectors.webrtc_limits
+    );
+    assert_eq!(vectors.timed_out_responses.len(), SiteverifyTimeoutAction::ALL.len());
+    for case in &vectors.timed_out_responses {
+        let action: SiteverifyTimeoutAction =
+            SiteverifyTimeoutAction::from_str(&case.on_timeout).expect("action");
+        let response: Value =
+            serde_json::to_value(timed_out_verification_response(action)).expect("json");
+        assert!(same_json(&response, &case.response), "{case:?}: {response}");
+    }
 }

@@ -20,7 +20,7 @@ use bson::Document;
 
 /// In the TS key order. `headers` is projected key by key: the stored headers can carry a
 /// multi-kilobyte `x-tls-clienthello` that nothing reads back.
-pub const SESSION_PROJECTION_FIELDS: [&str; 78] = [
+pub const SESSION_PROJECTION_FIELDS: [&str; 86] = [
     "sessionId",
     "token",
     "score",
@@ -31,6 +31,7 @@ pub const SESSION_PROJECTION_FIELDS: [&str; 78] = [
     "webView",
     "iFrame",
     "isEscalation",
+    "escalationDepth",
     "decryptedHeadHash",
     "siteKey",
     "reason",
@@ -45,16 +46,23 @@ pub const SESSION_PROJECTION_FIELDS: [&str; 78] = [
     "ruleType",
     "isProtect",
     "d",
+    "dSubmit",
     "userSitekeyIpHash",
     "simdReadings",
     "bundleId",
     "dnsEvent",
     "originSessionId",
+    "solveDevice",
     "refreshCount",
     "createdAt",
     "currentUrl",
     "iframeUrl",
+    "webrtc",
+    "webBotAuthAgent",
+    "matchedRule",
+    "shadowRules",
     "clientMetaData",
+    "fingerprintSummary",
     "captchaType",
     "serverChecked",
     "synNs",

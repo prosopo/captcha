@@ -176,6 +176,9 @@ fn effective_traffic_filter(filter: Option<&TrafficFilterView>) -> TrafficFilter
             audio: None,
             icon_order_tolerance: None,
             icon_order: None,
+            exceptions: None,
+            name_allowlist: None,
+            name_denylist: None,
         });
     }
     effective

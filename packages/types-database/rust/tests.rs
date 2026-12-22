@@ -15,13 +15,15 @@
 //! The cases of src/types/schemas.test.ts, one for one, then the Rust-only ones.
 
 use crate::captcha::{
-    STORED_POW_CAPTCHA_RECORD, STORED_PUZZLE_CAPTCHA_RECORD, STORED_SESSION_RECORD, STORED_USER_COMMITMENT_RECORD,
+    STORED_AUDIO_CAPTCHA_RECORD, STORED_ICON_ORDER_CAPTCHA_RECORD, STORED_POW_CAPTCHA_RECORD,
+    STORED_PUZZLE_CAPTCHA_RECORD, STORED_SESSION_RECORD, STORED_USER_COMMITMENT_RECORD,
 };
 use crate::client::{USER_DATA, USER_SETTINGS};
 use crate::document::{build, create, stored, Issue};
 use crate::provider::{
-    composite_ip_fields, BANNED_DOMAIN_RECORD, CAPTCHA_RECORD, CLIENT_RECORD, POW_CAPTCHA_RECORD,
-    PUZZLE_CAPTCHA_RECORD, SCHEDULED_TASK_RECORD, SESSION_RECORD, SPAM_EMAIL_DOMAIN_RECORD, USER_SOLUTION_RECORD,
+    composite_ip_fields, AUDIO_CAPTCHA_RECORD, BANNED_DOMAIN_RECORD, CAPTCHA_RECORD, CLIENT_RECORD,
+    ICON_ORDER_CAPTCHA_RECORD, POW_CAPTCHA_RECORD, PUZZLE_CAPTCHA_RECORD, SCHEDULED_TASK_RECORD, SESSION_RECORD,
+    SPAM_EMAIL_DOMAIN_RECORD, USER_COMMITMENT_RECORD, USER_SOLUTION_RECORD,
 };
 use crate::scheduled_task::ScheduledTask;
 use crate::schema::{FreshIds, Index, IndexOptions, Schema};
@@ -525,9 +527,11 @@ mod user_settings_schema {
                 "decoyBodyBrightness": -6,
                 "decoyHoleDarken": 0.8,
                 "holeDarken": 0.4,
+                "lookalikeDecoys": 2,
                 "pieceScale": { "min": 0.2, "max": 0.35 },
             },
         });
+        assert_eq!(number(&document, "puzzle.lookalikeDecoys"), Some(2.0));
         assert_eq!(number(&document, "puzzle.decoyCount"), Some(12.0));
         assert_eq!(number(&document, "puzzle.decoyEdgeDarkness"), Some(30.0));
         assert_eq!(number(&document, "puzzle.decoyBodyBrightness"), Some(-6.0));
@@ -655,9 +659,64 @@ mod user_data_schema {
 mod the_stored_event_schemas {
     use super::*;
 
+    fn sorted_paths(schema: &Schema) -> Vec<String> {
+        let mut paths: Vec<String> = schema.paths().into_iter().map(|(path, _)| path).collect();
+        paths.sort();
+        paths
+    }
+
     #[test]
-    fn reuse_the_session_schema_verbatim() {
-        assert!(std::ptr::eq::<Schema>(&*STORED_SESSION_RECORD, &*SESSION_RECORD));
+    fn keep_every_session_field_on_the_stored_session_schema() {
+        assert_eq!(sorted_paths(&STORED_SESSION_RECORD), sorted_paths(&SESSION_RECORD));
+    }
+
+    #[test]
+    fn index_the_token_on_the_session_schema_but_not_the_stored_one() {
+        assert!(has_index_on(&SESSION_RECORD, "token"));
+        assert!(!has_index_on(&STORED_SESSION_RECORD, "token"));
+    }
+
+    #[test]
+    fn keep_the_other_session_indexes_on_the_stored_session_schema() {
+        let keys = |schema: &Schema| -> Vec<Vec<(String, i32)>> {
+            schema
+                .indexes()
+                .into_iter()
+                .map(|index| index.keys)
+                .filter(|keys| keys != &vec![("token".to_string(), 1)])
+                .collect()
+        };
+        assert_eq!(keys(&STORED_SESSION_RECORD), keys(&SESSION_RECORD));
+    }
+
+    fn stored_at_expiry(schema: &Schema) -> Option<i64> {
+        schema.path("storedAtTimestamp").and_then(|path| path.expires)
+    }
+
+    #[test]
+    fn expire_stored_at_timestamp_after_a_year_on_the_central_copies() {
+        for schema in [
+            &STORED_USER_COMMITMENT_RECORD,
+            &STORED_POW_CAPTCHA_RECORD,
+            &STORED_PUZZLE_CAPTCHA_RECORD,
+            &STORED_AUDIO_CAPTCHA_RECORD,
+            &STORED_ICON_ORDER_CAPTCHA_RECORD,
+        ] {
+            assert_eq!(stored_at_expiry(schema), Some(60 * 60 * 24 * 365));
+        }
+    }
+
+    #[test]
+    fn still_expire_stored_at_timestamp_after_four_weeks_on_the_provider() {
+        for schema in [
+            &USER_COMMITMENT_RECORD,
+            &POW_CAPTCHA_RECORD,
+            &PUZZLE_CAPTCHA_RECORD,
+            &AUDIO_CAPTCHA_RECORD,
+            &ICON_ORDER_CAPTCHA_RECORD,
+        ] {
+            assert_eq!(stored_at_expiry(schema), Some(60 * 60 * 24 * 7 * 4));
+        }
     }
 
     #[test]
@@ -852,4 +911,196 @@ fn a_filter_has_its_and_then_its_or_first() {
     assert_eq!(keys(doc! { "a": 1, "$nor": [{ "b": "x" }], "$or": [{ "c": 1 }], "b": "y" }), ["$or", "a", "$nor", "b"]);
     assert_eq!(keys(doc! { "a": 1, "$or": [{ "c": 1 }], "$and": [{ "b": "x" }], "$nor": [{ "a": 2 }] }), ["$and", "$or", "a", "$nor"]);
     assert_eq!(keys(doc! { "a": 1, "$expr": { "$gt": ["$a", 1] }, "b": "y" }), ["a", "$expr", "b"]);
+}
+
+/// The fingerprint summary cases of schemas.test.ts.
+mod fingerprint_summary {
+    use super::*;
+
+    fn summary() -> Document {
+        doc! {
+            "root": "0xroot",
+            "groupHash": "0xgroup",
+            "bucketId": "9f1c3a0e7b2d4c6a8e0f1a2b3c4d5e6f",
+            "colorDepth": 24,
+            "hardwareConcurrency": 8,
+            "disclosed": {
+                "timezone": "Europe/London",
+                "languages": "[[\"en-GB\"]]",
+                "architecture": 127,
+                "cookiesEnabled": true,
+                "sessionStorage": true,
+                "localStorage": false,
+            },
+        }
+    }
+
+    fn pow(fingerprint_summary: Document) -> Document {
+        doc! {
+            "challenge": "0x1___100000___5Gx___5Gy",
+            "dappAccount": "5Gx",
+            "userAccount": "5Gy",
+            "fingerprintSummary": fingerprint_summary,
+        }
+    }
+
+    #[test]
+    fn keeps_every_field_of_a_fingerprint_summary() {
+        let input: Document = pow(summary());
+        assert!(!error_paths(&POW_CAPTCHA_RECORD, input.clone())
+            .iter()
+            .any(|path| path.starts_with("fingerprintSummary")));
+        assert_eq!(built(&POW_CAPTCHA_RECORD, input).get_document("fingerprintSummary").ok(), Some(&summary()));
+    }
+
+    #[test]
+    fn stores_a_summary_that_disclosed_no_bucket() {
+        let document: Document = built(&POW_CAPTCHA_RECORD, pow(doc! { "root": "0xroot", "groupHash": "0xgroup" }));
+        assert_eq!(
+            document.get_document("fingerprintSummary").ok(),
+            Some(&doc! { "root": "0xroot", "groupHash": "0xgroup" })
+        );
+    }
+
+    #[test]
+    fn leaves_the_fingerprint_summary_optional() {
+        assert!(!POW_CAPTCHA_RECORD.path("fingerprintSummary").expect("declared").required);
+    }
+
+    #[test]
+    fn keeps_it_on_every_record_that_carries_one() {
+        let summary: Document = doc! {
+            "root": "0xroot",
+            "groupHash": "0xgroup",
+            "bucketId": "9f1c3a0e7b2d4c6a8e0f1a2b3c4d5e6f",
+            "colorDepth": 24,
+            "hardwareConcurrency": 8,
+            "disclosed": { "timezone": "Europe/London", "cookiesEnabled": true },
+        };
+        for schema in [
+            &SESSION_RECORD,
+            &STORED_SESSION_RECORD,
+            &USER_COMMITMENT_RECORD,
+            &STORED_USER_COMMITMENT_RECORD,
+            &PUZZLE_CAPTCHA_RECORD,
+            &STORED_PUZZLE_CAPTCHA_RECORD,
+            &POW_CAPTCHA_RECORD,
+            &STORED_POW_CAPTCHA_RECORD,
+        ] {
+            let document: Document = built(schema, doc! { "fingerprintSummary": summary.clone() });
+            assert_eq!(document.get_document("fingerprintSummary").ok(), Some(&summary));
+        }
+    }
+}
+
+/// The detection-rule, dataset and traffic-filter cases of schemas.test.ts.
+mod user_settings_main_cases {
+    use super::*;
+
+    fn settings(input: Document) -> Document {
+        built(&USER_SETTINGS, input)
+    }
+
+    #[test]
+    fn keeps_every_detection_rule_action_on_write() {
+        let actions: Document = doc! { "protectChallengeReferer": "challenge", "ruleA": "deny", "ruleB": [1, 2] };
+        assert_eq!(
+            settings(doc! { "detectionRuleActions": actions.clone() }).get_document("detectionRuleActions").ok(),
+            Some(&actions)
+        );
+    }
+
+    #[test]
+    fn keeps_dataset_id_on_write() {
+        let dataset_id: String = format!("0x{}", "ab".repeat(32));
+        assert_eq!(
+            settings(doc! { "datasetId": dataset_id.clone() }).get_str("datasetId").ok(),
+            Some(dataset_id.as_str())
+        );
+    }
+
+    #[test]
+    fn persists_the_name_lists_on_every_category() {
+        for category in ["vpn", "proxy", "tor", "abuser", "datacenter", "mobile", "satellite", "crawler"] {
+            let document: Document = settings(doc! {
+                "trafficFilter": {
+                    category: {
+                        "action": TrafficFilterAction::Block.as_str(),
+                        "nameAllowlist": ["VPN by Google"],
+                        "nameDenylist": ["Proxy Lease Ltd"],
+                    },
+                },
+            });
+            let path = |list: &str| format!("trafficFilter.{category}.{list}");
+            assert_eq!(sub(&document, &path("nameAllowlist")), Some(&Bson::from(vec!["VPN by Google"])));
+            assert_eq!(sub(&document, &path("nameDenylist")), Some(&Bson::from(vec!["Proxy Lease Ltd"])));
+        }
+    }
+
+    #[test]
+    fn leaves_the_name_lists_absent_when_a_category_sets_none() {
+        let document: Document = settings(doc! { "trafficFilter": { "vpn": { "action": "block" } } });
+        assert!(sub(&document, "trafficFilter.vpn.nameAllowlist").is_none());
+        assert!(sub(&document, "trafficFilter.vpn.nameDenylist").is_none());
+    }
+
+    #[test]
+    fn persists_exceptions_on_a_traffic_filter_category() {
+        let document: Document = settings(doc! {
+            "trafficFilter": {
+                "proxy": {
+                    "action": "challenge",
+                    "exceptions": [{ "countries": ["GB"], "minAbuserScore": 0.5, "action": "block" }],
+                },
+            },
+        });
+        let exception: &Document = sub(&document, "trafficFilter.proxy.exceptions")
+            .and_then(Bson::as_array)
+            .and_then(|items| items[0].as_document())
+            .expect("an exception");
+        assert_eq!(exception.get("countries"), Some(&Bson::from(vec!["GB"])));
+        assert_eq!(number(exception, "minAbuserScore"), Some(0.5));
+        assert_eq!(exception.get_str("action").ok(), Some("block"));
+    }
+
+    #[test]
+    fn persists_an_exceptions_mobile_condition() {
+        let document: Document = settings(doc! {
+            "trafficFilter": {
+                "proxy": {
+                    "action": "block",
+                    "exceptions": [{ "inMarket": true, "minAbuserScore": 0.1, "mobile": false, "action": "block" }],
+                },
+            },
+        });
+        let exception: &Document = sub(&document, "trafficFilter.proxy.exceptions")
+            .and_then(Bson::as_array)
+            .and_then(|items| items[0].as_document())
+            .expect("an exception");
+        assert_eq!(exception.get_bool("mobile").ok(), Some(false));
+    }
+
+    #[test]
+    fn leaves_exceptions_absent_when_none_are_configured() {
+        let document: Document = settings(doc! { "trafficFilter": { "proxy": { "action": "block" } } });
+        assert!(sub(&document, "trafficFilter.proxy.exceptions").is_none());
+    }
+
+    #[test]
+    fn rejects_an_exception_abuser_score_outside_the_unit_interval() {
+        assert_eq!(
+            error_paths(
+                &USER_SETTINGS,
+                doc! {
+                    "trafficFilter": {
+                        "proxy": {
+                            "action": "challenge",
+                            "exceptions": [{ "minAbuserScore": 2, "action": "block" }],
+                        },
+                    },
+                }
+            ),
+            ["trafficFilter.proxy.exceptions.0.minAbuserScore"]
+        );
+    }
 }

@@ -16,12 +16,12 @@
 //! abuser, datacenter, mobile, satellite, crawler) an IP falls in, the first match deciding,
 //! and what the matches ask for.
 
-use prosopo_captcha_severity::is_stricter_captcha_type;
+use prosopo_captcha_severity::{harshest_policy, is_stricter_captcha_type, CaptchaPolicySeverityInput};
 use prosopo_types::decision_machine::TrafficCategoryPolicies;
 use prosopo_types::ipapi::{IpInfoResponse, IpInfoResult, ProviderType};
-use prosopo_types::settings_types::{AudioSettings, IconOrderSettings, PuzzleSettings, TrafficCategoryPolicy};
+use prosopo_types::settings_types::{AudioSettings, IconOrderSettings, PuzzleSettings, TrafficCategoryException, TrafficCategoryPolicy};
 use prosopo_types::reasons::ResultReason;
-use prosopo_types::settings::{TrafficFilterAction, TRAFFIC_FILTER_ABUSER_SCORE_THRESHOLD_DEFAULT};
+use prosopo_types::settings::{TrafficFilterAction, TRAFFIC_FILTER_REPUTATION_SCORE_THRESHOLD_DEFAULT};
 use prosopo_types::{CaptchaType, JsNumber};
 use serde::Deserialize;
 
@@ -90,7 +90,7 @@ pub struct TrafficFilterView {
     #[serde(default)]
     pub abuser: Option<TrafficCategoryPolicy>,
     #[serde(default)]
-    pub abuser_score_threshold: Option<f64>,
+    pub reputation_score_threshold: Option<f64>,
     #[serde(default)]
     pub datacenter: Option<TrafficCategoryPolicy>,
     #[serde(default)]
@@ -99,6 +99,8 @@ pub struct TrafficFilterView {
     pub datacenter_name_denylist: Option<Vec<String>>,
     #[serde(default)]
     pub skip_extras_on_valid_dns_path: Option<bool>,
+    #[serde(default)]
+    pub market_countries: Option<Vec<String>>,
     #[serde(default)]
     pub mobile: Option<TrafficCategoryPolicy>,
     #[serde(default)]
@@ -121,8 +123,26 @@ impl TrafficFilterView {
         }
     }
 
-    pub fn abuser_threshold(&self) -> f64 {
-        self.abuser_score_threshold.unwrap_or(TRAFFIC_FILTER_ABUSER_SCORE_THRESHOLD_DEFAULT)
+    /// `reputationScoreThreshold ?? trafficFilterReputationScoreThresholdDefault`.
+    pub fn reputation_threshold(&self) -> f64 {
+        self.reputation_score_threshold.unwrap_or(TRAFFIC_FILTER_REPUTATION_SCORE_THRESHOLD_DEFAULT)
+    }
+
+    /// `nameAllowlist`: the category's own list, and for datacenter the older top-level one.
+    fn name_allowlist(&self, category: TrafficCategory) -> Vec<String> {
+        let mut list: Vec<String> = self.policy(category).and_then(|policy| policy.name_allowlist.clone()).unwrap_or_default();
+        if category == TrafficCategory::Datacenter {
+            list.extend(self.datacenter_name_allowlist.clone().unwrap_or_default());
+        }
+        list
+    }
+
+    fn name_denylist(&self, category: TrafficCategory) -> Vec<String> {
+        let mut list: Vec<String> = self.policy(category).and_then(|policy| policy.name_denylist.clone()).unwrap_or_default();
+        if category == TrafficCategory::Datacenter {
+            list.extend(self.datacenter_name_denylist.clone().unwrap_or_default());
+        }
+        list
     }
 }
 
@@ -139,34 +159,36 @@ pub struct TrafficCheckResult {
     pub matches: Vec<TrafficFilterMatch>,
 }
 
-fn matches_datacenter_name_list(ip_info: &IpInfoResult, list: Option<&[String]>) -> bool {
-    let Some(list) = list.filter(|list| !list.is_empty()) else {
+/// `matchesNameList`: the datacenter, provider or ASN organisation name on the list, compared
+/// with `normaliseForMatching` so punctuation, spacing, case and accents do not matter.
+fn matches_name_list(ip_info: &IpInfoResult, list: &[String]) -> bool {
+    if list.is_empty() {
         return false;
-    };
+    }
     let candidates: Vec<String> = [&ip_info.datacenter_name, &ip_info.provider_name, &ip_info.asn_organization]
         .into_iter()
         .filter_map(|value| value.as_deref())
-        .map(|value| value.trim().to_lowercase())
+        .map(prosopo_util::normalise_for_matching)
         .filter(|value| !value.is_empty())
         .collect();
     if candidates.is_empty() {
         return false;
     }
-    let normalised: Vec<String> = list.iter().map(|entry| entry.trim().to_lowercase()).collect();
+    let normalised: Vec<String> = list.iter().map(|entry| prosopo_util::normalise_for_matching(entry)).collect();
     candidates.iter().any(|candidate| normalised.contains(candidate))
 }
 
-/// `isPrivateRelay`: Apple's relay, which is never treated as a datacenter.
+/// `isPrivateRelay`: iCloud Private Relay egress.
 pub fn is_private_relay(ip_info: &IpInfoResult) -> bool {
-    matches_datacenter_name_list(ip_info, Some(&["iCloud Private Relay".to_string()]))
+    matches_name_list(ip_info, &["iCloud Private Relay".to_string()])
 }
 
-pub fn is_datacenter_allowlisted(ip_info: &IpInfoResult, allowlist: Option<&[String]>) -> bool {
-    is_private_relay(ip_info) || matches_datacenter_name_list(ip_info, allowlist)
+pub fn is_name_allowlisted(ip_info: &IpInfoResult, filter: &TrafficFilterView, category: TrafficCategory) -> bool {
+    matches_name_list(ip_info, &filter.name_allowlist(category))
 }
 
-pub fn is_datacenter_denylisted(ip_info: &IpInfoResult, denylist: Option<&[String]>) -> bool {
-    matches_datacenter_name_list(ip_info, denylist)
+pub fn is_name_denylisted(ip_info: &IpInfoResult, filter: &TrafficFilterView, category: TrafficCategory) -> bool {
+    matches_name_list(ip_info, &filter.name_denylist(category))
 }
 
 fn flag(value: Option<bool>) -> bool {
@@ -177,57 +199,146 @@ fn is_isp(ip_info: &IpInfoResult) -> bool {
     ip_info.provider_type == Some(ProviderType::Isp)
 }
 
-/// `isEffectivelyDatacenter`.
-pub fn is_effectively_datacenter(ip_info: &IpInfoResult, filter: &TrafficFilterView) -> bool {
-    if !flag(ip_info.is_datacenter) {
-        return false;
-    }
-    if is_datacenter_denylisted(ip_info, filter.datacenter_name_denylist.as_deref()) {
-        return true;
-    }
-    !is_isp(ip_info) && !is_datacenter_allowlisted(ip_info, filter.datacenter_name_allowlist.as_deref())
+/// A relay egress IP is a CDN node many Apple users share, so its flags describe the node, not
+/// the visitor; nothing about relay makes an IP a Tor exit, so Tor is never exempt.
+fn is_private_relay_exempt(ip_info: &IpInfoResult, category: TrafficCategory) -> bool {
+    category != TrafficCategory::Tor && flag(ip_info.is_datacenter) && is_private_relay(ip_info)
 }
 
-/// The higher of the two abuser scores, absent ones counting as 0.
-pub fn max_abuser_score(ip_info: &IpInfoResult) -> f64 {
+/// `categoryApplies`: the denylist keeps the IP in whatever else holds; otherwise the
+/// category's qualifier must hold and the IP be neither allowlisted nor relay egress.
+pub fn category_applies(ip_info: &IpInfoResult, filter: &TrafficFilterView, category: TrafficCategory, qualifies: bool) -> bool {
+    if is_name_denylisted(ip_info, filter, category) {
+        return true;
+    }
+    if !qualifies || is_private_relay_exempt(ip_info, category) {
+        return false;
+    }
+    !is_name_allowlisted(ip_info, filter, category)
+}
+
+/// `isEffectivelyDatacenter`: the flag only qualifies on a provider that is not an ISP.
+pub fn is_effectively_datacenter(ip_info: &IpInfoResult, filter: &TrafficFilterView) -> bool {
+    flag(ip_info.is_datacenter) && category_applies(ip_info, filter, TrafficCategory::Datacenter, !is_isp(ip_info))
+}
+
+/// `meetsReputationThreshold`: an address without a score never meets one.
+pub fn meets_reputation_threshold(ip_info: &IpInfoResult, threshold: f64) -> bool {
+    ip_info.reputation_score.is_some_and(|score| score.get() >= threshold)
+}
+
+/// The higher of the two abuser scores, absent ones counting as 0; only an exception's
+/// deprecated `minAbuserScore` reads it.
+fn max_abuser_score(ip_info: &IpInfoResult) -> f64 {
     math_max(ip_info.abuser_score.map_or(0.0, JsNumber::get), ip_info.company_abuser_score.map_or(0.0, JsNumber::get))
 }
 
+fn exception_score_applies(exception: &TrafficCategoryException, ip_info: &IpInfoResult) -> bool {
+    if let Some(minimum) = exception.min_reputation_score {
+        return meets_reputation_threshold(ip_info, minimum.get());
+    }
+    if let Some(minimum) = exception.min_abuser_score {
+        return max_abuser_score(ip_info) >= minimum.get();
+    }
+    true
+}
+
+fn is_on_access_network(ip_info: &IpInfoResult, filter: &TrafficFilterView) -> bool {
+    !flag(ip_info.is_vpn) && is_isp(ip_info) && !is_name_denylisted(ip_info, filter, TrafficCategory::Datacenter)
+}
+
+fn exception_applies(exception: &TrafficCategoryException, ip_info: &IpInfoResult, filter: &TrafficFilterView) -> bool {
+    let market: &[String] = filter.market_countries.as_deref().unwrap_or_default();
+    let country: Option<String> = ip_info.country_code.as_deref().map(|code| prosopo_logger::js_trim(code).to_uppercase()).filter(|code| !code.is_empty());
+    if let Some(countries) = &exception.countries {
+        if !country.as_ref().is_some_and(|code| countries.contains(code)) {
+            return false;
+        }
+    }
+    if let Some(in_market) = exception.in_market {
+        let Some(code) = country.as_ref().filter(|_| !market.is_empty()) else {
+            return false;
+        };
+        if market.contains(code) != in_market {
+            return false;
+        }
+    }
+    if exception.mobile.is_some_and(|mobile| flag(ip_info.is_mobile) != mobile) {
+        return false;
+    }
+    if exception.isp.is_some_and(|isp| is_on_access_network(ip_info, filter) != isp) {
+        return false;
+    }
+    exception_score_applies(exception, ip_info)
+}
+
+/// An exception as the policy it puts in the category's place: its conditions dropped.
+fn exception_policy(exception: &TrafficCategoryException) -> TrafficCategoryPolicy {
+    TrafficCategoryPolicy {
+        action: exception.action,
+        captcha_type: exception.captcha_type,
+        pow_difficulty: exception.pow_difficulty,
+        solved_images_count: exception.solved_images_count,
+        puzzle_tolerance: exception.puzzle_tolerance,
+        pad_bytes: exception.pad_bytes,
+        puzzle: exception.puzzle.clone(),
+        audio: exception.audio.clone(),
+        icon_order_tolerance: exception.icon_order_tolerance,
+        icon_order: exception.icon_order.clone(),
+        exceptions: None,
+        name_allowlist: None,
+        name_denylist: None,
+    }
+}
+
+/// `policyForIp`: the harshest exception the IP meets replaces the category's policy, a
+/// `pass` one only when no other applies.
+fn policy_for_ip(policy: &TrafficCategoryPolicy, ip_info: &IpInfoResult, filter: &TrafficFilterView) -> TrafficCategoryPolicy {
+    let applicable: Vec<&TrafficCategoryException> =
+        policy.exceptions.iter().flatten().filter(|exception| exception_applies(exception, ip_info, filter)).collect();
+    let acting: Vec<&TrafficCategoryException> = applicable.iter().copied().filter(|exception| exception.action != TrafficFilterAction::Pass).collect();
+    let chosen: Option<&TrafficCategoryException> = harshest_policy(
+        &acting,
+        |exception| CaptchaPolicySeverityInput {
+            captcha_type: exception.captcha_type.map(CaptchaType::as_str),
+            solved_images_count: exception.solved_images_count.map(JsNumber::get),
+            severity: None,
+            pow_difficulty: exception.pow_difficulty.map(JsNumber::get),
+        },
+        |exception| exception.action == TrafficFilterAction::Block,
+    )
+    .copied()
+    .or_else(|| applicable.iter().copied().find(|exception| exception.action == TrafficFilterAction::Pass));
+    chosen.map_or_else(|| policy.clone(), exception_policy)
+}
+
+/// `evaluateIpInfo`: the first flag, in precedence order, whose category applies owns the IP;
+/// only its policy is consulted, and a `pass` decides nothing.
 fn evaluate(ip_info: Option<&IpInfoResponse>, filter: &TrafficFilterView, dns_extra: bool) -> Vec<TrafficFilterMatch> {
     let Some(IpInfoResponse::Valid(info)) = ip_info else {
         return Vec::new();
     };
-    let only = |category: TrafficCategory| -> Vec<TrafficFilterMatch> {
-        filter.policy(category).map(|policy| TrafficFilterMatch { category, policy: policy.clone() }).into_iter().collect()
+    let flags: [(TrafficCategory, bool, bool); 8] = [
+        (TrafficCategory::Tor, flag(info.is_tor), true),
+        (TrafficCategory::Vpn, flag(info.is_vpn), true),
+        (TrafficCategory::Proxy, flag(info.is_proxy), true),
+        (TrafficCategory::Datacenter, flag(info.is_datacenter), !is_isp(info)),
+        (TrafficCategory::Abuser, info.reputation_score.is_some(), meets_reputation_threshold(info, filter.reputation_threshold())),
+        (TrafficCategory::Crawler, flag(info.is_crawler), !dns_extra),
+        (TrafficCategory::Satellite, flag(info.is_satellite), true),
+        (TrafficCategory::Mobile, flag(info.is_mobile), true),
+    ];
+    let Some((category, _, _)) = flags.into_iter().find(|(category, flagged, qualifies)| *flagged && category_applies(info, filter, *category, *qualifies)) else {
+        return Vec::new();
     };
-    if flag(info.is_tor) {
-        return only(TrafficCategory::Tor);
-    }
-    if flag(info.is_vpn) {
-        return only(TrafficCategory::Vpn);
-    }
-    if flag(info.is_proxy) {
-        return only(TrafficCategory::Proxy);
-    }
-    if is_effectively_datacenter(info, filter) {
-        return only(TrafficCategory::Datacenter);
-    }
-    if flag(info.is_datacenter) && is_private_relay(info) {
+    let Some(policy) = filter.policy(category) else {
+        return Vec::new();
+    };
+    let resolved: TrafficCategoryPolicy = policy_for_ip(policy, info, filter);
+    if resolved.action == TrafficFilterAction::Pass {
         return Vec::new();
     }
-    if flag(info.is_abuser) && max_abuser_score(info) >= filter.abuser_threshold() {
-        return only(TrafficCategory::Abuser);
-    }
-    if flag(info.is_crawler) && !dns_extra {
-        return only(TrafficCategory::Crawler);
-    }
-    if flag(info.is_satellite) {
-        return only(TrafficCategory::Satellite);
-    }
-    if flag(info.is_mobile) {
-        return only(TrafficCategory::Mobile);
-    }
-    Vec::new()
+    vec![TrafficFilterMatch { category, policy: resolved }]
 }
 
 /// `checkTrafficFilter`: the client IP's match, then the DNS path's (unless the path checked

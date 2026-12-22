@@ -26,6 +26,8 @@ use crate::decision_machine::{
 use crate::number::JsNumber;
 use crate::provider_api;
 use crate::settings_types::UserSettings;
+use crate::siteverify::{SiteverifyPolicy, SiteverifyTimeoutAction};
+use crate::webrtc::WebRtcProbeReport;
 use indexmap::IndexMap;
 use prosopo_api_route::schema::Schema;
 use prosopo_api_route::{Validate, ValidationError};
@@ -41,8 +43,10 @@ pub enum ApiErrorMessage {
     Issues(Vec<Value>),
 }
 
-/// `ApiJsonError`: the `error` of an API response body, with its keys in the order
-/// `unwrapError` builds them.
+/// `ApiJsonError` as it was before main's #3554 (every error a fixed code and throw site):
+/// the `error` of an API response body, with its keys in the order `unwrapError` builds them.
+/// The crates that still throw the old errors use it; main's shape (`code`, `errorId`,
+/// `status`, `message`, `data`) is `prosopo_common::coded::PublicError`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ApiJsonError {
     pub code: u16,
@@ -55,6 +59,22 @@ pub struct ApiJsonError {
     /// `key`'s English text, only sent when the widget has no text of its own for `key`.
     #[serde(rename = "messageEn", default, skip_serializing_if = "Option::is_none")]
     pub message_en: Option<String>,
+}
+
+/// `ApiJsonError` as main's `@prosopo/types` defines it since #3554: an error as a client
+/// receives it. `code` is what the widget branches on; `error_id` (`<CODE>:<SITE>`) is what a
+/// user quotes to support. A non-public error carries only `BACKEND_ERROR` and its id.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicApiJsonError {
+    pub code: String,
+    pub error_id: String,
+    pub status: u16,
+    /// English, for public errors only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<Value>,
 }
 
 macro_rules! validated_by {
@@ -85,6 +105,22 @@ pub struct ProviderDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub redis: Vec<RedisActorStatus>,
+    /// When the node last finished sending its records to the central database: `Some(None)`
+    /// for null (it never has), `None` when the node does not say.
+    #[serde(
+        rename = "externalStoreCompletedAt",
+        default,
+        deserialize_with = "nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub external_store_completed_at: Option<Option<String>>,
+    /// The decision machine runtimes the node can run; older nodes run `node` only.
+    #[serde(
+        rename = "decisionMachineRuntimes",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub decision_machine_runtimes: Option<Vec<String>>,
 }
 validated_by!(ProviderDetails, provider_api::provider_details_schema);
 
@@ -316,7 +352,7 @@ validated_by!(
     provider_api::submit_pow_captcha_solution_body
 );
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GetFrictionlessCaptchaChallengeRequestBody {
     pub dapp: String,
@@ -328,6 +364,9 @@ pub struct GetFrictionlessCaptchaChallengeRequestBody {
     pub mode: Option<ModeEnum>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub simd_readings: Option<String>,
+    /// The behavioural readings so far, so the first challenge is sized for the device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behavioral_data: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detector_session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -339,8 +378,23 @@ pub struct GetFrictionlessCaptchaChallengeRequestBody {
     /// The session whose challenge the user asked to replace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh_of: Option<String>,
+    /// The challenge of the puzzle the user just answered wrongly, when this replaces it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_of: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub switch_to_image: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub switch_to_puzzle: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint_proof: Option<String>,
+    /// Which of the page's widgets for this site key is asking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub widget_slot: Option<JsNumber>,
+    /// A site bypass key from the page's cookie. Never stored; only its hash is compared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bypass_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webrtc: Option<WebRtcProbeReport>,
 }
 validated_by!(
     GetFrictionlessCaptchaChallengeRequestBody,
@@ -361,7 +415,12 @@ validated_by!(
 pub struct DetectorBundle {
     pub js: String,
     pub private_key: String,
-    pub inner_config: String,
+    /// Required for sealed bundles; open-format bundles have no inner layer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inner_config: Option<String>,
+    /// `OPEN_DETECTOR_FORMAT` for a detector built outside Prosopo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
     /// The release the bundle was built from; absent on pools predating the stamp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release: Option<String>,
@@ -546,6 +605,56 @@ validated_by!(
     UpdateDecisionMachineBody,
     provider_api::update_decision_machine_body
 );
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateDecisionMachineModuleBody {
+    pub name: String,
+    pub version: String,
+    /// The module, base64.
+    pub wasm: String,
+}
+validated_by!(
+    UpdateDecisionMachineModuleBody,
+    provider_api::update_decision_machine_module_body
+);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoveDecisionMachineModuleBody {
+    pub name: String,
+}
+validated_by!(
+    RemoveDecisionMachineModuleBody,
+    provider_api::remove_decision_machine_module_body
+);
+
+/// `DecisionMachineModuleSummary`; `GetAllDecisionMachineModulesResponse` is an array of it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DecisionMachineModuleSummary {
+    pub name: String,
+    pub version: String,
+    pub sha256: String,
+    pub bytes: JsNumber,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// `UpdateDecisionMachineModuleResponse`: the summary without `createdAt`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateDecisionMachineModuleResponse {
+    pub name: String,
+    pub version: String,
+    pub sha256: String,
+    pub bytes: JsNumber,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoveDecisionMachineModuleResponse {
+    pub success: bool,
+    pub name: String,
+}
 
 /// `GetDecisionMachineBody`, also `RemoveDecisionMachineBody`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -771,6 +880,42 @@ pub struct VerificationResponse {
     /// For log correlation only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    /// Host of the page the captcha was solved on. Only on verified responses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hostname: Option<String>,
+    /// The token came from a reserved test site key, whose verdict is forced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_key: Option<bool>,
+    /// The provider did not answer in time, so the verdict was not the provider's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timed_out: Option<bool>,
+    /// The site's siteverify settings, for siteverify to cache. Never passed on to the site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub siteverify_policy: Option<SiteverifyPolicy>,
+}
+
+/// `timedOutVerificationResponse`: what siteverify answers when the provider gave no verdict
+/// in time.
+pub fn timed_out_verification_response(on_timeout: SiteverifyTimeoutAction) -> VerificationResponse {
+    let approve: bool = on_timeout == SiteverifyTimeoutAction::Approve;
+    VerificationResponse {
+        response: ApiResponse {
+            status: "ok".to_string(),
+            error: None,
+        },
+        verified: approve,
+        score: Some(JsNumber(if approve {
+            provider_api::TIMED_OUT_VERIFY_SCORE
+        } else {
+            provider_api::REJECTED_TIMED_OUT_VERIFY_SCORE
+        })),
+        reason: None,
+        session_id: None,
+        hostname: None,
+        test_key: None,
+        timed_out: Some(true),
+        siteverify_policy: None,
+    }
 }
 
 /// `Hash`: a hex string or the bytes.
@@ -813,10 +958,19 @@ pub struct GetPuzzleCaptchaResponse {
     #[serde(flatten)]
     pub response: ApiResponse,
     pub challenge: String,
-    /// Background with the notch cut into it, as a data URI.
+    /// Background with the notch cut into it, as a data URI. With `piece_mask` the piece is
+    /// drawn on it too, centred on the origin.
     pub background: String,
     /// The draggable piece on transparency, as a data URI.
-    pub piece: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piece: Option<String>,
+    /// The piece's alpha, one byte per pixel, scrambled under a key derived from `puzzleKey`
+    /// and the challenge. Base64.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piece_mask: Option<String>,
+    /// First 8 bytes of the SHA-256 of the unscrambled mask, hex.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piece_mask_check: Option<String>,
     pub piece_size: JsNumber,
     pub origin_x: JsNumber,
     pub origin_y: JsNumber,
@@ -833,6 +987,9 @@ pub struct InteractiveCaptchaSolutionResponse {
     #[serde(flatten)]
     pub response: ApiResponse,
     pub verified: bool,
+    /// On escalation `verified` is false and the user must clear the escalated challenge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub escalation: Option<CaptchaSolutionEscalation>,
 }
 
 /// Carries the clip, never the transcript.
@@ -879,20 +1036,30 @@ pub struct GetFrictionlessCaptchaResponse {
     pub hp: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dns_url: Option<String>,
+    /// The second per-session observation URL, requested as an image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dns_asset_url: Option<String>,
     /// The verified Signature-Agent URL, only with `authenticated`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_alternative_available: Option<bool>,
+    /// The key for unscrambling puzzle pieces, bound to the caller's network. Sent in the
+    /// `PUZZLE_KEY_HEADER` header, not the body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub puzzle_key: Option<String>,
 }
 
+/// `CaptchaSolutionEscalation`: the follow-up challenge a verified solve was escalated to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PowCaptchaSolutionEscalation {
+pub struct CaptchaSolutionEscalation {
     /// image, puzzle or iconOrder.
     pub captcha_type: CaptchaType,
     pub session_id: String,
 }
+
+pub type PowCaptchaSolutionEscalation = CaptchaSolutionEscalation;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PowCaptchaSolutionResponse {
@@ -928,6 +1095,9 @@ pub struct AssignDetectorBundleResponse {
     pub client_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asset_origin: Option<String>,
+    /// Set when this provider runs a stun-probe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stun_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -999,6 +1169,9 @@ pub struct CaptchaSolutionResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub partial_fee: Option<String>,
     pub verified: bool,
+    /// On escalation `verified` is false and the user must clear the escalated challenge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub escalation: Option<CaptchaSolutionEscalation>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1045,4 +1218,7 @@ pub struct CaptchaResponseBody {
     pub request_hash: String,
     pub timestamp: String,
     pub signature: ProviderRequestHashSignature,
+    /// Whether the widget may offer to go back to the puzzle this image replaced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub puzzle_switch_available: Option<bool>,
 }

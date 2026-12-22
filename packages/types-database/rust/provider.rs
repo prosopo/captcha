@@ -16,12 +16,12 @@
 
 use crate::client::USER_SETTINGS;
 use crate::schema::{
-    array, boolean, date, document_array, field, ip_half, mixed, nested, number, string, subdocument,
-    Field, IndexOptions, Kind, Path, Schema,
+    array, boolean, buffer, date, document_array, field, ip_half, mixed, nested, number, string,
+    subdocument, Field, IndexOptions, Kind, Path, Schema,
 };
 use bson::{doc, Bson};
 use prosopo_locale::translation_keys;
-use prosopo_types::captcha_type::CaptchaType;
+use prosopo_types::captcha_type::{CaptchaType, CHALLENGE_CAPTCHA_TYPES};
 use prosopo_types::client::{ModeEnum, ScheduledTaskNames, ScheduledTaskStatus, Tier};
 use prosopo_types::datasets::{CaptchaStatus, InputMethod};
 use prosopo_types::decision_machine::{
@@ -29,12 +29,14 @@ use prosopo_types::decision_machine::{
 };
 use prosopo_types::settings::ContextType;
 use prosopo_types::stored::{CaptchaLabel, IpAddressType};
+use prosopo_types::webrtc::{WebRtcClientStatus, WebRtcOutcome};
 use std::sync::LazyLock;
 
 const ONE_HOUR: i64 = 60 * 60;
 const ONE_DAY: i64 = ONE_HOUR * 24;
 const ONE_WEEK: i64 = ONE_DAY * 7;
 const ONE_MONTH: i64 = ONE_WEEK * 4;
+pub(crate) const ONE_YEAR: i64 = ONE_DAY * 365;
 
 fn captcha_statuses() -> Vec<&'static str> {
     CaptchaStatus::ALL.iter().map(|status| status.as_str()).collect()
@@ -77,6 +79,36 @@ static BEHAVIORAL_DATA_PACKED: LazyLock<Schema> = LazyLock::new(|| {
         field("d", string().required()),
     ])
 });
+
+static FINGERPRINT_DISCLOSED: LazyLock<Schema> = LazyLock::new(|| {
+    Schema::new(vec![
+        field("timezone", string()),
+        field("languages", string()),
+        field("architecture", number()),
+        field("cookiesEnabled", boolean()),
+        field("sessionStorage", boolean()),
+        field("localStorage", boolean()),
+    ])
+    .without_id()
+});
+
+/// `FingerprintSummaryRecordSchema`: declared on every record that carries one, as mongoose
+/// drops an undeclared path.
+static FINGERPRINT_SUMMARY: LazyLock<Schema> = LazyLock::new(|| {
+    Schema::new(vec![
+        field("root", string().required()),
+        field("groupHash", string().required()),
+        field("bucketId", string()),
+        field("colorDepth", number()),
+        field("hardwareConcurrency", number()),
+        field("disclosed", subdocument(&FINGERPRINT_DISCLOSED)),
+    ])
+    .without_id()
+});
+
+fn fingerprint_summary() -> Field {
+    field("fingerprintSummary", subdocument(&FINGERPRINT_SUMMARY))
+}
 
 fn result_fields() -> Field {
     nested(
@@ -206,7 +238,9 @@ pub(crate) fn pow_fields() -> Vec<Field> {
     fields.push(field("userSubmitted", boolean().required()));
     fields.push(field("serverChecked", boolean().required()));
     fields.extend(stored_tail());
+    fields.push(field("input", mixed()));
     fields.push(field("providerSignature", string().required()));
+    fields.push(fingerprint_summary());
     fields.extend(label_fields());
     fields
 }
@@ -235,12 +269,14 @@ pub static POW_CAPTCHA_RECORD: LazyLock<Schema> = LazyLock::new(|| {
 
 /// `interactiveCaptchaRecordFields`.
 fn interactive_fields() -> Vec<Field> {
-    let mut fields: Vec<Field> = challenge_head();
+    let mut fields: Vec<Field> = vec![fingerprint_summary()];
+    fields.extend(challenge_head());
     fields.extend(identity_fields());
     fields.push(field("userSignature", string()));
     fields.push(field("userSubmitted", boolean().required()));
     fields.push(field("serverChecked", boolean().required()));
     fields.extend(stored_tail());
+    fields.push(field("input", mixed()));
     fields.push(field("providerSignature", string().required()));
     fields
 }
@@ -274,10 +310,12 @@ static PUZZLE_RENDER: LazyLock<Schema> = LazyLock::new(|| {
                 field("decoyBodyBrightness", number().required()),
                 field("holeDarken", number().required()),
                 field("decoyHoleDarken", number().required()),
+                field("lookalikeDecoys", number()),
             ],
         ),
         field("backgroundSeed", string().required()),
         field("renderSeed", string().required()),
+        field("renderer", number()),
     ])
     .without_id()
 });
@@ -290,6 +328,10 @@ pub(crate) fn puzzle_fields() -> Vec<Field> {
         field("originX", number().required()),
         field("originY", number().required()),
         field("tolerance", number().required()),
+        field("finalX", number()),
+        field("finalY", number()),
+        field("distanceFromTarget", number()),
+        field("retried", boolean()),
         field("render", subdocument(&PUZZLE_RENDER)),
         field("puzzleEvents", document_array(&POINTER_EVENT)),
     ]);
@@ -317,9 +359,34 @@ pub(crate) fn icon_order_fields() -> Vec<Field> {
         field("targets", document_array(&ICON_TARGET).required()),
         field("clicks", document_array(&ICON_CLICK)),
         field("iconOrderEvents", document_array(&POINTER_EVENT)),
+        field("render", subdocument(&ICON_ORDER_RENDER)),
     ]);
     fields
 }
+
+/// `IconOrderRenderRecord`: what the portal needs to redraw a served challenge. `seed`
+/// regenerates the answer, so it is never served.
+static ICON_ORDER_RENDER: LazyLock<Schema> = LazyLock::new(|| {
+    Schema::new(vec![
+        nested(
+            "geometry",
+            vec![
+                field("width", number().required()),
+                field("height", number().required()),
+                field("iconSize", number().required()),
+            ],
+        ),
+        nested(
+            "settings",
+            ["targetCount", "decoyCount", "strokeWidth", "iconOpacity", "haloOpacity", "backgroundClutter"]
+                .into_iter()
+                .map(|name| field(name, number().required()))
+                .collect(),
+        ),
+        field("seed", string().required()),
+    ])
+    .without_id()
+});
 
 static AUDIO_EVENT: LazyLock<Schema> = LazyLock::new(|| {
     Schema::new(vec![field("kind", string().required()), field("t", number().required())]).without_id()
@@ -369,6 +436,7 @@ pub static AUDIO_CAPTCHA_RECORD: LazyLock<Schema> = LazyLock::new(|| index_inter
 
 pub(crate) fn user_commitment_fields() -> Vec<Field> {
     let mut fields: Vec<Field> = vec![
+        fingerprint_summary(),
         field("userAccount", string().required()),
         field("dappAccount", string().required()),
         field("providerAccount", string().required()),
@@ -406,6 +474,7 @@ pub(crate) fn user_commitment_fields() -> Vec<Field> {
         field("threshold", number().required()),
         field("deviceCapability", string()),
         field("behavioralDataPacked", subdocument(&BEHAVIORAL_DATA_PACKED)),
+        field("input", mixed()),
     ]);
     fields.extend(label_fields());
     fields
@@ -504,6 +573,58 @@ pub static SCHEDULED_TASK_RECORD: LazyLock<Schema> = LazyLock::new(|| {
     .index(&[("_id", 1), ("status", 1)], IndexOptions::default())
 });
 
+/// `ScheduledTaskLeaseRecordSchema`: the node-wide lease on a scheduled task, keyed by the task.
+pub static SCHEDULED_TASK_LEASE_RECORD: LazyLock<Schema> = LazyLock::new(|| {
+    Schema::new(vec![
+        field(
+            "_id",
+            string().one_of(ScheduledTaskNames::ALL.iter().map(|name| name.as_str())).required(),
+        ),
+        field("holder", string().required()),
+        field("expiresAt", date().required()),
+    ])
+    .without_id()
+    .without_version_key()
+});
+
+static WEBRTC_LEAK: LazyLock<Schema> = LazyLock::new(|| {
+    Schema::new(vec![
+        field("ip", string()),
+        field("asnNumber", number()),
+        field("asnOrganization", string()),
+        field("countryCode", string()),
+        field("isProxy", boolean()),
+        field("isVPN", boolean()),
+        field("isDatacenter", boolean()),
+    ])
+    .without_id()
+});
+
+/// `WebRtcSignalRecordSchema`.
+static WEBRTC_SIGNAL: LazyLock<Schema> = LazyLock::new(|| {
+    Schema::new(vec![
+        field(
+            "outcome",
+            string().one_of(WebRtcOutcome::ALL.iter().map(|outcome| outcome.as_str())).required(),
+        ),
+        field(
+            "clientStatus",
+            string().one_of(WebRtcClientStatus::ALL.iter().map(|status| status.as_str())).required(),
+        ),
+        field("gatherMs", number().required()),
+        field("srflxCount", number().required()),
+        field("hostMdnsCount", number().required()),
+        field("hostRawCount", number().required()),
+        field("requestIpSeen", boolean()),
+        field("leaked", subdocument(&WEBRTC_LEAK)),
+    ])
+    .without_id()
+});
+
+static SOLVE_DEVICE: LazyLock<Schema> = LazyLock::new(|| {
+    Schema::new(vec![field("deviceCapability", string()), field("touchEventCount", number())]).without_id()
+});
+
 static SESSION_RESULT: LazyLock<Schema> = LazyLock::new(|| {
     Schema::new(vec![
         field("status", string().one_of(captcha_statuses()).required()),
@@ -518,15 +639,22 @@ static DNS_EVENT: LazyLock<Schema> = LazyLock::new(|| {
         field("resolverIp", string()),
         field("peerIp", string()),
         field("pathValid", boolean()),
+        field("assetSeen", boolean()),
         field("receivedAt", date().required()),
     ])
     .without_id()
 });
 
 /// `SessionRecordSchema`.
-pub static SESSION_RECORD: LazyLock<Schema> = LazyLock::new(|| {
+pub static SESSION_RECORD: LazyLock<Schema> = LazyLock::new(|| session_schema(true));
+
+/// `SessionRecordSchema`'s fields and indexes; `StoredSessionRecordSchema` is the same without
+/// the `token` index.
+pub(crate) fn session_schema(token_index: bool) -> Schema {
     let numbers = |names: &[&'static str]| -> Vec<Field> { names.iter().map(|name| field(name, number())).collect() };
     let mut fields: Vec<Field> = vec![
+        fingerprint_summary(),
+        field("webrtc", subdocument(&WEBRTC_SIGNAL)),
         field("sessionId", string().required()),
         field("createdAt", date().required()),
         field("token", string().required()),
@@ -544,6 +672,7 @@ pub static SESSION_RECORD: LazyLock<Schema> = LazyLock::new(|| {
                 field("triggeredDetectors", array(Kind::Number)),
                 field("shadowDomPenalty", boolean()),
                 field("dnsAsymmetry", number()),
+                field("ipDetectorRisk", number()),
             ],
         ),
         nested("ipAddress", composite_ip_fields()),
@@ -554,6 +683,7 @@ pub static SESSION_RECORD: LazyLock<Schema> = LazyLock::new(|| {
         field("mode", string().one_of(ModeEnum::ALL.iter().map(|mode| mode.as_str()))),
         field("solvedImagesCount", number()),
         field("powDifficulty", number()),
+        field("challengeParams", mixed()),
         field("puzzleTolerance", number()),
         field("puzzle", mixed()),
         field("iconOrderTolerance", number()),
@@ -568,7 +698,10 @@ pub static SESSION_RECORD: LazyLock<Schema> = LazyLock::new(|| {
         field("iFrame", boolean().required().default_value(|| Bson::Boolean(false))),
         field("isEscalation", boolean()),
         field("originSessionId", string()),
+        field("escalationDepth", number()),
+        field("solveDevice", subdocument(&SOLVE_DEVICE)),
         field("refreshOf", string()),
+        field("retryOf", string()),
         field("refreshCount", number()),
         field("refreshedAfterMs", number()),
         field("decryptedHeadHash", string().default_value(|| Bson::String(String::new()))),
@@ -583,6 +716,7 @@ pub static SESSION_RECORD: LazyLock<Schema> = LazyLock::new(|| {
         field("ruleType", array(Kind::String)),
         field("ruleDescription", string()),
         field("matchedRule", mixed()),
+        field("shadowRules", array(Kind::String).default_undefined()),
         field("ipInfo", mixed()),
         field("headers", mixed()),
         field("result", subdocument(&SESSION_RESULT)),
@@ -593,6 +727,7 @@ pub static SESSION_RECORD: LazyLock<Schema> = LazyLock::new(|| {
         field("simdReadings", mixed()),
         field("simdReadingsStage", string()),
         field("d", mixed()),
+        field("dSubmit", mixed()),
     ];
     fields.extend(numbers(&[
         "tcpToChelloUs",
@@ -622,17 +757,22 @@ pub static SESSION_RECORD: LazyLock<Schema> = LazyLock::new(|| {
         "tcpOptsOrder",
     ]));
     fields.push(field("tcpProbe", mixed()));
-    fields.extend(numbers(&["tlsHandshakeRttUs"]));
+    fields.push(field("tlsHandshakeRttUs", number()));
     fields.push(field("dnsEvent", subdocument(&DNS_EVENT)));
     fields.push(field("clientMetaData", subdocument(&CLIENT_META_DATA)));
-    Schema::new(fields)
+    let schema: Schema = Schema::new(fields)
         .index(&[("createdAt", 1)], IndexOptions::default())
         .index(&[("deleted", 1)], IndexOptions::default())
         .index(&[("blocked", 1)], IndexOptions::default())
         .index(&[("sessionId", 1)], IndexOptions::unique())
         .index(&[("userSitekeyIpHash", 1)], IndexOptions::default())
-        .index(&[("siteKey", 1), ("d.em", 1), ("createdAt", -1)], IndexOptions::sparse())
-        .index(&[("token", 1)], IndexOptions::default())
+        .index(&[("siteKey", 1), ("d.em", 1), ("createdAt", -1)], IndexOptions::sparse());
+    let schema: Schema = if token_index {
+        schema.index(&[("token", 1)], IndexOptions::default())
+    } else {
+        schema
+    };
+    schema
         .index(&[("siteKey", 1)], IndexOptions::background_sparse())
         .index(&[("siteKey", 1), ("ipInfo.ip", 1)], IndexOptions::background())
         .index(&[("siteKey", 1), ("blocked", 1), ("createdAt", 1)], IndexOptions::background_sparse())
@@ -646,17 +786,10 @@ pub static SESSION_RECORD: LazyLock<Schema> = LazyLock::new(|| {
         .index(&[("createdAt", 1), ("deleted", 1)], IndexOptions::default())
         .index(&[("result.status", 1)], IndexOptions::background_sparse())
         .index(&[("pendingStage", 1), ("_id", 1)], pending_stage_partial())
-});
+}
 
 /// `DecisionMachineArtifactRecordSchema`.
 pub static DECISION_MACHINE_ARTIFACT_RECORD: LazyLock<Schema> = LazyLock::new(|| {
-    let artifact_types: [CaptchaType; 5] = [
-        CaptchaType::Pow,
-        CaptchaType::Image,
-        CaptchaType::Puzzle,
-        CaptchaType::IconOrder,
-        CaptchaType::Audio,
-    ];
     Schema::new(vec![
         field(
             "scope",
@@ -675,12 +808,25 @@ pub static DECISION_MACHINE_ARTIFACT_RECORD: LazyLock<Schema> = LazyLock::new(||
         field("source", string().required()),
         field("name", string()),
         field("version", string()),
-        field("captchaType", string().one_of(artifact_types.iter().map(|kind| kind.as_str()))),
+        field("captchaType", string().one_of(CHALLENGE_CAPTCHA_TYPES.iter().map(|kind| kind.as_str()))),
         field("createdAt", date().required()),
         field("updatedAt", date().required()),
     ])
     .index(&[("scope", 1), ("dappAccount", 1), ("kind", 1)], IndexOptions::unique())
     .index(&[("updatedAt", -1)], IndexOptions::default())
+});
+
+/// `DecisionMachineModuleRecordSchema`: one WebAssembly module per name.
+pub static DECISION_MACHINE_MODULE_RECORD: LazyLock<Schema> = LazyLock::new(|| {
+    Schema::new(vec![
+        field("name", string().required()),
+        field("version", string().required()),
+        field("sha256", string().required()),
+        field("wasm", buffer().required()),
+        field("createdAt", date().required()),
+        field("updatedAt", date().required()),
+    ])
+    .index(&[("name", 1)], IndexOptions::unique())
 });
 
 /// `ClientContextEntropyRecordSchema`.
@@ -708,12 +854,19 @@ pub static CLIENT_CONTEXT_ENTROPY_RECORD: LazyLock<Schema> = LazyLock::new(|| {
     .index(&[("account", 1), ("contextType", 1)], IndexOptions::unique())
 });
 
-fn domain_schema() -> Schema {
-    Schema::new(vec![field("domain", string().required().unique())])
-}
-
-/// `SpamEmailDomainRecordSchema`.
-pub static SPAM_EMAIL_DOMAIN_RECORD: LazyLock<Schema> = LazyLock::new(domain_schema);
+/// `SpamEmailDomainRecordSchema`: a listed domain, the blocklists that carried it on the last
+/// sync, when it dropped off them, and the hand-added block or allow entries the sync leaves.
+pub static SPAM_EMAIL_DOMAIN_RECORD: LazyLock<Schema> = LazyLock::new(|| {
+    Schema::new(vec![
+        field("domain", string().required().unique()),
+        field("sources", array(Kind::String).default_undefined()),
+        field("firstSeenAt", date()),
+        field("missingSince", date()),
+        field("manual", boolean()),
+        field("allow", boolean()),
+    ])
+});
 
 /// `BannedDomainRecordSchema`.
-pub static BANNED_DOMAIN_RECORD: LazyLock<Schema> = LazyLock::new(domain_schema);
+pub static BANNED_DOMAIN_RECORD: LazyLock<Schema> =
+    LazyLock::new(|| Schema::new(vec![field("domain", string().required().unique())]));

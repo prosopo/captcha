@@ -24,9 +24,9 @@ mod non_routable;
 mod service;
 
 pub use ipapi::{
-    parse_abuser_score, parse_detector_risk, parse_reputation_score, Fetch, FetchError,
-    FetchFuture, FetchRequest, FetchResponse, IpapiBackend, IpapiBackendConfig, ReputationScore,
-    ReqwestFetch, DEFAULT_TIMEOUT_MS,
+    parse_abuser_score, parse_account_sighting, parse_detector_risk, parse_reputation_score,
+    parse_shared_reason, Fetch, FetchError, FetchFuture, FetchRequest, FetchResponse, IpapiBackend,
+    IpapiBackendConfig, ReputationScore, ReqwestFetch, DEFAULT_TIMEOUT_MS,
 };
 pub use lookup_cache::{LookupCache, LookupCacheConfig, DEFAULT_LOOKUP_CACHE};
 pub use maxmind::{
@@ -38,7 +38,7 @@ pub use net::is_ip;
 pub use non_routable::is_non_routable;
 pub use service::{
     BackendError, IpInfoBackends, IpInfoService, IpInfoServiceConfig, LocalBackend, LookupFuture,
-    RemoteBackend,
+    RemoteBackend, SightingFuture,
 };
 
 #[cfg(test)]

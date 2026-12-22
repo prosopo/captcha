@@ -17,10 +17,13 @@
 //! output, which is what the client record stores.
 
 use crate::captcha_type::CaptchaType;
+use crate::client::ModeEnum;
 use crate::number::JsNumber;
 use crate::settings::{EncodingType, IPValidationAction, TrafficFilterAction};
+use crate::siteverify::SiteverifySettings;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,6 +95,8 @@ pub struct PuzzleSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hole_darken: Option<JsNumber>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lookalike_decoys: Option<JsNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub piece_scale: Option<PuzzlePieceScale>,
 }
 
@@ -162,9 +167,10 @@ pub struct IPValidationRules {
     /// Deprecated: no longer read for decisions; see `reputation_score_threshold`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub abuse_score_threshold: Option<JsNumber>,
-    /// Defaulted by the schema; a record written before it existed has none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reputation_score_threshold: Option<JsNumber>,
+    /// The schema defaults it; a record written before it existed has none, which the TS's
+    /// `?? ipValidationReputationScoreThresholdDefault` reads as the default.
+    #[serde(default = "default_reputation_score_threshold")]
+    pub reputation_score_threshold: JsNumber,
     pub require_all_conditions: bool,
     /// Keyed by country code, in JS key order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -193,6 +199,45 @@ pub struct SpamFilterRules {
     pub email_rules: Option<EmailSpamRules>,
 }
 
+/// `ITrafficCategoryException`: replaces the category's action for IPs meeting every
+/// condition set on it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrafficCategoryException {
+    pub action: TrafficFilterAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub captcha_type: Option<CaptchaType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pow_difficulty: Option<JsNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub solved_images_count: Option<JsNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub puzzle_tolerance: Option<JsNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pad_bytes: Option<JsNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub puzzle: Option<PuzzleSettings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<AudioSettings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_order_tolerance: Option<JsNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_order: Option<IconOrderSettings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub countries: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_market: Option<bool>,
+    /// Deprecated: only read when an exception carries it without `min_reputation_score`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_abuser_score: Option<JsNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_reputation_score: Option<JsNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mobile: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isp: Option<bool>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrafficCategoryPolicy {
@@ -215,6 +260,12 @@ pub struct TrafficCategoryPolicy {
     pub icon_order_tolerance: Option<JsNumber>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_order: Option<IconOrderSettings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exceptions: Option<Vec<TrafficCategoryException>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_allowlist: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_denylist: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -228,9 +279,13 @@ pub struct TrafficFilter {
     pub tor: Option<TrafficCategoryPolicy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub abuser: Option<TrafficCategoryPolicy>,
-    pub abuser_score_threshold: JsNumber,
+    /// Deprecated: no longer read for decisions; see `reputation_score_threshold`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abuser_score_threshold: Option<JsNumber>,
+    pub reputation_score_threshold: JsNumber,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub datacenter: Option<TrafficCategoryPolicy>,
+    /// Superseded by `datacenter.name_allowlist`; still read and merged in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub datacenter_name_allowlist: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -242,6 +297,9 @@ pub struct TrafficFilter {
     pub satellite: Option<TrafficCategoryPolicy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crawler: Option<TrafficCategoryPolicy>,
+    /// The account's market, copied in by the portal when it pushes the site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub market_countries: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -253,6 +311,66 @@ pub struct HoneypotSettings {
     pub encoding_type: EncodingType,
 }
 
+/// `ICaptchaTypeTimeouts`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptchaTypeTimeouts {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub solution_timeout: Option<JsNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified_timeout: Option<JsNumber>,
+}
+
+/// `ICaptchaTimeouts`: per-type overrides of the site-wide windows.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptchaTimeouts {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pow: Option<CaptchaTypeTimeouts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<CaptchaTypeTimeouts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub puzzle: Option<CaptchaTypeTimeouts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_order: Option<CaptchaTypeTimeouts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<CaptchaTypeTimeouts>,
+}
+
+/// `ProcaptchaPalette` as `SiteAppearanceSchema` checks it: hex colours.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Palette {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_secondary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// `ISiteAppearance`: the widget look a site owner saves in the portal.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteAppearance {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub palette: Option<Palette>,
+}
+
 /// `IUserSettings`: a site's settings as `ClientSettingsSchema` outputs them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -261,18 +379,25 @@ pub struct UserSettings {
     pub domains: Vec<String>,
     pub verified_timeout: JsNumber,
     pub solution_timeout: JsNumber,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub captcha_timeouts: Option<CaptchaTimeouts>,
     pub frictionless_threshold: FrictionlessThreshold,
     pub frictionless_types: FrictionlessTypes,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub captcha_type_feature_flags: Option<CaptchaTypeFeatureFlags>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub widget_feature_flags: Option<WidgetFeatureFlags>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<SiteAppearance>,
     pub pow_difficulty: JsNumber,
     pub image_threshold: JsNumber,
     pub image_max_rounds: JsNumber,
     pub image_min_rounds: JsNumber,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_ban_score_threshold: Option<JsNumber>,
+    /// Read as `IP_DETECTOR_RISK_WEIGHT_DEFAULT` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ip_detector_risk_weight: Option<JsNumber>,
     pub puzzle_tolerance: JsNumber,
     pub puzzle_max_difficulty: JsNumber,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -293,8 +418,18 @@ pub struct UserSettings {
     pub spam_filter: Option<SpamFilterRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub traffic_filter: Option<TrafficFilter>,
+    /// Per-rule actions and parameters, keyed by rule, in the order they were given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detection_rule_actions: Option<Map<String, Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub store_metadata: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redacted_url_parameters: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub siteverify: Option<SiteverifySettings>,
+    /// Prosopo-only: every submit and verify for the key reports a pass.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub always_pass: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub honeypot: Option<HoneypotSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -302,5 +437,17 @@ pub struct UserSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asset_origin: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ModeEnum>,
+    /// Learned about the site by the job runner, for its decision machines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site_profile: Option<Map<String, Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_url: Option<String>,
+    /// The image dataset this site key is served; empty selects the provider default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dataset_id: Option<String>,
+}
+
+fn default_reputation_score_threshold() -> JsNumber {
+    JsNumber(crate::settings::IP_VALIDATION_REPUTATION_SCORE_THRESHOLD_DEFAULT)
 }

@@ -1151,19 +1151,40 @@ mod datasets_captcha {
     }
 
     #[test]
-    fn does_not_check_that_the_timestamp_is_numeric() {
+    fn rejects_a_non_integer_timestamp() {
+        for timestamp in ["notanumber", "12abc", "-1", "1.5", ""] {
+            assert!(
+                !accepts(
+                    &pow_challenge_id_schema(),
+                    challenge(&[timestamp, "u", "d", "0"])
+                ),
+                "{timestamp}"
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_empty_segments_after_the_timestamp() {
         assert!(accepts(
             &pow_challenge_id_schema(),
-            challenge(&["notanumber", "u", "d", "0"])
+            challenge(&["1", "", "", ""])
         ));
     }
 
     #[test]
-    fn accepts_empty_segments() {
-        assert!(accepts(
-            &pow_challenge_id_schema(),
-            challenge(&["", "", "", ""])
-        ));
+    fn reports_a_validation_issue_rather_than_throwing_for_a_non_string() {
+        for value in [
+            Some(json!(5)),
+            Some(json!(null)),
+            None,
+            Some(json!({})),
+            Some(json!(["1", "u", "d", "0"])),
+        ] {
+            let issues = pow_challenge_id_schema()
+                .safe_parse(value.as_ref())
+                .expect_err("rejected");
+            assert_eq!(issues[0]["code"], "custom", "{value:?}");
+        }
     }
 
     #[test]
@@ -1398,5 +1419,531 @@ mod datasets_captcha {
             serde_json::from_value(body.clone()).expect("parses");
         assert_eq!(parsed.captchas[0].target_key.as_deref(), Some("owl"));
         assert_eq!(serde_json::to_value(&parsed).expect("serialises"), body);
+    }
+}
+
+/// Port of src/client/captchaType/captchaType.test.ts.
+mod captcha_type_sets {
+    use crate::captcha_type::{
+        challenge_captcha_type_schema, CHALLENGE_CAPTCHA_TYPES, CONCRETE_CAPTCHA_TYPES,
+        INTERACTIVE_CAPTCHA_TYPES,
+    };
+    use crate::decision_machine::decision_machine_captcha_type_schema;
+    use crate::CaptchaType;
+    use serde_json::json;
+    use std::collections::HashSet;
+
+    #[test]
+    fn covers_every_enum_member_except_frictionless_and_authenticated() {
+        let expected: HashSet<CaptchaType> = CaptchaType::ALL
+            .into_iter()
+            .filter(|t| !matches!(t, CaptchaType::Frictionless | CaptchaType::Authenticated))
+            .collect();
+        assert_eq!(HashSet::from(CHALLENGE_CAPTCHA_TYPES), expected);
+    }
+
+    #[test]
+    fn rejects_frictionless_and_authenticated() {
+        for captcha_type in [CaptchaType::Frictionless, CaptchaType::Authenticated] {
+            assert!(!captcha_type.is_challenge());
+            assert!(!captcha_type.is_concrete());
+            assert!(!captcha_type.is_interactive());
+        }
+    }
+
+    #[test]
+    fn keeps_decision_machine_captcha_type_schema_as_an_alias() {
+        for value in CaptchaType::ALL.map(CaptchaType::as_str) {
+            assert_eq!(
+                decision_machine_captcha_type_schema().safe_parse(Some(&json!(value))),
+                challenge_captcha_type_schema().safe_parse(Some(&json!(value)))
+            );
+        }
+    }
+
+    #[test]
+    fn concrete_is_every_challenge_except_audio() {
+        let expected: HashSet<CaptchaType> = CHALLENGE_CAPTCHA_TYPES
+            .into_iter()
+            .filter(|t| *t != CaptchaType::Audio)
+            .collect();
+        assert_eq!(HashSet::from(CONCRETE_CAPTCHA_TYPES), expected);
+        assert!(!CaptchaType::Audio.is_concrete());
+    }
+
+    #[test]
+    fn interactive_is_every_concrete_type_except_pow() {
+        let expected: HashSet<CaptchaType> = CONCRETE_CAPTCHA_TYPES
+            .into_iter()
+            .filter(|t| *t != CaptchaType::Pow)
+            .collect();
+        assert_eq!(HashSet::from(INTERACTIVE_CAPTCHA_TYPES), expected);
+        assert!(!CaptchaType::Pow.is_interactive());
+    }
+
+    #[test]
+    fn accepts_each_interactive_member() {
+        for captcha_type in INTERACTIVE_CAPTCHA_TYPES {
+            assert!(captcha_type.is_interactive());
+            assert!(captcha_type.is_concrete());
+            assert!(captcha_type.is_challenge());
+        }
+    }
+}
+
+/// Port of src/provider/api.test.ts's main additions.
+mod provider_api_main_cases {
+    use crate::api_params::ApiParams;
+    use crate::decision_machine::{DecisionMachineRuntime, DecisionMachineScope};
+    use crate::provider_api::{
+        provider_details_schema, replace_detector_pool_body, update_decision_machine_body,
+    };
+    use crate::sanitise::InputLimits;
+    use serde_json::{json, Value};
+
+    #[test]
+    fn rejects_an_empty_bundle_set_which_would_wipe_the_pool() {
+        assert!(replace_detector_pool_body()
+            .safe_parse(Some(&json!({ "bundles": {} })))
+            .is_err());
+    }
+
+    #[test]
+    fn accepts_a_pool_with_at_least_one_bundle() {
+        assert!(replace_detector_pool_body()
+            .safe_parse(Some(&json!({
+                "bundles": { "bundle-0": { "js": "export {}", "privateKey": "0xkey" } }
+            })))
+            .is_ok());
+    }
+
+    fn body(runtime: DecisionMachineRuntime, source: &str) -> Value {
+        json!({
+            ApiParams::DECISION_MACHINE_SCOPE: DecisionMachineScope::Global.as_str(),
+            ApiParams::DECISION_MACHINE_RUNTIME: runtime.as_str(),
+            ApiParams::DECISION_MACHINE_SOURCE: source,
+        })
+    }
+
+    fn accepts(runtime: DecisionMachineRuntime, source: &str) -> bool {
+        update_decision_machine_body()
+            .safe_parse(Some(&body(runtime, source)))
+            .is_ok()
+    }
+
+    #[test]
+    fn holds_javascript_source_to_the_decision_machine_source_limit() {
+        let at_limit: String = "x".repeat(InputLimits::DECISION_MACHINE_SOURCE);
+        assert!(accepts(DecisionMachineRuntime::Node, &at_limit));
+        assert!(!accepts(DecisionMachineRuntime::Node, &format!("{at_limit}x")));
+    }
+
+    #[test]
+    fn allows_a_wasm_module_up_to_the_module_limit_base64_only() {
+        let large: String = "A".repeat(InputLimits::WASM_MODULE);
+        assert!(accepts(DecisionMachineRuntime::Wasm, &large));
+        assert!(!accepts(DecisionMachineRuntime::Wasm, &format!("{large}A")));
+        assert!(!accepts(DecisionMachineRuntime::Wasm, ""));
+        assert!(!accepts(DecisionMachineRuntime::Wasm, "module.exports = 1"));
+    }
+
+    #[test]
+    fn reports_the_source_field_as_the_problem() {
+        let issues = update_decision_machine_body()
+            .safe_parse(Some(&body(DecisionMachineRuntime::Wasm, "not base64!")))
+            .expect_err("rejected");
+        assert_eq!(issues[0]["path"], json!([ApiParams::DECISION_MACHINE_SOURCE]));
+    }
+
+    #[test]
+    fn provider_details_keep_a_runtime_this_version_does_not_know() {
+        let parsed: Value = provider_details_schema()
+            .safe_parse(Some(&json!({
+                "version": "1.0.0",
+                "message": "Provider online",
+                "redis": [],
+                "decisionMachineRuntimes": ["node", "wasm", "future"],
+            })))
+            .expect("valid")
+            .expect("defined");
+        assert_eq!(parsed["decisionMachineRuntimes"], json!(["node", "wasm", "future"]));
+    }
+}
+
+/// Port of the behavioural data cap in src/provider/requestArrayLimits.test.ts.
+mod behavioural_data_cap {
+    use crate::provider_api::{
+        captcha_solution_body, submit_audio_captcha_solution_body,
+        submit_icon_order_captcha_solution_body, submit_pow_captcha_solution_body,
+        submit_puzzle_captcha_solution_body,
+    };
+    use crate::sanitise::InputLimits;
+    use prosopo_api_route::schema::Schema;
+    use serde_json::{json, Value};
+
+    const USER: &str = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
+    const DAPP: &str = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
+
+    fn bodies() -> Vec<(&'static str, Schema, Value)> {
+        let challenge: String = format!("1700000000000___{USER}___{DAPP}___1");
+        let signature: Value =
+            json!({ "user": { "timestamp": "0x01" }, "provider": { "challenge": "0x02" } });
+        vec![
+            (
+                "image",
+                captcha_solution_body(),
+                json!({
+                    "user": USER, "dapp": DAPP,
+                    "captchas": [{ "captchaId": "0x01", "captchaContentId": "0x02", "solution": ["0x05"], "salt": "0x03" }],
+                    "requestHash": "0x04", "timestamp": "1700000000000",
+                    "signature": { "user": { "timestamp": "0x01" }, "provider": { "requestHash": "0x02" } },
+                }),
+            ),
+            (
+                "pow",
+                submit_pow_captcha_solution_body(),
+                json!({ "challenge": challenge, "difficulty": 4, "signature": signature, "user": USER, "dapp": DAPP, "nonce": 1 }),
+            ),
+            (
+                "puzzle",
+                submit_puzzle_captcha_solution_body(),
+                json!({ "challenge": challenge, "finalX": 1, "finalY": 1, "puzzleEvents": [], "signature": signature, "user": USER, "dapp": DAPP }),
+            ),
+            (
+                "icon-order",
+                submit_icon_order_captcha_solution_body(),
+                json!({ "challenge": challenge, "clicks": [], "iconOrderEvents": [], "signature": signature, "user": USER, "dapp": DAPP }),
+            ),
+            (
+                "audio",
+                submit_audio_captcha_solution_body(),
+                json!({ "challenge": challenge, "answer": "12345", "audioEvents": [], "signature": signature, "user": USER, "dapp": DAPP }),
+            ),
+        ]
+    }
+
+    #[test]
+    fn accepts_a_full_behavioural_buffer() {
+        for (name, schema, mut body) in bodies() {
+            body["behavioralData"] = json!("x".repeat(340_000));
+            assert!(schema.safe_parse(Some(&body)).is_ok(), "{name}");
+        }
+    }
+
+    #[test]
+    fn rejects_behavioural_data_over_the_cap() {
+        for (name, schema, mut body) in bodies() {
+            body["behavioralData"] = json!("x".repeat(InputLimits::BEHAVIOURAL_DATA + 1));
+            let issues = schema.safe_parse(Some(&body)).expect_err(name);
+            assert_eq!(issues[0]["path"], json!(["behavioralData"]), "{name}");
+        }
+    }
+}
+
+/// Port of src/client/siteverify.test.ts.
+mod siteverify_cases {
+    use crate::api_types::timed_out_verification_response;
+    use crate::provider_api::TIMED_OUT_VERIFY_SCORE;
+    use crate::settings::client_settings_schema;
+    use crate::siteverify::*;
+    use crate::JsNumber;
+    use serde_json::{json, Value};
+
+    fn reject() -> SiteverifyPolicy {
+        SiteverifyPolicy {
+            on_timeout: SiteverifyTimeoutAction::Reject,
+            budget_ms: JsNumber(3_000.0),
+        }
+    }
+
+    fn reject_json() -> Value {
+        json!({ "onTimeout": "reject", "budgetMs": 3000 })
+    }
+
+    #[test]
+    fn defaults_to_approving_after_5_seconds() {
+        assert_eq!(
+            SITEVERIFY_POLICY_DEFAULT,
+            SiteverifyPolicy {
+                on_timeout: SiteverifyTimeoutAction::Approve,
+                budget_ms: JsNumber(5_000.0)
+            }
+        );
+        assert_eq!(resolve_siteverify_policy(None), SITEVERIFY_POLICY_DEFAULT);
+        assert_eq!(
+            resolve_siteverify_policy(Some(&SiteverifySettings {
+                on_timeout: Some(SiteverifyTimeoutAction::Reject),
+                budget_ms: None
+            })),
+            SiteverifyPolicy {
+                on_timeout: SiteverifyTimeoutAction::Reject,
+                budget_ms: JsNumber(5_000.0)
+            }
+        );
+    }
+
+    #[test]
+    fn bounds_the_budget_to_what_the_hosted_lambda_can_wait() {
+        let schema = siteverify_settings_schema();
+        assert!(schema
+            .safe_parse(Some(&json!({ "budgetMs": SITEVERIFY_BUDGET_MS_MIN - 1.0 })))
+            .is_err());
+        assert!(schema
+            .safe_parse(Some(&json!({ "budgetMs": SITEVERIFY_BUDGET_MS_MAX + 1.0 })))
+            .is_err());
+        assert!(schema.safe_parse(Some(&json!({ "onTimeout": "maybe" }))).is_err());
+    }
+
+    #[test]
+    fn is_carried_on_the_client_settings() {
+        let parsed: Value = client_settings_schema()
+            .safe_parse(Some(&json!({
+                "domains": ["example.com"],
+                "siteverify": { "onTimeout": "reject", "budgetMs": 3_000 },
+            })))
+            .expect("valid")
+            .expect("defined");
+        assert_eq!(parsed["siteverify"], reject_json());
+    }
+
+    #[test]
+    fn timed_out_approves_with_a_neutral_score() {
+        assert_eq!(
+            serde_json::to_value(timed_out_verification_response(SiteverifyTimeoutAction::Approve))
+                .expect("json"),
+            json!({ "status": "ok", "verified": true, "score": TIMED_OUT_VERIFY_SCORE, "timedOut": true })
+        );
+    }
+
+    #[test]
+    fn timed_out_rejects_with_a_zero_score() {
+        assert_eq!(
+            serde_json::to_value(timed_out_verification_response(SiteverifyTimeoutAction::Reject))
+                .expect("json"),
+            json!({ "status": "ok", "verified": false, "score": 0, "timedOut": true })
+        );
+    }
+
+    #[test]
+    fn answers_the_default_for_a_site_key_it_has_not_seen() {
+        assert_eq!(SiteverifyPolicyCache::default().get("site"), SITEVERIFY_POLICY_DEFAULT);
+    }
+
+    #[test]
+    fn keeps_the_last_policy_stored_for_a_site_key() {
+        let mut cache = SiteverifyPolicyCache::default();
+        cache.set("site", Some(&reject_json()));
+        assert_eq!(cache.get("site"), reject());
+        cache.set("site", Some(&json!({ "onTimeout": "approve" })));
+        assert_eq!(
+            cache.get("site"),
+            SiteverifyPolicy {
+                on_timeout: SiteverifyTimeoutAction::Approve,
+                budget_ms: JsNumber(5_000.0)
+            }
+        );
+    }
+
+    #[test]
+    fn ignores_a_reply_with_no_policy_or_an_invalid_one() {
+        let mut cache = SiteverifyPolicyCache::default();
+        cache.set("site", Some(&reject_json()));
+        cache.set("site", None);
+        cache.set("site", Some(&json!({ "budgetMs": 1 })));
+        assert_eq!(cache.get("site"), reject());
+    }
+
+    #[test]
+    fn evicts_the_least_recently_stored_site_key_past_its_limit() {
+        let mut cache = SiteverifyPolicyCache::new(2);
+        for key in ["a", "b", "a", "c"] {
+            cache.set(key, Some(&reject_json()));
+        }
+        assert_eq!(cache.len(), 2);
+        assert_eq!(cache.get("b"), SITEVERIFY_POLICY_DEFAULT);
+        assert_eq!(cache.get("a"), reject());
+        assert_eq!(cache.get("c"), reject());
+    }
+}
+
+/// Port of src/procaptcha-bundle/headers.test.ts and integration.test.ts.
+mod bundle_headers_cases {
+    use crate::bundle_headers::*;
+
+    #[test]
+    fn keeps_release_numbers_and_dev() {
+        assert_eq!(normalise_bundle_version(Some("3.9.6")).as_deref(), Some("3.9.6"));
+        assert_eq!(
+            normalise_bundle_version(Some(" 3.9.6-rc.1 ")).as_deref(),
+            Some("3.9.6-rc.1")
+        );
+        assert_eq!(normalise_bundle_version(Some("dev")).as_deref(), Some("dev"));
+    }
+
+    #[test]
+    fn drops_any_other_version() {
+        for value in [None, Some(""), Some("latest"), Some("3.9"), Some("3.9.6\r\nx: 1")] {
+            assert_eq!(normalise_bundle_version(value), None, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn reduces_a_url_to_its_http_origin() {
+        assert_eq!(
+            normalise_bundle_origin(Some("https://js.prosopo.io")).as_deref(),
+            Some("https://js.prosopo.io")
+        );
+        assert_eq!(
+            normalise_bundle_origin(Some("https://example.com/assets/x.js?a=1")).as_deref(),
+            Some("https://example.com")
+        );
+    }
+
+    #[test]
+    fn drops_non_http_malformed_and_oversized_origins() {
+        let long: String = format!("https://{}.com", "a".repeat(300));
+        for value in [None, Some("not a url"), Some("file:///tmp/x.js"), Some(long.as_str())] {
+            assert_eq!(normalise_bundle_origin(value), None, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn lowercases_and_trims_an_integration_slug() {
+        assert_eq!(normalise_integration(Some(" MC4WP ")).as_deref(), Some("mc4wp"));
+        assert_eq!(
+            normalise_integration(Some("gravity-forms")).as_deref(),
+            Some("gravity-forms")
+        );
+    }
+
+    #[test]
+    fn rejects_empty_long_and_non_slug_integrations() {
+        let long: String = "a".repeat(33);
+        for value in [
+            None,
+            Some(""),
+            Some(long.as_str()),
+            Some("mc4wp\r\nx-evil: 1"),
+            Some("-leading-dash"),
+        ] {
+            assert_eq!(normalise_integration(value), None, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn sends_the_integration_header_only_for_a_valid_name() {
+        assert_eq!(
+            integration_headers(Some("mc4wp")),
+            vec![(INTEGRATION_HEADER, "mc4wp".to_string())]
+        );
+        assert!(integration_headers(None).is_empty());
+        assert!(integration_headers(Some("not valid")).is_empty());
+    }
+}
+
+/// Port of src/procaptcha/inputBatchLegacy.test.ts.
+mod input_batch_legacy_cases {
+    use crate::input_batch::{legacy_collectors, LegacyReadings};
+    use serde_json::{json, Value};
+
+    #[test]
+    fn puts_the_challenge_input_reading_on_the_latest_press_and_the_panel_field_beside_it() {
+        let collectors = legacy_collectors(
+            &json!({
+                "v": 2,
+                "movements": [{ "x": 1, "y": 1, "t": 1, "dx": [1], "dy": [1], "dt": [5], "pk": 0, "sr": 0 }],
+                "events": [
+                    { "x": 2, "y": 2, "t": 10, "e": "mousedown0", "b": 0 },
+                    { "x": 2, "y": 2, "t": 20, "e": "mouseup0", "b": 0 },
+                ],
+            }),
+            LegacyReadings { p: Some(7.0), n: Some(3.0) },
+        );
+        assert!(collectors.collector1.iter().all(|point| !point.contains_key("p")));
+        let latest = &collectors.collector3[1];
+        assert_eq!(latest["p"], 7);
+        assert_eq!(latest["n"], 3);
+        assert_eq!(latest["eventType"], "mouseup");
+        assert!(!collectors.collector3[0].contains_key("p"));
+    }
+
+    #[test]
+    fn keeps_no_more_than_the_old_trackers_kept() {
+        let dx: Vec<i32> = vec![1; 128];
+        let movements: Vec<Value> = (0..10)
+            .map(|i| json!({ "x": 0, "y": 0, "t": i * 1000, "dx": dx, "dy": dx, "dt": dx, "pk": 0, "sr": 0 }))
+            .collect();
+        let collectors = legacy_collectors(
+            &json!({ "v": 2, "movements": movements, "events": [] }),
+            LegacyReadings::default(),
+        );
+        assert_eq!(collectors.collector1.len(), 1000);
+    }
+}
+
+/// Port of src/provider/challengeParams.test.ts.
+mod challenge_params_cases {
+    use crate::captcha_type::CONCRETE_CAPTCHA_TYPES;
+    use crate::challenge_params::*;
+    use crate::CaptchaType;
+    use serde_json::{json, Value};
+
+    const ALL_KNOBS: ChallengeParamsSource = ChallengeParamsSource {
+        solved_images_count: Some(6.0),
+        pow_difficulty: Some(4.0),
+        puzzle_tolerance: Some(20.0),
+        icon_order_tolerance: Some(30.0),
+    };
+
+    fn derived(captcha_type: CaptchaType, source: &ChallengeParamsSource) -> Value {
+        serde_json::to_value(derive_challenge_params(captcha_type, source).expect("concrete"))
+            .expect("json")
+    }
+
+    #[test]
+    fn keeps_only_the_knobs_that_belong_to_the_minted_type() {
+        assert_eq!(derived(CaptchaType::Image, &ALL_KNOBS), json!({ "type": "image", "solvedImagesCount": 6 }));
+        assert_eq!(derived(CaptchaType::Pow, &ALL_KNOBS), json!({ "type": "pow", "powDifficulty": 4 }));
+        assert_eq!(derived(CaptchaType::Puzzle, &ALL_KNOBS), json!({ "type": "puzzle", "tolerance": 20 }));
+        assert_eq!(derived(CaptchaType::IconOrder, &ALL_KNOBS), json!({ "type": "iconOrder", "tolerance": 30 }));
+    }
+
+    #[test]
+    fn omits_absent_knobs_rather_than_writing_undefined() {
+        for captcha_type in CONCRETE_CAPTCHA_TYPES {
+            assert_eq!(
+                derived(captcha_type, &ChallengeParamsSource::default()),
+                json!({ "type": captcha_type.as_str() })
+            );
+        }
+    }
+
+    #[test]
+    fn produces_output_the_schema_accepts_for_every_concrete_type() {
+        for captcha_type in CONCRETE_CAPTCHA_TYPES {
+            assert!(challenge_params_schema()
+                .safe_parse(Some(&derived(captcha_type, &ALL_KNOBS)))
+                .is_ok());
+        }
+    }
+
+    #[test]
+    fn strips_a_knob_that_belongs_to_another_type() {
+        assert_eq!(
+            challenge_params_schema()
+                .safe_parse(Some(&json!({ "type": "pow", "solvedImagesCount": 6 })))
+                .expect("valid"),
+            Some(json!({ "type": "pow" }))
+        );
+    }
+
+    #[test]
+    fn rejects_types_a_session_is_never_minted_as() {
+        for captcha_type in [CaptchaType::Frictionless, CaptchaType::Audio] {
+            assert!(challenge_params_schema()
+                .safe_parse(Some(&json!({ "type": captcha_type.as_str() })))
+                .is_err());
+            assert!(derive_challenge_params(captcha_type, &ALL_KNOBS).is_none());
+        }
     }
 }

@@ -52,6 +52,8 @@ pub enum Kind {
     Mixed,
     /// `Schema.Types.Decimal128` behind the `normaliseIpHalf` setter.
     IpHalf,
+    /// `type: Buffer`, stored as BSON binary of the generic subtype.
+    Buffer,
     Array(Box<Kind>),
     DocumentArray(SchemaRef),
     Subdocument(SchemaRef),
@@ -227,6 +229,10 @@ pub fn mixed() -> Path {
     Path::new(Kind::Mixed)
 }
 
+pub fn buffer() -> Path {
+    Path::new(Kind::Buffer)
+}
+
 pub fn ip_half() -> Path {
     Path::new(Kind::IpHalf)
 }
@@ -388,6 +394,8 @@ pub struct Schema {
     /// `schema.set("toObject", { virtuals })`, which mongoose also gives the schemas it created
     /// from plain objects inside this one.
     pub to_object_virtuals: Option<bool>,
+    /// Not declared `{ versionKey: false }`: a model's documents carry `__v`.
+    pub version_key: bool,
 }
 
 static ID_PATH: LazyLock<Path> = LazyLock::new(|| Path {
@@ -409,7 +417,13 @@ impl Schema {
             indexes: Vec::new(),
             minimize: true,
             to_object_virtuals: None,
+            version_key: true,
         }
+    }
+
+    pub fn without_version_key(mut self) -> Schema {
+        self.version_key = false;
+        self
     }
 
     pub fn without_id(mut self) -> Schema {

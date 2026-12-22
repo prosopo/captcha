@@ -636,9 +636,10 @@ impl ApiEndpoint for ReplaceDetectorPool {
             .bundles
             .into_iter()
             .map(|(id, bundle)| {
-                (id, PoolBundle { js: bundle.js, private_key: bundle.private_key, inner_config: bundle.inner_config, release: bundle.release, payload_layout: bundle.payload_layout, key_map: bundle.key_map })
+                (id, PoolBundle { js: bundle.js, private_key: bundle.private_key, inner_config: bundle.inner_config, format: bundle.format, release: bundle.release, payload_layout: bundle.payload_layout, key_map: bundle.key_map })
             })
             .collect();
+        let bundles = crate::tasks::detection::filter_pool_bundles(bundles, crate::tasks::detection::is_open_detector_format_enabled(), &log);
         let mut pool: DetectorBundlePool = DetectorBundlePool::default();
         pool.replace(bundles.clone());
         let count: usize = pool.size();

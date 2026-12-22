@@ -20,7 +20,7 @@ use crate::lookup_cache::{LookupCache, LookupCacheConfig};
 use crate::maxmind::{MaxMindBackend, MaxMindBackendConfig};
 use crate::non_routable::is_non_routable;
 use prosopo_logger::{LogRecord, Logger};
-use prosopo_types::ipapi::IpInfoResponse;
+use prosopo_types::ipapi::{AccountSighting, IpInfoResponse};
 use serde_json::json;
 use std::future::Future;
 use std::path::PathBuf;
@@ -37,11 +37,15 @@ pub trait LocalBackend: Send + Sync {
 }
 
 pub type LookupFuture<'a> = Pin<Box<dyn Future<Output = IpInfoResponse> + Send + 'a>>;
+pub type SightingFuture<'a> = Pin<Box<dyn Future<Output = Option<AccountSighting>> + Send + 'a>>;
 
 /// What the service needs of the ipapi.is backend.
 pub trait RemoteBackend: Send + Sync {
     fn is_available(&self) -> bool;
     fn lookup<'a>(&'a self, ip: &'a str) -> LookupFuture<'a>;
+    fn account_sighting<'a>(&'a self, _site_key: &'a str, _account: &'a str) -> SightingFuture<'a> {
+        Box::pin(async { None })
+    }
 }
 
 impl LocalBackend for MaxMindBackend {
@@ -70,6 +74,10 @@ impl RemoteBackend for IpapiBackend {
 
     fn lookup<'a>(&'a self, ip: &'a str) -> LookupFuture<'a> {
         Box::pin(IpapiBackend::lookup(self, ip))
+    }
+
+    fn account_sighting<'a>(&'a self, site_key: &'a str, account: &'a str) -> SightingFuture<'a> {
+        Box::pin(IpapiBackend::account_sighting(self, site_key, account))
     }
 }
 
@@ -193,6 +201,12 @@ impl IpInfoService {
             return None;
         }
         self.available_maxmind()?.country_code(ip)
+    }
+
+    pub async fn account_sighting(&self, site_key: &str, account: &str) -> Option<AccountSighting> {
+        let ipapi: &dyn RemoteBackend =
+            self.ipapi.as_deref().filter(|ipapi| ipapi.is_available())?;
+        ipapi.account_sighting(site_key, account).await
     }
 
     pub async fn lookup(&self, ip: &str) -> IpInfoResponse {

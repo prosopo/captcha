@@ -170,6 +170,33 @@ struct Vectors {
     configured: Vec<ConfiguredVector>,
     lookup_cache: Vec<CacheVector>,
     reputation: Vec<ReputationVector>,
+    account_sightings: Vec<AccountSightingVector>,
+    account_sighting: Vec<SightingVector>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AccountSightingVector {
+    body: Value,
+    sighting: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SightingScenario {
+    label: String,
+    base_url: String,
+    site_key: String,
+    account: String,
+    timeout_ms: Option<u64>,
+    response: FetchSpec,
+}
+
+#[derive(Debug, Deserialize)]
+struct SightingVector {
+    scenario: SightingScenario,
+    result: Option<String>,
+    requests: Vec<Value>,
+    logs: Vec<LogLine>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -178,6 +205,7 @@ struct ReputationVector {
     reputation: Value,
     detector_risk: Option<f64>,
     reputation_score: Option<ReputationScoreJson>,
+    shared_reason: Option<String>,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -345,7 +373,7 @@ impl Fetch for FakeFetch {
                 "url": request.url,
                 "method": request.method,
                 "headers": headers,
-                "body": request.body,
+                "body": if request.body.is_empty() { Value::Null } else { Value::from(request.body) },
             }));
         let outcome: Result<FetchResponse, FetchError> = match &self.spec {
             FetchSpec::Response {
@@ -636,5 +664,80 @@ fn reputation_parsers_match_the_ts() {
                 band: score.band,
             });
         assert_eq!(score, vector.reputation_score, "{}", vector.reputation);
+        assert_eq!(
+            parse_shared_reason(section).map(|reason| reason.as_str().to_string()),
+            vector.shared_reason,
+            "{}",
+            vector.reputation
+        );
+    }
+}
+
+/// A sighting is a value handed to the caller, not stored, so it is compared by value: JSON
+/// text would differ only in how `JsNumber` writes an integer past int32.
+fn sighting_parts(sighting: prosopo_types::ipapi::AccountSighting) -> (f64, Vec<String>) {
+    (sighting.user_agents_7d.get(), sighting.device_types)
+}
+
+fn recorded_sighting(text: &str) -> (f64, Vec<String>) {
+    let value: Value = serde_json::from_str(text).expect("sighting JSON");
+    let device_types: Vec<String> = value["deviceTypes"]
+        .as_array()
+        .expect("device types")
+        .iter()
+        .map(|device| device.as_str().expect("a string").to_string())
+        .collect();
+    (
+        value["userAgents7d"].as_f64().expect("a number"),
+        device_types,
+    )
+}
+
+#[test]
+fn account_sighting_parser_matches_the_ts() {
+    for vector in vectors().account_sightings {
+        let body: Option<&Value> = Some(&vector.body).filter(|value| !value.is_null());
+        assert_eq!(
+            parse_account_sighting(body).map(sighting_parts),
+            vector.sighting.as_deref().map(recorded_sighting),
+            "{}",
+            vector.body
+        );
+    }
+}
+
+#[tokio::test]
+async fn account_sighting_matches_the_ts() {
+    for vector in vectors().account_sighting {
+        let scenario: &SightingScenario = &vector.scenario;
+        let requests: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+        let (logger, sink) = logger();
+        let backend: IpapiBackend = IpapiBackend::new(IpapiBackendConfig {
+            base_url: scenario.base_url.clone(),
+            api_key: None,
+            logger: Some(logger),
+            fetch: Some(Box::new(FakeFetch {
+                spec: scenario.response.clone(),
+                requests: requests.clone(),
+            })),
+            timeout_ms: scenario.timeout_ms,
+        });
+        let result: Option<(f64, Vec<String>)> = backend
+            .account_sighting(&scenario.site_key, &scenario.account)
+            .await
+            .map(sighting_parts);
+        assert_eq!(
+            result,
+            vector.result.as_deref().map(recorded_sighting),
+            "{}: result",
+            scenario.label
+        );
+        assert_eq!(
+            *requests.lock().expect("requests lock"),
+            vector.requests,
+            "{}: requests",
+            scenario.label
+        );
+        assert_eq!(sink.logs(), vector.logs, "{}: logs", scenario.label);
     }
 }

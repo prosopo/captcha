@@ -109,6 +109,9 @@ pub struct IpApiResponse {
     pub is_satellite: Option<bool>,
     #[serde(default)]
     pub is_crawler: Option<bool>,
+    /// The declared crawler's name, present exactly when `is_crawler`.
+    #[serde(default)]
+    pub crawler: Option<String>,
     #[serde(default)]
     pub is_datacenter: Option<bool>,
     #[serde(default)]
@@ -129,6 +132,79 @@ pub struct IpApiResponse {
     pub location: Option<IpApiLocationInfo>,
     #[serde(default)]
     pub vpn: Option<IpApiVpnInfo>,
+    #[serde(default)]
+    pub reputation: Option<IpApiReputationInfo>,
+}
+
+/// `REPUTATION_SHARED_REASONS`: why the reputation DB holds an address to be shared egress, so
+/// that nothing seen on it can be pinned on one visitor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReputationSharedReason {
+    Mobile,
+    PrivateRelay,
+    Crawler,
+    ManyAccounts,
+    AttestedDevice,
+}
+
+impl ReputationSharedReason {
+    /// In the TS array's order.
+    pub const ALL: [ReputationSharedReason; 5] = [
+        ReputationSharedReason::Mobile,
+        ReputationSharedReason::PrivateRelay,
+        ReputationSharedReason::Crawler,
+        ReputationSharedReason::ManyAccounts,
+        ReputationSharedReason::AttestedDevice,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            ReputationSharedReason::Mobile => "mobile",
+            ReputationSharedReason::PrivateRelay => "private_relay",
+            ReputationSharedReason::Crawler => "crawler",
+            ReputationSharedReason::ManyAccounts => "many_accounts",
+            ReputationSharedReason::AttestedDevice => "attested_device",
+        }
+    }
+}
+
+/// `IPApiReputationInfo`. The body is cast, not validated, so each field is kept as sent for
+/// the backend's defensive readers (`parseReputationScore` and friends).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct IpApiReputationInfo {
+    #[serde(default)]
+    pub assessment: Option<serde_json::Value>,
+    /// Risk in [0,1] from bot-detector fires on this address; absent means no evidence.
+    #[serde(default)]
+    pub detector_risk: Option<serde_json::Value>,
+    #[serde(default)]
+    pub shared_reason: Option<serde_json::Value>,
+}
+
+/// `ReputationAccountResponse`: the reputation DB's record of one user account on one site,
+/// as sent; read with `parseAccountSighting`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ReputationAccountResponse {
+    #[serde(default)]
+    pub known: Option<serde_json::Value>,
+    #[serde(default)]
+    pub user_agents_7d: Option<serde_json::Value>,
+    #[serde(default)]
+    pub device_types: Option<serde_json::Value>,
+    #[serde(default)]
+    pub first_seen: Option<serde_json::Value>,
+    #[serde(default)]
+    pub last_seen: Option<serde_json::Value>,
+}
+
+/// `AccountSighting`: a `ReputationAccountResponse` for an account the DB knows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountSighting {
+    #[serde(rename = "userAgents7d")]
+    pub user_agents_7d: JsNumber,
+    pub device_types: Vec<String>,
 }
 
 /// Which backend built a result, which fixes the key order it is stored in.
@@ -164,6 +240,9 @@ pub struct IpInfoResult {
     pub is_satellite: Option<bool>,
     #[serde(default)]
     pub is_crawler: Option<bool>,
+    /// The declared crawler's name, where one is known.
+    #[serde(default)]
+    pub crawler_name: Option<String>,
     #[serde(default)]
     pub provider_name: Option<String>,
     #[serde(default)]
@@ -198,18 +277,17 @@ pub struct IpInfoResult {
     pub abuser_score: Option<JsNumber>,
     #[serde(default)]
     pub company_abuser_score: Option<JsNumber>,
-    /// The upstream `crawler`: which crawler the address belongs to.
-    #[serde(default)]
-    pub crawler_name: Option<String>,
+    /// In [0,1]; absent when the lookup returned none, and then it never meets a threshold.
     #[serde(default)]
     pub reputation_score: Option<JsNumber>,
     #[serde(default)]
     pub reputation_band: Option<String>,
+    /// Absent when the address has no detector evidence.
     #[serde(default)]
     pub detector_risk: Option<JsNumber>,
-    /// One of `REPUTATION_SHARED_REASONS`: why many people share the address.
+    /// Set when the reputation DB holds the address to be shared egress.
     #[serde(default)]
-    pub shared_reason: Option<String>,
+    pub shared_reason: Option<ReputationSharedReason>,
 }
 
 impl IpInfoResult {
@@ -230,11 +308,8 @@ impl IpInfoResult {
             ("isMobile", value(&self.is_mobile)),
             ("isSatellite", value(&self.is_satellite)),
             ("isCrawler", value(&self.is_crawler)),
+            ("crawlerName", value(&self.crawler_name)),
         ];
-        let crawler: Vec<(&'static str, Option<serde_json::Value>)> = match self.source {
-            IpInfoSource::MaxMind => Vec::new(),
-            IpInfoSource::IpApi => vec![("crawlerName", value(&self.crawler_name))],
-        };
         let geo: Vec<(&'static str, Option<serde_json::Value>)> = vec![
             ("country", value(&self.country)),
             ("countryCode", value(&self.country_code)),
@@ -263,7 +338,6 @@ impl IpInfoResult {
             IpInfoSource::MaxMind => head.into_iter().chain(geo).chain(tail).collect(),
             IpInfoSource::IpApi => head
                 .into_iter()
-                .chain(crawler)
                 .chain(tail)
                 .chain(geo)
                 .chain([
