@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Runs a battery of zod 3.23 schemas over a shared corpus of JSON inputs and records each
+// Runs a battery of zod schemas over a shared corpus of JSON inputs and records each
 // safeParse result. schema_equivalence.rs builds the same schemas with the Rust schema module,
 // under the same names, and compares.
 

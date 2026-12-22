@@ -105675,7 +105675,15 @@
 			"schema": "coerceBigint",
 			"input": {},
 			"result": {
-				"throws": "TypeError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "undefined",
+						"path": [],
+						"message": "Required"
+					}
+				]
 			}
 		},
 		{
@@ -105684,7 +105692,15 @@
 				"value": null
 			},
 			"result": {
-				"throws": "TypeError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "null",
+						"path": [],
+						"message": "Expected bigint, received null"
+					}
+				]
 			}
 		},
 		{
@@ -105738,7 +105754,15 @@
 				"value": 1.5
 			},
 			"result": {
-				"throws": "RangeError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "number",
+						"path": [],
+						"message": "Expected bigint, received number"
+					}
+				]
 			}
 		},
 		{
@@ -105774,7 +105798,15 @@
 				"value": 0.5
 			},
 			"result": {
-				"throws": "RangeError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "number",
+						"path": [],
+						"message": "Expected bigint, received number"
+					}
+				]
 			}
 		},
 		{
@@ -105801,7 +105833,15 @@
 				"value": "a"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105810,7 +105850,15 @@
 				"value": "ab"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105819,7 +105867,15 @@
 				"value": "abc"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105828,7 +105884,15 @@
 				"value": "abcdef"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105837,7 +105901,15 @@
 				"value": "  Hi  "
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105864,7 +105936,15 @@
 				"value": "x.js"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105900,7 +105980,15 @@
 				"value": "1e3"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105909,7 +105997,15 @@
 				"value": "Infinity"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105918,7 +106014,15 @@
 				"value": "-"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105927,7 +106031,15 @@
 				"value": "a@b.co"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105936,7 +106048,15 @@
 				"value": "bad@"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105945,7 +106065,15 @@
 				"value": "user.name+tag@ex-ample.co.uk"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105954,7 +106082,15 @@
 				"value": "a..b@x.io"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105963,7 +106099,15 @@
 				"value": ".a@x.io"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105972,7 +106116,15 @@
 				"value": "ſ@x.io"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105981,7 +106133,15 @@
 				"value": "a@b.c"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105990,7 +106150,15 @@
 				"value": "http://x"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -105999,7 +106167,15 @@
 				"value": "notaurl"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106008,7 +106184,15 @@
 				"value": "https://例え.jp/パス"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106017,7 +106201,15 @@
 				"value": "mailto:a@b.co"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106026,7 +106218,15 @@
 				"value": "dns"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106035,7 +106235,15 @@
 				"value": "http"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106044,7 +106252,15 @@
 				"value": "\u0000"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106053,7 +106269,15 @@
 				"value": "a\nb"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106062,7 +106286,15 @@
 				"value": "😀😀😀"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106071,7 +106303,15 @@
 				"value": "é"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106103,7 +106343,15 @@
 				]
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "array",
+						"path": [],
+						"message": "Expected bigint, received array"
+					}
+				]
 			}
 		},
 		{
@@ -106117,7 +106365,15 @@
 				]
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "array",
+						"path": [],
+						"message": "Expected bigint, received array"
+					}
+				]
 			}
 		},
 		{
@@ -106128,7 +106384,15 @@
 				]
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "array",
+						"path": [],
+						"message": "Expected bigint, received array"
+					}
+				]
 			}
 		},
 		{
@@ -106141,7 +106405,15 @@
 				]
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "array",
+						"path": [],
+						"message": "Expected bigint, received array"
+					}
+				]
 			}
 		},
 		{
@@ -106164,7 +106436,15 @@
 				]
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "array",
+						"path": [],
+						"message": "Expected bigint, received array"
+					}
+				]
 			}
 		},
 		{
@@ -106177,7 +106457,15 @@
 				]
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "array",
+						"path": [],
+						"message": "Expected bigint, received array"
+					}
+				]
 			}
 		},
 		{
@@ -106208,7 +106496,15 @@
 				"value": {}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106219,7 +106515,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106232,7 +106536,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106243,7 +106555,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106255,7 +106575,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106268,7 +106596,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106281,7 +106617,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106297,7 +106641,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106315,7 +106667,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106326,7 +106686,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106338,7 +106706,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106350,7 +106726,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106362,7 +106746,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106374,7 +106766,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106386,7 +106786,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106397,7 +106805,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106410,7 +106826,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106419,7 +106843,15 @@
 				"value": {}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106433,7 +106865,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106496,7 +106936,15 @@
 				"value": "0O8"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106505,7 +106953,15 @@
 				"value": "-0x1"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106514,7 +106970,15 @@
 				"value": "0x"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106523,7 +106987,15 @@
 				"value": "1_000"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106568,7 +107040,15 @@
 				"value": "1.0"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106577,7 +107057,15 @@
 				"value": "0x1G"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106615,7 +107103,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106626,7 +107122,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106637,7 +107141,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106648,7 +107160,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106659,7 +107179,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -106682,7 +107210,15 @@
 				]
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "array",
+						"path": [],
+						"message": "Expected bigint, received array"
+					}
+				]
 			}
 		},
 		{
@@ -106698,7 +107234,15 @@
 				"value": null
 			},
 			"result": {
-				"throws": "TypeError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "null",
+						"path": [],
+						"message": "Expected bigint, received null"
+					}
+				]
 			}
 		},
 		{
@@ -106752,7 +107296,15 @@
 				"value": 1.5
 			},
 			"result": {
-				"throws": "RangeError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "number",
+						"path": [],
+						"message": "Expected bigint, received number"
+					}
+				]
 			}
 		},
 		{
@@ -106788,7 +107340,15 @@
 				"value": 0.5
 			},
 			"result": {
-				"throws": "RangeError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "number",
+						"path": [],
+						"message": "Expected bigint, received number"
+					}
+				]
 			}
 		},
 		{
@@ -106815,7 +107375,15 @@
 				"value": "a"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106824,7 +107392,15 @@
 				"value": "ab"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106833,7 +107409,15 @@
 				"value": "abc"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106842,7 +107426,15 @@
 				"value": "abcdef"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106851,7 +107443,15 @@
 				"value": "  Hi  "
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106878,7 +107478,15 @@
 				"value": "x.js"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106914,7 +107522,15 @@
 				"value": "1e3"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106923,7 +107539,15 @@
 				"value": "Infinity"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106932,7 +107556,15 @@
 				"value": "-"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106941,7 +107573,15 @@
 				"value": "a@b.co"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106950,7 +107590,15 @@
 				"value": "bad@"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106959,7 +107607,15 @@
 				"value": "user.name+tag@ex-ample.co.uk"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106968,7 +107624,15 @@
 				"value": "a..b@x.io"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106977,7 +107641,15 @@
 				"value": ".a@x.io"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106986,7 +107658,15 @@
 				"value": "ſ@x.io"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -106995,7 +107675,15 @@
 				"value": "a@b.c"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107004,7 +107692,15 @@
 				"value": "http://x"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107013,7 +107709,15 @@
 				"value": "notaurl"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107022,7 +107726,15 @@
 				"value": "https://例え.jp/パス"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107031,7 +107743,15 @@
 				"value": "mailto:a@b.co"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107040,7 +107760,15 @@
 				"value": "dns"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107049,7 +107777,15 @@
 				"value": "http"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107058,7 +107794,15 @@
 				"value": "\u0000"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107067,7 +107811,15 @@
 				"value": "a\nb"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107076,7 +107828,15 @@
 				"value": "😀😀😀"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107085,7 +107845,15 @@
 				"value": "é"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107117,7 +107885,15 @@
 				]
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "array",
+						"path": [],
+						"message": "Expected bigint, received array"
+					}
+				]
 			}
 		},
 		{
@@ -107131,7 +107907,15 @@
 				]
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "array",
+						"path": [],
+						"message": "Expected bigint, received array"
+					}
+				]
 			}
 		},
 		{
@@ -107142,7 +107926,15 @@
 				]
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "array",
+						"path": [],
+						"message": "Expected bigint, received array"
+					}
+				]
 			}
 		},
 		{
@@ -107155,7 +107947,15 @@
 				]
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "array",
+						"path": [],
+						"message": "Expected bigint, received array"
+					}
+				]
 			}
 		},
 		{
@@ -107178,7 +107978,15 @@
 				]
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "array",
+						"path": [],
+						"message": "Expected bigint, received array"
+					}
+				]
 			}
 		},
 		{
@@ -107191,7 +107999,15 @@
 				]
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "array",
+						"path": [],
+						"message": "Expected bigint, received array"
+					}
+				]
 			}
 		},
 		{
@@ -107222,7 +108038,15 @@
 				"value": {}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107233,7 +108057,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107246,7 +108078,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107257,7 +108097,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107269,7 +108117,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107282,7 +108138,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107295,7 +108159,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107311,7 +108183,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107329,7 +108209,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107340,7 +108228,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107352,7 +108248,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107364,7 +108268,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107376,7 +108288,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107388,7 +108308,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107400,7 +108328,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107411,7 +108347,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107424,7 +108368,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107433,7 +108385,15 @@
 				"value": {}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107447,7 +108407,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107510,7 +108478,15 @@
 				"value": "0O8"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107519,7 +108495,15 @@
 				"value": "-0x1"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107528,7 +108512,15 @@
 				"value": "0x"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107537,7 +108529,15 @@
 				"value": "1_000"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107582,7 +108582,15 @@
 				"value": "1.0"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107591,7 +108599,15 @@
 				"value": "0x1G"
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
@@ -107629,7 +108645,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107640,7 +108664,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107651,7 +108683,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107662,7 +108702,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107673,7 +108721,15 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "object",
+						"path": [],
+						"message": "Expected bigint, received object"
+					}
+				]
 			}
 		},
 		{
@@ -107696,7 +108752,15 @@
 				]
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "array",
+						"path": [],
+						"message": "Expected bigint, received array"
+					}
+				]
 			}
 		},
 		{
@@ -109271,7 +110335,17 @@
 				}
 			},
 			"result": {
-				"throws": "TypeError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "null",
+						"path": [
+							"n"
+						],
+						"message": "Expected bigint, received null"
+					}
+				]
 			}
 		},
 		{
@@ -109282,7 +110356,17 @@
 				}
 			},
 			"result": {
-				"throws": "SyntaxError"
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "bigint",
+						"received": "string",
+						"path": [
+							"n"
+						],
+						"message": "Expected bigint, received string"
+					}
+				]
 			}
 		},
 		{
