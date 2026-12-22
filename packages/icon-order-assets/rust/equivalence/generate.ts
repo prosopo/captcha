@@ -25,6 +25,7 @@ import {
 	DEFAULT_RENDER_SETTINGS,
 	LEGEND_ICON_SIZE,
 	gradeClicks,
+	renderIconOrder,
 } from "../../src/index.js";
 import { placeIcons } from "../../src/place.js";
 import { shuffle } from "../../src/shuffle.js";
@@ -228,6 +229,16 @@ interface Vectors {
 	placeDigests: PlaceDigestVector[];
 	frames: FrameVector[];
 	grade: GradeVector[];
+	renders: RenderVector[];
+}
+
+interface RenderVector {
+	seed: string;
+	geometry: GeometryVector;
+	settings: SettingsVector;
+	returnedSeed: string;
+	legendIconSize: number;
+	targets: PlacementVector[];
 }
 
 const geometryVector = (geometry: IconOrderGeometry): GeometryVector => ({
@@ -624,6 +635,35 @@ const gradeVectors = (): GradeVector[] => {
 	return out;
 };
 
+const renderVectors = async (): Promise<RenderVector[]> => {
+	const out: RenderVector[] = [];
+	const seeds: Buffer[] = [
+		seedAt(7),
+		seedAt(9),
+		Buffer.from("00112233445566778899aabbccddeeff", "hex"),
+		Buffer.concat([seedAt(11), Buffer.from("a0b1c2d3e4f5", "hex")]),
+	];
+	for (const [i, seed] of seeds.entries()) {
+		const settings =
+			frameSettings[i % frameSettings.length] ?? DEFAULT_RENDER_SETTINGS;
+		const rendered = await renderIconOrder({
+			geometry: DEFAULT_GEOMETRY,
+			settings,
+			seed,
+		});
+		captures.length = 0;
+		out.push({
+			seed: hex(seed),
+			geometry: geometryVector(DEFAULT_GEOMETRY),
+			settings: settingsVector(settings),
+			returnedSeed: rendered.seed,
+			legendIconSize: rendered.legendIconSize,
+			targets: rendered.targets.map(placementVector),
+		});
+	}
+	return out;
+};
+
 const main = async (): Promise<void> => {
 	const vectors: Vectors = {
 		numberFormat: numberFormat(),
@@ -639,6 +679,7 @@ const main = async (): Promise<void> => {
 		placeDigests: placeDigestVectors(),
 		frames: await frameVectors(),
 		grade: gradeVectors(),
+		renders: await renderVectors(),
 	};
 	const out = fileURLToPath(new URL("./vectors.json", import.meta.url));
 	writeFileSync(out, `${JSON.stringify(vectors, null, "\t")}\n`);

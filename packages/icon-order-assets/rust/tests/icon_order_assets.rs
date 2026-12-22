@@ -349,3 +349,20 @@ mod render_icon_order {
         );
     }
 }
+
+// The rest of this describe block exercises `redrawIconOrder` in browser.ts,
+// which only the widget calls, and is not ported.
+mod redraw_icon_order {
+    use super::*;
+
+    #[test]
+    fn returns_the_seed_that_rebuilds_the_render() {
+        let challenge: RenderedIconOrder = render_icon_order(
+            &DEFAULT_GEOMETRY,
+            &DEFAULT_RENDER_SETTINGS,
+            Some(vec![7; 16]),
+        )
+        .expect("renders");
+        assert_eq!(challenge.seed, "07".repeat(16));
+    }
+}

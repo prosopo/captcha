@@ -48,8 +48,9 @@ pub struct RenderedIconOrder {
     pub legend_icon_size: u32,
     /// The answer, in click order. Must never reach a response body.
     pub targets: Vec<IconPlacement>,
-    /// Replays the render; the TS draws it internally and does not return it.
-    pub seed: Vec<u8>,
+    /// 128-bit hex. Regenerates the whole render, answer included, so it must
+    /// never reach a response body either, nor anyone while the challenge is live.
+    pub seed: String,
 }
 
 /// Per-render tunables; the provider layers operator overrides onto the defaults.

@@ -127,7 +127,7 @@ pub const LEGEND_ICON_SIZE: u32 = 26;
 /// The background is drawn fresh per call and never reused: two layouts on the
 /// same background could be diffed to read both answers. The returned
 /// `targets` are the answer and must never be serialised into a response.
-/// `seed` defaults to a fresh one (the TS always draws a fresh one).
+/// `seed` defaults to a fresh one.
 pub fn render_icon_order(
     geometry: &IconOrderGeometry,
     settings: &IconOrderRenderSettings,
@@ -150,7 +150,7 @@ pub fn render_icon_order(
         legend: encode_piece(&legend)?,
         legend_icon_size: LEGEND_ICON_SIZE,
         targets,
-        seed,
+        seed: seed.iter().map(|byte| format!("{byte:02x}")).collect(),
     })
 }
 
