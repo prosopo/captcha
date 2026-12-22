@@ -83,7 +83,7 @@ fn with_stores(variables: HashMap<String, String>) -> HashMap<String, String> {
         .into_iter()
         .map(|(name, value)| {
             let value: String = match name.as_str() {
-                "PROSOPO_DATABASE_PORT" if value == RECORDED_MONGO_PORT => mongo_port(),
+                "PROSOPO_DATABASE_PORT" if value == RECORDED_MONGO_PORT || std::env::var("PROSOPO_TEST_MONGO_PORT").is_ok() => mongo_port(),
                 "REDIS_CONNECTION_URL" if value == RECORDED_REDIS_URL => redis_url(),
                 _ => value.replace(&recorded_host, &live_host),
             };
