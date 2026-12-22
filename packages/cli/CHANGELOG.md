@@ -1,5 +1,20 @@
 # @prosopo/cli
 
+## 3.12.10
+### Patch Changes
+
+- 81c3d08: Every captcha widget now notes in the page's input record when a challenge opens and when its answer is sent. The puzzle also notes when the piece is picked up, moved by a key and let go. So the provider can read a puzzle or icon-order trail from that record, and it stops storing the separate trail when the record already has it. Widgets still send the separate trail for now, so older providers keep working.
+  
+  The provider now stores only the part of the input record that an earlier answer from the same page has not already sent.
+- Updated dependencies [81c3d08]
+  - @prosopo/types@5.41.0
+  - @prosopo/provider@5.40.2
+  - @prosopo/api@4.13.1
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.17
+  - @prosopo/keyring@2.10.47
+  - @prosopo/types-database@5.26.2
+
 ## 3.12.9
 ### Patch Changes
 
