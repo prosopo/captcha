@@ -338,6 +338,20 @@ pub fn resolve_pad_bytes(matches: &[TrafficFilterMatch]) -> Option<f64> {
     matches.iter().fold(None, |pad, found| highest(pad, found.policy.pad_bytes.map(|bytes| bytes.get())))
 }
 
+/// `TRAFFIC_FILTER_CATEGORIES`.
+const TRAFFIC_FILTER_CATEGORIES: [&str; 8] = ["vpn", "proxy", "tor", "datacenter", "abuser", "mobile", "satellite", "crawler"];
+
+/// `deriveTrafficPolicies` over the site's stored `trafficFilter`, as a machine's input carries
+/// it: each configured category's policy as stored, or none when there are none.
+pub fn derive_traffic_policies_json(filter: Option<&serde_json::Value>) -> Option<serde_json::Value> {
+    let filter: &serde_json::Map<String, serde_json::Value> = filter?.as_object()?;
+    let policies: serde_json::Map<String, serde_json::Value> = TRAFFIC_FILTER_CATEGORIES
+        .iter()
+        .filter_map(|category| filter.get(*category).filter(|policy| crate::tasks::frictionless::js_truthy(policy)).map(|policy| (category.to_string(), policy.clone())))
+        .collect();
+    (!policies.is_empty()).then_some(serde_json::Value::Object(policies))
+}
+
 /// `deriveTrafficPolicies`: the configured category policies, or none when there are none.
 pub fn derive_traffic_policies(filter: Option<&TrafficFilterView>) -> Option<TrafficCategoryPolicies> {
     let filter: &TrafficFilterView = filter?;

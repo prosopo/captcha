@@ -17,9 +17,13 @@
 //! `buildEscalation`.
 
 use crate::composite_ip::{get_composite_ip_address, is_same_ip_origin};
-use crate::device_platform::derive_platform;
+use crate::device_platform::{derive_platform, Platform};
 use crate::mobile_signals::MobileSignals;
 use crate::tasks::captcha_type_selection::coerce_to_enabled_captcha_type;
+use crate::tasks::decision::{RoutingBaseline, RoutingContext};
+use crate::tasks::decision_machine::output::RoutingOutput;
+use crate::tasks::frictionless::{compute_frictionless_score, stringified_json};
+use crate::tasks::post_solve_routing::{session_routing_signals, PostSolveRoutingContext};
 use crate::tasks::detection::{DecodedSubmission, DetectionServices};
 use crate::tasks::frictionless::SessionStores;
 use crate::tasks::puzzle::PuzzleDifficultySamplers;
@@ -91,20 +95,23 @@ pub fn is_coords_all_zero(coords: Option<&[Vec<[f64; 2]>]>) -> bool {
     coords.is_some_and(|groups| !groups.is_empty() && groups.iter().all(|group| !group.is_empty() && group.iter().all(|[x, y]| *x == 0.0 && *y == 0.0)))
 }
 
-/// The routing machine's output as far as the Rust produces one: the baseline when no machine
-/// applies, or the image escalation the missing-coordinates and changed-address rules force.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Routed {
-    pub captcha_type: CaptchaType,
-    pub reason: Option<String>,
-    pub pow_difficulty: Option<f64>,
+/// `isInteractiveCaptchaType`.
+pub fn is_interactive_captcha_type(captcha_type: CaptchaType) -> bool {
+    matches!(captcha_type, CaptchaType::Image | CaptchaType::Puzzle | CaptchaType::IconOrder)
 }
 
-/// `VerifyPowCaptchaSolutionResult`.
+/// `VerifyPowCaptchaSolutionResult`: the post-PoW router's output, and the device it judged.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PowVerified {
     pub verified: bool,
-    pub routed: Option<Routed>,
+    pub routed: Option<RoutingOutput>,
+    pub device: Option<Platform>,
+}
+
+impl PowVerified {
+    fn unverified() -> PowVerified {
+        PowVerified { verified: false, routed: None, device: None }
+    }
 }
 
 /// What a PoW solution submission carries.
@@ -128,7 +135,6 @@ pub struct PowSubmission<'a> {
 pub enum PowSolutionError {
     Signature(PowSignatureError),
     Failed(String),
-    RoutingMachine(crate::tasks::decision::UnsupportedDecisionMachine),
 }
 
 impl From<ProsopoError> for PowSolutionError {
@@ -144,6 +150,8 @@ pub struct PowSolutionServices<'a> {
     pub provider_address: &'a str,
     pub now_ms: f64,
     pub logger: &'a Logger,
+    /// `setPostPowContext`: without it the routing pass is skipped.
+    pub routing: Option<&'a PostSolveRoutingContext>,
 }
 
 fn result_json(result: &StoredResult) -> Value {
@@ -198,7 +206,7 @@ impl PowSolutionServices<'_> {
         };
         let (written, ()) = futures_util::join!(record_write, session_write);
         written?;
-        Ok(PowVerified { verified: false, routed: None })
+        Ok(PowVerified::unverified())
     }
 
     /// `verifyPowCaptchaSolution`.
@@ -212,11 +220,11 @@ impl PowSolutionServices<'_> {
         let db = &self.services.db;
         let Some(record) = db.get_pow_captcha_record_by_challenge(submission.challenge).await? else {
             self.logger.debug(|| LogRecord::msg(format!("No record of this challenge: {}", submission.challenge)));
-            return Ok(PowVerified { verified: false, routed: None });
+            return Ok(PowVerified::unverified());
         };
         if record.user_submitted == Some(true) {
             self.logger.debug(|| LogRecord::msg(format!("Challenge already submitted: {}", submission.challenge)));
-            return Ok(PowVerified { verified: false, routed: None });
+            return Ok(PowVerified::unverified());
         }
         let mut coords: Option<Coords> = None;
         if let Some(salt) = submission.salt.filter(|salt| !salt.is_empty()) {
@@ -243,6 +251,7 @@ impl PowSolutionServices<'_> {
         }
         let decoded: DecodedSubmission = self.detection.decode_submission_payloads(record.session_id.as_deref(), submission.behavioral_data, submission.simd_readings).await;
         let mut record_updates: Document = Document::new();
+        let mut routing_behaviour: Option<Value> = None;
         if submission.behavioral_data.is_some_and(|data| !data.is_empty()) {
             if let Some(behaviour) = &decoded.behavioural {
                 let collector = |key: &str| behaviour.get(key).filter(|value| !value.is_null()).cloned().unwrap_or_else(|| json!([]));
@@ -264,6 +273,11 @@ impl PowSolutionServices<'_> {
                 let packed: Value = json!({ "c1": collector("collector1"), "c2": collector("collector2"), "c3": collector("collector3"), "c4": collector("collector4"), "d": device_capability });
                 record_updates.insert("behavioralDataPacked", json_to_bson(&packed));
                 record_updates.insert("deviceCapability", json_to_bson(&device_capability));
+                let mut behaviour_packed: Map<String, Value> = ["c1", "c2", "c3", "c4"].iter().map(|key| (key.to_string(), collector(&format!("collector{}", &key[1..])))).collect();
+                if let Some(capability) = behaviour.get("deviceCapability") {
+                    behaviour_packed.insert("d".to_string(), capability.clone());
+                }
+                routing_behaviour = Some(Value::Object(behaviour_packed));
             }
         }
         let stored_meta: Option<ClientMetaData> = crate::client_meta_data::to_stored_client_meta_data(submission.client_meta_data);
@@ -287,7 +301,7 @@ impl PowSolutionServices<'_> {
         let (written, ()) = futures_util::join!(record_write, session_writes);
         written?;
         if !correct {
-            return Ok(PowVerified { verified: false, routed: None });
+            return Ok(PowVerified::unverified());
         }
         let linked: bool = record.session_id.as_deref().is_some_and(|id| !id.is_empty());
         let escalate_for_missing_coords: bool = coords.is_none() && linked;
@@ -302,23 +316,68 @@ impl PowSolutionServices<'_> {
                 }))
             });
         }
-        let mut routed: Option<Routed> = None;
-        if let Some(session_id) = record.session_id.as_deref().filter(|id| !id.is_empty()) {
-            if db.get_session_record_by_session_id(session_id).await?.is_some() {
-                self.services.decisions.route(dapp_account, self.logger).await.map_err(PowSolutionError::RoutingMachine)?;
-                routed = Some(Routed { captcha_type: CaptchaType::Pow, reason: None, pow_difficulty: record.difficulty });
-            } else {
-                self.logger.debug(|| LogRecord::msg("Skipping post-pow routing: session record not found").with_data(json!({ "sessionId": session_id })));
-            }
-        } else {
-            self.logger.debug(|| LogRecord::msg("Skipping post-pow routing: PoW record has no linked session"));
-        }
-        let visual = |routed: &Option<Routed>| routed.as_ref().is_some_and(|routed| matches!(routed.captcha_type, CaptchaType::Image | CaptchaType::Puzzle));
-        if (escalate_for_missing_coords || escalate_for_ip_change) && !visual(&routed) {
+        let (mut routed, device) = match self.routing {
+            Some(routing) => match self.post_pow_routing(routing, &record, dapp_account, user_account, routing_behaviour.as_ref(), coords.as_ref()).await? {
+                Some((routed, device)) => (Some(routed), Some(device)),
+                None => (None, None),
+            },
+            None => (None, None),
+        };
+        if (escalate_for_missing_coords || escalate_for_ip_change) && !routed.as_ref().is_some_and(|routed| is_interactive_captcha_type(routed.captcha_type)) {
             let reason: FrictionlessReason = if escalate_for_missing_coords { FrictionlessReason::MissingCoordinates } else { FrictionlessReason::IpChanged };
-            routed = Some(Routed { captcha_type: CaptchaType::Image, reason: Some(reason.as_str().to_string()), pow_difficulty: None });
+            routed = Some(RoutingOutput { reason: Some(reason.as_str().to_string()), ..RoutingOutput::baseline(CaptchaType::Image, None, None) });
         }
-        Ok(PowVerified { verified: true, routed })
+        Ok(PowVerified { verified: true, routed, device })
+    }
+
+    /// `runPostPowRouting`: the post-PoW router's output over the originating session's
+    /// signals, the submit request's and the solve's, with the device it judged; none without a
+    /// linked session.
+    async fn post_pow_routing(
+        &self,
+        routing: &PostSolveRoutingContext,
+        record: &ChallengeRecord,
+        dapp_account: &str,
+        user_account: &str,
+        behaviour: Option<&Value>,
+        coords: Option<&Coords>,
+    ) -> Result<Option<(RoutingOutput, Platform)>, PowSolutionError> {
+        let Some(session_id) = record.session_id.as_deref().filter(|id| !id.is_empty()) else {
+            self.logger.debug(|| LogRecord::msg("Skipping post-pow routing: PoW record has no linked session"));
+            return Ok(None);
+        };
+        let Some(session) = self.services.db.get_session_record_by_session_id(session_id).await? else {
+            self.logger.debug(|| LogRecord::msg("Skipping post-pow routing: session record not found").with_data(json!({ "sessionId": session_id })));
+            return Ok(None);
+        };
+        let device: Platform = routing.device(session.web_view, behaviour);
+        let mut raw: Map<String, Value> = routing.raw.clone();
+        if let Some(behaviour) = behaviour {
+            raw.insert("behavioralDataPacked".to_string(), behaviour.clone());
+        }
+        let points: Option<Vec<Vec<[f64; 2]>>> =
+            coords.map(|groups| groups.iter().map(|group| group.iter().map(|point| [point.first().copied().unwrap_or(f64::NAN), point.get(1).copied().unwrap_or(f64::NAN)]).collect()).collect());
+        raw.insert("coordsAllZero".to_string(), json!(is_coords_all_zero(points.as_deref())));
+        if let Some(coords) = coords {
+            raw.insert("coords".to_string(), json!(coords));
+        }
+        raw.extend(session_routing_signals(&session));
+        let context: RoutingContext = RoutingContext {
+            dapp_account: dapp_account.to_string(),
+            user_account: user_account.to_string(),
+            tier: routing.tier.clone(),
+            ip: routing.ip.clone(),
+            country_code: routing.country_code.clone(),
+            score: compute_frictionless_score(&session.score_components),
+            platform: device.to_json(),
+            raw,
+            d: session.d.as_ref().map(stringified_json),
+            refresh: None,
+        };
+        let baseline: RoutingBaseline = RoutingBaseline { captcha_type: CaptchaType::Pow, solved_images_count: None, pow_difficulty: record.difficulty };
+        let counters = self.services.usage_counters().map(|counters| counters.as_ref());
+        let routed: RoutingOutput = self.services.decisions.apply_router(counters, &baseline, &context, "postPow", self.logger).await;
+        Ok(Some((routed, device)))
     }
 }
 
@@ -360,7 +419,7 @@ impl EscalationServices<'_> {
         let Some(routed) = verified.routed.as_ref().filter(|_| verified.verified) else {
             return Ok(None);
         };
-        if !matches!(routed.captcha_type, CaptchaType::Image | CaptchaType::Puzzle) {
+        if !is_interactive_captcha_type(routed.captcha_type) {
             return Ok(None);
         }
         let db = &self.services.db;
@@ -378,7 +437,7 @@ impl EscalationServices<'_> {
             return Ok(None);
         }
         let image_max_rounds: f64 = site.image_max_rounds.unwrap_or(IMAGE_MAX_ROUNDS_DEFAULT);
-        let puzzle = if escalated == CaptchaType::Puzzle { self.puzzle_overrides(&origin, &record, site) } else { None };
+        let puzzle = if escalated == CaptchaType::Puzzle { self.puzzle_overrides(&origin, &record, site, routed.solved_images_count, verified.device.as_ref()) } else { None };
         let origin_document: Document = bson::serialize_to_document(&origin).map_err(|error| PowSolutionError::Failed(error.to_string()))?;
         let mut fields: Document = Document::new();
         for key in CARRIED {
@@ -389,7 +448,7 @@ impl EscalationServices<'_> {
         fields.insert("captchaType", escalated.as_str());
         fields.insert("siteKey", origin.site_key.clone().unwrap_or_else(|| record.dapp_account.clone()));
         if escalated == CaptchaType::Image {
-            fields.insert("solvedImagesCount", origin.solved_images_count.unwrap_or(self.base_image_rounds).min(image_max_rounds));
+            fields.insert("solvedImagesCount", routed.solved_images_count.or(origin.solved_images_count).unwrap_or(self.base_image_rounds).min(image_max_rounds));
         }
         if let Some(reason) = routed.reason.clone().or_else(|| origin.reason.clone()) {
             fields.insert("reason", reason);
@@ -415,16 +474,17 @@ impl EscalationServices<'_> {
         Ok(Some(Escalation { captcha_type: escalated, session_id: session.session_id }))
     }
 
-    /// The puzzle drawn for an escalation, off the image-rounds severity and the device's
-    /// ceiling; none at level 0, which leaves the site's own puzzle settings in force.
-    fn puzzle_overrides(&self, origin: &Session, record: &ChallengeRecord, site: &SiteConstraints) -> Option<crate::tasks::puzzle::SampledPuzzleDifficulty> {
+    /// The puzzle drawn for an escalation, off the image-rounds severity (the router's count, else
+    /// the origin's) and the ceiling for the device routing judged, else the origin's; none at
+    /// level 0, which leaves the site's own puzzle settings in force.
+    fn puzzle_overrides(&self, origin: &Session, record: &ChallengeRecord, site: &SiteConstraints, requested: Option<f64>, routed_device: Option<&Platform>) -> Option<crate::tasks::puzzle::SampledPuzzleDifficulty> {
         let user_agent: &str = origin.headers.as_ref().and_then(|headers| headers.get_str("user-agent").ok()).unwrap_or_default();
         let ip_info: Option<Value> = origin.ip_info.as_ref().map(crate::tasks::verify::bson_json);
         let carrier_network: Option<bool> =
             ip_info.as_ref().filter(|info| info.get("isValid").and_then(Value::as_bool) == Some(true)).and_then(|info| info.get("isMobile").and_then(Value::as_bool));
         let packed: Option<Value> = record.behavioral_data_packed.as_ref().map(crate::tasks::verify::bson_json);
         let touch_event_count: Option<f64> = packed.as_ref().and_then(|packed| packed.get("c2")).and_then(Value::as_array).map(|events| events.len() as f64);
-        let is_mobile: bool = derive_platform(
+        let is_mobile: bool = routed_device.map(|device| device.is_mobile).unwrap_or_else(|| derive_platform(
             user_agent,
             origin.web_view,
             MobileSignals {
@@ -436,8 +496,8 @@ impl EscalationServices<'_> {
                 ..MobileSignals::default()
             },
         )
-        .is_mobile;
-        let level: f64 = severity_to_puzzle_difficulty(origin.solved_images_count, self.base_image_rounds, Some(resolve_max_escalation_level(site.puzzle_max_difficulty, is_mobile)));
+        .is_mobile);
+        let level: f64 = severity_to_puzzle_difficulty(requested.or(origin.solved_images_count), self.base_image_rounds, Some(resolve_max_escalation_level(site.puzzle_max_difficulty, is_mobile)));
         if level == 0.0 {
             return None;
         }

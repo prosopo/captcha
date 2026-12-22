@@ -230,6 +230,18 @@ impl ProviderDatabase {
         Ok(found.and_then(decode))
     }
 
+    /// `getDappUserCommitmentById` as the verify path reads it: the record and its document. The
+    /// projection adds `input` and `ja4`, which the TS projects and this port's projection has
+    /// not taken up yet.
+    pub async fn get_dapp_user_commitment_for_verify(&self, id: &str) -> Result<Option<(CommitmentRecord, Document)>, ProsopoError> {
+        let filter: Document = self.filter(&USER_COMMITMENT_RECORD, doc! { "id": id });
+        let mut projection: Document = commitment_projection();
+        projection.insert("input", 1);
+        projection.insert("ja4", 1);
+        let found: Option<Document> = self.find(Operation::find(collections::COMMITMENT, filter).with_projection(projection).with_limit(1)).await?.into_iter().next();
+        Ok(found.and_then(|document| decode(document.clone()).map(|record| (record, document))))
+    }
+
     /// `getDappUserCommitmentByAccount`: newest first.
     pub async fn get_dapp_user_commitment_by_account(&self, user_account: &str, dapp_account: &str) -> Result<Vec<CommitmentRecord>, ProsopoError> {
         let filter: Document =

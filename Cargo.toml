@@ -58,6 +58,10 @@ panic = "abort"
 [profile.dev.package."*"]
 debug = false
 
+# QuickJS is C: unoptimised, the decision machine tests run thirty times slower.
+[profile.dev.package.rquickjs-sys]
+opt-level = 3
+
 # Keystores use scrypt with production parameters, which takes seconds per call unoptimised.
 [profile.dev.package.scrypt]
 opt-level = 3

@@ -290,23 +290,56 @@ in Rust until phase 6 is complete.**
      the provider image is built, which is a build and deployment change for a
      human. Until this is answered, the challenge, solution, frictionless and
      detector routes stay on Node.
-2. **Decision machines are JavaScript stored in MongoDB.**
-   `decisionMachineRunner.ts:78` compiles DB-stored JS with `node:vm`. Customers
-   do not write them. They are Prosopo-authored TypeScript in captcha-private
-   (`packages/decision-machines`: `src/sources/global/` and one directory per
-   site key), compiled with esbuild and published through the provider's admin
-   API by `src/publish.ts`. The portal only displays them, and only to
-   superadmins (`portal/src/pages/DecisionMachinesPage.tsx`). So there are
-   three ways to run them from Rust:
-   - Run the compiled JS in an embedded engine: `rquickjs` (small, with an
-     interrupt-based timeout, but not V8 semantics), `boa`, or `deno_core`/V8
-     (exact semantics, large binary). Machines keep being published at runtime.
-   - Port the machines themselves to Rust. Each then ships with the binary
-     instead of being published, which loses hot publishing.
-   - Compile them to WASM. This keeps runtime publishing, but needs a new
-     artifact format and a migration of the stored artifacts.
-
-   **Question for the owner:** which of the three.
+2. **Decision machines: both runtimes run in Rust.** Machines are artefacts stored
+   in MongoDB (`decisionmachines`) and published through the admin API by
+   captcha-private's `packages/decision-machines` (`src/publish.ts`); the portal
+   only displays them, to superadmins. An artefact's `runtime` is `node` (a
+   CommonJS bundle of Prosopo-authored TypeScript, built with esbuild) or `wasm`
+   (a base64 WebAssembly module, the ABI in `wasmMachine.ts`). The owner's
+   decision of 2026-12-22 moves every machine to `wasm`; until the published
+   machines have changed over, the provider runs both, as the Node provider
+   does, so either can be served side by side with Node.
+   - *`wasm`* (`tasks/decision_machine/wasm.rs`, on wasmtime): the module is
+     decoded, its memory capped by rewriting the memory section exactly as
+     `capWasmMemory` does (`DECISION_MACHINE_WASM_MEMORY_MB`, default 64), and
+     compiled once per worker; each call gets a fresh instance under an epoch
+     deadline. Exports are called with the conversions a JavaScript call
+     applies, and the output is parsed as `JSON.parse` parses it, so a module
+     whose signatures stray from the ABI fails or succeeds where the TS's does.
+   - *`node`* (`tasks/decision_machine/js.rs`, on QuickJS via `rquickjs`): one
+     context per machine, as `vm.createContext` gives one: the built-ins, plus
+     `module`, `exports` and `callModule`; the input, `this` and `callModule`
+     come from a separate host realm, as the TS's worker realm. QuickJS has no
+     `Intl`; the slice the machines use (`DateTimeFormat` with `timeZone` and a
+     `longOffset`/`shortOffset` zone name, from the IANA database) is provided,
+     anything else of `Intl` throws. A vm context's `console` does nothing, and
+     so does this one's. QuickJS's `performance`, `queueMicrotask`, `atob`,
+     `btoa`, `DOMException` and `InternalError` are removed. Not reproduced: V8's
+     `WebAssembly` global (no machine uses it), and the `node:vm` escape through
+     a host-realm `Function` (`this.constructor.constructor`, or
+     `callModule.constructor`), which reaches V8's `process`; here there is
+     nothing to reach.
+   - *The pool* (`tasks/decision_machine/mod.rs`): decisionMachinePool.ts's two
+     workers as two threads, each with its own compiled machines and modules;
+     the job's time limit (`DECISION_MACHINE_EXEC_TIMEOUT_MS`) covers queueing
+     and running, the load has its own (`DECISION_MACHINE_LOAD_TIMEOUT_MS`), a
+     worker that times out or reaches its 256 MB heap starts again empty, and
+     the queue is capped (`PROSOPO_DECISION_MACHINE_MAX_QUEUE`).
+   - *The runner* (`tasks/decision.rs`): artifact selection (the site's, then
+     the global one, per kind and captcha type), the per-process cache with its
+     TTL and admin flush, the output schemas checked on the cloned result (so a
+     `score` of `Infinity` stands, as zod lets it), and the fallbacks: a
+     decision allows, a router keeps its baseline, with the TS's log lines.
+   - *Proof*: `generate-decision-machines.ts` (the `wasm` test machines in
+     `rust/equivalence/decision-machine-wasm/`, WebAssembly text compiled by the
+     Rust test), `generate-decision-machines-js.ts` (crafted `node` machines and
+     the `callModule` modules), and the production machines, built from
+     captcha-private into the gitignored `fixtures/decision-machines/` by
+     `build-private-decision-machines.ts` and run on the inputs captcha-private's
+     own test suite gives them (`capture-private-decision-machine-inputs.ts`,
+     `generate-decision-machines-private.ts`). The routes' inputs are proven
+     byte for byte by the live replays, with an echo machine whose answer is its
+     input.
 3. **sr25519 compatibility. Not a blocker.** Substrate is Rust, and
    `schnorrkel` is the same primitive `@scure/sr25519` implements. Keys,
    signatures and the custom JWT (`alg: "sr25519"`) are ported on

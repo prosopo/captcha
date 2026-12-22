@@ -112,8 +112,9 @@ pub(crate) fn string_to_number(value: &str) -> f64 {
     }
 }
 
-/// `encodeURIComponent` on a Rust string, which holds no lone surrogates for it to throw on.
-pub(crate) fn encode_uri_component(value: &str) -> String {
+/// `encodeURIComponent`: everything but the unreserved marks, UTF-8 percent-encoded. A lone
+/// surrogate, which makes the JS throw, cannot occur in a Rust string.
+pub fn encode_uri_component(value: &str) -> String {
     let mut encoded: String = String::with_capacity(value.len());
     for byte in value.bytes() {
         if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {

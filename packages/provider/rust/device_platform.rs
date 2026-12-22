@@ -28,6 +28,13 @@ pub struct Platform {
     pub is_mobile: bool,
 }
 
+impl Platform {
+    /// The platform as a machine's input carries it.
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({ "isApple": self.is_apple, "isWebView": self.is_web_view, "isMobile": self.is_mobile })
+    }
+}
+
 /// `derivePlatform`: `web_view` comes from the encrypted detector payload, so the caller
 /// supplies it; `signals` are whatever else it has, their own user agent and web view ignored.
 pub fn derive_platform(user_agent: &str, web_view: bool, signals: MobileSignals<'_>) -> Platform {

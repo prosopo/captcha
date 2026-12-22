@@ -179,3 +179,40 @@ pub fn get_raw_tls_signals(headers: &HeaderMap) -> RawTlsSignals {
         tcp_opts_order: int_header(headers, "x-tls-tcp-opts-order", MAX_U32),
     }
 }
+
+/// `RAW_TLS_SIGNAL_KEYS`: every raw TLS signal a session record can carry, in the order the TS
+/// lists them.
+pub const RAW_TLS_SIGNAL_KEYS: [&str; 23] = [
+    "synNs",
+    "synackNs",
+    "ackNs",
+    "observedTtl",
+    "tcpMss",
+    "tcpWscale",
+    "tcpWindow",
+    "tcpOptsKinds",
+    "tcpOptsPresent",
+    "tcpOptsCount",
+    "tcpTsval",
+    "tcpTsecr",
+    "tcpFlags",
+    "tcpDataOffsetResv",
+    "tcpUrgPtr",
+    "ipIdent",
+    "ipTotalLen",
+    "ipFragFlags",
+    "ipTos",
+    "tcpOptsFlags",
+    "tcpOptsOrder",
+    "tcpProbe",
+    "tlsHandshakeRttUs",
+];
+
+/// `rawTlsSignalsFromRecord`: the raw TLS signals a stored session (as JSON) carries, in
+/// `RAW_TLS_SIGNAL_KEYS` order, the ones it lacks left out.
+pub fn raw_tls_signals_from_record(record: Option<&serde_json::Map<String, serde_json::Value>>) -> serde_json::Map<String, serde_json::Value> {
+    let Some(record) = record else {
+        return serde_json::Map::new();
+    };
+    RAW_TLS_SIGNAL_KEYS.iter().filter_map(|key| record.get(*key).map(|value| (key.to_string(), value.clone()))).collect()
+}

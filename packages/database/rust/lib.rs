@@ -32,6 +32,7 @@ pub mod scheduler;
 pub mod session;
 pub mod source;
 pub mod streamer;
+pub mod submit_detector_data;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 
