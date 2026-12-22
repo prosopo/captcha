@@ -242,6 +242,10 @@ const sealedEnvs: Record<string, string>[] = [
 		PROSOPO_ASSET_SEAL_TTL_SECONDS: "3e9",
 		PROSOPO_ASSET_SEAL_URL_PREFIX: "",
 	},
+	{
+		PROSOPO_ASSET_SEAL_KEYS: `1:${b64(KEY_A)}`,
+		PROSOPO_ASSET_SEAL_TTL_SECONDS: "90s",
+	},
 	{ PROSOPO_ASSET_SEAL_KEYS: "1:short" },
 	{ PROSOPO_ASSET_SEAL_KEYS: " , " },
 ];

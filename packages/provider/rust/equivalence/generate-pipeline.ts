@@ -12,10 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Writes pipeline-vectors.json: what the request-signal middlewares read off headers, the key
-// the admin rate limit uses, and the provider's real express app (startProviderApi, with an
-// environment that has no database) answering requests, in a production setting with rate
-// limits and a development one without. A request marked `compare: false` reaches a stage the
+// Writes pipeline-vectors.json: what the request-signal middlewares read off headers, the keys
+// the admin and verify rate limits use, and the provider's real express app (startProviderApi,
+// with an environment that has no database) answering requests, in a production setting with
+// rate limits and a development one without. A request marked `compare: false` reaches a stage the
 // Rust provider does not serve yet; it is still sent, in order, so the rate limits count it.
 // `{{ADMIN_JWT}}` stands for a token freshly issued by the provider's pair. Run on Node 24.
 import { writeFileSync } from "node:fs";
@@ -26,12 +26,16 @@ import { fileURLToPath } from "node:url";
 import type { ProviderEnvironment } from "@prosopo/env";
 import { getPair } from "@prosopo/keyring";
 import { getLogger } from "@prosopo/logger";
+import { encodeProcaptchaOutput } from "@prosopo/types";
+import { u8aToHex } from "@prosopo/util";
 import type { Request } from "express";
 import getConfig from "../../../cli/src/prosopo.config.js";
 import { getHandshakeTiming } from "../../src/api/handshakeTimingMiddleware.js";
 import { getJA4 } from "../../src/api/ja4Middleware.js";
+import { adminRateLimitKey } from "../../src/api/adminJwt.js";
 import { getRawTlsSignals } from "../../src/api/rawTlsSignalsMiddleware.js";
-import { getUserFromJWT, startProviderApi } from "../../src/api/startProviderApi.js";
+import { startProviderApi } from "../../src/api/startProviderApi.js";
+import { verifyRateLimitKey } from "../../src/api/verifyRateLimitKey.js";
 
 if (!process.version.startsWith("v24.")) {
 	throw new Error(`this generator must run on Node 24 (the production runtime), not ${process.version}`);
@@ -92,12 +96,12 @@ const ja4Headers: IncomingHttpHeaders[] = [
 const ja4: Json[] = [];
 for (const headers of ja4Headers) ja4.push({ headers: headers as Json, ja4: (await getJA4(headers, quiet)).ja4PlusFingerprint });
 
-const numbers = ["0", "1", "-1", "12abc", "abc", "", " 42", "255", "256", "65535", "65536", "4294967295", "4294967296", "9223372036854775807", "9223372036854775808", "9223372036854775809", "1e3", "0x10", "9".repeat(400), "1, 2"];
+const numbers = ["0", "1", "-1", "12abc", "abc", "", " 42", "42 ", "+7", "-0", "007", "1.0", "1.5", "255", "256", "65535", "65536", "4294967295", "4294967296", "9007199254740991", "9007199254740992", "9223372036854775807", "9223372036854775808", "9223372036854775809", "1e3", "0x10", "9".repeat(400), "1, 2"];
 const timing = numbers.flatMap((value) => [
 	{ headers: { "x-tls-tcp-to-chello-us": value }, timing: getHandshakeTiming({ "x-tls-tcp-to-chello-us": value }, quiet) },
 	{ headers: { "x-tls-chello-to-handshake-us": value }, timing: getHandshakeTiming({ "x-tls-chello-to-handshake-us": value }, quiet) },
 ]);
-const RAW_HEADERS = ["x-tls-syn-ns", "x-tls-synack-ns", "x-tls-ack-ns", "x-tls-observed-ttl", "x-tls-tcp-mss", "x-tls-tcp-wscale", "x-tls-tcp-window", "x-tls-tcp-opts-present", "x-tls-tcp-opts-count", "x-tls-tcp-tsval", "x-tls-tcp-tsecr", "x-tls-tcp-flags", "x-tls-tcp-data-offset-resv", "x-tls-tcp-urg-ptr", "x-tls-ip-ident", "x-tls-ip-total-len", "x-tls-ip-frag-flags", "x-tls-ip-tos", "x-tls-tcp-opts-flags", "x-tls-tcp-opts-order"];
+const RAW_HEADERS = ["x-tls-handshake-rtt-us", "x-tls-syn-ns", "x-tls-synack-ns", "x-tls-ack-ns", "x-tls-observed-ttl", "x-tls-tcp-mss", "x-tls-tcp-wscale", "x-tls-tcp-window", "x-tls-tcp-opts-present", "x-tls-tcp-opts-count", "x-tls-tcp-tsval", "x-tls-tcp-tsecr", "x-tls-tcp-flags", "x-tls-tcp-data-offset-resv", "x-tls-tcp-urg-ptr", "x-tls-ip-ident", "x-tls-ip-total-len", "x-tls-ip-frag-flags", "x-tls-ip-tos", "x-tls-tcp-opts-flags", "x-tls-tcp-opts-order"];
 const kinds = ["0", "1", "2", "578437695752307201", "18446744073709551615", "18446744073709551616", "65793", "256", "abc", "", "-1", " 1", "00000000000000000002", "3388997"];
 const rawTls: Json[] = [];
 for (const name of RAW_HEADERS) {
@@ -110,8 +114,49 @@ for (const value of kinds) {
 	const headers = { "x-tls-tcp-opts-kinds": value };
 	rawTls.push({ headers, signals: JSON.parse(JSON.stringify(getRawTlsSignals(headers, quiet))) });
 }
+const syn = { ttl: 64, tos: 0, total_len: 60, ip_id: 54321, frag_flags: 16384, flow_label: 0, ip_options: false, seq: 123456789, data_offset_resv: 160, tcp_flags: 2, window: 64240, urg_ptr: 0, opts: [{ kind: 2, data: "05b4" }, { kind: 4, data: "" }], opts_malformed: false, raw: "4500003c" };
+const hit = {
+	v: 2, hit: true, flags: 3, remote_ip: "203.0.113.7", remote_port: 51234, local_ip: "198.51.100.1", local_port: 443, is_v6: false,
+	syn_ns: 1700000000000000000, est_ns: 1700000000012345678, est_srtt_us: 12000, est_mss: 1448, ack_window: 501, ack_tsval: 1, ack_tsecr: 2, retrans: 0, last_state: 1,
+	rtt_us: [11000, 12500], pkts: [{ ns: 1700000000013000000, tsval: 3, len: 517, window: 501, flags: 24 }], syn, tcp_info: { rtt: 12000, rttvar: 3000 },
+};
+const probeRecords: unknown[] = [
+	hit,
+	{ ...hit, extra: "dropped", syn: { ...syn, extra: 1 } },
+	{ ...hit, syn: undefined, tcp_info: undefined },
+	{ ...hit, is_v6: true, remote_ip: "2001:db8::7", syn_ns: 18446744073709551615 },
+	{ v: 2, hit: false, reason: "no_entry" },
+	{ v: 2, hit: false, reason: "x".repeat(33) },
+	{ v: 1, hit: false, reason: "old" },
+	{ ...hit, ttl: 300 },
+	{ ...hit, syn: { ...syn, ttl: 256 } },
+	{ ...hit, rtt_us: [1, 2, 3, 4, 5, 6, 7, 8, 9] },
+	{ ...hit, syn: { ...syn, raw: "ABCD" } },
+	{ ...hit, tcp_info: { [`k${"x".repeat(32)}`]: 1 } },
+	{ ...hit, flags: 1.5 },
+	"not an object",
+	[],
+	null,
+];
+const probeHeaders: string[] = [
+	...probeRecords.map((record) => Buffer.from(JSON.stringify(record)).toString("base64url")),
+	Buffer.from(JSON.stringify(hit)).toString("base64"),
+	"not json at all",
+	Buffer.from("{").toString("base64url"),
+	"A".repeat(8193),
+	Buffer.from(JSON.stringify({ v: 2, hit: false, reason: "é" })).toString("base64url"),
+];
+for (const value of probeHeaders) {
+	const headers = { "x-tcp-probe": value };
+	rawTls.push({ headers, signals: JSON.parse(JSON.stringify(getRawTlsSignals(headers, quiet))) });
+}
 
 const b64 = (value: unknown): string => Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64url");
+const ADMIN_MNEMONIC = "//Bob";
+const keyPair = getPair(MNEMONIC);
+const adminPair = getPair(ADMIN_MNEMONIC);
+const otherPair = getPair("//Dave");
+const issued = (pair: typeof keyPair) => pair.jwtIssue({ expiresIn: 60 * 60 * 24 * 365 * 20 } as never);
 const authorizations = [
 	undefined,
 	"",
@@ -120,24 +165,42 @@ const authorizations = [
 	"Bearer a..c",
 	`Bearer x.${b64({ sub: "alice" })}.y`,
 	`x.${b64({ sub: "alice" })}.y`,
-	`Token Bearer x.${b64({ sub: "alice" })}.y`,
-	`Bearer x.${b64({ sub: 5 })}.y`,
-	`Bearer x.${b64({ sub: 0 })}.y`,
-	`Bearer x.${b64({ sub: "" })}.y`,
-	`Bearer x.${b64({ sub: true })}.y`,
-	`Bearer x.${b64({ sub: false })}.y`,
-	`Bearer x.${b64({ sub: null })}.y`,
-	`Bearer x.${b64({ nosub: 1 })}.y`,
-	`Bearer x.${b64("null")}.y`,
-	`Bearer x.${b64("5")}.y`,
-	`Bearer x.${b64("not json")}.y`,
-	`Bearer x.${Buffer.from(JSON.stringify({ sub: "plain base64 +/" })).toString("base64")}.y`,
+	`Bearer ${issued(keyPair)}`,
+	`Bearer ${issued(adminPair)}`,
+	`Bearer ${issued(otherPair)}`,
+	`bearer ${issued(keyPair)}`,
+	`Bearer  ${issued(keyPair)}`,
+	`Token ${issued(keyPair)}`,
+	`Bearer ${issued(keyPair).slice(0, -2)}xx`,
 ];
-const jwtSubjects = authorizations.map((authorization) => {
-	const req = { headers: authorization === undefined ? {} : { authorization } } as unknown as Request;
-	const sub = getUserFromJWT(req) as unknown;
-	return { authorization: authorization ?? null, type: typeof sub, sub: sub === undefined ? null : (sub as Json) };
-});
+const adminKeys = authorizations.flatMap((authorization) =>
+	["203.0.113.9", undefined].map((ip) => {
+		const req = { headers: authorization === undefined ? {} : { authorization }, ip } as unknown as Request;
+		return { authorization: authorization ?? null, ip: ip ?? null, key: adminRateLimitKey(keyPair, adminPair)(req) };
+	}),
+);
+const dappPair = getPair("//Charlie");
+const verifyToken = (dapp: string, timestamp = "1700000000000") =>
+	encodeProcaptchaOutput({ dapp, user: USER, timestamp, signature: { provider: { challenge: "0xprovider" }, user: { timestamp: "0xuser" } } });
+const verifyBodies: unknown[] = [
+	undefined,
+	{},
+	"text",
+	{ token: verifyToken(dappPair.address), dappSignature: u8aToHex(dappPair.sign("1700000000000")) },
+	{ token: verifyToken(dappPair.address), dappSignature: u8aToHex(otherPair.sign("1700000000000")) },
+	{ token: verifyToken(dappPair.address), dappSignature: u8aToHex(dappPair.sign("1700000000001")) },
+	{ token: verifyToken(dappPair.address), dappSignature: "" },
+	{ token: verifyToken(dappPair.address), dappSignature: "zz" },
+	{ token: verifyToken(dappPair.address) },
+	{ token: "0x1234", dappSignature: u8aToHex(dappPair.sign("1700000000000")) },
+	{ token: "", dappSignature: u8aToHex(dappPair.sign("1700000000000")) },
+	{ token: 5, dappSignature: u8aToHex(dappPair.sign("1700000000000")) },
+	{ token: verifyToken("not an address"), dappSignature: u8aToHex(dappPair.sign("1700000000000")) },
+	{ token: verifyToken(dappPair.address, "17"), dappSignature: u8aToHex(dappPair.sign("17")), extra: true },
+];
+const verifyKeys = verifyBodies.flatMap((body) =>
+	["203.0.113.9", undefined].map((ip) => ({ body: (body ?? null) as Json, ip: ip ?? null, key: verifyRateLimitKey({ body, ip } as Pick<Request, "body" | "ip">) })),
+);
 
 // ---------------------------------------------------------------- the app
 
@@ -191,6 +254,11 @@ const productionSteps: Step[] = [
 	{ method: "POST", path: client("pow/verify"), headers: [json, siteKey], body: "{}", compare: false },
 	{ method: "POST", path: client("pow/verify"), headers: [json, siteKey], body: "{}" },
 	{ method: "POST", path: client("pow/verify"), headers: [json, ["Prosopo-Site-Key", "other"]], body: "{}", compare: false },
+	{ method: "POST", path: client("pow/verify"), headers: [json], body: JSON.stringify(verifyBodies[3]), compare: false },
+	{ method: "POST", path: client("pow/verify"), headers: [json], body: JSON.stringify(verifyBodies[3]) },
+	{ method: "POST", path: client("puzzle/verify"), headers: [json], body: "{}", compare: false },
+	{ method: "POST", path: client("authenticated/verify"), headers: [json], body: "{}", compare: false },
+	{ method: "POST", path: client("captcha/pow"), headers: [user, siteKey, ["Referer", "https://example.com/?email=a@b.c"]], compare: false },
 	{ method: "POST", path: "/v1/prosopo/provider/admin/sitekey/register" },
 	{ method: "POST", path: "/v1/prosopo/provider/admin/sitekey/register", headers: [["Authorization", "Bearer garbage"]] },
 	{ method: "POST", path: "/v1/prosopo/provider/admin/sitekey/register", headers: [auth("alice")] },
@@ -281,7 +349,7 @@ const apps: Json[] = [await runApp("production", productionSteps), await runApp(
 
 writeFileSync(
 	fileURLToPath(new URL("./pipeline-vectors.json", import.meta.url)),
-	`${JSON.stringify({ mnemonic: MNEMONIC, admin: ADMIN, base64, ja4, timing, rawTls, jwtSubjects, apps })}\n`,
+	`${JSON.stringify({ mnemonic: MNEMONIC, admin: ADMIN, base64, ja4, timing, rawTls, adminKeys, verifyKeys, apps })}\n`,
 );
-console.log(`wrote pipeline-vectors.json (${ja4.length} ja4, ${timing.length} timing, ${rawTls.length} raw TLS, ${jwtSubjects.length} JWT subjects, ${productionSteps.length + developmentSteps.length} requests)`);
+console.log(`wrote pipeline-vectors.json (${ja4.length} ja4, ${timing.length} timing, ${rawTls.length} raw TLS, ${adminKeys.length} admin keys, ${verifyKeys.length} verify keys, ${productionSteps.length + developmentSteps.length} requests)`);
 process.exit(0);

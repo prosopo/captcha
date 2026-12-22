@@ -15,6 +15,7 @@
 //! `prosopo-provider [--api] [--adminApi] [--sole] [command]` (cli.ts, argv.ts, reloader.ts), for
 //! the public binary and for a private build that supplies the detector decoders.
 
+use prosopo_database::errors::thrown_message;
 use clap::Parser;
 use crate::commands::{invocation, run as run_command, Invocation};
 use crate::{get_config, start_with, Environment};
@@ -66,7 +67,7 @@ async fn run(log: &Logger, decoder: Option<Arc<dyn PayloadDecoder>>) -> Result<(
     let invocation: Invocation = invocation(&cli.rest);
     if invocation != Invocation::None {
         let env: ProviderEnvironment =
-            ProviderEnvironment(ProviderEnvironmentBase::new(config.clone(), Some(provider_pair.clone()), Some(auth_account.clone())).map_err(|error| error.to_string())?);
+            ProviderEnvironment(ProviderEnvironmentBase::new(config.clone(), Some(provider_pair.clone()), Some(auth_account.clone())).map_err(|error| thrown_message(&error))?);
         run_command(invocation, env).await?;
     }
     if !cli.api {
@@ -75,7 +76,7 @@ async fn run(log: &Logger, decoder: Option<Arc<dyn PayloadDecoder>>) -> Result<(
     log.info(|| LogRecord::msg("Starting API"));
     load()?;
     let env: ProviderEnvironment =
-        ProviderEnvironment(ProviderEnvironmentBase::new(config, Some(provider_pair), Some(auth_account)).map_err(|error| error.to_string())?);
+        ProviderEnvironment(ProviderEnvironmentBase::new(config, Some(provider_pair), Some(auth_account)).map_err(|error| thrown_message(&error))?);
     start_with(env, None, cli.sole, decoder).await
 }
 

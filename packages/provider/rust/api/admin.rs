@@ -34,6 +34,7 @@ use bson::{doc, Bson, Document};
 use http::Method;
 use prosopo_api_route::{ApiEndpoint, ApiEndpointError, PathSegment, ApiEndpointResponse, ApiEndpointResponseStatus, ApiRoutes, ApiRoutesProvider};
 use prosopo_api_router::{create_router, DefaultEndpointAdapter};
+use prosopo_common::coded::Thrown;
 use prosopo_common::{ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError};
 use prosopo_database::clients::{ClientRecord, DecisionMachineArtifact};
 use prosopo_database::session::DnsObservation;
@@ -81,8 +82,8 @@ fn success(data: Option<Value>) -> ApiEndpointResponse {
     }
 }
 
-fn fail(error: &ProsopoError) -> ApiEndpointResponse {
-    ApiEndpointResponse::new(ApiEndpointResponseStatus::Fail).with_error(error.message().to_string())
+fn fail(message: &str) -> ApiEndpointResponse {
+    ApiEndpointResponse::new(ApiEndpointResponseStatus::Fail).with_error(message.to_string())
 }
 
 fn bad_request(context: ErrorContext) -> ProsopoError {
@@ -167,7 +168,7 @@ impl ApiEndpoint for RegisterSiteKey {
         };
         log.info(|| LogRecord::msg("`Registering site key").with_data(json!({ "siteKey": args.site_key })));
         validate_address(&args.site_key, "API.INVALID_SITE_KEY")?;
-        self.0.services.db.update_client_records(&[record(&args.site_key, &settings, args.tier)?]).await?;
+        self.0.services.db.update_client_records(&[record(&args.site_key, &settings, args.tier)?]).await.map_err(crate::legacy_bridge::boxed)?;
         log.info(|| LogRecord::msg("Site key registered"));
         Ok(success(None))
     }
@@ -190,7 +191,7 @@ impl ApiEndpoint for RegisterSiteKeys {
             validate_address(&site.site_key, "API.INVALID_SITE_KEY")?;
             records.push(record(&site.site_key, &settings, site.tier)?);
         }
-        self.0.services.db.update_client_records(&records).await?;
+        self.0.services.db.update_client_records(&records).await.map_err(crate::legacy_bridge::boxed)?;
         log.info(|| LogRecord::msg("Site keys registered"));
         Ok(success(None))
     }
@@ -204,8 +205,8 @@ impl ApiEndpoint for RemoveSiteKey {
     async fn process_request(&self, args: RemoveSitekeyBody, logger: Option<&Logger>) -> Result<ApiEndpointResponse, ApiEndpointError> {
         let log: Logger = child(logger, "admin:site-key:remove");
         log.info(|| LogRecord::msg("Removing site key").with_data(json!({ "siteKey": args.site_key })));
-        let removed: Result<(), ProsopoError> = async {
-            validate_address(&args.site_key, "API.INVALID_SITE_KEY")?;
+        let removed: Result<(), Thrown> = async {
+            validate_address(&args.site_key, "API.INVALID_SITE_KEY").map_err(|error| crate::legacy_bridge::from_legacy(&error))?;
             self.0.services.db.remove_client_records(std::slice::from_ref(&args.site_key)).await
         }
         .await;
@@ -215,8 +216,8 @@ impl ApiEndpoint for RemoveSiteKey {
                 Ok(success(None))
             }
             Err(error) => {
-                log.error(|| LogRecord::msg("Error removing site key").with_err(error.message().to_string()));
-                Ok(fail(&error))
+                log.error(|| LogRecord::msg("Error removing site key").with_err(crate::legacy_bridge::message(&error)));
+                Ok(fail(&crate::legacy_bridge::message(&error)))
             }
         }
     }
@@ -230,10 +231,10 @@ impl ApiEndpoint for RemoveSiteKeys {
     async fn process_request(&self, args: RemoveSitekeysBody, logger: Option<&Logger>) -> Result<ApiEndpointResponse, ApiEndpointError> {
         let log: Logger = child(logger, "admin:site-keys:remove");
         log.info(|| LogRecord::msg("Removing site keys").with_data(json!({ "count": args.0.len() })));
-        let removed: Result<(), ProsopoError> = async {
+        let removed: Result<(), Thrown> = async {
             let mut accounts: Vec<String> = Vec::new();
             for site in &args.0 {
-                validate_address(&site.site_key, "API.INVALID_SITE_KEY")?;
+                validate_address(&site.site_key, "API.INVALID_SITE_KEY").map_err(|error| crate::legacy_bridge::from_legacy(&error))?;
                 accounts.push(site.site_key.clone());
             }
             self.0.services.db.remove_client_records(&accounts).await
@@ -245,8 +246,8 @@ impl ApiEndpoint for RemoveSiteKeys {
                 Ok(success(None))
             }
             Err(error) => {
-                log.error(|| LogRecord::msg("Error removing site keys").with_err(error.message().to_string()));
-                Ok(fail(&error))
+                log.error(|| LogRecord::msg("Error removing site keys").with_err(crate::legacy_bridge::message(&error)));
+                Ok(fail(&crate::legacy_bridge::message(&error)))
             }
         }
     }
@@ -269,7 +270,7 @@ impl ApiEndpoint for UpdateDecisionMachine {
         if args.decision_machine_scope == DecisionMachineScope::Dapp && args.dapp.as_deref().is_none_or(str::is_empty) {
             let error: ProsopoError = bad_request(ErrorContext::new().with("scope", args.decision_machine_scope.as_str()));
             log.error(|| LogRecord::msg("Error updating decision machine").with_err(error.message().to_string()));
-            return Ok(fail(&error));
+            return Ok(fail(error.message()));
         }
         if args.decision_machine_runtime == DecisionMachineRuntime::Wasm {
             let max_pages: u32 = memory_limit_pages(std::env::var("DECISION_MACHINE_WASM_MEMORY_MB").ok().as_deref());
@@ -280,7 +281,7 @@ impl ApiEndpoint for UpdateDecisionMachine {
                 }
                 let error: ProsopoError = bad_request(context.with("message", problem.as_str()));
                 log.error(|| LogRecord::msg("Error updating decision machine").with_err(error.message().to_string()));
-                return Ok(fail(&error));
+                return Ok(fail(error.message()));
             }
         }
         let db = &self.0.services.db;
@@ -300,8 +301,8 @@ impl ApiEndpoint for UpdateDecisionMachine {
             updated_at: now,
         };
         if let Err(error) = db.upsert_decision_machine_artifact(&artifact).await {
-            log.error(|| LogRecord::msg("Error updating decision machine").with_err(error.message().to_string()));
-            return Ok(fail(&error));
+            log.error(|| LogRecord::msg("Error updating decision machine").with_err(crate::legacy_bridge::message(&error)));
+            return Ok(fail(&crate::legacy_bridge::message(&error)));
         }
         invalidate_all_decision_machine_artifact_caches();
         invalidate_decision_machine_script_cache();
@@ -341,8 +342,8 @@ impl ApiEndpoint for GetAllDecisionMachines {
                 }
             }
             Err(error) => {
-                log.error(|| LogRecord::msg("Error getting all decision machines").with_err(error.message().to_string()));
-                Ok(fail(&error))
+                log.error(|| LogRecord::msg("Error getting all decision machines").with_err(crate::legacy_bridge::message(&error)));
+                Ok(fail(&crate::legacy_bridge::message(&error)))
             }
         }
     }
@@ -356,9 +357,9 @@ impl ApiEndpoint for GetDecisionMachine {
     async fn process_request(&self, args: DecisionMachineIdBody, logger: Option<&Logger>) -> Result<ApiEndpointResponse, ApiEndpointError> {
         let log: Logger = child(logger, "admin:decision-machine:get");
         log.info(|| LogRecord::msg("Getting decision machine").with_data(json!({ "id": args.id })));
-        let found: Result<Document, ProsopoError> = match self.0.services.db.get_decision_machine_document_by_id(&args.id).await {
+        let found: Result<Document, Thrown> = match self.0.services.db.get_decision_machine_document_by_id(&args.id).await {
             Ok(Some(artifact)) => Ok(artifact),
-            Ok(None) => Err(bad_request(ErrorContext::new().with("id", args.id.as_str()))),
+            Ok(None) => Err(crate::legacy_bridge::from_legacy(&bad_request(ErrorContext::new().with("id", args.id.as_str())))),
             Err(error) => Err(error),
         };
         match found {
@@ -373,8 +374,8 @@ impl ApiEndpoint for GetDecisionMachine {
                 }
             }
             Err(error) => {
-                log.error(|| LogRecord::msg("Error getting decision machine").with_err(error.message().to_string()));
-                Ok(fail(&error))
+                log.error(|| LogRecord::msg("Error getting decision machine").with_err(crate::legacy_bridge::message(&error)));
+                Ok(fail(&crate::legacy_bridge::message(&error)))
             }
         }
     }
@@ -388,9 +389,9 @@ impl ApiEndpoint for RemoveDecisionMachine {
     async fn process_request(&self, args: DecisionMachineIdBody, logger: Option<&Logger>) -> Result<ApiEndpointResponse, ApiEndpointError> {
         let log: Logger = child(logger, "admin:decision-machine:remove");
         log.info(|| LogRecord::msg("Removing decision machine").with_data(json!({ "id": args.id })));
-        let removed: Result<(), ProsopoError> = match self.0.services.db.remove_decision_machine_artifact(&args.id).await {
+        let removed: Result<(), Thrown> = match self.0.services.db.remove_decision_machine_artifact(&args.id).await {
             Ok(true) => Ok(()),
-            Ok(false) => Err(bad_request(ErrorContext::new().with("id", args.id.as_str()).with("message", "Decision machine not found"))),
+            Ok(false) => Err(crate::legacy_bridge::from_legacy(&bad_request(ErrorContext::new().with("id", args.id.as_str()).with("message", "Decision machine not found")))),
             Err(error) => Err(error),
         };
         match removed {
@@ -405,8 +406,8 @@ impl ApiEndpoint for RemoveDecisionMachine {
                 })
             }
             Err(error) => {
-                log.error(|| LogRecord::msg("Error removing decision machine").with_err(error.message().to_string()));
-                Ok(fail(&error))
+                log.error(|| LogRecord::msg("Error removing decision machine").with_err(crate::legacy_bridge::message(&error)));
+                Ok(fail(&crate::legacy_bridge::message(&error)))
             }
         }
     }
@@ -432,8 +433,8 @@ impl ApiEndpoint for RemoveAllDecisionMachines {
                 })
             }
             Err(error) => {
-                log.error(|| LogRecord::msg("Error removing all decision machines").with_err(error.message().to_string()));
-                Ok(fail(&error))
+                log.error(|| LogRecord::msg("Error removing all decision machines").with_err(crate::legacy_bridge::message(&error)));
+                Ok(fail(&crate::legacy_bridge::message(&error)))
             }
         }
     }
@@ -489,14 +490,22 @@ impl ApiEndpoint for ToggleMaintenanceMode {
 /// `MAX_LOGGED_INVALID`.
 const MAX_LOGGED_INVALID: usize = 5;
 
-/// `dnsEventToFields`: a DNS lookup names the resolver; an HTTP fetch names the peer and, when
-/// the catcher checked it, whether the path was valid.
+/// `dnsEventToFields`: a DNS lookup names the resolver; a fetch of the session's asset URL marks
+/// the asset seen; any other HTTP fetch names the peer and, when the catcher checked it, whether
+/// the path was valid.
 fn dns_event_fields(event: &Value) -> DnsObservation {
     let source: Option<String> = event.get("src_ip").and_then(Value::as_str).map(str::to_string);
     if event.get("kind").and_then(Value::as_str) == Some("dns") {
-        return DnsObservation { resolver_ip: source, peer_ip: None, path_valid: None };
+        return DnsObservation { resolver_ip: source, peer_ip: None, path_valid: None, asset_seen: None };
     }
-    DnsObservation { resolver_ip: None, peer_ip: source, path_valid: event.get("path_valid").and_then(Value::as_bool) }
+    let jti: Option<&str> = event.get("jti").and_then(Value::as_str).filter(|jti| !jti.is_empty());
+    let path: Option<&str> = event.get("path").and_then(Value::as_str).filter(|path| !path.is_empty());
+    if let (Some(jti), Some(path)) = (jti, path) {
+        if crate::api::dns_event_url::is_dns_asset_path(jti, path, &|name: &str| std::env::var(name).ok()) {
+            return DnsObservation { resolver_ip: None, peer_ip: None, path_valid: None, asset_seen: Some(true) };
+        }
+    }
+    DnsObservation { resolver_ip: None, peer_ip: source, path_valid: event.get("path_valid").and_then(Value::as_bool), asset_seen: None }
 }
 
 struct DnsEventIngest(Arc<AdminContext>);
@@ -510,7 +519,7 @@ impl DnsEventIngest {
             return;
         }
         let recomputed: Result<(), ProsopoError> = async {
-            let Some(mut session) = services.db.get_session_record_by_session_id(session_id).await? else {
+            let Some(mut session) = services.db.get_session_record_by_session_id(session_id).await.map_err(crate::legacy_bridge::legacy)? else {
                 return Ok(());
             };
             let Some(event) = &session.dns_event else {
@@ -524,7 +533,7 @@ impl DnsEventIngest {
             if asymmetry > 0.0 {
                 session.score_components.dns_asymmetry = Some(asymmetry);
                 let components: Bson = bson::serialize_to_bson(&session.score_components).map_err(|error| bad_request(ErrorContext::new().with("error", error.to_string())))?;
-                services.db.update_session_record(session_id, &doc! { "scoreComponents": components }, false).await?;
+                services.db.update_session_record(session_id, &doc! { "scoreComponents": components }, false).await.map_err(crate::legacy_bridge::legacy)?;
             }
             Ok(())
         }
@@ -587,7 +596,7 @@ impl ApiEndpoint for DnsEventIngest {
                     errors += 1;
                     log.warn(|| {
                         LogRecord::msg("Failed to merge DNS event into session")
-                            .with_err(error.message().to_string())
+                            .with_err(crate::legacy_bridge::message(&error))
                             .with_data(json!({ "sessionId": session_id, "kind": event.get("kind") }))
                     });
                 }
@@ -632,8 +641,8 @@ impl ApiEndpoint for GetSession {
         let mongo: Option<Document> = match services.db.get_session_document_by_session_id(&args.session_id).await {
             Ok(mongo) => mongo,
             Err(error) => {
-                log.error(|| LogRecord::msg("Error reading session state").with_err(error.message().to_string()));
-                return Ok(fail(&error));
+                log.error(|| LogRecord::msg("Error reading session state").with_err(crate::legacy_bridge::message(&error)));
+                return Ok(fail(&crate::legacy_bridge::message(&error)));
             }
         };
         let cached: Option<Map<String, Value>> = match services.write_queue() {
@@ -658,9 +667,10 @@ impl ApiEndpoint for ReplaceDetectorPool {
             .bundles
             .into_iter()
             .map(|(id, bundle)| {
-                (id, PoolBundle { js: bundle.js, private_key: bundle.private_key, inner_config: bundle.inner_config, release: bundle.release, payload_layout: bundle.payload_layout, key_map: bundle.key_map })
+                (id, PoolBundle { js: bundle.js, private_key: bundle.private_key, inner_config: bundle.inner_config, format: bundle.format, release: bundle.release, payload_layout: bundle.payload_layout, key_map: bundle.key_map })
             })
             .collect();
+        let bundles = crate::tasks::detection::filter_pool_bundles(bundles, crate::tasks::detection::is_open_detector_format_enabled(), &log);
         let mut pool: DetectorBundlePool = DetectorBundlePool::default();
         pool.replace(bundles.clone());
         let count: usize = pool.size();

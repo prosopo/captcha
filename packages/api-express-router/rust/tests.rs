@@ -49,7 +49,6 @@ static I18N: LazyLock<Arc<I18n>> = LazyLock::new(|| Arc::new(I18n::load(&default
 struct Answer {
     status: StatusCode,
     headers: HeaderMap,
-    reason: Option<String>,
     text: String,
 }
 
@@ -63,12 +62,10 @@ async fn send(router: Router, request: Request) -> Answer {
     let response: Response = router.oneshot(request).await.expect("answers");
     let status: StatusCode = response.status();
     let headers: HeaderMap = response.headers().clone();
-    let reason: Option<String> = response.extensions().get::<hyper::ext::ReasonPhrase>().map(|phrase| String::from_utf8_lossy(phrase.as_bytes()).into_owned());
     let bytes = response.into_body().collect().await.expect("a body").to_bytes();
     Answer {
         status,
         headers,
-        reason,
         text: String::from_utf8_lossy(&bytes).into_owned(),
     }
 }

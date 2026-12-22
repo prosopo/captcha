@@ -30,11 +30,11 @@ pub fn shuffle_array<T>(items: &mut [T], random: &mut dyn FnMut() -> f64) {
 /// `checkIfTaskIsRunning`: true while the task's latest run started under two minutes ago and
 /// has not been marked completed.
 pub async fn check_if_task_is_running(task: ScheduledTaskNames, db: &ProviderDatabase, now_ms: i64) -> Result<bool, ProsopoError> {
-    let running: Option<ScheduledTaskRecord> = db.get_last_scheduled_task_status(task, Some(ScheduledTaskStatus::Running)).await?;
+    let running: Option<ScheduledTaskRecord> = db.get_last_scheduled_task_status(task, Some(ScheduledTaskStatus::Running)).await.map_err(crate::legacy_bridge::legacy)?;
     let two_minutes_ago: i64 = now_ms - 1000 * 60 * 2;
     match running {
         Some(running) if running.datetime.timestamp_millis() > two_minutes_ago => {
-            Ok(db.get_scheduled_task_status(running.id, ScheduledTaskStatus::Completed).await?.is_none())
+            Ok(db.get_scheduled_task_status(running.id, ScheduledTaskStatus::Completed).await.map_err(crate::legacy_bridge::legacy)?.is_none())
         }
         _ => Ok(false),
     }

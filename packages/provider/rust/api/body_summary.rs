@@ -74,11 +74,10 @@ fn redact(value: &Value, depth: usize) -> Value {
     }
 }
 
-/// `Number(headers["content-length"])` when finite.
+/// `parseInteger(headers["content-length"], { min: 0 })`: an empty or exponent form is not a
+/// byte count.
 fn content_length(header: Option<&str>) -> Option<f64> {
-    let trimmed: &str = header?.trim();
-    let bytes: f64 = if trimmed.is_empty() { 0.0 } else { trimmed.parse::<f64>().ok()? };
-    bytes.is_finite().then_some(bytes)
+    prosopo_util::parse_integer(prosopo_util::NumericInput::Str(header?), prosopo_util::ParseIntegerOptions::min(0.0)).ok()
 }
 
 /// `summariseRequestBody`.
@@ -102,6 +101,14 @@ pub fn summarise_request_body(body: Option<&Value>, content_length_header: Optio
         let keys: Vec<&String> = js_key_order(fields);
         out.insert("keys".to_string(), json!(keys.iter().take(MAX_KEYS).collect::<Vec<_>>()));
         out.insert("keyCount".to_string(), json!(keys.len()));
+        // Each top-level string's length, so an oversized field shows even when it is redacted
+        // or past the end of the preview.
+        let lengths: Map<String, Value> = keys
+            .iter()
+            .take(MAX_KEYS)
+            .filter_map(|key| fields[key.as_str()].as_str().map(|text| ((*key).clone(), json!(text.encode_utf16().count()))))
+            .collect();
+        out.insert("lengths".to_string(), Value::Object(lengths));
     }
     out.insert("preview".to_string(), json!(preview));
     Value::Object(out)
@@ -134,6 +141,14 @@ mod tests {
         assert_eq!(preview["ipAddress"], json!("kept"));
         assert_eq!(preview["nested"], json!({ "a": { "b": "[object]" } }));
         assert_eq!(preview["list"], json!([1, 2, 3, 4, 5, "...(+1 items)"]));
+        assert_eq!(summary["lengths"], json!({ "2": 11, "challenge": 70, "IP": 7, "ipAddress": 4 }));
         assert_eq!(summarise_request_body(None, None), json!({ "type": "undefined", "preview": "" }));
+    }
+
+    #[test]
+    fn reads_the_content_length_only_as_a_whole_byte_count() {
+        for (header, bytes) in [("120", Some(120.0)), ("", None), ("1e3", None), ("-1", None), ("12abc", None), (" 7 ", Some(7.0))] {
+            assert_eq!(content_length(Some(header)), bytes, "{header:?}");
+        }
     }
 }

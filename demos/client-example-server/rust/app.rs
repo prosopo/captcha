@@ -407,8 +407,28 @@ mod tests {
         client.get(url).send().await.ok().map(|response| response.status().as_u16())
     }
 
+    /// A self-signed `server.key` and `server.crt`, as setup_certs.sh makes them. Keys are never
+    /// committed, so each run makes its own.
     fn fixture_certs() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("rust/fixtures/certs")
+        static CERTS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        CERTS
+            .get_or_init(|| {
+                let dir: PathBuf = std::env::temp_dir().join(format!("client-example-certs-{}", std::process::id()));
+                std::fs::create_dir_all(&dir).expect("a certs dir");
+                let made: std::process::ExitStatus = std::process::Command::new("openssl")
+                    .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost"])
+                    .arg("-keyout")
+                    .arg(dir.join("server.key"))
+                    .arg("-out")
+                    .arg(dir.join("server.crt"))
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                    .expect("openssl runs");
+                assert!(made.success(), "openssl makes a certificate");
+                dir
+            })
+            .clone()
     }
 
     #[tokio::test]

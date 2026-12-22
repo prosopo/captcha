@@ -19,14 +19,16 @@
 //! from `/proc` under the same names; the `nodejs_*` ones (event loop, heap, handles, GC)
 //! describe a runtime this process does not have and are not written.
 
-use crate::api::express::{header, send, socket_address, Requested};
+use prosopo_common::coded::{ErrorCode, ErrorSite, ProsopoError};
+use crate::api::pipeline::send_prosopo_error;
+use crate::api::express::{header, socket_address, Requested};
 use crate::api::healthz_geo::HealthzGeoOutcome;
 use crate::api::public::RedisStatuses;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::response::Response;
 use http::header::{HeaderValue, CONTENT_TYPE};
-use http::{HeaderMap, Method, StatusCode};
+use http::{HeaderMap, Method};
 use indexmap::IndexMap;
 use prosopo_types::provider_api::{AdminApiPaths, ClientApiPaths, PublicApiPaths};
 use prosopo_types::CaptchaType;
@@ -252,17 +254,18 @@ const CAPTCHA_VERIFY: usize = 4;
 const FRICTIONLESS_ROUTED: usize = 5;
 const BOT_SCORE: usize = 6;
 const DETECTOR_TRIGGERED: usize = 7;
-const BLOCKED_REQUESTS: usize = 8;
-const DOMAIN_VALIDATION: usize = 9;
-const SPAM_EMAIL: usize = 10;
-const MAINTENANCE_MODE: usize = 11;
-const REDIS_READY: usize = 12;
-const HEALTHZ_GEO_OUTCOMES: usize = 13;
-const DECODER_DURATION: usize = 14;
-const DECODER_CALLS: usize = 15;
-const SYNC_SPAN_WALL_SECONDS: usize = 16;
-const SYNC_SPAN_CALLS: usize = 17;
-const SYNC_SPAN_DURATION: usize = 18;
+const DETECTOR_OUT_OF_RANGE_IDS: usize = 8;
+const BLOCKED_REQUESTS: usize = 9;
+const DOMAIN_VALIDATION: usize = 10;
+const SPAM_EMAIL: usize = 11;
+const MAINTENANCE_MODE: usize = 12;
+const REDIS_READY: usize = 13;
+const HEALTHZ_GEO_OUTCOMES: usize = 14;
+const DECODER_DURATION: usize = 15;
+const DECODER_CALLS: usize = 16;
+const SYNC_SPAN_WALL_SECONDS: usize = 17;
+const SYNC_SPAN_CALLS: usize = 18;
+const SYNC_SPAN_DURATION: usize = 19;
 
 /// A named block of synchronous work `measure_sync` times.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -291,6 +294,7 @@ pub enum VerifySource {
     TestKey,
     Maintenance,
     Cached,
+    AlwaysPass,
 }
 
 impl VerifySource {
@@ -300,6 +304,7 @@ impl VerifySource {
             VerifySource::TestKey => "test_key",
             VerifySource::Maintenance => "maintenance",
             VerifySource::Cached => "cached",
+            VerifySource::AlwaysPass => "always_pass",
         }
     }
 }
@@ -321,6 +326,7 @@ impl ProviderMetrics {
                 false,
             ),
             Metric::new("prosopo_detector_triggered_total", "Count of times each bot detector was triggered", Kind::Counter, true),
+            Metric::new("prosopo_detector_out_of_range_ids_total", "Triggered-detector ids dropped for lying outside the detector catalogue", Kind::Counter, false),
             Metric::new("prosopo_blocked_requests_total", "Requests blocked before reaching a captcha handler, by reason", Kind::Counter, true),
             Metric::new("prosopo_domain_validation_total", "Domain/site-key validation outcomes", Kind::Counter, true),
             Metric::new("prosopo_spam_email_total", "Spam email-domain check outcomes", Kind::Counter, true),
@@ -385,6 +391,11 @@ impl ProviderMetrics {
                 m[DETECTOR_TRIGGERED].inc(&[("detector", detector)], 1.0);
             }
         });
+    }
+
+    /// `recordOutOfRangeDetectorIds`.
+    pub fn record_out_of_range_detector_ids(&self, count: f64) {
+        self.with(|m| m[DETECTOR_OUT_OF_RANGE_IDS].inc(&[], count));
     }
 
     pub fn record_blocked_request(&self, reason: &str) {
@@ -527,9 +538,12 @@ pub fn metrics_response(
     let address: String = socket_address(remote);
     let access: u16 = metrics_access(env, request.headers(), Some(&address));
     if access != 200 {
-        let (status, text) = if access == 401 { (StatusCode::UNAUTHORIZED, "Unauthorized") } else { (StatusCode::FORBIDDEN, "Forbidden") };
-        let headers = vec![(CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"))];
-        return send(&requested, status, headers, text.as_bytes().to_vec());
+        let error: ProsopoError = if access == 401 {
+            ProsopoError::new(ErrorCode::Unauthorized, ErrorSite::new("PROV-91"))
+        } else {
+            ProsopoError::new(ErrorCode::Forbidden, ErrorSite::new("PROV-92"))
+        };
+        return send_prosopo_error(&requested, &error);
     }
     match redis.redis_statuses() {
         Ok([(general, _), (uap, _)]) => metrics.set_redis_ready(general, uap),

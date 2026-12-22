@@ -20,17 +20,16 @@
 
 use crate::tasks::cron::CronTime;
 use bson::{doc, Bson, DateTime, Document};
-use indexmap::IndexSet;
 use prosopo_common::{ErrorClass, ErrorOptions, ErrorSource, ProsopoError};
 use prosopo_database::captcha::{CaptchaBatch, CaptchaDatabase};
 use prosopo_database::client::ClientDatabase;
-use prosopo_database::clients::SpamEmailDomainUpdate;
+use crate::tasks::spam_sync::{sync_spam_email_domains, SpamEmailDomainSyncPlan, SpamSyncError, UpdateSpamEmailDomainsOptions};
 use prosopo_database::provider::ProviderDatabase;
 use prosopo_database::{MongoConnectionTimeouts, MongoDatabase};
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::client::{ScheduledTaskNames, ScheduledTaskStatus};
 use prosopo_types_database::scheduled_task::ScheduledTaskResult;
-use prosopo_util::{cache_file, CacheFileLogger, CacheLogEntry, HttpCacheFileFetcher, ReqwestHttpClient};
+use prosopo_util::{HttpCacheFileFetcher, ReqwestHttpClient};
 use serde_json::json;
 use std::future::Future;
 use std::sync::Arc;
@@ -63,13 +62,13 @@ const CLIENT_LIST_WINDOW_MS: i64 = 10 * 60 * 1000;
 /// `checkIfTaskIsRunning`: a run that began in the last two minutes and has no completed
 /// status. An older one is taken to have failed.
 pub async fn check_if_task_is_running(name: ScheduledTaskNames, db: &ProviderDatabase) -> Result<bool, ProsopoError> {
-    let Some(running) = db.get_last_scheduled_task_status(name, Some(ScheduledTaskStatus::Running)).await? else {
+    let Some(running) = db.get_last_scheduled_task_status(name, Some(ScheduledTaskStatus::Running)).await.map_err(crate::legacy_bridge::legacy)? else {
         return Ok(false);
     };
     if running.datetime.timestamp_millis() <= db.source().now().timestamp_millis() - RUNNING_WINDOW_MS {
         return Ok(false);
     }
-    Ok(db.get_scheduled_task_status(running.id, ScheduledTaskStatus::Completed).await?.is_none())
+    Ok(db.get_scheduled_task_status(running.id, ScheduledTaskStatus::Completed).await.map_err(crate::legacy_bridge::legacy)?.is_none())
 }
 
 fn task_result(data: Option<Document>, error: Option<String>) -> ScheduledTaskResult {
@@ -128,8 +127,8 @@ pub async fn store_commitments_external(db: &ProviderDatabase, captcha_uri: Opti
         logger.info(|| LogRecord::msg("Mongo env not set"));
         return Ok(());
     };
-    let last = db.get_last_scheduled_task_status(ScheduledTaskNames::StoreCommitmentsExternal, Some(ScheduledTaskStatus::Completed)).await?;
-    let task_id = db.create_scheduled_task_status(ScheduledTaskNames::StoreCommitmentsExternal, ScheduledTaskStatus::Running).await?;
+    let last = db.get_last_scheduled_task_status(ScheduledTaskNames::StoreCommitmentsExternal, Some(ScheduledTaskStatus::Completed)).await.map_err(crate::legacy_bridge::legacy)?;
+    let task_id = db.create_scheduled_task_status(ScheduledTaskNames::StoreCommitmentsExternal, ScheduledTaskStatus::Running).await.map_err(crate::legacy_bridge::legacy)?;
     let only_changed: bool = last.as_ref().is_some_and(|task| task.updated.is_some());
     let captcha_db: Option<CaptchaDatabase> = MongoDatabase::new(uri, None, None, Some(logger.clone()), MongoConnectionTimeouts::default())
         .ok()
@@ -139,14 +138,14 @@ pub async fn store_commitments_external(db: &ProviderDatabase, captcha_uri: Opti
         let swept_at: DateTime = db.source().now();
         let mut commitments: usize = 0;
         process_batches(
-            |after| async move { db.get_unstored_dapp_user_commitments(Some(BATCH_SIZE), after.as_ref()).await },
+            |after| async move { db.get_unstored_dapp_user_commitments(Some(BATCH_SIZE), after.as_ref()).await.map_err(crate::legacy_bridge::legacy) },
             |batch| {
                 let batch: Vec<Document> = changed(batch, only_changed).into_iter().filter(|record| record.get_str("id").ok() != Some("")).collect();
                 commitments += batch.len();
                 async move {
                     if !batch.is_empty() {
-                        captcha_db.save_captchas(&CaptchaBatch { commitments: batch.clone(), ..CaptchaBatch::default() }).await?;
-                        db.mark_dapp_user_commitments_stored(&keys(&batch, "id"), Some(swept_at)).await?;
+                        captcha_db.save_captchas(&CaptchaBatch { commitments: batch.clone(), ..CaptchaBatch::default() }).await.map_err(crate::legacy_bridge::legacy)?;
+                        db.mark_dapp_user_commitments_stored(&keys(&batch, "id"), Some(swept_at)).await.map_err(crate::legacy_bridge::legacy)?;
                     }
                     Ok(())
                 }
@@ -155,14 +154,14 @@ pub async fn store_commitments_external(db: &ProviderDatabase, captcha_uri: Opti
         .await?;
         let mut pow: usize = 0;
         process_batches(
-            |after| async move { db.get_unstored_dapp_user_pow_commitments(Some(BATCH_SIZE), after.as_ref()).await },
+            |after| async move { db.get_unstored_dapp_user_pow_commitments(Some(BATCH_SIZE), after.as_ref()).await.map_err(crate::legacy_bridge::legacy) },
             |batch| {
                 let batch: Vec<Document> = changed(batch, only_changed);
                 pow += batch.len();
                 async move {
                     if !batch.is_empty() {
-                        captcha_db.save_captchas(&CaptchaBatch { pow: batch.clone(), ..CaptchaBatch::default() }).await?;
-                        db.mark_dapp_user_pow_commitments_stored(&keys(&batch, "challenge"), Some(swept_at)).await?;
+                        captcha_db.save_captchas(&CaptchaBatch { pow: batch.clone(), ..CaptchaBatch::default() }).await.map_err(crate::legacy_bridge::legacy)?;
+                        db.mark_dapp_user_pow_commitments_stored(&keys(&batch, "challenge"), Some(swept_at)).await.map_err(crate::legacy_bridge::legacy)?;
                     }
                     Ok(())
                 }
@@ -171,14 +170,14 @@ pub async fn store_commitments_external(db: &ProviderDatabase, captcha_uri: Opti
         .await?;
         let mut sessions: usize = 0;
         process_batches(
-            |after| async move { db.get_unstored_session_records(Some(BATCH_SIZE), after.as_ref()).await },
+            |after| async move { db.get_unstored_session_records(Some(BATCH_SIZE), after.as_ref()).await.map_err(crate::legacy_bridge::legacy) },
             |batch| {
                 let batch: Vec<Document> = changed(batch, only_changed);
                 sessions += batch.len();
                 async move {
                     if !batch.is_empty() {
-                        captcha_db.save_captchas(&CaptchaBatch { sessions: batch.clone(), ..CaptchaBatch::default() }).await?;
-                        db.mark_session_records_stored(&keys(&batch, "sessionId"), Some(swept_at)).await?;
+                        captcha_db.save_captchas(&CaptchaBatch { sessions: batch.clone(), ..CaptchaBatch::default() }).await.map_err(crate::legacy_bridge::legacy)?;
+                        db.mark_session_records_stored(&keys(&batch, "sessionId"), Some(swept_at)).await.map_err(crate::legacy_bridge::legacy)?;
                     }
                     Ok(())
                 }
@@ -193,7 +192,7 @@ pub async fn store_commitments_external(db: &ProviderDatabase, captcha_uri: Opti
     };
     match sweep.await {
         Ok(data) => {
-            db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Completed, Some(&task_result(Some(data), None))).await?;
+            db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Completed, Some(&task_result(Some(data), None))).await.map_err(crate::legacy_bridge::legacy)?;
             if let Some(captcha_db) = &captcha_db {
                 captcha_db.close().await;
             }
@@ -203,7 +202,7 @@ pub async fn store_commitments_external(db: &ProviderDatabase, captcha_uri: Opti
             if let Some(captcha_db) = &captcha_db {
                 captcha_db.close().await;
             }
-            db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Failed, Some(&task_result(None, Some(js_string(&error))))).await?;
+            db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Failed, Some(&task_result(None, Some(js_string(&error))))).await.map_err(crate::legacy_bridge::legacy)?;
         }
     }
     Ok(())
@@ -216,97 +215,57 @@ pub async fn get_client_list(db: &ProviderDatabase, client_uri: Option<&str>, lo
         logger.info(|| LogRecord::msg("Mongo env not set"));
         return Ok(());
     };
-    let last = db.get_last_scheduled_task_status(ScheduledTaskNames::GetClientList, Some(ScheduledTaskStatus::Completed)).await?;
-    let task_id = db.create_scheduled_task_status(ScheduledTaskNames::GetClientList, ScheduledTaskStatus::Running).await?;
+    let last = db.get_last_scheduled_task_status(ScheduledTaskNames::GetClientList, Some(ScheduledTaskStatus::Completed)).await.map_err(crate::legacy_bridge::legacy)?;
+    let task_id = db.create_scheduled_task_status(ScheduledTaskNames::GetClientList, ScheduledTaskStatus::Running).await.map_err(crate::legacy_bridge::legacy)?;
     let pull = async {
         let mongo: MongoDatabase =
             MongoDatabase::new(uri, None, None, Some(logger.clone()), MongoConnectionTimeouts::default()).map_err(|error| plain_error(error.to_string()))?;
         let client_db: ClientDatabase = ClientDatabase::new(mongo, db.shared_source(), logger.clone());
         let since: i64 = last.as_ref().and_then(|task| task.updated).map_or(0, |updated| (updated.timestamp_millis() - CLIENT_LIST_WINDOW_MS).max(0));
         logger.info(|| LogRecord::msg(format!("Getting updated client records since {}", date_string(since))));
-        let records = client_db.get_updated_clients(since as f64).await?;
-        db.update_client_records(&records).await?;
+        let records = client_db.get_updated_clients(since as f64).await.map_err(crate::legacy_bridge::legacy)?;
+        db.update_client_records(&records).await.map_err(crate::legacy_bridge::legacy)?;
         Ok::<usize, ProsopoError>(records.len())
     };
     match pull.await {
         Ok(count) => {
             let data: Document = doc! { "clientRecords": count as i64 };
-            db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Completed, Some(&task_result(Some(data), None))).await?;
+            db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Completed, Some(&task_result(Some(data), None))).await.map_err(crate::legacy_bridge::legacy)?;
         }
         Err(error) => {
             logger.error(|| LogRecord::msg("Error getting client list").with_err(error.message().to_string()));
-            db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Failed, Some(&task_result(None, Some(js_string(&error))))).await?;
+            db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Failed, Some(&task_result(None, Some(js_string(&error))))).await.map_err(crate::legacy_bridge::legacy)?;
         }
     }
     Ok(())
 }
 
-const SPAM_CACHE_FILE_PREFIX: &str = "spam-email-domains";
-const SPAM_CACHE_FILE_TYPE: &str = ".txt";
-
-/// The provider's logger as `cacheFile` logs.
-struct CacheLog<'a>(&'a Logger);
-
-impl CacheFileLogger for CacheLog<'_> {
-    fn debug(&self, entry: &dyn Fn() -> CacheLogEntry) {
-        self.0.debug(|| record(entry()));
-    }
-
-    fn info(&self, entry: &dyn Fn() -> CacheLogEntry) {
-        self.0.info(|| record(entry()));
-    }
-
-    fn warn(&self, entry: &dyn Fn() -> CacheLogEntry) {
-        self.0.warn(|| record(entry()));
-    }
-
-    fn error(&self, entry: &dyn Fn() -> CacheLogEntry) {
-        self.0.error(|| record(entry()));
-    }
-}
-
-fn record(entry: CacheLogEntry) -> LogRecord {
-    match entry.err {
-        Some(error) => LogRecord::msg(entry.msg).with_err(error),
-        None => LogRecord::msg(entry.msg),
-    }
-}
-
-/// `updateSpamEmailDomains`: each list fetched (through the file cache), its valid domains
-/// lower-cased, comments left out, and all of them upserted.
-pub async fn update_spam_email_domains(db: &ProviderDatabase, logger: &Logger, urls: &[String], cache_dir: &str) -> Result<(), ProsopoError> {
-    let task_id = db.create_scheduled_task_status(ScheduledTaskNames::UpdateSpamEmailDomains, ScheduledTaskStatus::Running).await?;
-    let fetcher = HttpCacheFileFetcher::new(ReqwestHttpClient::new(reqwest::Client::new()));
-    let update = async {
-        let mut domains: IndexSet<String> = IndexSet::new();
-        for (index, url) in urls.iter().enumerate() {
-            let prefix: String = format!("{SPAM_CACHE_FILE_PREFIX}-{index}-");
-            let path: String =
-                cache_file(cache_dir, url, &CacheLog(logger), &prefix, SPAM_CACHE_FILE_TYPE, &fetcher).await.map_err(|error| plain_error(error.to_string()))?;
-            let text: String = tokio::fs::read_to_string(&path).await.map_err(|error| plain_error(error.to_string()))?;
-            for line in prosopo_util::js_trim(&text).split('\n') {
-                let domain: String = prosopo_util::js_trim(line).to_lowercase();
-                if !domain.is_empty() && !domain.starts_with('#') && !domain.starts_with("//") && prosopo_util::validate_domain(&domain) {
-                    domains.insert(domain);
-                }
-            }
-        }
-        let updates: Vec<SpamEmailDomainUpdate> =
-            domains.iter().map(|domain| SpamEmailDomainUpdate { filter: prosopo_util::js_trim(domain).to_string(), update: prosopo_util::js_trim(domain).to_string() }).collect();
-        db.bulk_update_spam_email_domains(&updates, true).await?;
-        Ok::<usize, ProsopoError>(domains.len())
+/// `updateSpamEmailDomains`: the sync, recorded as a scheduled task unless it is a dry run.
+pub async fn update_spam_email_domains(db: &ProviderDatabase, logger: &Logger, options: &UpdateSpamEmailDomainsOptions) -> Result<SpamEmailDomainSyncPlan, ProsopoError> {
+    let task_id = match options.dry_run {
+        true => None,
+        false => Some(db.create_scheduled_task_status(ScheduledTaskNames::UpdateSpamEmailDomains, ScheduledTaskStatus::Running).await.map_err(crate::legacy_bridge::legacy)?),
     };
-    match update.await {
-        Ok(count) => {
-            let data: Document = doc! { "domainsProcessed": count as i64 };
-            db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Completed, Some(&task_result(Some(data), None))).await?;
-            logger.info(|| LogRecord::msg("Successfully updated spam email domains.").with_data(json!({ "domainsProcessed": count })));
-            Ok(())
+    let fetcher = HttpCacheFileFetcher::new(ReqwestHttpClient::new(reqwest::Client::new()));
+    let options: UpdateSpamEmailDomainsOptions = UpdateSpamEmailDomainsOptions { now: Some(options.now.unwrap_or_else(|| db.source().now())), ..options.clone() };
+    match sync_spam_email_domains(db, logger, &options, &fetcher).await {
+        Ok(plan) => {
+            if let Some(task_id) = task_id {
+                let data: Document = bson::serialize_to_document(&plan.summary()).map_err(|error| plain_error(error.to_string()))?;
+                db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Completed, Some(&task_result(Some(data), None))).await.map_err(crate::legacy_bridge::legacy)?;
+            }
+            Ok(plan)
         }
         Err(error) => {
-            logger.error(|| LogRecord::msg("Error updating spam email domains.").with_err(error.message().to_string()));
-            db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Failed, Some(&task_result(None, Some(error.message().to_string())))).await?;
-            Err(error)
+            let message: String = error.message();
+            logger.error(|| LogRecord::msg("Error updating spam email domains.").with_err(message.clone()));
+            if let Some(task_id) = task_id {
+                db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Failed, Some(&task_result(None, Some(message.clone())))).await.map_err(crate::legacy_bridge::legacy)?;
+            }
+            Err(match error {
+                SpamSyncError::Store(error) => crate::legacy_bridge::legacy(error),
+                SpamSyncError::Download(message) => plain_error(message),
+            })
         }
     }
 }

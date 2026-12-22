@@ -28,7 +28,8 @@ use prosopo_database::session::Session;
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::captcha_type::CaptchaType;
 use prosopo_types::reasons::ResultReason;
-use prosopo_types::settings::is_captcha_type_feature_enabled;
+use prosopo_types::client::Tier;
+use prosopo_types::settings::is_captcha_type_feature_enabled_for_tier;
 use prosopo_user_access_policy::AccessRule;
 use redis::aio::ConnectionLike;
 use serde_json::{json, Value};
@@ -68,11 +69,11 @@ pub fn settings_json(client: &ClientRecord) -> Option<Value> {
     client.settings.as_ref().map(|settings| Bson::Document(settings.clone()).into_relaxed_extjson())
 }
 
-fn type_enabled(requested: CaptchaType, settings: Option<&Value>) -> bool {
+fn type_enabled(requested: CaptchaType, settings: Option<&Value>, tier: Tier) -> bool {
     if requested == CaptchaType::Audio {
         is_audio_alternative_enabled(settings)
     } else {
-        is_captcha_type_feature_enabled(requested, settings.and_then(|settings| settings.get("captchaTypeFeatureFlags")))
+        is_captcha_type_feature_enabled_for_tier(requested, settings.and_then(|settings| settings.get("captchaTypeFeatureFlags")), Some(tier))
     }
 }
 
@@ -108,7 +109,7 @@ where
             return Ok(Ok(None));
         };
         let mut followed: Option<(Session, String)> = None;
-        if let Some(peeked) = self.db.get_session_record_by_session_id(&escalation_id).await? {
+        if let Some(peeked) = self.db.get_session_record_by_session_id(&escalation_id).await.map_err(crate::legacy_bridge::legacy)? {
             self.logger.info(|| {
                 LogRecord::msg("Resolving origin sessionId to escalation").with_data(json!({
                     "account": client.account,
@@ -131,7 +132,7 @@ where
                 queue.invalidate_cached_session_escalation(origin).await;
                 return Ok(Err(ResultReason::IncorrectCaptchaType));
             }
-            if let Some(consumed) = self.db.check_and_remove_session(&escalation_id).await? {
+            if let Some(consumed) = self.db.check_and_remove_session(&escalation_id).await.map_err(crate::legacy_bridge::legacy)? {
                 followed = Some((consumed, escalation_id.clone()));
             }
         }
@@ -148,7 +149,7 @@ where
         user_access_policy: Option<&AccessRule>,
     ) -> Result<Validation, ProsopoError> {
         let settings: Option<Value> = settings_json(client);
-        if !type_enabled(requested, settings.as_ref()) {
+        if !type_enabled(requested, settings.as_ref(), client.tier) {
             self.logger.warn(|| {
                 LogRecord::msg("Captcha type is switched off for this site")
                     .with_data(json!({ "account": client.account, "requestedCaptchaType": requested.as_str(), "sessionId": session_id }))
@@ -167,7 +168,7 @@ where
             self.invalidate(session_id, cached_hash.as_deref()).await;
 
             let mut consumed: Option<(Session, String)> =
-                self.db.check_and_remove_session(session_id).await?.map(|session| (session, session_id.to_string()));
+                self.db.check_and_remove_session(session_id).await.map_err(crate::legacy_bridge::legacy)?.map(|session| (session, session_id.to_string()));
             if consumed.is_none() {
                 match self.follow_escalation(client, session_id, requested).await? {
                     Ok(followed) => consumed = followed,
@@ -257,7 +258,6 @@ mod tests {
     use prosopo_database::testing::FakeRedis;
     use prosopo_logger::{get_logger, LogLevel};
     use prosopo_redis_client::RedisConnection;
-    use prosopo_types::client::Tier;
     use prosopo_user_access_policy::{AccessPolicy, AccessPolicyType};
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
@@ -422,11 +422,28 @@ mod tests {
         }
 
         fn icon_order_site(flags: Option<Document>) -> ClientRecord {
+            icon_order_site_on(flags, Tier::Professional)
+        }
+
+        fn icon_order_site_on(flags: Option<Document>, tier: Tier) -> ClientRecord {
             let mut settings: Document = doc! { "captchaType": "iconOrder" };
             if let Some(flags) = flags {
                 settings.insert("captchaTypeFeatureFlags", flags);
             }
-            client("account", settings)
+            ClientRecord { tier, ..client("account", settings) }
+        }
+
+        #[tokio::test]
+        async fn serves_icon_order_on_a_free_site_with_no_flag_set() {
+            let fixture: Fixture = Fixture::new();
+            assert_eq!(fixture.validate(&icon_order_site_on(None, Tier::Free), CaptchaType::IconOrder, None, None).await, Validation::sessionless());
+        }
+
+        #[tokio::test]
+        async fn refuses_icon_order_on_a_free_site_whose_flag_is_switched_off() {
+            let fixture: Fixture = Fixture::new();
+            let site: ClientRecord = icon_order_site_on(Some(doc! { "iconOrder": false }), Tier::Free);
+            assert_eq!(fixture.validate(&site, CaptchaType::IconOrder, None, None).await, incorrect_type());
         }
 
         #[tokio::test]

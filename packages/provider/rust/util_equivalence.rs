@@ -18,11 +18,12 @@
 use crate::client_meta_data::{is_client_session_mismatch, to_stored_client_meta_data};
 use crate::composite_ip::{get_composite_ip_address, get_ip_address_from_composite, is_same_ip_origin};
 use crate::hashing::{hash_user_agent, hash_user_ip};
-use crate::tasks::verify::ip_matches_session;
+use crate::tasks::frictionless::{check_lang_rules, LangScore};
+use crate::device_platform::{derive_device, solve_device_signals, DeviceInputs, DeviceVerdict};
 use crate::ip_comparison::{compare_ips, IpInfoLookup, LookupFuture};
 use crate::ip_validation::{
-    deep_validate_ip_address, encode_string_address, evaluate_ip_validation_rules, get_ip_address, get_ip_address_from_big_int,
-    validate_ip_address,
+    deep_validate_ip_address, encode_string_address, evaluate_ip_validation_rules, get_ip_address, get_ip_address_from_big_int, get_ip_family,
+    is_same_subscriber_network, subscriber_network, validate_ip_address,
 };
 use prosopo_database::records::{CompositeIpAddress, IpHalf};
 use prosopo_logger::{get_logger, LogLevel, Logger};
@@ -149,7 +150,7 @@ async fn the_ip_helpers_comparison_and_hashes_return_what_the_ts_returns() {
     }
     for case in list("providerIp") {
         let ip: &str = case["ip"].as_str().expect("ip");
-        let actual: Value = outcome_of(get_ip_address(ip).map(|address| address_json(&address)).map_err(|error| error.translation_key().unwrap_or_default().to_string()));
+        let actual: Value = outcome_of(get_ip_address(ip).map(|address| address_json(&address)).map_err(|error| error.error_id()));
         check(&mut failures, format!("getIPAddress {ip:?}"), &actual, &case["outcome"]);
     }
     for case in list("fromBigInt") {
@@ -157,7 +158,7 @@ async fn the_ip_helpers_comparison_and_hashes_return_what_the_ts_returns() {
             continue;
         };
         let actual: Value =
-            outcome_of(get_ip_address_from_big_int(value).map(|address| address_json(&address)).map_err(|error| error.translation_key().unwrap_or_default().to_string()));
+            outcome_of(get_ip_address_from_big_int(value).map(|address| address_json(&address)).map_err(|error| error.error_id()));
         check(&mut failures, format!("from big int {value}"), &actual, &case["outcome"]);
     }
     for case in list("validations") {
@@ -187,11 +188,12 @@ async fn the_ip_helpers_comparison_and_hashes_return_what_the_ts_returns() {
         check(&mut failures, format!("hash user agent {}", case["input"]), &json!(hash_user_agent(case["input"].as_str().expect("input"))), &case["hash"]);
     }
     for case in vectors["hashes"]["userIp"].as_array().expect("user ips") {
-        let actual: String = hash_user_ip(case["user"].as_str().expect("user"), case["ip"].as_str().expect("ip"), case["sitekey"].as_str().expect("sitekey"));
+        let actual: String =
+            hash_user_ip(case["user"].as_str().expect("user"), case["ip"].as_str().expect("ip"), case["sitekey"].as_str().expect("sitekey"), case["widgetSlot"].as_f64());
         check(&mut failures, format!("hash user ip {case}"), &json!(actual), &case["hash"]);
     }
     for case in list("addresses") {
-        let actual: Value = outcome_of(encode_string_address(case["input"].as_str().expect("input")).map(Value::String).map_err(|error| error.translation_key().unwrap_or_default().to_string()));
+        let actual: Value = outcome_of(encode_string_address(case["input"].as_str().expect("input")).map(Value::String).map_err(|error| error.error_id()));
         check(&mut failures, format!("encode {}", case["input"]), &actual, &case["outcome"]);
     }
     for case in list("clientMetaData") {
@@ -203,9 +205,87 @@ async fn the_ip_helpers_comparison_and_hashes_return_what_the_ts_returns() {
         let actual: bool = is_client_session_mismatch(case["expected"].as_str(), case["recorded"].as_str());
         check(&mut failures, format!("session mismatch {case}"), &json!(actual), &case["mismatch"]);
     }
-    for case in list("ipMatches") {
-        let actual: bool = ip_matches_session(case["operatorIp"].as_str().expect("an operator IP"), &composite_from(&case["session"]));
-        check(&mut failures, format!("ip match {case}"), &json!(actual), &case["matches"]);
+    for case in list("ipFamilies") {
+        let actual: Option<u8> = get_ip_family(case["ip"].as_str().expect("ip"));
+        check(&mut failures, format!("ip family {}", case["ip"]), &json!(actual), &case["family"]);
+    }
+    for case in list("subscriberNetworks") {
+        let first: IpAddress = get_ip_address(case["first"].as_str().expect("first")).expect("an address");
+        let second: IpAddress = get_ip_address(case["second"].as_str().expect("second")).expect("an address");
+        let actual: Value = json!({
+            "first": case["first"],
+            "second": case["second"],
+            "same": is_same_subscriber_network(&first, &second),
+            "firstNetwork": subscriber_network(&first),
+            "secondNetwork": subscriber_network(&second),
+        });
+        check(&mut failures, format!("subscriber network {} {}", case["first"], case["second"]), &actual, &case);
+    }
+    for case in list("devices") {
+        let inputs: &Value = &case["inputs"];
+        let data: &Value = &case["behaviouralData"];
+        let solve = solve_device_signals(data["d"].as_str(), data["c2"].as_array().map(Vec::len), !data.is_null());
+        let actual_solve: Value = solve.as_ref().map_or(Value::Null, |solve| {
+            let mut object: Map<String, Value> = Map::new();
+            if let Some(capability) = &solve.device_capability {
+                object.insert("deviceCapability".to_string(), json!(capability));
+            }
+            if let Some(count) = solve.touch_event_count {
+                object.insert("touchEventCount".to_string(), json!(count));
+            }
+            Value::Object(object)
+        });
+        check(&mut failures, format!("solve device signals {data}"), &actual_solve, &case["solve"]);
+        let headers: Option<bson::Document> = inputs.get("headers").filter(|headers| !headers.is_null()).map(|headers| bson::serialize_to_document(headers).expect("headers"));
+        let verdict: DeviceVerdict = derive_device(&DeviceInputs {
+            user_agent: inputs["userAgent"].as_str().expect("a user agent"),
+            headers: headers.as_ref(),
+            ip_info: inputs.get("ipInfo").map(|info| (info["isValid"].as_bool().unwrap_or(false), info["isMobile"].as_bool())),
+            tcp_mss: inputs["tcpMss"].as_f64(),
+            web_view: inputs["webView"].as_bool().unwrap_or(false),
+            solve,
+        });
+        let actual: Value = json!({
+            "platform": { "isApple": verdict.platform.is_apple, "isWebView": verdict.platform.is_web_view, "isMobile": verdict.platform.is_mobile },
+            "mobile": { "isMobile": verdict.mobile.is_mobile, "corroborated": verdict.mobile.corroborated, "score": verdict.mobile.score, "evidence": verdict.mobile.evidence },
+        });
+        check(&mut failures, format!("device {inputs} {data}"), &actual, &case["verdict"]);
+    }
+    for case in list("lang") {
+        let actual: Value = match check_lang_rules(case["rules"].as_object(), case["header"].as_str().expect("a header")) {
+            LangScore::Number(score) => json!(score),
+            LangScore::Poisoned => json!("poisoned"),
+        };
+        check(&mut failures, format!("lang {case}"), &json!({ "ok": actual }), &case["result"]);
+    }
+    for case in list("dnsUrls") {
+        use crate::api::dns_event_url::{build_dns_asset_url, build_dns_event_url, is_dns_asset_path};
+        let env_map: HashMap<String, String> = serde_json::from_value(case["env"].clone()).expect("an env");
+        let env = |name: &str| env_map.get(name).cloned();
+        let session_id: &str = case["sessionId"].as_str().expect("a session");
+        let path: &str = case["assetPath"].as_str().expect("a path");
+        let actual: Value = json!({
+            "env": case["env"],
+            "sessionId": session_id,
+            "event": build_dns_event_url(session_id, &env),
+            "asset": build_dns_asset_url(session_id, &env),
+            "assetPath": path,
+            "isAsset": is_dns_asset_path(session_id, path, &env),
+            "otherIsAsset": is_dns_asset_path(&format!("{session_id}x"), path, &env),
+        });
+        check(&mut failures, format!("dns urls {case}"), &actual, &case);
+    }
+    for case in list("windowIncrements") {
+        use crate::tasks::usage_counters::build_all_window_increments;
+        use prosopo_types::decision_machine::{encode_counter_key, CounterCaptchaType, CounterKind};
+        let kind: CounterKind = serde_json::from_value(case["kind"].clone()).expect("a kind");
+        let captcha_type: CounterCaptchaType = match case["captchaType"].as_str() {
+            Some("any") => CounterCaptchaType::Any,
+            _ => CounterCaptchaType::Type(serde_json::from_value(case["captchaType"].clone()).expect("a captcha type")),
+        };
+        let increments = build_all_window_increments(kind, captcha_type, "1.1.1.1", "5User", case["peerIp"].as_str(), case["deviceBucket"].as_str());
+        let keys: Vec<String> = increments.iter().map(|increment| encode_counter_key("5Dapp", &increment.spec, &increment.value)).collect();
+        check(&mut failures, format!("window increments {case}"), &json!(keys), &case["keys"]);
     }
     assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.iter().take(30).cloned().collect::<Vec<String>>().join("\n"));
 }

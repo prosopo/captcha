@@ -35,12 +35,19 @@ import {
 	evaluateIpValidationRules,
 	getIPAddress,
 	getIPAddressFromBigInt,
+	getIpFamily,
+	isSameSubscriberNetwork,
+	subscriberNetwork,
 	validateIpAddress,
 } from "../../src/util.js";
+import { deriveDevice, solveDeviceSignals } from "../../src/utils/devicePlatform.js";
 import { isClientSessionMismatch, toStoredClientMetaData } from "../../src/utils/clientMetaData.js";
+import { buildDnsAssetUrl, buildDnsEventUrl, isDnsAssetPath } from "../../src/api/dnsEventUrl.js";
+import { checkLangRules } from "../../src/rules/lang.js";
+import { buildAllWindowIncrements } from "../../src/util/usageCounters.js";
+import { encodeCounterKey } from "@prosopo/types";
 import { hashUserAgent } from "../../src/utils/hashUserAgent.js";
 import { hashUserIp } from "../../src/utils/hashUserIp.js";
-import { ipMatchesSession } from "../../src/tasks/frictionless/ipMatch.js";
 
 if (!process.version.startsWith("v24.")) {
 	throw new Error(`this generator must run on Node 24 (the production runtime), not ${process.version}`);
@@ -65,8 +72,8 @@ const outcome = (run: () => unknown): Json => {
 	try {
 		return { ok: plain(run()) };
 	} catch (error) {
-		const e = error as { translationKey?: string; message?: string };
-		return { error: e.translationKey ?? e.message ?? String(error) };
+		const e = error as { errorId?: string; translationKey?: string; message?: string };
+		return { error: e.errorId ?? e.translationKey ?? e.message ?? String(error) };
 	}
 };
 const addressOf = (ip: { address: string; correctForm(): string; bigInt(): bigint; v4: boolean }) => ({
@@ -144,7 +151,8 @@ const randomRules = (): IIPValidationRules => {
 			abuseScoreExceedAction: pick(actions),
 		},
 		distanceThresholdKm: pick([0, 100, 500, 1000, 12.5]),
-		abuseScoreThreshold: pick([0, 0.005, 0.01, 0.5]),
+		...(random() < 0.5 ? { abuseScoreThreshold: pick([0, 0.005, 0.01, 0.5]) } : {}),
+		...(random() < 0.7 ? { reputationScoreThreshold: pick([0, 0.26, 0.5, 0.97, 1]) } : {}),
 		requireAllConditions: random() < 0.4,
 		forceConsistentIp: random() < 0.2,
 	};
@@ -154,6 +162,7 @@ const randomRules = (): IIPValidationRules => {
 				actions: random() < 0.5 ? { cityChangeAction: pick(actions) } : { countryChangeAction: pick(actions), ispChangeAction: pick(actions) },
 				...(random() < 0.5 ? { distanceThresholdKm: pick([50, 2000]) } : {}),
 				...(random() < 0.3 ? { abuseScoreThreshold: 0.2 } : {}),
+				...(random() < 0.3 ? { reputationScoreThreshold: pick([0, 0.4, 0.9]) } : {}),
 				...(random() < 0.3 ? { requireAllConditions: random() < 0.5 } : {}),
 			},
 		};
@@ -178,11 +187,13 @@ const randomInfo = (ip: string): IPInfoResponse => {
 		isCrawler: false,
 		...(random() < 0.8 ? { providerName: pick(["AT&T", "BT", "Comcast", "Hetzner"]) } : {}),
 		...(random() < 0.5 ? { asnOrganization: pick(["AS7922", "AS2856"]) } : {}),
+		...(random() < 0.6 ? { asnNumber: pick([0, 2516, 7018, 7922]) } : {}),
 		...(random() < 0.8 ? { providerType: pick(["isp", "hosting", "business", "education", "government", "banking"]) } : {}),
 		...(country ? { country, countryCode } : {}),
 		...(random() < 0.8 ? { city: pick(["London", "Leeds", "Berlin", "Austin"]) } : {}),
 		...(located ? { latitude: (random() - 0.5) * 180, longitude: (random() - 0.5) * 360 } : {}),
 		...(random() < 0.7 ? { abuserScore: pick([0, 0.001, 0.0123, 0.5, 0.97]) } : {}),
+		...(random() < 0.7 ? { reputationScore: pick([0, 0.1, 0.26, 0.2599, 0.5, 0.97, 1]) } : {}),
 	} as IPInfoResponse;
 };
 const infoService = (infos: Record<string, IPInfoResponse>): IIpInfoService => ({
@@ -207,12 +218,38 @@ for (const [lat1, lon1, lat2, lon2] of [
 	};
 	comparisons.push({ ip1: "1.1.1.1", ip2: "2.2.2.2", infos: plain(infos), outcome: plain(await compareIPs("1.1.1.1", "2.2.2.2", infoService(infos))) });
 }
-for (let i = 0; i < 400; i++) {
-	const ip1 = randomV4();
-	const ip2 = random() < 0.05 ? ip1 : randomV4();
+for (let i = 0; i < 600; i++) {
+	const ip1 = random() < 0.25 ? randomV6() : randomV4();
+	const ip2 = random() < 0.05 ? ip1 : pick([randomV4(), randomV6(), `::ffff:${randomV4()}`]);
 	const infos = { [ip1]: randomInfo(ip1), [ip2]: randomInfo(ip2) };
 	const asked = random() < 0.02 ? "" : ip2;
 	comparisons.push({ ip1, ip2: asked, infos: plain(infos), outcome: plain(await compareIPs(ip1, asked, infoService(infos))) });
+}
+// Dual-stack pairs in one country: the v4 and v6 legs of one home connection, on the same
+// or another ASN, with and without a datacenter, VPN or proxy on either side.
+for (const [ip1, ip2] of [
+	["203.0.113.7", "2001:db8::7"],
+	["2001:db8::7", "203.0.113.7"],
+	["::ffff:203.0.113.7", "2001:db8::7"],
+	["203.0.113.7", "198.51.100.9"],
+	["2001:db8::7", "2001:db9::8"],
+]) {
+	for (let i = 0; i < 12; i++) {
+		const sameCountry = random() < 0.8;
+		const info = (ip: string, code: string): IPInfoResponse =>
+			({
+				...randomInfo(ip),
+				isValid: true,
+				country: code === "JP" ? "Japan" : "Germany",
+				countryCode: code,
+				isVPN: random() < 0.15,
+				isProxy: random() < 0.1,
+				isTor: false,
+				isDatacenter: random() < 0.15,
+			}) as IPInfoResponse;
+		const infos = { [ip1]: info(ip1, "JP"), [ip2]: info(ip2, sameCountry ? "JP" : "DE") };
+		comparisons.push({ ip1, ip2, infos: plain(infos), outcome: plain(await compareIPs(ip1, ip2, infoService(infos))) });
+	}
 }
 const ruleEvaluations: { comparison: Json; rules: Json; outcome: Json }[] = [];
 for (const comparison of comparisons) {
@@ -224,20 +261,31 @@ for (const comparison of comparisons) {
 	}
 }
 const deepValidations: { ip: string; challenge: string; infos: Json; rules: Json; dnsPeerIp: Json; outcome: Json }[] = [];
-for (let i = 0; i < 300; i++) {
-	const challenge = pick([randomV4(), "203.0.113.7", "2001:db8::1"]);
-	const ip = pick([challenge, randomV4(), "203.0.113.8", "not an ip", "2001:db8::2"]);
+for (let i = 0; i < 500; i++) {
+	const challenge = pick([randomV4(), "203.0.113.7", "2001:db8::1", "2001:db8:0:0:aaaa::1", "::ffff:203.0.113.7"]);
+	const ip = pick([challenge, randomV4(), "203.0.113.8", "203.0.114.8", "not an ip", "2001:db8::2", "2001:db8:0:1::2", "::ffff:203.0.113.9", "198.51.100.1"]);
 	const infos = { [challenge]: randomInfo(challenge), [ip]: randomInfo(ip) };
 	const rules = random() < 0.25 ? undefined : randomRules();
 	const dnsPeerIp = pick([undefined, undefined, ip, randomV4()]);
-	const result = await deepValidateIpAddress(ip, utilGetIPAddress(challenge), quiet, infoService(infos), rules, dnsPeerIp);
+	const result = await deepValidateIpAddress({
+		ip,
+		challengeIpAddress: utilGetIPAddress(challenge),
+		logger: quiet,
+		ipInfoService: infoService(infos),
+		ipValidationRules: rules,
+		dnsPeerIp,
+	});
 	deepValidations.push({ ip, challenge, infos: plain(infos), rules: plain(rules ?? null), dnsPeerIp: dnsPeerIp ?? null, outcome: plain(result) });
 }
 
 const strings = ["", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "ünïcödé 😀", "a".repeat(1000), "line\nbreak"];
 const hashes = {
 	userAgent: strings.map((input) => ({ input, hash: hashUserAgent(input) })),
-	userIp: strings.flatMap((user) => ["1.1.1.1", "", "::1"].map((ip) => ({ user, ip, sitekey: "5Site", hash: hashUserIp(user, ip, "5Site") }))),
+	userIp: strings.flatMap((user) =>
+		["1.1.1.1", "", "::1"].flatMap((ip) =>
+			[undefined, 0, 1, 2, 17].map((widgetSlot) => ({ user, ip, sitekey: "5Site", widgetSlot: widgetSlot ?? null, hash: hashUserIp(user, ip, "5Site", widgetSlot) })),
+		),
+	),
 };
 const addresses = [
 	"5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
@@ -296,14 +344,107 @@ const ipMatchPairs: [string, string][] = [
 	}),
 	...Array.from({ length: 20 }, (): [string, string] => [randomV4(), randomV6()]),
 ];
-const ipMatches = ipMatchPairs.map(([operatorIp, sessionIp]) => {
-	const session = getCompositeIpAddress(sessionIp);
-	return { operatorIp, session: plain(session), matches: ipMatchesSession(operatorIp, session) };
+const langRules = { en: 0.1, "en-GB": 0.2, de: -0.05, zero: 0 };
+const langHeaders = [
+	"", "en", "en-GB,en;q=0.9", " de , fr;q=0.5,en", "xx", "en,en,en", ";q=1", ",,,", "zero,en", "constructor", "toString,en",
+	"__proto__", "hasOwnProperty", "hasOwnProperty;q=0.5", "valueOf,de", "en,__proto__,de", "\u00a0en\u2028",
+];
+const lang: Json[] = langHeaders.flatMap((header) => [
+	{ rules: langRules, header, result: outcome(() => checkLangRules({ lRules: langRules } as never, header)) },
+	{ rules: null, header, result: outcome(() => checkLangRules({} as never, header)) },
+]);
+const dnsEnvs: Record<string, string>[] = [
+	{},
+	{ DNS_EVENT_SUBZONE: "d.example" },
+	{ DNS_EVENT_SUBZONE: "d.example", DNS_EVENT_HMAC_SECRET: "s3cret" },
+	{ DNS_EVENT_SUBZONE: "d.example", DNS_EVENT_HMAC_SECRET: "s3cret", DNS_EVENT_PORT: "8443" },
+	{ DNS_EVENT_SUBZONE: "", DNS_EVENT_HMAC_SECRET: "s3cret" },
+];
+const dnsUrls: Json[] = [];
+for (const env of dnsEnvs) {
+	for (const key of ["DNS_EVENT_SUBZONE", "DNS_EVENT_HMAC_SECRET", "DNS_EVENT_PORT"]) delete process.env[key];
+	Object.assign(process.env, env);
+	for (const sessionId of ["s1", "0b1e8f2c-4c1a-4e7e-9b51-7f0a8b3c2d1e", "é"]) {
+		const asset = buildDnsAssetUrl(sessionId);
+		const assetPath = asset ? new URL(asset).pathname : "/nope.gif";
+		dnsUrls.push({
+			env,
+			sessionId,
+			event: buildDnsEventUrl(sessionId) ?? null,
+			asset: asset ?? null,
+			assetPath,
+			isAsset: isDnsAssetPath(sessionId, assetPath),
+			otherIsAsset: isDnsAssetPath(`${sessionId}x`, assetPath),
+		});
+	}
+}
+for (const key of ["DNS_EVENT_SUBZONE", "DNS_EVENT_HMAC_SECRET", "DNS_EVENT_PORT"]) delete process.env[key];
+const windowIncrements: Json[] = [];
+for (const kind of ["served", "solved", "farMiss"] as const) {
+	for (const captchaType of ["pow", "image", "any"] as const) {
+		for (const peerIp of [undefined, "", "1.1.1.1", "2.2.2.2"]) {
+			for (const deviceBucket of [undefined, "", "b-17"]) {
+				const increments = buildAllWindowIncrements({ kind, captchaType, ip: "1.1.1.1", userAccount: "5User", peerIp, deviceBucket });
+				windowIncrements.push({
+					kind,
+					captchaType,
+					peerIp: peerIp ?? null,
+					deviceBucket: deviceBucket ?? null,
+					keys: increments.map((increment) => encodeCounterKey("5Dapp", increment.spec, increment.value)),
+				});
+			}
+		}
+	}
+}
+const networkPairs: [string, string][] = [
+	...ipMatchPairs,
+	["2001:db8:0:0:1::1", "2001:db8::ffff"],
+	["2001:db8:0:1::1", "2001:db8::1"],
+	["203.0.113.1", "203.0.113.254"],
+	["203.0.112.1", "203.0.113.1"],
+	["::ffff:203.0.113.1", "203.0.113.200"],
+	["64:ff9b::203.0.113.1", "203.0.113.2"],
+	...Array.from({ length: 40 }, (): [string, string] => {
+		const v6 = randomV6();
+		return [v6, `${v6.split(":").slice(0, 4).join(":")}:${randomV6().split(":").slice(4).join(":")}`];
+	}),
+];
+const ipFamilies = [...ips, ...networkPairs.flat()].map((ip) => ({ ip, family: getIpFamily(ip) ?? null }));
+const subscriberNetworks = networkPairs.flatMap(([first, second]) => {
+	try {
+		const a = getIPAddress(first);
+		const b = getIPAddress(second);
+		return [{ first, second, same: isSameSubscriberNetwork(a, b), firstNetwork: subscriberNetwork(a), secondNetwork: subscriberNetwork(b) }];
+	} catch {
+		return [];
+	}
 });
+
+const userAgents = [
+	"",
+	"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148",
+	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
+	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
+	"Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36",
+];
+const headerSets = [undefined, {}, { "sec-ch-ua-mobile": "?1" }, { "sec-ch-ua-mobile": "?0", "sec-ch-ua-platform": "\"Android\"" }];
+const devices: Json[] = [];
+for (let i = 0; i < 200; i++) {
+	const behaviouralData = pick([undefined, {}, { d: "mobile" }, { d: "desktop", c2: [] }, { c2: [1, 2, 3, 4, 5, 6] }, { d: "mobile", c2: [1] }]);
+	const inputs = {
+		userAgent: pick(userAgents),
+		...(random() < 0.7 ? { headers: pick(headerSets) } : {}),
+		...(random() < 0.6 ? { ipInfo: { isValid: random() < 0.8, ...(random() < 0.8 ? { isMobile: random() < 0.5 } : {}) } } : {}),
+		...(random() < 0.5 ? { tcpMss: pick([1460, 1380, 1340, 1240, 536]) } : {}),
+		...(random() < 0.6 ? { webView: random() < 0.3 } : {}),
+	};
+	const solve = solveDeviceSignals(behaviouralData);
+	devices.push({ inputs: plain(inputs), behaviouralData: plain(behaviouralData ?? null), solve: plain(solve ?? null), verdict: plain(deriveDevice({ ...inputs, ...(solve ? { solve } : {}) } as never)) });
+}
 
 writeFileSync(
 	fileURLToPath(new URL("./util-vectors.json", import.meta.url)),
-	`${JSON.stringify({ composites, fromComposite, sameOrigin, providerIp, fromBigInt, validations, comparisons, ruleEvaluations, deepValidations, hashes, addresses, clientMetaData, sessionMismatch, ipMatches })}\n`,
+	`${JSON.stringify({ composites, fromComposite, sameOrigin, providerIp, fromBigInt, validations, comparisons, ruleEvaluations, deepValidations, hashes, addresses, clientMetaData, sessionMismatch, ipFamilies, subscriberNetworks, devices, lang, dnsUrls, windowIncrements })}\n`,
 );
 console.log(
 	`wrote util-vectors.json (${composites.length} composites, ${sameOrigin.length} origins, ${validations.length} validations, ${comparisons.length} comparisons, ${ruleEvaluations.length} rule evaluations, ${deepValidations.length} deep validations)`,

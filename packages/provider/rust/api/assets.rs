@@ -30,7 +30,7 @@ use base64::Engine;
 use indexmap::IndexMap;
 use prosopo_api_route::schema::string_to_number;
 use prosopo_datasets::{asset_token_base, encode_asset_token, AssetsResolver, DEFAULT_ASSET_TOKEN_TTL_SECONDS};
-use prosopo_util::{js_trim, number_to_string, parse_int};
+use prosopo_util::{js_trim, number_to_string, parse_int, parse_integer, NumericInput, ParseIntegerOptions};
 use prosopo_util_crypto::sha256_as_u8a;
 use rand_core::{OsRng, RngCore};
 use url::Url;
@@ -176,12 +176,8 @@ fn extension_of(pathname: &str) -> &str {
 
 /// `Number.parseInt(value ?? "", 10) || fallback`.
 fn int_or(value: Option<String>, fallback: f64) -> f64 {
-    let parsed: f64 = parse_int(&value.unwrap_or_default(), 10);
-    if parsed.is_nan() || parsed == 0.0 {
-        fallback
-    } else {
-        parsed
-    }
+    let input: NumericInput<'_> = value.as_deref().map_or(NumericInput::Undefined, NumericInput::Str);
+    parse_integer(input, ParseIntegerOptions::min(1.0)).unwrap_or(fallback)
 }
 
 /// `SealedAssetsResolver`.
@@ -483,7 +479,7 @@ mod tests {
         let now_ms: f64 = vectors["nowMs"].as_f64().expect("a time");
         let uris: Vec<&str> = vectors["uris"].as_array().expect("uris").iter().map(|uri| uri.as_str().expect("a uri")).collect();
         let cases: &Vec<Value> = vectors["resolved"].as_array().expect("cases");
-        assert_eq!(cases.len(), 200);
+        assert_eq!(cases.len(), 220);
         for case in cases {
             let env: HashMap<String, String> = serde_json::from_value(case["env"].clone()).expect("env");
             let reader = |name: &str| env.get(name).cloned();

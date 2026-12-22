@@ -36,7 +36,7 @@ const random = (): number => {
 const chance = (p: number): boolean => random() < p;
 const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)] as T;
 
-const NAMES = ["iCloud Private Relay", " icloud private relay ", "Amazon", "AMAZON ", "Hetzner", "Comcast", "", "  "];
+const NAMES = ["iCloud Private Relay", " icloud private relay ", "Amazon", "AMAZON ", "Amazon, Inc.", "Hétzner", "Hetzner", "Comcast", "", "  "];
 const CATEGORIES = ["vpn", "proxy", "tor", "abuser", "datacenter", "mobile", "satellite", "crawler"] as const;
 
 const ipInfo = (): IPInfoResponse => {
@@ -60,12 +60,32 @@ const ipInfo = (): IPInfoResponse => {
 	if (chance(0.6)) info.asnNumber = pick([13335, 16509, 7922, 0]);
 	if (chance(0.7)) info.abuserScore = pick([0, 0.0012, 0.1, 0.2, 0.35, 0.9]);
 	if (chance(0.5)) info.companyAbuserScore = pick([0, 0.05, 0.19999, 0.2, 0.5]);
+	if (chance(0.7)) info.reputationScore = pick([0, 0.1, 0.26, 0.5, 0.97, 0.98, 1]);
+	if (chance(0.7)) info.countryCode = pick(["GB", "gb ", "US", "DE", ""]);
 	return info;
 };
 
+const ACTIONS = ["block", "challenge", "pass"] as const;
+const exception = () => {
+	const out: Record<string, unknown> = { action: pick(ACTIONS) };
+	if (chance(0.5)) out.captchaType = pick(["pow", "image", "puzzle", "iconOrder"] as const);
+	if (chance(0.3)) out.powDifficulty = pick([2, 6]);
+	if (chance(0.2)) out.iconOrderTolerance = pick([0.2, 0.4]);
+	if (chance(0.15)) out.iconOrder = { targetCount: pick([2, 5]) };
+	if (chance(0.3)) out.solvedImagesCount = pick([1, 4]);
+	if (chance(0.2)) out.padBytes = 2048;
+	if (chance(0.4)) out.countries = pick([["GB"], ["US", "DE"], []]);
+	if (chance(0.3)) out.inMarket = chance(0.5);
+	if (chance(0.3)) out.minReputationScore = pick([0, 0.5, 0.97]);
+	if (chance(0.2)) out.minAbuserScore = pick([0.1, 0.3]);
+	if (chance(0.2)) out.mobile = chance(0.5);
+	if (chance(0.2)) out.isp = chance(0.5);
+	return out;
+};
+
 const policy = (): ITrafficCategoryPolicy => {
-	const out: ITrafficCategoryPolicy = { action: chance(0.4) ? "block" : "challenge" } as ITrafficCategoryPolicy;
-	if (chance(0.6)) out.captchaType = pick(["pow", "image", "puzzle"] as const) as ITrafficCategoryPolicy["captchaType"];
+	const out: ITrafficCategoryPolicy = { action: pick(chance(0.15) ? ACTIONS : (["block", "challenge", "challenge"] as const)) } as ITrafficCategoryPolicy;
+	if (chance(0.6)) out.captchaType = pick(["pow", "image", "puzzle", "iconOrder"] as const) as ITrafficCategoryPolicy["captchaType"];
 	if (chance(0.4)) out.powDifficulty = pick([2, 4, 5, 7]);
 	if (chance(0.3)) out.solvedImagesCount = pick([1, 3, 5]);
 	if (chance(0.3)) out.puzzleTolerance = pick([4, 10, 25]);
@@ -74,13 +94,17 @@ const policy = (): ITrafficCategoryPolicy => {
 	if (chance(0.2)) out.audio = { digitCount: pick([4, 6]) };
 	if (chance(0.25)) out.iconOrderTolerance = pick([0.1, 0.3]);
 	if (chance(0.2)) out.iconOrder = chance(0.5) ? { targetCount: 3 } : { strokeWidth: 2, targetCount: 4 };
+	if (chance(0.35)) (out as Record<string, unknown>).exceptions = Array.from({ length: 1 + Math.floor(random() * 3) }, exception);
+	if (chance(0.2)) (out as Record<string, unknown>).nameAllowlist = [pick(NAMES)];
+	if (chance(0.2)) (out as Record<string, unknown>).nameDenylist = [pick(NAMES)];
 	return out;
 };
 
 const filter = (): Partial<ITrafficFilter> => {
 	const out: Partial<ITrafficFilter> = {};
 	for (const category of CATEGORIES) if (chance(0.45)) out[category] = policy();
-	if (chance(0.4)) out.abuserScoreThreshold = pick([0, 0.1, 0.2, 0.5]);
+	if (chance(0.4)) (out as Record<string, unknown>).reputationScoreThreshold = pick([0, 0.26, 0.5, 0.98]);
+	if (chance(0.4)) (out as Record<string, unknown>).marketCountries = pick([["GB"], ["US", "GB"], []]);
 	if (chance(0.3)) out.datacenterNameAllowlist = [pick(NAMES), pick(NAMES)];
 	if (chance(0.3)) out.datacenterNameDenylist = chance(0.5) ? [pick(NAMES)] : [];
 	if (chance(0.5)) out.skipExtrasOnValidDnsPath = chance(0.5);
@@ -88,7 +112,7 @@ const filter = (): Partial<ITrafficFilter> => {
 };
 
 const traffic = [];
-for (let i = 0; i < 1500; i++) {
+for (let i = 0; i < 3000; i++) {
 	const client = chance(0.9) ? ipInfo() : undefined;
 	const site = filter();
 	const enriched = chance(0.85)
@@ -101,7 +125,7 @@ for (let i = 0; i < 1500; i++) {
 			}
 		: undefined;
 	const extras = extraIpInfosFromEnrichedDnsEvent(enriched);
-	const check = checkTrafficFilter(client, site, extras, enriched?.pathValid);
+	const check = checkTrafficFilter({ ipInfo: client, trafficFilter: site, extraIpInfos: extras, dnsPathValid: enriched?.pathValid });
 	traffic.push({
 		client,
 		filter: site,

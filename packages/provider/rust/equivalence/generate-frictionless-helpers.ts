@@ -27,7 +27,6 @@ import {
 } from "../../src/api/captcha/getFrictionlessCaptchaChallenge/constants.js";
 import { isImageSwitchRequestValid } from "../../src/api/captcha/getFrictionlessCaptchaChallenge/refreshLineage.js";
 import { buildDnsEventUrl, derivePath } from "../../src/api/dnsEventUrl.js";
-import { checkLangRules } from "../../src/rules/lang.js";
 import {
 	switchTypeAfterRefreshes,
 	switchTypeOnUserRequest,
@@ -80,34 +79,6 @@ const honeypot: Json[] = texts.flatMap((text) =>
 	})),
 );
 
-const rules = { en: 0.1, "en-GB": 0.2, de: -0.05, zero: 0 };
-const headers = [
-	"",
-	"en",
-	"en-GB,en;q=0.9",
-	" de , fr;q=0.5,en",
-	"xx",
-	"en,en,en",
-	";q=1",
-	",,,",
-	"zero,en",
-	"constructor",
-	"toString,en",
-	"__proto__",
-	"hasOwnProperty",
-];
-const lang: Json[] = headers.flatMap((header) => [
-	{
-		rules,
-		header,
-		result: outcome(() => checkLangRules({ lRules: rules } as never, header)),
-	},
-	{
-		rules: null,
-		header,
-		result: outcome(() => checkLangRules({} as never, header)),
-	},
-]);
 
 const NOW = 1_800_000_000_000;
 const RealDate = Date;
@@ -270,6 +241,6 @@ const out = fileURLToPath(
 );
 writeFileSync(
 	out,
-	`${JSON.stringify({ node: process.version, honeypot, lang, decay, dns, switches, imageSwitch, allowedTypes, rounds }, null, "\t")}\n`,
+	`${JSON.stringify({ node: process.version, honeypot, decay, dns, switches, imageSwitch, allowedTypes, rounds }, null, "\t")}\n`,
 );
 console.log(`wrote ${out}`);

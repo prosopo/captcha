@@ -16,7 +16,7 @@
 //! puzzle, audio and icon-order solution routes share, with each type's grading
 //! (puzzleTasksUtils.ts, audioTasksUtils.ts, icon-order-assets' `gradeClicks`).
 
-use crate::tasks::detection::{DecodedSubmission, DetectionServices};
+use crate::tasks::detection::{collector_length, DecodedSubmission, DetectionServices, PackedBehaviour};
 use crate::tasks::pow::{check_pow_signature, coords_of, submitted_session, PowSolutionError};
 use crate::tasks::usage_counters::build_all_window_increments;
 use crate::tasks::verify::VerifyServices;
@@ -199,16 +199,16 @@ impl InteractiveServices<'_> {
         let ip = prosopo_util::get_ip_address(submission.ip).map_err(|error| PowSolutionError::Failed(error.to_string()))?;
         if correct {
             if let Some(counters) = self.services.usage_counters() {
-                counters.incr_many_async(dapp_account, build_all_window_increments(CounterKind::Solved, CounterCaptchaType::Type(captcha_type_of(kind)), ip.address(), user_account, None));
+                counters.incr_many_async(dapp_account, build_all_window_increments(CounterKind::Solved, CounterCaptchaType::Type(captcha_type_of(kind)), ip.address(), user_account, None, None));
             }
         }
         db.update_interactive_captcha_record(kind, submission.challenge, &submission.answer.interaction()).await?;
         let decoded: DecodedSubmission = self.detection.decode_submission_payloads(record.session_id.as_deref(), submission.behavioral_data, submission.simd_readings).await;
         if submission.behavioral_data.is_some_and(|data| !data.is_empty()) {
             if let Some(behaviour) = &decoded.behavioural {
-                let collector = |key: &str| behaviour.get(key).filter(|value| !value.is_null()).cloned().unwrap_or_else(|| json!([]));
-                let length = |key: &str| behaviour.get(key).and_then(Value::as_array).map_or(0, Vec::len);
-                let device_capability: Value = behaviour.get("deviceCapability").cloned().unwrap_or(Value::Null);
+                let unpacked: PackedBehaviour = PackedBehaviour::of(behaviour);
+                let length = |key: &str| collector_length(behaviour, key);
+                let device_capability: Value = unpacked.device_capability.to_json();
                 self.logger.info(|| {
                     LogRecord::msg("Behavioral analysis completed").with_data(json!({
                         "userAccount": user_account,
@@ -222,10 +222,9 @@ impl InteractiveServices<'_> {
                         "captchaResult": if correct { "passed" } else { "failed" },
                     }))
                 });
-                let packed: Value = json!({ "c1": collector("collector1"), "c2": collector("collector2"), "c3": collector("collector3"), "c4": collector("collector4"), "d": device_capability });
                 let mut updates: Document = Document::new();
-                updates.insert("behavioralDataPacked", json_to_bson(&packed));
-                updates.insert("deviceCapability", json_to_bson(&device_capability));
+                updates.insert("behavioralDataPacked", unpacked.packed().to_bson());
+                updates.insert("deviceCapability", unpacked.device_capability.to_bson());
                 db.update_interactive_captcha_record(kind, submission.challenge, &updates).await?;
             }
         }

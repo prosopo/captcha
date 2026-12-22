@@ -114,7 +114,7 @@ async fn site_config(state: &ChallengeState, body: Option<&Value>, logger: &Logg
                 out.insert("assetOrigin".to_string(), json!(asset_origin));
             }
         }
-        Err(error) => logger.warn(|| LogRecord::msg("assignDetectorBundle site config failed").with_err(error.message().to_string())),
+        Err(error) => logger.warn(|| LogRecord::msg("assignDetectorBundle site config failed").with_err(crate::legacy_bridge::message(&error))),
     }
     out
 }

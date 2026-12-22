@@ -167,6 +167,9 @@ pub struct IPValidationRules {
     /// Deprecated: no longer read for decisions; see `reputation_score_threshold`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub abuse_score_threshold: Option<JsNumber>,
+    /// The schema defaults it; a record written before it existed has none, which the TS's
+    /// `?? ipValidationReputationScoreThresholdDefault` reads as the default.
+    #[serde(default = "default_reputation_score_threshold")]
     pub reputation_score_threshold: JsNumber,
     pub require_all_conditions: bool,
     /// Keyed by country code, in JS key order.
@@ -443,4 +446,8 @@ pub struct UserSettings {
     /// The image dataset this site key is served; empty selects the provider default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dataset_id: Option<String>,
+}
+
+fn default_reputation_score_threshold() -> JsNumber {
+    JsNumber(crate::settings::IP_VALIDATION_REPUTATION_SCORE_THRESHOLD_DEFAULT)
 }

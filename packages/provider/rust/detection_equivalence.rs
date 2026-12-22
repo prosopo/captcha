@@ -94,8 +94,7 @@ fn describe(pool: &DetectorBundlePool) -> Value {
                 out.insert("id".into(), json!(bundle_id));
                 out.insert("js".into(), json!(bundle.js));
                 out.insert("privateKey".into(), json!(bundle.private_key));
-                out.insert("innerConfig".into(), json!(bundle.inner_config));
-                for (key, value) in [("release", &bundle.release), ("payloadLayout", &bundle.payload_layout), ("keyMap", &bundle.key_map)] {
+                for (key, value) in [("innerConfig", &bundle.inner_config), ("format", &bundle.format), ("release", &bundle.release), ("payloadLayout", &bundle.payload_layout), ("keyMap", &bundle.key_map)] {
                     if let Some(value) = value {
                         out.insert(key.into(), json!(value));
                     }
@@ -117,7 +116,7 @@ fn equivalence_loads_pool_directories() {
         let logger: Logger = Logger::with_runtime("test", LogRuntime { sink: lines.clone(), ..LogRuntime::default() });
         logger.set_log_level(LogLevel::Info);
         let expected_release: Option<&str> = field(case, "expectedRelease").as_str();
-        let pool: DetectorBundlePool = DetectorBundlePool::load_from_dir(&dir, &logger, expected_release);
+        let pool: DetectorBundlePool = DetectorBundlePool::load_from_dir_with(&dir, &logger, expected_release, case["openFormat"].as_bool().unwrap_or(false));
         assert_eq!(describe(&pool), *field(case, "pool"), "{name} ({expected_release:?})");
         assert_eq!(logged(&lines.0.lock().expect("unpoisoned"), &dir), expected_logs(field(case, "logs")), "{name} ({expected_release:?})");
     }
@@ -160,12 +159,30 @@ fn listing(dir: &Path) -> Value {
     )
 }
 
+const UNDER_GENERATOR_UMASK: &str = "PROSOPO_TEST_UNDER_GENERATOR_UMASK";
+
+/// The modes the vectors record depend on the generator's umask, which the standard library
+/// cannot set, so the test runs again in a child process started under it.
+#[cfg(unix)]
+fn rerun_under_umask(mask: u64, test: &str) {
+    let status = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!("umask {mask:03o} && exec \"$0\" \"$@\""))
+        .arg(std::env::current_exe().expect("the test binary"))
+        .args(["--exact", test, "--test-threads=1"])
+        .env(UNDER_GENERATOR_UMASK, "1")
+        .status()
+        .expect("runs the test binary");
+    assert!(status.success(), "{test} failed under umask {mask:03o}");
+}
+
 fn pool_bundle(value: &Value) -> PoolBundle {
     let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
     PoolBundle {
         js: text("js").expect("js"),
         private_key: text("privateKey").expect("privateKey"),
-        inner_config: text("innerConfig").expect("innerConfig"),
+        inner_config: text("innerConfig"),
+        format: text("format"),
         release: text("release"),
         payload_layout: text("payloadLayout"),
         key_map: text("keyMap"),
@@ -177,7 +194,12 @@ fn pool_bundle(value: &Value) -> PoolBundle {
 fn equivalence_persists_pools() {
     use std::os::unix::fs::MetadataExt;
     let vectors: Value = vectors();
-    assert_eq!(Some(u64::from(umask())), field(&vectors, "umask").as_u64(), "the vectors' file modes assume the generator's umask");
+    let generator_umask: u64 = field(&vectors, "umask").as_u64().expect("a umask");
+    if u64::from(umask()) != generator_umask {
+        assert!(std::env::var_os(UNDER_GENERATOR_UMASK).is_none(), "the re-run did not take the generator's umask");
+        rerun_under_umask(generator_umask, "detection_equivalence::equivalence_persists_pools");
+        return;
+    }
     for case in field(&vectors, "persists").as_array().expect("persists") {
         let name: &str = field(case, "name").as_str().expect("name");
         let temp: TempDir = TempDir::new().expect("a dir");

@@ -24,6 +24,7 @@ pub mod honeypot;
 pub mod tasks;
 pub mod ip_comparison;
 pub mod ip_validation;
+pub mod legacy_bridge;
 pub mod mobile_signals;
 pub mod pairs;
 pub mod stored_behaviour;
@@ -43,6 +44,8 @@ mod public_equivalence;
 mod tests;
 #[cfg(test)]
 mod util_equivalence;
+#[cfg(test)]
+mod ip_helpers_tests;
 #[cfg(test)]
 mod detection_equivalence;
 #[cfg(test)]

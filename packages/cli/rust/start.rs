@@ -34,6 +34,7 @@ use prosopo_load_balancer::ProviderDirectory;
 use prosopo_env::is_maintenance_mode;
 use prosopo_provider::api::admin::{AdminContext, AdminState};
 use prosopo_provider::tasks::schedulers::{get_client_list, start_scheduler, store_commitments_external, update_spam_email_domains};
+use prosopo_provider::tasks::spam_sync::UpdateSpamEmailDomainsOptions;
 use prosopo_types::client::ScheduledTaskNames;
 use prosopo_types::config::{ScheduleConfig, ScheduledTasksConfig};
 use prosopo_provider::api::pipeline::AdminGate;
@@ -174,8 +175,17 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
             router: std::sync::OnceLock::new(),
         }),
     };
-    let pipeline_state: Arc<PipelineState> = Arc::new(PipelineState { limiters, logger: logger.clone(), node_env, ip_info: ip_info.clone() });
     let maintenance: Arc<MaintenanceMode> = Arc::new(MaintenanceMode::from_env(env("MAINTENANCE_MODE").as_deref()));
+    let pipeline_state: Arc<PipelineState> = Arc::new(PipelineState {
+        limiters,
+        logger: logger.clone(),
+        node_env,
+        ip_info: ip_info.clone(),
+        admin_keys: gate.auth.auth_account.iter().chain(gate.auth.pair.iter()).cloned().collect(),
+        allowed_paths: std::collections::HashSet::new(),
+        db: db.clone(),
+        maintenance: maintenance.clone(),
+    });
     let services: Option<Arc<VerifyServices>> = db.clone().map(|db| {
             Arc::new(VerifyServices {
                 decisions: Arc::new(DecisionMachineRunner::new(db.clone(), metrics.clone(), RunnerLimits::from_env(&|name: &str| env(name)))),
@@ -236,6 +246,9 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
     });
     let captcha: Arc<CaptchaState> = Arc::new(CaptchaState { challenge, db: db.clone(), maintenance, metrics: metrics.clone(), dns_servers: config.dns_servers.clone() });
     let rest: Router = pipeline(pipeline_state, request_logger(log_level), i18n, gate, admin, verify, block, domain, captcha);
+    let external_store = config.mongo_captcha_uri.as_deref().filter(|uri| !uri.is_empty()).map(|_| {
+        Arc::new(prosopo_provider::api::public::ExternalStoreCompletedAtReader::new(Arc::new(DatabaseRedisStatuses(db.clone()))))
+    });
     let state: PublicState = PublicState {
         host: config.host.clone(),
         version,
@@ -246,6 +259,8 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
         env,
         rest,
         pool_push_keys,
+        decision_machine_runtimes: prosopo_provider::api::public::supported_decision_machine_runtimes(),
+        external_store,
     };
     (provider_app(Arc::new(state)), geo)
 }
@@ -355,18 +370,27 @@ fn start_schedulers(env: &ProviderEnvironment) -> Vec<tokio::task::JoinHandle<()
         }),
     );
     let (spam_db, spam_urls, spam_log) = (db.clone(), config.spam_email_domains_urls.clone().unwrap_or_default(), logger.clone());
+    let (spam_allowlist, spam_expiry_days) = (config.spam_email_domains_allowlist_urls.clone(), config.spam_email_domains_expiry_days.get());
     schedule_job(
         ScheduledTaskNames::UpdateSpamEmailDomains,
         schedule(|tasks| tasks.spam_email_domains_scheduler.as_ref()),
         "Failed to start spam email domains scheduler",
         Box::new(move || {
             let (db, urls, log) = (spam_db.clone(), spam_urls.clone(), spam_log.clone());
+            let options: UpdateSpamEmailDomainsOptions = UpdateSpamEmailDomainsOptions {
+                blocklist_urls: urls,
+                allowlist_urls: spam_allowlist.clone(),
+                expiry_days: spam_expiry_days,
+                dry_run: false,
+                cache_dir: UpdateSpamEmailDomainsOptions::DEFAULT_CACHE_DIR.to_string(),
+                now: None,
+            };
             Box::pin(async move {
-                if urls.is_empty() {
+                if options.blocklist_urls.is_empty() {
                     log.warn(|| LogRecord::msg("No spam email domains URLs configured, skipping update"));
                     return;
                 }
-                if let Err(error) = update_spam_email_domains(&db, &log, &urls, "./spam-cache").await {
+                if let Err(error) = update_spam_email_domains(&db, &log, &options).await {
                     log.error(|| LogRecord::msg("Error updating spam email domains").with_err(error.message().to_string()));
                 }
             })

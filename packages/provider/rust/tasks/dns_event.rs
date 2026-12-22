@@ -16,7 +16,7 @@
 //! say about it.
 
 use crate::api::pipeline::IpInfoLookup;
-use crate::tasks::traffic::{is_datacenter_allowlisted, is_datacenter_denylisted, is_private_relay, max_abuser_score, TrafficFilterView};
+use crate::tasks::traffic::{category_applies, is_effectively_datacenter, is_name_denylisted, is_private_relay, meets_reputation_threshold, TrafficCategory, TrafficFilterView};
 use prosopo_types::decision_machine::EnrichedDnsEvent;
 use prosopo_types::ipapi::{IpInfoResponse, IpInfoResult, ProviderType};
 
@@ -87,9 +87,10 @@ fn counts_as_datacenter(info: Option<&IpInfoResponse>, filter: Option<&TrafficFi
     if filter.datacenter.is_none() {
         return false;
     }
-    if is_datacenter_denylisted(ip, filter.datacenter_name_denylist.as_deref()) {
+    if is_name_denylisted(ip, filter, TrafficCategory::Datacenter) {
         return true;
     }
+    // A higher-precedence flag the site leaves unconfigured explains the datacenter range.
     let shielded = |flag: Option<bool>, configured: bool| flag == Some(true) && !configured;
     if shielded(ip.is_vpn, filter.vpn.is_some())
         || shielded(ip.is_proxy, filter.proxy.is_some())
@@ -98,19 +99,19 @@ fn counts_as_datacenter(info: Option<&IpInfoResponse>, filter: Option<&TrafficFi
     {
         return false;
     }
-    if ip.provider_type == Some(ProviderType::Isp) {
-        return false;
-    }
-    !is_datacenter_allowlisted(ip, filter.datacenter_name_allowlist.as_deref())
+    is_effectively_datacenter(ip, filter)
 }
 
+/// The traffic filter's `abuser` test: an address without a reputation score never counts.
 fn counts_as_abuser(info: Option<&IpInfoResponse>, filter: Option<&TrafficFilterView>) -> bool {
-    let Some(ip) = valid(info).filter(|ip| ip.is_abuser == Some(true)) else {
+    let Some(ip) = valid(info).filter(|ip| ip.reputation_score.is_some()) else {
         return false;
     };
+    let threshold: f64 = filter.map_or(prosopo_types::settings::TRAFFIC_FILTER_REPUTATION_SCORE_THRESHOLD_DEFAULT, TrafficFilterView::reputation_threshold);
+    let meets: bool = meets_reputation_threshold(ip, threshold);
     match filter {
-        None => true,
-        Some(filter) => filter.abuser.is_some() && max_abuser_score(ip) >= filter.abuser_threshold(),
+        None => meets,
+        Some(filter) => filter.abuser.is_some() && category_applies(ip, filter, TrafficCategory::Abuser, meets),
     }
 }
 

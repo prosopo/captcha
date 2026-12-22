@@ -17,10 +17,10 @@
 
 use crate::process_env::{get_address, get_password, get_secret};
 use crate::rate_limiter::get_rate_limit_config;
-use prosopo_api_route::{PathSegment, ValidationError, ValidationIssue};
+use prosopo_api_route::ValidationError;
 use prosopo_logger::{parse_log_level, LogLevel};
-use prosopo_types::config::{environment_types_schema, frictionless_penalties_schema, prosopo_config_schema, ProsopoConfig};
-use prosopo_util::parse_int;
+use prosopo_types::config::{environment_types_schema, frictionless_penalties_schema, prosopo_config_schema, ProsopoConfig, SPAM_EMAIL_DOMAINS_DEFAULT_EXPIRY_DAYS};
+use prosopo_util::{parse_integer, NumberBounds, NumericInput, ParseIntegerOptions};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::fmt;
@@ -60,6 +60,9 @@ pub enum ConfigError {
     Unrepresentable(String),
     /// The schema's output did not read as a config, which would be a bug in the schema.
     Unreadable(String),
+    /// `integerFromEnv`'s `.expect`: a variable set to something other than an integer in its
+    /// bounds, which the provider refuses to start on.
+    Malformed(String),
 }
 
 impl fmt::Display for ConfigError {
@@ -68,6 +71,7 @@ impl fmt::Display for ConfigError {
             ConfigError::Invalid(error) => write!(f, "{error}"),
             ConfigError::Unrepresentable(name) => write!(f, "{name} holds a number outside the range of a double"),
             ConfigError::Unreadable(error) => f.write_str(error),
+            ConfigError::Malformed(name) => write!(f, "environment variable {name} is not an integer in range"),
         }
     }
 }
@@ -86,34 +90,14 @@ fn string(value: Option<String>) -> JsValue {
     value.map(Value::String)
 }
 
-/// `Number.parseInt` of a set variable, else `default`. NaN, which JSON cannot hold, comes back
-/// as `None` for [`nan_issues`] to report as zod would.
-fn integer(env: &Environment, name: &str, default: i64) -> Result<Option<Value>, ConfigError> {
+/// `integerFromEnv`: a set variable must be wholly an integer within `bounds`; unset or empty
+/// is `fallback`.
+fn integer_from_env(env: &Environment, name: &str, fallback: f64, bounds: NumberBounds) -> Result<Value, ConfigError> {
     let Some(text) = env.truthy(name) else {
-        return Ok(Some(json!(default)));
+        return Ok(json!(fallback));
     };
-    let parsed: f64 = parse_int(&text, 0);
-    if parsed.is_infinite() {
-        return Err(ConfigError::Unrepresentable(name.to_string()));
-    }
-    Ok(serde_json::Number::from_f64(parsed).map(Value::Number))
-}
-
-/// zod's issue for a NaN where a number was wanted. The input carried `null` in its place.
-fn nan_issues(error: ValidationError, nan_paths: &[Vec<PathSegment>]) -> ValidationError {
-    let issues: Vec<ValidationIssue> = error
-        .issues
-        .into_iter()
-        .map(|issue| {
-            let received_null: bool = issue.code == "invalid_type" && issue.params.get("received") == Some(&json!("null"));
-            if received_null && nan_paths.contains(&issue.path) {
-                ValidationIssue::invalid_type(issue.path, "number", "nan")
-            } else {
-                issue
-            }
-        })
-        .collect();
-    ValidationError::new(issues)
+    let options: ParseIntegerOptions = ParseIntegerOptions { bounds, ..ParseIntegerOptions::default() };
+    parse_integer(NumericInput::Str(&text), options).map(|value| json!(value)).map_err(|_| ConfigError::Malformed(name.to_string()))
 }
 
 /// `getMongoURI`.
@@ -186,15 +170,8 @@ pub(crate) fn config_output(
             ("PENALTY_UNVERIFIED_HOST", string(env.get("PENALTY_UNVERIFIED_HOST"))),
         ])))
         .map_err(ConfigError::Invalid)?;
-    let port: Option<Value> = integer(env, "PROSOPO_API_PORT", 9229)?;
-    let proxy_count: Option<Value> = integer(env, "PROSOPO_PROXY_COUNT", 0)?;
-    let nan_paths: Vec<Vec<PathSegment>> = [
-        (port.is_none(), vec![PathSegment::from("server"), PathSegment::from("port")]),
-        (proxy_count.is_none(), vec![PathSegment::from("proxyCount")]),
-    ]
-    .into_iter()
-    .filter_map(|(nan, path)| nan.then_some(path))
-    .collect();
+    let port: Value = integer_from_env(env, "PROSOPO_API_PORT", 9229.0, NumberBounds { min: Some(0.0), max: Some(65535.0) })?;
+    let proxy_count: Value = integer_from_env(env, "PROSOPO_PROXY_COUNT", 0.0, NumberBounds { min: Some(0.0), max: None })?;
     let database = || {
         object(vec![
             ("type", Some(json!("provider"))),
@@ -214,7 +191,7 @@ pub(crate) fn config_output(
             "server",
             Some(json!({
                 "baseURL": env.truthy("PROSOPO_API_BASE_URL").unwrap_or_else(|| "http://localhost".to_string()),
-                "port": port.unwrap_or(Value::Null),
+                "port": port,
             })),
         ),
         ("captchaSolutions", captcha_solutions),
@@ -231,7 +208,7 @@ pub(crate) fn config_output(
             })),
         ),
         ("rateLimits", Some(get_rate_limit_config(env))),
-        ("proxyCount", Some(proxy_count.unwrap_or(Value::Null))),
+        ("proxyCount", Some(proxy_count)),
         (
             "scheduledTasks",
             Some(json!({
@@ -243,6 +220,11 @@ pub(crate) fn config_output(
         ),
         ("lRules", Some(parsed(env, "L_RULES")?.unwrap_or_else(|| json!({})))),
         ("spamEmailDomainsUrls", string_list(env, "SPAM_EMAIL_DOMAINS_URLS")?),
+        ("spamEmailDomainsAllowlistUrls", string_list(env, "SPAM_EMAIL_DOMAINS_ALLOWLIST_URLS")?),
+        (
+            "spamEmailDomainsExpiryDays",
+            Some(integer_from_env(env, "SPAM_EMAIL_DOMAINS_EXPIRY_DAYS", SPAM_EMAIL_DOMAINS_DEFAULT_EXPIRY_DAYS, NumberBounds { min: Some(1.0), max: None })?),
+        ),
         ("authAccount", Some(account(env, admin))),
         (
             "ipApi",
@@ -251,6 +233,12 @@ pub(crate) fn config_output(
         ("maxmindDbPath", string(env.get("MAXMIND_DB_PATH"))),
         ("maxmindAsnDbPath", string(env.get("MAXMIND_ASN_DB_PATH"))),
         ("dnsServers", string_list(env, "PROSOPO_DNS_SERVERS")?),
+        (
+            "stunProbe",
+            env.truthy("PROSOPO_STUN_PROBE_SOCKET")
+                .zip(env.truthy("PROSOPO_STUN_URL"))
+                .map(|(socket_path, url)| json!({ "socketPath": socket_path, "url": url })),
+        ),
     ]);
-    prosopo_config_schema().validate(Some(&input)).map_err(|error| ConfigError::Invalid(nan_issues(error, &nan_paths)))
+    prosopo_config_schema().validate(Some(&input)).map_err(ConfigError::Invalid)
 }

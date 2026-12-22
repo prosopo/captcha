@@ -14,13 +14,17 @@
 
 //! Replays the header-reading parts of rust/equivalence/pipeline-vectors.json, written by
 //! generate-pipeline.ts: Node's base64 decoding, the JA4 of a ClientHello header, the
-//! handshake timings, the raw TLS signals, and the subject the admin rate limit keys on.
+//! handshake timings, the raw TLS signals (the tcp-probe record included), and the keys the
+//! admin and verify rate limits count under.
 //! The app's answers are replayed in the cli crate, which builds the app from a config.
 
-use crate::api::pipeline::jwt_subject;
+use crate::api::pipeline::{admin_rate_limit_key, verify_rate_limit_key};
 use crate::api::signals::{get_handshake_timing, get_ja4, get_raw_tls_signals, node_base64_decode};
 use http::{HeaderMap, HeaderName, HeaderValue};
+use prosopo_api_router::AdminKey;
+use prosopo_keyring::{get_pair, Secret};
 use serde_json::Value;
+use std::sync::Arc;
 
 const VECTORS: &str = include_str!("equivalence/pipeline-vectors.json");
 
@@ -84,24 +88,33 @@ fn raw_tls_signals_are_read_as_the_ts_reads_them() {
     let cases: Vec<Value> = vectors()["rawTls"].as_array().expect("raw TLS").clone();
     assert!(cases.len() > 400);
     for case in cases {
-        let actual: Value = as_json(&get_raw_tls_signals(&headers(&case["headers"])));
+        let actual: Value = get_raw_tls_signals(&headers(&case["headers"])).to_json();
         assert!(same(&actual, &case["signals"]), "{case}: {actual}");
     }
 }
 
 #[test]
-fn the_admin_limit_keys_on_the_ts_subject() {
-    for case in vectors()["jwtSubjects"].as_array().expect("subjects") {
+fn the_admin_limit_keys_on_a_subject_only_once_an_admin_key_signed_it() {
+    let vectors: Value = vectors();
+    let pair = |secret: &str| Arc::new(get_pair(Some(Secret::Text(secret)), None, None, None).expect("a pair")) as Arc<dyn AdminKey>;
+    let keys: Vec<Arc<dyn AdminKey>> = vec![pair("//Bob"), pair(vectors["mnemonic"].as_str().expect("a mnemonic"))];
+    let cases: &Vec<Value> = vectors["adminKeys"].as_array().expect("admin keys");
+    assert!(cases.iter().any(|case| case["key"].as_str().is_some_and(|key| key.starts_with("admin:"))));
+    for case in cases {
         let mut map: HeaderMap = HeaderMap::new();
         if let Some(authorization) = case["authorization"].as_str() {
             map.insert("authorization", HeaderValue::from_str(authorization).expect("a header"));
         }
-        let expected: Option<String> = match (case["type"].as_str(), &case["sub"]) {
-            (Some("string"), Value::String(sub)) if !sub.is_empty() => Some(format!("string:{sub}")),
-            (Some("number"), Value::Number(sub)) if sub.as_f64() != Some(0.0) => Some(format!("number:{sub}")),
-            (Some("boolean"), Value::Bool(true)) => Some("boolean:true".to_string()),
-            _ => None,
-        };
-        assert_eq!(jwt_subject(&map), expected, "{case}");
+        assert_eq!(admin_rate_limit_key(&map, &keys, case["ip"].as_str().unwrap_or_default()), case["key"].as_str().expect("a key"), "{case}");
+    }
+}
+
+#[test]
+fn the_verify_limit_keys_on_a_site_only_once_its_signature_checks_out() {
+    let vectors: Value = vectors();
+    let cases: &Vec<Value> = vectors["verifyKeys"].as_array().expect("verify keys");
+    assert!(cases.iter().any(|case| case["key"].as_str().is_some_and(|key| key.starts_with("site:"))));
+    for case in cases {
+        assert_eq!(verify_rate_limit_key(&case["body"], case["ip"].as_str().unwrap_or_default()), case["key"].as_str().expect("a key"), "{case}");
     }
 }

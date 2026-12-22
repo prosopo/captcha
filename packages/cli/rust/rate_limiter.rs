@@ -19,7 +19,7 @@ use prosopo_types::provider_api::{AdminApiPaths, ClientApiPaths, PublicApiPaths}
 use serde_json::{Map, Value};
 
 /// Each route and the stem of its two environment variables.
-fn routes() -> [(&'static str, &'static str); 36] {
+fn routes() -> [(&'static str, &'static str); 39] {
     [
         (ClientApiPaths::GetImageCaptchaChallenge.as_str(), "GET_IMAGE_CAPTCHA_CHALLENGE"),
         (ClientApiPaths::GetPowCaptchaChallenge.as_str(), "GET_POW_CAPTCHA_CHALLENGE"),
@@ -42,6 +42,9 @@ fn routes() -> [(&'static str, &'static str); 36] {
         (AdminApiPaths::GetAllDecisionMachines.as_str(), "GET_ALL_DECISION_MACHINES"),
         (AdminApiPaths::RemoveAllDecisionMachines.as_str(), "REMOVE_ALL_DECISION_MACHINES"),
         (AdminApiPaths::RemoveDecisionMachine.as_str(), "REMOVE_DECISION_MACHINE"),
+        (AdminApiPaths::UpdateDecisionMachineModule.as_str(), "UPDATE_DECISION_MACHINE_MODULE"),
+        (AdminApiPaths::GetAllDecisionMachineModules.as_str(), "GET_ALL_DECISION_MACHINE_MODULES"),
+        (AdminApiPaths::RemoveDecisionMachineModule.as_str(), "REMOVE_DECISION_MACHINE_MODULE"),
         (AdminApiPaths::ClearAllCounters.as_str(), "CLEAR_ALL_COUNTERS"),
         (AdminApiPaths::GetSession.as_str(), "GET_SESSION"),
         (ClientApiPaths::GetPuzzleCaptchaChallenge.as_str(), "GET_PUZZLE_CAPTCHA_CHALLENGE"),

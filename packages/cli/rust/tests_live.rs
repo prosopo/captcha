@@ -16,8 +16,8 @@
 //! (packages/provider/rust/equivalence/generate-*.ts, see live-harness.ts) replayed against the
 //! Rust app on the same stores, starting from the state the TS run started from. Ignored by
 //! default; run with `cargo test -p prosopo-cli --test live -- --ignored` with MongoDB on
-//! 127.0.0.1:${PROSOPO_TEST_MONGO_PORT:-27999} (user root/root) and Redis Stack on
-//! localhost:${PROSOPO_TEST_REDIS_PORT:-6379} (password root). Each test empties both first.
+//! 127.0.0.1:${PROSOPO_TEST_MONGO_PORT:-27999} (user root/root) and Redis Stack at
+//! ${PROSOPO_TEST_REDIS_URL:-redis://localhost:${PROSOPO_TEST_REDIS_PORT:-6379}} (password root). Each test empties both first.
 //!
 //! Beside the frame headers the public router's test leaves out, answers are compared with the
 //! request id taken out: it is fresh on each side, and a refusal's body quotes it. Stored
@@ -36,6 +36,7 @@ use prosopo_util_crypto::jwt::JwtIssueOptions;
 use prosopo_provider::api::healthz_geo::HealthzProbe;
 use prosopo_provider::http_replay::{answer, exchange, shown, Answer};
 use prosopo_provider::api::challenge::SeedSource;
+use prosopo_provider::tasks::decoded::{from_recorded_json, DecodedObject};
 use prosopo_provider::tasks::detection::{DecodeFuture, PayloadDecoder};
 use prosopo_types::config::ProsopoConfig;
 use prosopo_util_crypto::U8aLike;
@@ -58,9 +59,37 @@ static LIVE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const MNEMONIC: &str = "bottom drive obey lake curtain smoke basket hold race lonely fit walk";
 const ADMIN: &str = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
 
+fn mongo_port() -> String {
+    std::env::var("PROSOPO_TEST_MONGO_PORT").unwrap_or_else(|_| RECORDED_MONGO_PORT.to_string())
+}
+
 fn mongo_url() -> String {
-    let port: String = std::env::var("PROSOPO_TEST_MONGO_PORT").unwrap_or_else(|_| "27999".to_string());
-    format!("mongodb://root:root@127.0.0.1:{port}/?authSource=admin")
+    format!("mongodb://root:root@127.0.0.1:{}/?authSource=admin", mongo_port())
+}
+
+fn redis_url() -> String {
+    std::env::var("PROSOPO_TEST_REDIS_URL").unwrap_or_else(|_| format!("redis://localhost:{}", redis_port()))
+}
+
+/// The store addresses the vectors record (live-harness.ts).
+const RECORDED_MONGO_PORT: &str = "27999";
+const RECORDED_REDIS_URL: &str = "redis://localhost:6379";
+
+/// The vectors' variables pointed at the stores this run uses, as live-harness.ts's `withStores`.
+fn with_stores(variables: HashMap<String, String>) -> HashMap<String, String> {
+    let recorded_host: String = format!("127.0.0.1:{RECORDED_MONGO_PORT}/");
+    let live_host: String = format!("127.0.0.1:{}/", mongo_port());
+    variables
+        .into_iter()
+        .map(|(name, value)| {
+            let value: String = match name.as_str() {
+                "PROSOPO_DATABASE_PORT" if value == RECORDED_MONGO_PORT => mongo_port(),
+                "REDIS_CONNECTION_URL" if value == RECORDED_REDIS_URL => redis_url(),
+                _ => value.replace(&recorded_host, &live_host),
+            };
+            (name, value)
+        })
+        .collect()
 }
 
 /// ipapi.is answering from the vectors' table; an IP not in it is a bogon.
@@ -157,7 +186,7 @@ fn redis_port() -> String {
 }
 
 async fn redis() -> redis::aio::MultiplexedConnection {
-    redis::Client::open(format!("redis://:root@localhost:{}", redis_port())).expect("a client").get_multiplexed_async_connection().await.expect("connects")
+    redis::Client::open(redis_url().replacen("redis://", "redis://:root@", 1)).expect("a client").get_multiplexed_async_connection().await.expect("connects")
 }
 
 /// The database dropped and Redis emptied.
@@ -208,32 +237,36 @@ async fn dump(database: &str, collection: &str) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
     while cursor.advance().await.expect("reads") {
         let document: Document = cursor.deserialize_current().expect("a document");
-        out.push(Bson::Document(document).into_canonical_extjson());
+        out.push(as_the_ts_dump_reads(&Bson::Document(document).into_canonical_extjson()));
     }
     out
+}
+
+/// A document as the generators' dump writes it: the JS driver reads a double back as a plain
+/// number, which `EJSON.stringify` then writes as `$numberInt` or `$numberLong` when it is
+/// integral, so an integral double in the Rust's dump is written the same way.
+fn as_the_ts_dump_reads(value: &Value) -> Value {
+    match value {
+        Value::Object(fields) => match fields.get("$numberDouble").and_then(Value::as_str).and_then(|text| text.parse::<f64>().ok()) {
+            Some(double) if fields.len() == 1 && double.fract() == 0.0 && !(double == 0.0 && double.is_sign_negative()) => {
+                if (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&double) {
+                    json!({ "$numberInt": format!("{}", double as i64) })
+                } else if (-9_223_372_036_854_775_808.0..=9_223_372_036_854_775_807.0).contains(&double) {
+                    json!({ "$numberLong": prosopo_util::number_to_string(double) })
+                } else {
+                    value.clone()
+                }
+            }
+            _ => Value::Object(fields.iter().map(|(name, value)| (name.clone(), as_the_ts_dump_reads(value))).collect()),
+        },
+        Value::Array(items) => Value::Array(items.iter().map(as_the_ts_dump_reads).collect()),
+        other => other.clone(),
+    }
 }
 
 /// A ready environment over the live stores, and the app built from it as `start` builds it.
 async fn live_app(variables: &HashMap<String, String>) -> (Router, Arc<ProviderEnvironment>) {
     live_app_at(variables, Arc::new(SystemSource)).await
-}
-
-/// `variables` pointed at this run's MongoDB and Redis, whichever ports the vectors were
-/// recorded on.
-fn on_test_stores(mut variables: HashMap<String, String>) -> HashMap<String, String> {
-    if variables.contains_key("REDIS_CONNECTION_URL") {
-        variables.insert("REDIS_CONNECTION_URL".to_string(), format!("redis://localhost:{}", redis_port()));
-    }
-    if let Ok(port) = std::env::var("PROSOPO_TEST_MONGO_PORT") {
-        for (name, value) in variables.iter_mut() {
-            if name == "PROSOPO_DATABASE_PORT" {
-                *value = port.clone();
-            } else if value.starts_with("mongodb://") {
-                *value = value.replace(":27999", &format!(":{port}"));
-            }
-        }
-    }
-    variables
 }
 
 /// The time a recorded request was sent; ids and `Math.random()` as the system makes them.
@@ -267,7 +300,7 @@ async fn live_app_with(
     seeds: Option<Arc<dyn SeedSource>>,
     dataset_id: Option<String>,
 ) -> (Router, Arc<ProviderEnvironment>) {
-    let variables: &HashMap<String, String> = &on_test_stores(variables.clone());
+    let variables: &HashMap<String, String> = &with_stores(variables.clone());
     let config: ProsopoConfig = get_config(&Environment::from_map(variables.clone()), None, None, None, None).expect("a config");
     let pair: KeyringPair = get_pair(Some(Secret::Text(MNEMONIC)), None, None, None).expect("the provider pair");
     let admin: KeyringPair = get_pair(None, Some(U8aLike::Str(ADMIN)), None, None).expect("the admin pair");
@@ -416,6 +449,7 @@ async fn access_policy_blocks_as_the_express_app_does() {
     variables.insert("NODE_ENV".to_string(), "production".to_string());
     let (router, _env) = live_app(&variables).await;
     restore_hashes(&vectors["redis"]).await;
+    restore_database(database, &vectors["seed"]).await;
     let port: u16 = serve(router).await;
     let (compared, mut failures) = replay(port, &vectors["exchanges"]).await;
     tokio::time::sleep(Duration::from_millis(1000)).await;
@@ -765,6 +799,7 @@ async fn list_server(port: u16, lists: Value) {
 #[ignore = "needs MongoDB and Redis Stack"]
 async fn scheduled_jobs_run_as_the_node_ones_do() {
     use prosopo_provider::tasks::schedulers::{check_if_task_is_running, get_client_list, store_commitments_external, update_spam_email_domains};
+    use prosopo_provider::tasks::spam_sync::UpdateSpamEmailDomainsOptions;
     use prosopo_types::client::ScheduledTaskNames;
     let _live = LIVE.lock().await;
     let vectors: Value = serde_json::from_str(include_str!("../../provider/rust/equivalence/schedulers-vectors.json")).expect("schedulers-vectors.json parses");
@@ -805,11 +840,18 @@ async fn scheduled_jobs_run_as_the_node_ones_do() {
     let cache_dir: String = std::env::temp_dir().join(format!("spam-cache-{}", uuid::Uuid::new_v4())).to_string_lossy().into_owned();
     let port: u64 = vectors["listPort"].as_u64().expect("a port");
     at("updateSpamEmailDomains");
-    let lists: Vec<String> = vec![format!("http://127.0.0.1:{port}/one.txt"), format!("http://127.0.0.1:{port}/two.txt")];
-    update_spam_email_domains(&db, &logger, &lists, &cache_dir).await.expect("updates");
+    let options = |blocklist_urls: Vec<String>| UpdateSpamEmailDomainsOptions {
+        blocklist_urls,
+        allowlist_urls: vec![format!("http://127.0.0.1:{port}/allow.txt")],
+        expiry_days: 14.0,
+        dry_run: false,
+        cache_dir: cache_dir.clone(),
+        now: None,
+    };
+    update_spam_email_domains(&db, &logger, &options(vec![format!("http://127.0.0.1:{port}/one.txt"), format!("http://127.0.0.1:{port}/two.txt")])).await.expect("updates");
     at("updateSpamEmailDomainsMissing");
-    let failure: Value = match update_spam_email_domains(&db, &logger, &[format!("http://127.0.0.1:{port}/missing.txt")], &cache_dir).await {
-        Ok(()) => Value::Null,
+    let failure: Value = match update_spam_email_domains(&db, &logger, &options(vec![format!("http://127.0.0.1:{port}/missing.txt")])).await {
+        Ok(_) => Value::Null,
         Err(error) => json!(error.message()),
     };
     if failure != vectors["failure"] {
@@ -950,7 +992,7 @@ async fn commands_run_as_the_node_ones_do() {
     let provider: String = stand_in_provider(sent.clone()).await;
     let mut variables: HashMap<String, String> = serde_json::from_value(vectors["variables"].clone()).expect("variables");
     variables.insert("PROSOPO_IPAPI_URL".to_string(), fake_ipapi(json!({})).await);
-    let config: ProsopoConfig = get_config(&Environment::from_map(on_test_stores(variables)), None, None, None, None).expect("a config");
+    let config: ProsopoConfig = get_config(&Environment::from_map(with_stores(variables)), None, None, None, None).expect("a config");
     let pair: KeyringPair = get_pair(Some(Secret::Text(MNEMONIC)), None, None, None).expect("the provider pair");
     let admin: KeyringPair = get_pair(None, Some(U8aLike::Str(ADMIN)), None, None).expect("the admin pair");
     let mut failures: Vec<String> = Vec::new();
@@ -987,13 +1029,18 @@ async fn commands_run_as_the_node_ones_do() {
 }
 
 /// Each SIMD payload the challenge generator sent, and what decodeSimd.js read out of it.
-type DecodedPayloads = Vec<(String, Result<Map<String, Value>, String>)>;
+type DecodedPayloads = Vec<(String, Result<DecodedObject, String>)>;
+
+/// A decoder's answer as a generator recorded it.
+fn recorded_object(fields: &Map<String, Value>) -> DecodedObject {
+    fields.iter().map(|(key, value)| (key.clone(), from_recorded_json(value))).collect()
+}
 
 struct RecordedDecoder(DecodedPayloads);
 
 impl RecordedDecoder {
     fn recorded(&self, encrypted: &str) -> DecodeFuture<'_> {
-        let found: Result<Map<String, Value>, String> = self
+        let found: Result<DecodedObject, String> = self
             .0
             .iter()
             .find(|(ciphertext, _)| ciphertext == encrypted)
@@ -1050,7 +1097,7 @@ fn psnr(a: &[u8], b: &[u8]) -> f64 {
 /// layout falls far below the 30 dB floor, and the stored targets, compared exactly, pin the
 /// geometry.
 fn compared_images(expected: &mut Map<String, Value>, actual: &mut Map<String, Value>, failures: &mut Vec<String>) {
-    if expected.contains_key("piece") {
+    if expected.contains_key("piece") || expected.contains_key("pieceMask") {
         return;
     }
     for key in ["legend", "background"] {
@@ -1127,6 +1174,8 @@ struct ServedImages {
     user: String,
     request_hash: String,
     captcha_ids: Vec<String>,
+    /// The site's image `solutionTimeout`, which caps the minute per captcha.
+    solution_timeout: Option<i64>,
 }
 
 /// An image answer's random members checked, then masked: which captchas of a kind a request
@@ -1134,7 +1183,17 @@ struct ServedImages {
 /// captcha of that id and label, distinct from the others, and its ids masked, and the
 /// captchas compared as a multiset; the request hash, which a fresh salt makes, is checked as
 /// signed by the provider and kept for [`checked_commitments`].
-fn masked_images(body: &mut Map<String, Value>, side: &'static str, user: &str, provider: &str, dataset: &[Value], served: &mut Vec<ServedImages>, failures: &mut Vec<String>) {
+#[allow(clippy::too_many_arguments)]
+fn masked_images(
+    body: &mut Map<String, Value>,
+    side: &'static str,
+    user: &str,
+    solution_timeout: Option<i64>,
+    provider: &str,
+    dataset: &[Value],
+    served: &mut Vec<ServedImages>,
+    failures: &mut Vec<String>,
+) {
     let Some(Value::Array(captchas)) = body.get_mut("captchas") else {
         return;
     };
@@ -1161,14 +1220,14 @@ fn masked_images(body: &mut Map<String, Value>, side: &'static str, user: &str, 
     if !valid {
         failures.push(format!("{side}'s signature over request hash {request_hash} does not verify against the provider"));
     }
-    served.push(ServedImages { side, user: user.to_string(), request_hash, captcha_ids: ids });
+    served.push(ServedImages { side, user: user.to_string(), request_hash, captcha_ids: ids, solution_timeout });
     body.insert("requestHash".to_string(), json!("<requestHash>"));
     body.insert("signature".to_string(), json!({ "provider": { "requestHash": "<signature>" } }));
 }
 
 /// Each image answer's commitment found by its request hash, the hash recomputed from the
 /// captchas served, the user and the stored salt, and its deadline a minute per captcha from
-/// when it was requested.
+/// when it was requested, or the site's image `solutionTimeout` when that is sooner.
 fn checked_commitments(served: &[ServedImages], side: &str, records: &[Value], failures: &mut Vec<String>) {
     for images in served.iter().filter(|images| images.side == side) {
         let Some(record) = records.iter().find(|record| record["requestHash"].as_str() == Some(images.request_hash.as_str())) else {
@@ -1182,8 +1241,10 @@ fn checked_commitments(served: &[ServedImages], side: &str, records: &[Value], f
             failures.push(format!("{side}'s request hash {} is not the hash of what it served", images.request_hash));
         }
         let time = |key: &str| record[key].pointer("/$date/$numberLong").and_then(Value::as_str).and_then(|text| text.parse::<i64>().ok());
-        if time("deadlineTimestamp").zip(time("requestedAtTimestamp")).map(|(deadline, requested)| deadline - requested) != Some(60_000 * images.captcha_ids.len() as i64) {
-            failures.push(format!("{side}'s deadline for {} is not a minute per captcha", images.request_hash));
+        let per_captcha: i64 = 60_000 * images.captcha_ids.len() as i64;
+        let allowed: i64 = images.solution_timeout.map_or(per_captcha, |timeout| timeout.min(per_captcha));
+        if time("deadlineTimestamp").zip(time("requestedAtTimestamp")).map(|(deadline, requested)| deadline - requested) != Some(allowed) {
+            failures.push(format!("{side}'s deadline for {} is not a minute per captcha, capped by the site", images.request_hash));
         }
     }
 }
@@ -1216,12 +1277,14 @@ struct ServedPuzzle {
 /// target and origin are `Math.random`, the imagery comes from fresh seeds, and an unpinned
 /// piece size from a cryptographic sampler.
 fn masked_puzzle(body: &mut Map<String, Value>, side: &'static str, varies: bool, served: &mut Vec<ServedPuzzle>) {
-    if !body.contains_key("piece") {
+    if !body.contains_key("piece") && !body.contains_key("pieceMask") {
         return;
     }
     served.push(ServedPuzzle { side, body: body.clone() });
-    for key in ["background", "piece", "originX", "originY"] {
-        body.insert(key.to_string(), json!("<random>"));
+    for key in ["background", "piece", "pieceMask", "pieceMaskCheck", "originX", "originY"] {
+        if body.contains_key(key) {
+            body.insert(key.to_string(), json!("<random>"));
+        }
     }
     if varies {
         body.insert("pieceSize".to_string(), json!("<random>"));
@@ -1272,7 +1335,10 @@ fn visible_pixels(pixels: &[u8]) -> Vec<u8> {
 /// seeds, target, piece size and settings must reproduce the imagery served, byte for byte from
 /// the Rust and pixel for pixel, wherever a pixel is visible, from the TS's sharp encoding, and
 /// the answer's origin and piece size must be the stored ones.
-fn rerendered_puzzles(served: &[ServedPuzzle], side: &str, records: &[Value], failures: &mut Vec<String>) {
+/// A widget that lifts the piece out of the board gets the board and the piece's scrambled
+/// mask instead: the board is checked as the background is, and the mask, scrambled under the
+/// provider's key for the record's network and the challenge, must be the one served.
+fn rerendered_puzzles(served: &[ServedPuzzle], side: &str, records: &[Value], pair: &KeyringPair, failures: &mut Vec<String>) {
     for puzzle in served.iter().filter(|puzzle| puzzle.side == side) {
         let Some(record) = records.iter().find(|record| record["challenge"] == puzzle.body["challenge"]) else {
             failures.push(format!("{side} stored no record for {}", puzzle.body["challenge"]));
@@ -1290,19 +1356,24 @@ fn rerendered_puzzles(served: &[ServedPuzzle], side: &str, records: &[Value], fa
             (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok()).collect()
         };
         let settings: &Value = &render["settings"];
-        let rendered = prosopo_puzzle_assets::create_puzzle(
-            &prosopo_puzzle_assets::NotchPlacement { target_x: number(&record["targetX"]), target_y: number(&record["targetY"]) },
-            &prosopo_puzzle_assets::PuzzleGeometry { piece_size: Some(number(&render["pieceSize"]) as u32), ..prosopo_puzzle_assets::DEFAULT_GEOMETRY },
-            &prosopo_puzzle_assets::PuzzleRenderSettings {
-                decoy_count: number(&settings["decoyCount"]),
-                decoy_edge_darkness: number(&settings["decoyEdgeDarkness"]),
-                decoy_body_brightness: number(&settings["decoyBodyBrightness"]),
-                hole_darken: number(&settings["holeDarken"]),
-                decoy_hole_darken: number(&settings["decoyHoleDarken"]),
-            },
-            seed("backgroundSeed"),
-            seed("renderSeed"),
-        );
+        let placement = prosopo_puzzle_assets::NotchPlacement { target_x: number(&record["targetX"]), target_y: number(&record["targetY"]) };
+        let geometry = prosopo_puzzle_assets::PuzzleGeometry { piece_size: Some(number(&render["pieceSize"]) as u32), ..prosopo_puzzle_assets::DEFAULT_GEOMETRY };
+        let render_settings = prosopo_puzzle_assets::PuzzleRenderSettings {
+            decoy_count: number(&settings["decoyCount"]),
+            decoy_edge_darkness: number(&settings["decoyEdgeDarkness"]),
+            decoy_body_brightness: number(&settings["decoyBodyBrightness"]),
+            hole_darken: number(&settings["holeDarken"]),
+            decoy_hole_darken: number(&settings["decoyHoleDarken"]),
+            lookalike_decoys: extended_number(&settings["lookalikeDecoys"]),
+        };
+        let version = extended_number(&render["renderer"])
+            .and_then(|version| prosopo_puzzle_assets::PuzzleRendererVersion::from_number(version as u8))
+            .unwrap_or(prosopo_puzzle_assets::PuzzleRendererVersion::V1);
+        if puzzle.body.contains_key("pieceMask") {
+            rerendered_board(puzzle, side, record, pair, (&placement, &geometry, &render_settings, version), (seed("backgroundSeed"), seed("renderSeed")), failures);
+            continue;
+        }
+        let rendered = prosopo_puzzle_assets::create_puzzle(&placement, &geometry, &render_settings, seed("backgroundSeed"), seed("renderSeed"), version);
         let rendered = match rendered {
             Ok(rendered) => rendered,
             Err(error) => {
@@ -1328,6 +1399,53 @@ fn rerendered_puzzles(served: &[ServedPuzzle], side: &str, records: &[Value], fa
                 _ => failures.push(format!("ts's {key} does not decode to the size its stored inputs render")),
             }
         }
+    }
+}
+
+type BoardInputs<'a> = (&'a prosopo_puzzle_assets::NotchPlacement, &'a prosopo_puzzle_assets::PuzzleGeometry, &'a prosopo_puzzle_assets::PuzzleRenderSettings, prosopo_puzzle_assets::PuzzleRendererVersion);
+
+/// A board-delivered puzzle re-rendered from its record, as [`rerendered_puzzles`] describes.
+fn rerendered_board(puzzle: &ServedPuzzle, side: &str, record: &Value, pair: &KeyringPair, inputs: BoardInputs<'_>, seeds: (Option<Vec<u8>>, Option<Vec<u8>>), failures: &mut Vec<String>) {
+    let (placement, geometry, settings, version) = inputs;
+    let number = |value: &Value| extended_number(value).unwrap_or(f64::NAN);
+    let start = prosopo_puzzle_assets::Point { x: number(&record["originX"]), y: number(&record["originY"]) };
+    let background_seed: Vec<u8> = seeds.0.unwrap_or_default();
+    let board = prosopo_puzzle_assets::create_background(geometry, &background_seed)
+        .and_then(|background| prosopo_puzzle_assets::render_puzzle_board(background, placement, start, geometry, settings, seeds.1, version));
+    let board = match board {
+        Ok(board) => board,
+        Err(error) => {
+            failures.push(format!("{side}'s stored board inputs do not render: {error}"));
+            return;
+        }
+    };
+    let again: String = prosopo_puzzle_assets::to_data_uri(&board.board);
+    let served_uri: &str = puzzle.body["background"].as_str().unwrap_or_default();
+    if side == "rust" {
+        if again != served_uri {
+            failures.push("rust's board is not what its stored inputs render".to_string());
+        }
+    } else {
+        match (data_uri_pixels(served_uri), data_uri_pixels(&again)) {
+            (Some((sw, sh, sp)), Some((rw, rh, rp))) if (sw, sh) == (rw, rh) && sp.len() == rp.len() => {
+                if visible_pixels(&sp) != visible_pixels(&rp) {
+                    failures.push("ts's board differs from what its stored inputs render".to_string());
+                }
+            }
+            _ => failures.push("ts's board does not decode to the size its stored inputs render".to_string()),
+        }
+    }
+    let composite: Option<prosopo_database::records::CompositeIpAddress> =
+        bson::Bson::try_from(record["ipAddress"].clone()).ok().and_then(|stored| bson::deserialize_from_bson(stored).ok());
+    let address = composite.and_then(|composite| prosopo_database::composite_ip::get_ip_address_from_composite(&composite).ok());
+    let (Some(address), Ok(secret)) = (address, prosopo_provider::tasks::puzzle_key::puzzle_key_secret(pair)) else {
+        failures.push(format!("{side}'s puzzle record has no address to key its mask to"));
+        return;
+    };
+    let key: [u8; 32] = prosopo_provider::tasks::puzzle_key::network_puzzle_key(&address, &secret);
+    let scrambled = prosopo_provider::tasks::puzzle_key::scramble_piece_mask(&board.mask, &key, record["challenge"].as_str().unwrap_or_default());
+    if puzzle.body["pieceMask"] != json!(scrambled.mask) || puzzle.body["pieceMaskCheck"] != json!(scrambled.check) {
+        failures.push(format!("{side}'s piece mask is not the stored board's, scrambled for its network"));
     }
 }
 
@@ -1452,7 +1570,7 @@ async fn challenges_are_issued_as_the_express_app_issues_them() {
         .map(|entry| {
             let ciphertext: String = entry["ciphertext"].as_str().expect("a payload").to_string();
             match entry["readings"].as_object() {
-                Some(readings) => (ciphertext, Ok(readings.clone())),
+                Some(readings) => (ciphertext, Ok(recorded_object(readings))),
                 None => (ciphertext, Err(entry["error"].as_str().unwrap_or_default().to_string())),
             }
         })
@@ -1531,8 +1649,10 @@ async fn challenges_are_issued_as_the_express_app_issues_them() {
                     let sent: String = String::from_utf8_lossy(&request).into_owned();
                     let sent_body: Value = sent.split_once("\r\n\r\n").and_then(|(_, body)| serde_json::from_str(body).ok()).unwrap_or(Value::Null);
                     let user: &str = sent_body["user"].as_str().unwrap_or_default();
-                    masked_images(&mut expected_json, "ts", user, provider, &dataset, &mut served_images, &mut failures);
-                    masked_images(&mut actual_json, "rust", user, provider, &dataset, &mut served_images, &mut failures);
+                    let site: Option<&Value> = vectors["seed"]["clients"].as_array().and_then(|clients| clients.iter().find(|client| client["account"] == sent_body["dapp"]));
+                    let timeout: Option<i64> = site.and_then(|site| site.pointer("/settings/captchaTimeouts/image/solutionTimeout")).and_then(extended_number).map(|timeout| timeout as i64);
+                    masked_images(&mut expected_json, "ts", user, timeout, provider, &dataset, &mut served_images, &mut failures);
+                    masked_images(&mut actual_json, "rust", user, timeout, provider, &dataset, &mut served_images, &mut failures);
                     compared_clip(&mut expected_json, "ts", &mut failures);
                     compared_clip(&mut actual_json, "rust", &mut failures);
                     (challenge_answer(expected_json, padded, provider, "ts", &mut failures), challenge_answer(actual_json, padded, provider, "rust", &mut failures))
@@ -1573,8 +1693,9 @@ async fn challenges_are_issued_as_the_express_app_issues_them() {
     failures.extend(compare_records(&Value::Array(expected_audio), &actual_audio, &fresh));
     let ts_puzzles: Vec<Value> = vectors["after"]["puzzlecaptchas"].as_array().expect("records").clone();
     let rust_puzzles: Vec<Value> = dump(database, "puzzlecaptchas").await;
-    rerendered_puzzles(&served, "ts", &ts_puzzles, &mut failures);
-    rerendered_puzzles(&served, "rust", &rust_puzzles, &mut failures);
+    let pair: KeyringPair = get_pair(Some(Secret::Text(MNEMONIC)), None, None, None).expect("the provider pair");
+    rerendered_puzzles(&served, "ts", &ts_puzzles, &pair, &mut failures);
+    rerendered_puzzles(&served, "rust", &rust_puzzles, &pair, &mut failures);
     let expected_puzzles: Vec<Value> = ts_puzzles.iter().map(|record| stored_puzzle(record, provider, "ts", &varying_sites, &mut failures)).collect();
     let actual_puzzles: Vec<Value> = rust_puzzles.iter().map(|record| stored_puzzle(record, provider, "rust", &varying_sites, &mut failures)).collect();
     failures.extend(compare_records(&Value::Array(expected_puzzles), &actual_puzzles, &fresh));
@@ -1660,7 +1781,7 @@ async fn pow_solutions_are_judged_as_the_express_app_judges_them() {
         .map(|entry| {
             let ciphertext: String = entry["ciphertext"].as_str().expect("a payload").to_string();
             match entry["readings"].as_object() {
-                Some(readings) => (ciphertext, Ok(readings.clone())),
+                Some(readings) => (ciphertext, Ok(recorded_object(readings))),
                 None => (ciphertext, Err(entry["error"].as_str().unwrap_or_default().to_string())),
             }
         })
@@ -1788,7 +1909,7 @@ async fn replay_solutions(vectors: &Value, collections: &[&str], extra_fresh: &[
         .map(|entry| {
             let ciphertext: String = entry["ciphertext"].as_str().expect("a payload").to_string();
             match entry["readings"].as_object() {
-                Some(readings) => (ciphertext, Ok(readings.clone())),
+                Some(readings) => (ciphertext, Ok(recorded_object(readings))),
                 None => (ciphertext, Err(entry["error"].as_str().unwrap_or_default().to_string())),
             }
         })
@@ -2001,7 +2122,7 @@ async fn frictionless_sessions_are_issued_as_the_express_app_issues_them() {
     let mut decoded: DecodedPayloads = Vec::new();
     for section in ["payloads", "simd"] {
         for (ciphertext, result) in vectors[section].as_object().expect("a table") {
-            decoded.push((ciphertext.clone(), Ok(result.as_object().expect("an object").clone())));
+            decoded.push((ciphertext.clone(), Ok(recorded_object(result.as_object().expect("an object")))));
         }
     }
     let clock: Arc<PinnedClock> = Arc::new(PinnedClock(AtomicI64::new(vectors["exchanges"][0]["at"].as_i64().expect("a time"))));
@@ -2166,7 +2287,7 @@ async fn routing_machines_route_as_the_express_app_routes() {
     let mut decoded: DecodedPayloads = Vec::new();
     for section in ["payloads", "simd", "behaviour"] {
         for (ciphertext, result) in vectors[section].as_object().expect("a table") {
-            decoded.push((ciphertext.clone(), Ok(result.as_object().expect("an object").clone())));
+            decoded.push((ciphertext.clone(), Ok(recorded_object(result.as_object().expect("an object")))));
         }
     }
     let clock: Arc<PinnedClock> = Arc::new(PinnedClock(AtomicI64::new(vectors["exchanges"][0]["at"].as_i64().expect("a time"))));

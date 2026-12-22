@@ -360,7 +360,7 @@ impl Manager<'_> {
         let session: Session = self.create_session(&fields.0).await?;
         if let (Some(routing), Some(counters)) = (&self.routing, self.services.usage_counters()) {
             let context: &RoutingContext = &routing.context;
-            counters.incr_many_async(&context.dapp_account, build_all_window_increments(CounterKind::Served, CounterCaptchaType::Type(final_type), &context.ip, &context.user_account, None));
+            counters.incr_many_async(&context.dapp_account, build_all_window_increments(CounterKind::Served, CounterCaptchaType::Type(final_type), &context.ip, &context.user_account, None, None));
         }
         Ok(session_answer(final_type, &session.session_id, &|name: &str| self.env(name), self.audio_alternative))
     }
@@ -443,7 +443,12 @@ impl Manager<'_> {
         let mut decrypted: Option<DecodedDetectorPayload> = None;
         if let (Some((_, bundle)), Some(decoder)) = (&resolved, self.state.decoder.as_deref()) {
             self.logger.info(|| LogRecord::msg("Attempting to decrypt score").with_data(json!({ "key": redact_key(&bundle.key) })));
-            match get_bot_score(decoder, token, head_hash, bundle).await {
+            let decoded = if bundle.format.as_deref() == Some(prosopo_types::provider_api::OPEN_DETECTOR_FORMAT) {
+                crate::tasks::detection::decode_open_payload(decoder, token, head_hash, &bundle.key).await
+            } else {
+                get_bot_score(decoder, token, head_hash, bundle).await
+            };
+            match decoded {
                 Ok(result) => decrypted = Some(result),
                 Err(_) => self.logger.warn(|| LogRecord::msg("Error decrypting score: no more keys to try")),
             }
@@ -501,7 +506,7 @@ impl Manager<'_> {
             record.insert("clientMetaData", doc! { "clientSessionId": id });
         }
         let session: Session = bson::deserialize_from_document(record.clone()).map_err(|error| error.to_string())?;
-        self.services.db.store_session_record(&session).await.map_err(|error| error.message().to_string())?;
+        self.services.db.store_session_record(&session).await.map_err(|error| crate::legacy_bridge::message(&error))?;
         if let Some(queue) = self.services.write_queue() {
             let mut cached: Map<String, Value> = record.iter().map(|(key, value)| (key.clone(), lean_json(value))).collect();
             tag_fresh_address(&mut cached);
@@ -651,7 +656,7 @@ impl Manager<'_> {
             components.set("webView", Bson::Double(penalty));
             self.update_score(score, &components);
         }
-        let timestamp_tripped: bool = ladder.now_ms - ladder.timestamp > prosopo_types::timeouts::DEFAULT_MAX_TIMESTAMP_AGE as f64;
+        let timestamp_tripped: bool = crate::tasks::detection::timestamp_too_old(ladder.now_ms, ladder.timestamp);
         if timestamp_tripped {
             self.logger.info(|| LogRecord::msg("Timestamp is older than 10 minutes").with_data(json!({ "timestamp": prosopo_logger::iso_timestamp(ladder.timestamp as i64) })));
             let penalty: f64 = self.config.penalties.PENALTY_OLD_TIMESTAMP.get();
@@ -899,7 +904,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     }
     let services: &Arc<VerifyServices> = state.services.as_ref().ok_or_else(|| thrown("db not setup! Please call isReady() first"))?;
     let config: &FrictionlessConfig = &state.frictionless;
-    let hash: String = crate::hashing::hash_user_ip(user, &normalized_ip, dapp);
+    let hash: String = crate::hashing::hash_user_ip(user, &normalized_ip, dapp, None);
     let pool: Arc<DetectorBundlePool> = state.pool.read().map_or_else(|poisoned| poisoned.into_inner().clone(), |pool| pool.clone());
     let now: DateTime = services.db.source().now();
     let mut manager: Manager<'_> = Manager {
@@ -920,8 +925,8 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
         manager.detection(&pool).decrypt_simd_readings_for_attach(encrypted, bundle.as_ref()).await
     };
     let dedup = async {
-        let existing = services.db.get_session_record_by_token(token).await?;
-        let session = services.db.get_session_by_user_sitekey_ip_hash(&hash).await?;
+        let existing = services.db.get_session_record_by_token(token).await.map_err(crate::legacy_bridge::legacy)?;
+        let session = services.db.get_session_by_user_sitekey_ip_hash(&hash).await.map_err(crate::legacy_bridge::legacy)?;
         if session.is_none() {
             if let Some(queue) = services.write_queue() {
                 if let Some(stale) = queue.get_cached_session_by_hash(&hash).await {
@@ -934,7 +939,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     };
     let (decoded_simd, dedup, client) = futures_util::join!(simd_readings, dedup, services.db.get_client_record(dapp));
     let (existing_token, dedup) = dedup.map_err(ThrownError::from)?;
-    let client = client.map_err(ThrownError::from)?;
+    let client = client.map_err(crate::legacy_bridge::legacy_thrown)?;
     if let Some(existing) = &existing_token {
         logger.info(|| LogRecord::msg("Token has already been used").with_data(json!({ "token": existing.token })));
         return Ok(Answer::ApiError("API.BAD_REQUEST".to_string(), ErrorContext::new().with("code", 400).with("siteKey", dapp).with("user", user)));
@@ -994,7 +999,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
         web_bot_auth_agent: signer_url.as_deref(),
     });
     let lookup = || async {
-        let storage = services.db.get_user_access_rules_storage().map_err(|error| thrown(error.message().to_string()))?;
+        let storage = services.db.get_user_access_rules_storage().map_err(|error| thrown(crate::legacy_bridge::message(&error)))?;
         crate::api::block::get_prioritised_access_rule(
             Arc::new(storage),
             &services.verdict_cache,
@@ -1074,7 +1079,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
                 }
                 LogRecord::msg("Evicting reused session: cached captchaType conflicts with access policy, routing machine or allowed types").with_data(Value::Object(data))
             });
-            services.db.check_and_remove_session(&dedup.session_id).await.map_err(ThrownError::from)?;
+            services.db.check_and_remove_session(&dedup.session_id).await.map_err(crate::legacy_bridge::legacy_thrown)?;
             if let Some(queue) = services.write_queue() {
                 futures_util::join!(queue.invalidate_cached_session(&dedup.session_id), queue.invalidate_cached_session_by_hash(&hash));
             }
@@ -1110,7 +1115,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     let common: Common = Common { hash: hash.clone(), dapp: dapp.to_string(), ip_info: stored_ip_info.clone(), headers: flat_headers.clone() };
 
     let refresh = match text("refreshOf").filter(|id| !id.is_empty()) {
-        Some(refresh_of) => match services.db.get_session_record_by_session_id(refresh_of).await.map_err(ThrownError::from)? {
+        Some(refresh_of) => match services.db.get_session_record_by_session_id(refresh_of).await.map_err(crate::legacy_bridge::legacy_thrown)? {
             Some(replaced) if replaced.site_key.as_deref() == Some(dapp) => Some((
                 refresh_of.to_string(),
                 replaced.refresh_count.unwrap_or(0.0) + 1.0,
@@ -1291,7 +1296,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     params.put("headers", Some(Bson::Document(flat_headers.clone())));
     params.put("mode", Some(Bson::String(mode.to_string())));
     params.put("bundleId", decrypted.bundle_id.clone().map(Bson::String));
-    params.put("simdReadings", decoded_simd.map(|readings| prosopo_types_database::number::json_to_bson(&Value::Object(readings))));
+    params.put("simdReadings", decoded_simd.map(|readings| crate::tasks::decoded::object_to_bson(&readings)));
     params.put("d", decrypted.d.clone().map(|d| prosopo_types_database::number::json_to_bson(&Value::Object(d))));
     params.put("clientMetaData", client_session_id.map(|id| Bson::Document(doc! { "clientSessionId": id })));
     if let Some((refresh_of, count, after, _)) = &refresh {

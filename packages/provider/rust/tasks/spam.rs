@@ -39,7 +39,7 @@ async fn listed(db: &ProviderDatabase, domain: &str, logger: &Logger, failure: &
         Ok(Some(_)) => Listed::Yes,
         Ok(None) => Listed::No,
         Err(error) => {
-            logger.warn(|| LogRecord::msg(failure.to_string()).with_err(error.to_string()).with_data(json!({ "domain": domain })));
+            logger.warn(|| LogRecord::msg(failure.to_string()).with_err(crate::legacy_bridge::message(&error)).with_data(json!({ "domain": domain })));
             Listed::Failed
         }
     }

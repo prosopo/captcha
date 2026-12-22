@@ -1,0 +1,190 @@
+{
+	"now": 1800000000000,
+	"stored": [
+		{
+			"name": "behavioralDataPacked",
+			"value": {
+				"c1": [
+					[
+						{
+							"$number": "Infinity"
+						},
+						2,
+						3
+					],
+					[
+						{
+							"$number": "NaN"
+						},
+						{
+							"$number": "-Infinity"
+						},
+						0
+					],
+					[
+						{
+							"$number": "-0"
+						},
+						1.5,
+						2147483648
+					]
+				],
+				"c2": [
+					[
+						{
+							"$number": "Infinity"
+						},
+						4,
+						5
+					]
+				],
+				"c3": [],
+				"c4": [
+					[
+						7,
+						{
+							"$number": "-Infinity"
+						},
+						9
+					]
+				],
+				"d": "desktop"
+			},
+			"bson": "BAEAAANiZWhhdmlvcmFsRGF0YVBhY2tlZADpAAAABGMxAHQAAAAEMAAeAAAAATAAAAAAAAAA8H8QMQACAAAAEDIAAwAAAAAEMQAiAAAAATAAAAAAAAAA+H8BMQAAAAAAAADw/xAyAAAAAAAABDIAJgAAAAEwAAAAAAAAAACAATEAAAAAAAAA+D8BMgAAAAAAAADgQQAABGMyACYAAAAEMAAeAAAAATAAAAAAAAAA8H8QMQAEAAAAEDIABQAAAAAABGMzAAUAAAAABGM0ACYAAAAEMAAeAAAAEDAABwAAAAExAAAAAAAAAPD/EDIACQAAAAAAAmQACAAAAGRlc2t0b3AAAAA=",
+			"json": "{\"c1\":[[null,2,3],[null,null,0],[0,1.5,2147483648]],\"c2\":[[null,4,5]],\"c3\":[],\"c4\":[[7,null,9]],\"d\":\"desktop\"}"
+		},
+		{
+			"name": "simdReadings",
+			"value": {
+				"supported": true,
+				"schema": 1,
+				"runsPerOp": 3,
+				"ops": [
+					{
+						"name": "f32x4_div",
+						"bestNs": {
+							"$number": "Infinity"
+						}
+					},
+					{
+						"name": "f64x2_sqrt",
+						"bestNs": {
+							"$number": "-Infinity"
+						}
+					},
+					{
+						"name": "i8x16_add",
+						"bestNs": 2.5
+					}
+				],
+				"nan": {
+					"$number": "NaN"
+				},
+				"negativeZero": {
+					"$number": "-0"
+				}
+			},
+			"bson": "8QAAAANzaW1kUmVhZGluZ3MA3gAAAAhzdXBwb3J0ZWQAARBzY2hlbWEAAQAAABBydW5zUGVyT3AAAwAAAARvcHMAigAAAAMwACkAAAACbmFtZQAKAAAAZjMyeDRfZGl2AAFiZXN0TnMAAAAAAAAA8H8AAzEAKgAAAAJuYW1lAAsAAABmNjR4Ml9zcXJ0AAFiZXN0TnMAAAAAAAAA8P8AAzIAKQAAAAJuYW1lAAoAAABpOHgxNl9hZGQAAWJlc3ROcwAAAAAAAAAEQAAAAW5hbgAAAAAAAAD4fwFuZWdhdGl2ZVplcm8AAAAAAAAAAIAAAA==",
+			"json": "{\"supported\":true,\"schema\":1,\"runsPerOp\":3,\"ops\":[{\"name\":\"f32x4_div\",\"bestNs\":null},{\"name\":\"f64x2_sqrt\",\"bestNs\":null},{\"name\":\"i8x16_add\",\"bestNs\":2.5}],\"nan\":null,\"negativeZero\":0}"
+		}
+	],
+	"freshness": [
+		{
+			"timestamp": {
+				"$number": "NaN"
+			},
+			"tooOld": false
+		},
+		{
+			"timestamp": {
+				"$number": "Infinity"
+			},
+			"tooOld": false
+		},
+		{
+			"timestamp": {
+				"$number": "-Infinity"
+			},
+			"tooOld": true
+		},
+		{
+			"timestamp": {
+				"$number": "Infinity"
+			},
+			"tooOld": false
+		},
+		{
+			"timestamp": {
+				"$number": "-Infinity"
+			},
+			"tooOld": true
+		},
+		{
+			"timestamp": {
+				"$number": "-0"
+			},
+			"tooOld": true
+		},
+		{
+			"timestamp": null,
+			"tooOld": true
+		},
+		{
+			"timestamp": true,
+			"tooOld": true
+		},
+		{
+			"timestamp": false,
+			"tooOld": true
+		},
+		{
+			"timestamp": "",
+			"tooOld": true
+		},
+		{
+			"timestamp": "123",
+			"tooOld": true
+		},
+		{
+			"timestamp": "soon",
+			"tooOld": false
+		},
+		{
+			"timestamp": [],
+			"tooOld": true
+		},
+		{
+			"timestamp": [
+				1800000000000
+			],
+			"tooOld": false
+		},
+		{
+			"timestamp": [
+				1,
+				2
+			],
+			"tooOld": false
+		},
+		{
+			"timestamp": {},
+			"tooOld": false
+		},
+		{
+			"timestamp": 1800000000000,
+			"tooOld": false
+		},
+		{
+			"timestamp": 1799999999999,
+			"tooOld": false
+		},
+		{
+			"timestamp": 0,
+			"tooOld": true
+		},
+		{
+			"timestamp": 1801000000000,
+			"tooOld": false
+		}
+	]
+}

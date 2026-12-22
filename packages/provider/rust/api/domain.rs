@@ -15,22 +15,21 @@
 //! domainMiddleware.ts: a client route is served only to an origin the site key's settings
 //! allow, a Google Translate proxy of one included.
 
-use crate::api::express::{header, hostname, send_json, Requested};
+use crate::api::express::{header, hostname, Requested};
 use crate::api::maintenance::MaintenanceMode;
 use crate::api::metrics::ProviderMetrics;
-use crate::api::pipeline::{handle_errors, mounted};
+use crate::api::pipeline::{handle_errors, mounted, send_prosopo_error};
 use crate::tasks::client::domain_pattern_matcher;
 use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
 use bson::Bson;
-use http::{HeaderMap, StatusCode};
-use prosopo_api_router::{RequestI18n, RequestLog};
-use prosopo_common::{ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError, ThrownError};
+use http::HeaderMap;
+use prosopo_api_router::{RequestBody, RequestLog};
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, JsError, ProsopoError};
 use prosopo_database::provider::ProviderDatabase;
-use prosopo_locale::I18nLookup;
 use prosopo_logger::{LogRecord, Logger};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::sync::Arc;
 
 pub const CLIENT_PREFIX: &str = "/v1/prosopo/provider/client";
@@ -41,30 +40,35 @@ pub struct DomainState {
     pub metrics: Option<Arc<ProviderMetrics>>,
 }
 
-/// Why a request was refused: an API error, answered as such, or anything else, which may
-/// carry connection details and is answered with a bare 401.
+/// Why a request was refused: one of ours, answered as such, or anything else, which may
+/// carry connection details and is answered as a bare `UNAUTHORIZED`.
 enum Refusal {
-    Api(&'static str, ErrorContext),
+    Coded(ProsopoError),
     Other(String),
 }
 
-fn api_error(key: &'static str, context: ErrorContext) -> Refusal {
-    Refusal::Api(key, context)
+fn site_key_not_registered(dapp: &str) -> Refusal {
+    Refusal::Coded(ProsopoError::new(ErrorCode::SiteKeyNotRegistered, ErrorSite::new("PROV-30")).with_context(ErrorRecord::new().with("siteKey", dapp)))
 }
 
-/// The refusal as `ProsopoApiError` makes it, in the request's language.
-fn to_error(request: &Request, key: &str, context: ErrorContext, logger: &Logger) -> ProsopoError {
-    let lookup = request.extensions().get::<RequestI18n>().map(RequestI18n::lookup);
-    ProsopoError::new(
-        ErrorClass::Api,
-        ErrorSource::key(key),
-        ErrorOptions {
-            context: Some(context.with("code", 400)),
-            i18n: lookup.as_ref().map(|lookup| lookup as &dyn I18nLookup),
-            logger: Some(logger),
-            ..ErrorOptions::default()
-        },
-    )
+fn invalid_site_key(site_key: &str) -> Refusal {
+    Refusal::Coded(ProsopoError::new(ErrorCode::SiteKeyInvalid, ErrorSite::new("PROV-31")).with_context(ErrorRecord::new().with("siteKey", site_key)))
+}
+
+fn unauthorized_origin(origin: Option<&str>) -> Refusal {
+    let context: ErrorRecord = match origin {
+        Some(origin) => ErrorRecord::new().with("origin", origin),
+        None => ErrorRecord::new(),
+    };
+    Refusal::Coded(ProsopoError::new(ErrorCode::OriginNotAllowed, ErrorSite::new("PROV-32")).with_context(context))
+}
+
+fn site_key_invalid_domain(dapp: &str, domain: &str) -> Refusal {
+    let context: ErrorRecord = ErrorRecord::new()
+        .with("message", "No domains are allowed for this site key. Please fix in the Procaptcha Portal")
+        .with("siteKey", dapp)
+        .with("domain", domain);
+    Refusal::Coded(ProsopoError::new(ErrorCode::OriginNotAllowed, ErrorSite::new("PROV-33")).with_context(context))
 }
 
 /// The origins a site's domains are matched against: the origin, and the site a Google
@@ -79,41 +83,44 @@ fn candidate_origins(origin: &str) -> Vec<String> {
     candidates
 }
 
-async fn check(state: &DomainState, headers: &HeaderMap) -> Result<&'static str, Refusal> {
+async fn check(state: &DomainState, headers: &HeaderMap, body: Option<&Value>) -> Result<&'static str, Refusal> {
     let db: &Arc<ProviderDatabase> = state.db.as_ref().ok_or_else(|| Refusal::Other("db not setup! Please call isReady() first".to_string()))?;
     let Some(site_key) = header(headers, "prosopo-site-key").filter(|key| !key.is_empty()) else {
-        return Err(api_error("API.SITE_KEY_NOT_REGISTERED", ErrorContext::new().with("siteKey", "No sitekey provided")));
+        return Err(site_key_not_registered("No sitekey provided"));
     };
     if !matches!(prosopo_util_crypto::validate_address(Some(&site_key), false, Some(42)), Ok(true)) {
-        return Err(api_error("API.INVALID_SITE_KEY", ErrorContext::new().with("siteKey", site_key.as_str())));
+        return Err(invalid_site_key(&site_key));
+    }
+    // Handlers act on the body's site key, so it must be the one whose origins are checked
+    // here, or a request could pass as the caller's own site while acting for another.
+    if let Some(dapp) = body.and_then(|body| body.as_object()).and_then(|body| body.get("dapp")) {
+        if dapp.as_str() != Some(site_key.as_str()) {
+            return Err(invalid_site_key(&site_key));
+        }
     }
     if prosopo_types::client::get_test_site_key_mode(&site_key).is_some() {
         return Ok("test_key");
     }
-    let record = db.get_client_record(&site_key).await.map_err(|error| Refusal::Other(error.to_string()))?;
+    let record = db.get_client_record(&site_key).await.map_err(|error| Refusal::Other(crate::legacy_bridge::message(&error)))?;
     let Some(record) = record else {
-        return Err(api_error("API.SITE_KEY_NOT_REGISTERED", ErrorContext::new().with("siteKey", site_key.as_str())));
+        return Err(site_key_not_registered(&site_key));
     };
     let domains: Option<Vec<String>> = match record.settings.as_ref().and_then(|settings| settings.get("domains")) {
         Some(Bson::Array(domains)) => Some(domains.iter().filter_map(|domain| domain.as_str().map(str::to_string)).collect()),
         _ => None,
     };
     let Some(domains) = domains else {
-        let context: ErrorContext = ErrorContext::new()
-            .with("message", "No domains are allowed for this site key. Please fix in the Procaptcha Portal")
-            .with("siteKey", site_key.as_str())
-            .with("domain", hostname(headers).unwrap_or_default());
-        return Err(api_error("API.UNAUTHORIZED_ORIGIN_URL", context));
+        return Err(site_key_invalid_domain(&site_key, &hostname(headers).unwrap_or_default()));
     };
     let Some(origin) = header(headers, "origin").filter(|origin| !origin.is_empty()) else {
-        return Err(api_error("API.UNAUTHORIZED_ORIGIN_URL", ErrorContext::new()));
+        return Err(unauthorized_origin(None));
     };
     let logger: Logger = prosopo_logger::get_logger(prosopo_logger::LogLevel::Info, "provider:client");
     let allowed: bool = candidate_origins(&origin).iter().any(|candidate| domains.iter().any(|domain| domain_pattern_matcher(candidate, domain, &logger)));
     if allowed {
         Ok("allowed")
     } else {
-        Err(api_error("API.UNAUTHORIZED_ORIGIN_URL", ErrorContext::new().with("origin", origin.as_str())))
+        Err(unauthorized_origin(Some(&origin)))
     }
 }
 
@@ -130,21 +137,19 @@ pub async fn domain(State(state): State<Arc<DomainState>>, request: Request, nex
         logger.info(|| LogRecord::msg("Maintenance mode active - skipping domain validation"));
         return next.run(request).await;
     }
-    let outcome: Result<&'static str, Refusal> = check(&state, request.headers()).await;
+    let body: Option<Value> = request.extensions().get::<RequestBody>().map(|body| body.0.clone());
+    let outcome: Result<&'static str, Refusal> = check(&state, request.headers(), body.as_ref()).await;
     let result: &str = outcome.as_ref().map_or("rejected", |result| result);
     if let Some(metrics) = &state.metrics {
         metrics.record_domain_validation(result);
     }
     match outcome {
         Ok(_) => next.run(request).await,
-        Err(Refusal::Api(key, context)) => {
-            let error: ProsopoError = to_error(&request, key, context, &logger);
-            handle_errors(&request, &ThrownError::from(error))
-        }
+        Err(Refusal::Coded(error)) => handle_errors(&request, error),
         Err(Refusal::Other(error)) => {
-            logger.error(|| LogRecord::msg("Domain middleware error").with_err(error));
-            let body: Value = json!({ "error": "Unauthorized", "message": "Unauthorized" });
-            send_json(&Requested::of(&request), StatusCode::UNAUTHORIZED, Vec::new(), &body)
+            logger.error(|| LogRecord::msg("Domain middleware error").with_err(error.clone()));
+            let error: ProsopoError = ProsopoError::new(ErrorCode::Unauthorized, ErrorSite::new("PROV-85")).with_cause(JsError::new(error));
+            send_prosopo_error(&Requested::of(&request), &error)
         }
     }
 }

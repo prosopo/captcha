@@ -25,7 +25,6 @@ import getConfig from "../../src/prosopo.config.js";
 import {
 	commandEnsureExternalIndexes,
 	commandEnsureIndexes,
-	commandMigrateAbuserScoreThreshold,
 	commandProviderSetDataset,
 	commandSiteKeyRegister,
 	commandSiteKeyRegisterApi,
@@ -52,14 +51,12 @@ const parsed = (spec: z.ZodTypeAny, argv: Record<string, unknown>) => {
 const recorders: Record<string, (argv: Record<string, unknown>) => Recorded> = {
 	site_key_register: (argv) => ({ command: "site_key_register", ...parsed(SiteKeyRegisterCommandArgsSpec, argv) }),
 	site_key_register_api: (argv) => ({ command: "site_key_register_api", ...parsed(SiteKeyRegisterCommandArgsSpec.extend({ url: z.string() }), argv) }),
-	migrate_abuser_score_threshold: (argv) => ({ command: "migrate_abuser_score_threshold", args: { dryRun: (argv.dryRun as boolean) ?? false } }),
 	provider_set_data_set: (argv) => ({ command: "provider_set_data_set", ...parsed(z.object({ file: z.string() }), argv) }),
 };
 
 const commands: CommandModule[] = [
 	commandEnsureIndexes(pair, config),
 	commandEnsureExternalIndexes(pair, config),
-	commandMigrateAbuserScoreThreshold(pair, config),
 	commandProviderSetDataset(pair, config),
 	commandStoreCaptchasExternally(pair, config),
 	commandUpdateSpamEmailDomains(pair, config),
@@ -87,11 +84,6 @@ const lines: string[][] = [
 	["ensure_external_indexes"],
 	["store_captchas"],
 	["update_spam_email_domains"],
-	["migrate_abuser_score_threshold"],
-	["migrate_abuser_score_threshold", "--dryRun"],
-	["migrate_abuser_score_threshold", "--dry-run"],
-	["migrate_abuser_score_threshold", "--dryRun=false"],
-	["migrate_abuser_score_threshold", "--no-dryRun"],
 	["provider_set_data_set", "--file", "/tmp/data.json"],
 	["provider_set_data_set", "--file=/tmp/data.json"],
 	["site_key_register", SITE, "free", ...base],
@@ -122,9 +114,6 @@ const lines: string[][] = [
 	["site_key_register_api", "bad"],
 	["unknown_command", "--x", "1"],
 	["site_key_register", SITE, "free", ...base, "--domains", "c.example", "--domains", "d.example"],
-	["migrate_abuser_score_threshold", "--dryRun", "true"],
-	["migrate_abuser_score_threshold", "--dryRun", "false"],
-	["migrate_abuser_score_threshold", "--dryRun", "no"],
 	["site_key_register", SITE, "free", ...base, "--image_min_rounds", "0"],
 	["site_key_register_api", SITE, "--url", "http://x", "--tier", "free", ...base],
 	["site_key_register", SITE, "free", "extra", ...base],

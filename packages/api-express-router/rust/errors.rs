@@ -90,9 +90,14 @@ pub fn send_error_response(error: impl Into<Thrown>, fallback_site: ErrorSite, l
     status_json(api_error.status, &serde_json::to_value(&api_error.body).unwrap_or(Value::Null))
 }
 
-/// `handleErrors`: express's error handler, at `APIX-7`.
+/// The site `handleErrors` gives a thrown value that is not a `ProsopoError`.
+pub fn handle_errors_site() -> ErrorSite {
+    ErrorSite::new("APIX-7")
+}
+
+/// `handleErrors`: express's error handler.
 pub fn handle_errors(error: impl Into<Thrown>, logger: Option<&Logger>) -> Response {
-    send_error_response(error, ErrorSite::new("APIX-7"), logger)
+    send_error_response(error, handle_errors_site(), logger)
 }
 
 /// What express's final handler answers a request no route took: `Cannot <METHOD> <path>` as

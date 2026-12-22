@@ -19,7 +19,7 @@
 use crate::api::express::{send_json, Requested};
 use crate::api::maintenance::MaintenanceMode;
 use crate::api::metrics::{ProviderMetrics, VerifySource};
-use crate::api::pipeline::handle_errors;
+use crate::api::pipeline::handle_legacy_errors;
 use crate::api::public::route_matches;
 use crate::tasks::email::SpamFilterView;
 use crate::tasks::traffic::TrafficFilterView;
@@ -308,7 +308,7 @@ async fn verify(state: &VerifyState, route: VerifyRoute, asked: &Asked, body: &V
         logger.warn(|| {
             LogRecord::msg("Reserved TEST site key - forcing deterministic captcha verdict").with_data(json!({ "siteKey": token.dapp, "mode": mode.as_str() }))
         });
-        return Ok(Answer::Json(json!({ "status": "ok", "verified": mode == TestSiteKeyMode::Pass })));
+        return Ok(Answer::Json(crate::api::maintenance::test_site_key_verification_response(mode == TestSiteKeyMode::Pass)));
     }
     if let Some(forwarded) = forward_verify_if_not_issuer(state, logger, route.path(), token, body, asked.already_forwarded).await? {
         return Ok(Answer::Json(forwarded));
@@ -318,7 +318,7 @@ async fn verify(state: &VerifyState, route: VerifyRoute, asked: &Asked, body: &V
     })?;
     validate_address(&token.dapp)?;
     validate_address(&token.user)?;
-    let Some(client) = services.db.get_client_record(&token.dapp).await? else {
+    let Some(client) = services.db.get_client_record(&token.dapp).await.map_err(crate::legacy_bridge::legacy_thrown)? else {
         let mut context: ErrorContext = ErrorContext::new().with("code", 400).with("siteKey", token.dapp.as_str());
         if route.is_dapp_solution() {
             context = context.with("user", token.user.as_str());
@@ -415,7 +415,7 @@ async fn verify_route(state: &VerifyState, route: VerifyRoute, request: Request)
                 issues: issues.issues.iter().filter_map(|issue| serde_json::to_value(issue).ok()).collect(),
             };
             let error: ProsopoError = api_error(i18n, "CAPTCHA.PARSE_ERROR", ErrorContext::new().with("code", 400).with_error(cause), &logger);
-            return (handle_errors(&request, &ThrownError::from(error)), None);
+            return (handle_legacy_errors(&request, &ThrownError::from(error)), None);
         }
     };
     let token: &str = body.get("token").and_then(Value::as_str).unwrap_or_default();
@@ -424,19 +424,19 @@ async fn verify_route(state: &VerifyState, route: VerifyRoute, request: Request)
         Err(error) => {
             let context: ErrorContext = ErrorContext::new().with("code", 400).with_error(plain_error(error.to_string()));
             let error: ProsopoError = api_error(i18n, "CAPTCHA.PARSE_ERROR", context, &logger);
-            return (handle_errors(&request, &ThrownError::from(error)), None);
+            return (handle_legacy_errors(&request, &ThrownError::from(error)), None);
         }
     };
     let outcome: Result<Answer, ThrownError> = verify(state, route, &asked, &body, &decoded, &logger).await;
     match outcome {
         Ok(Answer::Json(answer)) => answered(answer),
-        Ok(Answer::Error(error)) => (handle_errors(&request, &ThrownError::from(error)), None),
+        Ok(Answer::Error(error)) => (handle_legacy_errors(&request, &ThrownError::from(error)), None),
         Err(error) => {
             logger.error(|| LogRecord::msg(format!("Error in {}", route.handler_name())).with_err(format!("{error:?}")));
             let context: ErrorContext =
                 if route.is_dapp_solution() { ErrorContext::new().with("code", 500) } else { ErrorContext::new().with("code", 500).with_error(error) };
             let error: ProsopoError = api_error(i18n, "API.BAD_REQUEST", context, &logger);
-            (handle_errors(&request, &ThrownError::from(error)), None)
+            (handle_legacy_errors(&request, &ThrownError::from(error)), None)
         }
     }
 }

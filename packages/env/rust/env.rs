@@ -72,6 +72,11 @@ fn env_error(code: ErrorCode, site: &'static str, message: &str) -> ProsopoError
     ProsopoError::new(code, ErrorSite::new(site)).with_message(message)
 }
 
+/// `getDb()` before the database is set up.
+pub fn db_not_set_up() -> ProsopoError {
+    env_error(ErrorCode::Unexpected, "ENV-3", "db not setup! Please call isReady() first")
+}
+
 /// The variable that pins the default dataset; unset, the most recent upload is the default.
 pub const DEFAULT_DATASET_ID_ENV: &str = "PROSOPO_DEFAULT_DATASET_ID";
 
@@ -170,7 +175,7 @@ impl Environment {
     }
 
     pub fn get_db(&self) -> Result<Arc<ProviderDatabase>, ProsopoError> {
-        self.db.clone().ok_or_else(|| env_error(ErrorCode::Unexpected, "ENV-3", "db not setup! Please call isReady() first"))
+        self.db.clone().ok_or_else(db_not_set_up)
     }
 
     pub fn get_pair(&self) -> Result<KeyringPair, ProsopoError> {

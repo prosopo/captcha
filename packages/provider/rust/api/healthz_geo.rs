@@ -66,17 +66,12 @@ pub struct HealthzGeoDecision {
     pub outcome: HealthzGeoOutcome,
 }
 
-/// `parsePositiveInt`.
+/// `parsePositiveInt`: wholly a safe integer of at least 1, else the fallback.
 fn positive_int(raw: Option<&str>, fallback: f64) -> f64 {
     let Some(raw) = raw else {
         return fallback;
     };
-    let parsed: f64 = prosopo_util::parse_int(raw, 10);
-    if parsed.is_finite() && parsed > 0.0 {
-        parsed
-    } else {
-        fallback
-    }
+    prosopo_util::parse_integer(prosopo_util::NumericInput::Str(raw), prosopo_util::ParseIntegerOptions::min(1.0)).unwrap_or(fallback)
 }
 
 /// The hostname pattern: dot-separated labels of letters, digits and inner hyphens.

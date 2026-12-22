@@ -160,8 +160,7 @@ async fn verify(state: &AppState, server: ProsopoServer, request: Verification<'
     }
     let verified: Value = server
         .is_verified(request.token, Some(request.ip), request.email, request.client_session_id)
-        .await
-        .map_err(|error| error.message().to_string())?;
+        .await;
     log.info(|| LogRecord::default().with_data(json!({ "verified": verified })));
     Ok(verified.get("verified").cloned())
 }

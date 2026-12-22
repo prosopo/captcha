@@ -18,8 +18,11 @@
 //! `isPuzzleImageSwitchAvailable`, `renderPuzzleImages` over the process's buffer and
 //! piece-size sampler, and puzzleDifficulty.ts's `samplePuzzleDifficulty`.
 
-use prosopo_captcha_severity::{clamp_difficulty_level, PuzzleDifficultyBand, MIN_DECOY_HOLE_DARKEN_MARGIN, PUZZLE_DIFFICULTY_LEVELS};
-use prosopo_puzzle_assets::{create_background, render_puzzle, to_data_uri, NotchPlacement, PuzzleGeometry, PuzzleRenderSettings, RenderedPuzzle, RgbaImage, DEFAULT_GEOMETRY, DEFAULT_RENDER_SETTINGS};
+use prosopo_captcha_severity::{clamp_difficulty_level, PuzzleDifficultyBand, MAX_HOLE_DARKEN, MIN_DECOY_HOLE_DARKEN_MARGIN, PUZZLE_DIFFICULTY_LEVELS};
+use prosopo_puzzle_assets::{
+    create_background, render_puzzle, render_puzzle_board, to_data_uri, NotchPlacement, Point, PuzzleGeometry, PuzzleRenderSettings, RenderedPuzzle, RenderedPuzzleBoard, RgbaImage, DEFAULT_GEOMETRY,
+    DEFAULT_RENDER_SETTINGS,
+};
 use std::sync::OnceLock;
 use prosopo_types::settings::{is_puzzle_image_switch_enabled, AllowedTypes, resolve_allowed_captcha_types, PUZZLE_PIECE_SCALE_MAX_DEFAULT, PUZZLE_PIECE_SCALE_MIN_DEFAULT};
 use rand_core::{OsRng, RngCore};
@@ -42,10 +45,15 @@ pub fn resolve_puzzle_render_settings(overrides: &[Option<&Value>]) -> PuzzleRen
         resolved.decoy_body_brightness = defined(over, "decoyBodyBrightness").unwrap_or(resolved.decoy_body_brightness);
         resolved.hole_darken = defined(over, "holeDarken").unwrap_or(resolved.hole_darken);
         resolved.decoy_hole_darken = defined(over, "decoyHoleDarken").unwrap_or(resolved.decoy_hole_darken);
+        resolved.lookalike_decoys = defined(over, "lookalikeDecoys").or(resolved.lookalike_decoys);
+    }
+    // A real cut too close to 1 is lowered rather than letting the decoys' meet it at 1.
+    if resolved.hole_darken > MAX_HOLE_DARKEN {
+        resolved.hole_darken = MAX_HOLE_DARKEN;
     }
     let floor: f64 = resolved.hole_darken + MIN_DECOY_HOLE_DARKEN_MARGIN;
     if resolved.decoy_hole_darken < floor {
-        resolved.decoy_hole_darken = floor.min(1.0);
+        resolved.decoy_hole_darken = floor;
     }
     resolved
 }
@@ -198,6 +206,7 @@ pub struct SampledPuzzleDifficulty {
     pub decoy_count: f64,
     pub decoy_edge_darkness: f64,
     pub decoy_hole_darken: f64,
+    pub lookalike_decoys: f64,
     pub piece_scale: ScaleRange,
 }
 
@@ -208,6 +217,7 @@ impl SampledPuzzleDifficulty {
             "decoyCount": self.decoy_count,
             "decoyEdgeDarkness": self.decoy_edge_darkness,
             "decoyHoleDarken": self.decoy_hole_darken,
+            "lookalikeDecoys": self.lookalike_decoys,
             "pieceScale": { "min": self.piece_scale.min, "max": self.piece_scale.max },
         })
     }
@@ -220,12 +230,19 @@ pub struct PuzzleDifficultySamplers {
     decoy_count: StratifiedSampler,
     decoy_hole_darken: StratifiedSampler,
     decoy_edge_darkness: StratifiedSampler,
+    lookalike_decoys: StratifiedSampler,
 }
 
 impl PuzzleDifficultySamplers {
     pub fn new(random: Arc<dyn SamplerRandom>) -> PuzzleDifficultySamplers {
         let sampler = || StratifiedSampler::new(STRATIFIED_BUCKETS, random.clone());
-        PuzzleDifficultySamplers { tolerance: sampler(), decoy_count: sampler(), decoy_hole_darken: sampler(), decoy_edge_darkness: sampler() }
+        PuzzleDifficultySamplers {
+            tolerance: sampler(),
+            decoy_count: sampler(),
+            decoy_hole_darken: sampler(),
+            decoy_edge_darkness: sampler(),
+            lookalike_decoys: sampler(),
+        }
     }
 
     /// `samplePuzzleDifficulty`: a concrete puzzle from `level`'s bands, the level clamped to
@@ -242,9 +259,36 @@ impl PuzzleDifficultySamplers {
             decoy_count: self.decoy_count.sample_int(band.decoy_count.min, band.decoy_count.max),
             decoy_edge_darkness: self.decoy_edge_darkness.sample_int(band.decoy_edge_darkness.min, band.decoy_edge_darkness.max),
             decoy_hole_darken: floor.max(decoy_hole_darken).min(1.0),
+            lookalike_decoys: self.lookalike_decoys.sample_int(band.lookalike_decoys.min, band.lookalike_decoys.max),
             piece_scale: ScaleRange { min: band.piece_scale.min, max: band.piece_scale.max },
         }
     }
+}
+
+/// `MAX_DECOY_COVERAGE`: how much of the background the decoys may cover between them, as a
+/// multiple of its area.
+pub const MAX_DECOY_COVERAGE: f64 = 1.2;
+
+/// `MAX_DECOY_COVERAGE_TOUCH`: lower, as easing for touch raises the piece scale without
+/// lowering the count.
+pub const MAX_DECOY_COVERAGE_TOUCH: f64 = 0.85;
+
+/// `MIN_DECOY_COUNT`: never trimmed below the lowest count any band asks for.
+pub const MIN_DECOY_COUNT: f64 = 2.0;
+
+/// `capDecoyCountForCoverage`: the count trimmed so decoys of the drawn piece size cover at
+/// most `max_coverage` of the background; degenerate geometry trims nothing.
+pub fn cap_decoy_count_for_coverage(decoy_count: f64, piece_size_px: f64, background_width: f64, background_height: f64, max_coverage: f64) -> f64 {
+    let background_area: f64 = background_width * background_height;
+    if piece_size_px <= 0.0 || background_area <= 0.0 {
+        return decoy_count;
+    }
+    let per_decoy_coverage: f64 = piece_size_px * piece_size_px / background_area;
+    if per_decoy_coverage <= 0.0 {
+        return decoy_count;
+    }
+    let allowed: f64 = (max_coverage / per_decoy_coverage).floor();
+    decoy_count.min(MIN_DECOY_COUNT.max(allowed))
 }
 
 /// `samplePuzzlePieceSize`: a piece size in whole pixels, at least one.
@@ -375,6 +419,8 @@ pub struct RenderedPuzzleImages {
     pub piece_size: u32,
     pub background_seed: String,
     pub render_seed: String,
+    /// The renderer that drew it, which a replay must use again.
+    pub renderer_version: u8,
 }
 
 /// The process-wide puzzle state of puzzleRenderer.ts and backgroundBuffer.ts: the background
@@ -416,25 +462,64 @@ impl PuzzleAssets {
 pub fn render_puzzle_images(buffer: &PuzzleBackgroundBuffer, placement: NotchPlacement, settings: &PuzzleRenderSettings, piece_size: Option<u32>) -> Result<RenderedPuzzleImages, String> {
     let background: SeededBackground = buffer.take()?;
     let geometry: PuzzleGeometry = PuzzleGeometry { piece_size: piece_size.or(DEFAULT_GEOMETRY.piece_size), ..DEFAULT_GEOMETRY };
-    let rendered: RenderedPuzzle = render_puzzle(background.image, &placement, &geometry, settings, None).map_err(|error| error.to_string())?;
+    let rendered: RenderedPuzzle = render_puzzle(background.image, &placement, &geometry, settings, None, prosopo_puzzle_assets::PUZZLE_RENDERER_VERSION).map_err(|error| error.to_string())?;
     Ok(RenderedPuzzleImages {
         background: to_data_uri(&rendered.background),
         piece: to_data_uri(&rendered.piece),
         piece_size: rendered.piece_size,
         background_seed: hex::encode(&background.seed),
         render_seed: hex::encode(&rendered.seed),
+        renderer_version: rendered.renderer_version.number(),
+    })
+}
+
+/// `RenderedPuzzleBoardImages`: the board with the piece drawn at its start, as a data URI,
+/// and the piece's alpha mask, one byte per pixel.
+pub struct RenderedPuzzleBoardImages {
+    pub background: String,
+    pub mask: Vec<u8>,
+    pub piece_size: u32,
+    pub background_seed: String,
+    pub render_seed: String,
+    pub renderer_version: u8,
+}
+
+/// `renderPuzzleBoardImages`: a background from the buffer, cut at `placement`, the piece drawn
+/// back onto it centred on `start`.
+pub fn render_puzzle_board_images(
+    buffer: &PuzzleBackgroundBuffer,
+    placement: NotchPlacement,
+    start: Point,
+    settings: &PuzzleRenderSettings,
+    piece_size: Option<u32>,
+) -> Result<RenderedPuzzleBoardImages, String> {
+    let background: SeededBackground = buffer.take()?;
+    let geometry: PuzzleGeometry = PuzzleGeometry { piece_size: piece_size.or(DEFAULT_GEOMETRY.piece_size), ..DEFAULT_GEOMETRY };
+    let rendered: RenderedPuzzleBoard =
+        render_puzzle_board(background.image, &placement, start, &geometry, settings, None, prosopo_puzzle_assets::PUZZLE_RENDERER_VERSION).map_err(|error| error.to_string())?;
+    Ok(RenderedPuzzleBoardImages {
+        background: to_data_uri(&rendered.board),
+        mask: rendered.mask,
+        piece_size: rendered.piece_size,
+        background_seed: hex::encode(&background.seed),
+        render_seed: hex::encode(&rendered.seed),
+        renderer_version: rendered.renderer_version.number(),
     })
 }
 
 /// The render settings as the challenge record stores them, in the order the TS writes them.
 pub fn stored_render_settings(settings: &PuzzleRenderSettings) -> Value {
-    json!({
+    let mut stored: Value = json!({
         "decoyCount": settings.decoy_count,
         "decoyEdgeDarkness": settings.decoy_edge_darkness,
         "decoyBodyBrightness": settings.decoy_body_brightness,
         "holeDarken": settings.hole_darken,
         "decoyHoleDarken": settings.decoy_hole_darken,
-    })
+    });
+    if let (Some(object), Some(lookalikes)) = (stored.as_object_mut(), settings.lookalike_decoys) {
+        object.insert("lookalikeDecoys".to_string(), json!(lookalikes));
+    }
+    stored
 }
 
 #[cfg(test)]
@@ -593,7 +678,7 @@ mod tests {
             let (site, routed) = (present(&case["site"]), present(&case["routed"]));
             let resolved: PuzzleRenderSettings = resolve_puzzle_render_settings(&[site.as_ref(), routed.as_ref()]);
             let stored: Value = stored_render_settings(&resolved);
-            for key in ["decoyCount", "decoyEdgeDarkness", "decoyBodyBrightness", "holeDarken", "decoyHoleDarken"] {
+            for key in ["decoyCount", "decoyEdgeDarkness", "decoyBodyBrightness", "holeDarken", "decoyHoleDarken", "lookalikeDecoys"] {
                 assert_eq!(stored[key].as_f64(), case["resolved"][key].as_f64(), "{key} for {case}");
             }
         }
@@ -609,6 +694,102 @@ mod tests {
     fn equivalence_offers_the_image_switch_as_the_ts_does() {
         for case in vectors()["imageSwitch"].as_array().expect("cases") {
             assert_eq!(json!(is_puzzle_image_switch_available(Some(&case["settings"]))), case["available"], "{case}");
+        }
+    }
+
+    /// tests/unit/tasks/puzzleDifficulty.unit.test.ts
+    #[test]
+    fn keeps_the_margin_when_hole_darken_leaves_no_room_above_it() {
+        let over: Value = json!({ "holeDarken": 1, "decoyHoleDarken": 0.8 });
+        let resolved: PuzzleRenderSettings = resolve_puzzle_render_settings(&[Some(&over)]);
+        assert_eq!(resolved.hole_darken, MAX_HOLE_DARKEN);
+        assert!(resolved.decoy_hole_darken <= 1.0);
+        assert!(resolved.decoy_hole_darken - resolved.hole_darken >= MIN_DECOY_HOLE_DARKEN_MARGIN - 1e-9);
+    }
+
+    /// tests/unit/tasks/decoyCoverageCap.unit.test.ts
+    mod decoy_coverage_cap {
+        use super::*;
+
+        const W: f64 = DEFAULT_GEOMETRY.width as f64;
+        const H: f64 = DEFAULT_GEOMETRY.height as f64;
+        const TOUCH_MIN_PIECE_SCALE: f64 = 0.2;
+
+        fn px_for(scale: f64) -> f64 {
+            prosopo_types::js_math_round(W * scale)
+        }
+
+        fn coverage(count: f64, piece: f64) -> f64 {
+            count * piece * piece / (W * H)
+        }
+
+        fn cap(count: f64, piece: f64, max: f64) -> f64 {
+            cap_decoy_count_for_coverage(count, piece, W, H, max)
+        }
+
+        #[test]
+        fn leaves_a_render_that_is_already_within_the_ceiling_untouched() {
+            let piece: f64 = px_for(0.19);
+            assert!(coverage(21.0, piece) < MAX_DECOY_COVERAGE);
+            assert_eq!(cap(21.0, piece, MAX_DECOY_COVERAGE), 21.0);
+        }
+
+        #[test]
+        fn never_increases_the_count() {
+            for scale in [0.09, 0.15, 0.22, 0.3, 0.45] {
+                for count in [0.0, 1.0, 2.0, 3.0, 4.0, 10.0, 26.0, 40.0] {
+                    assert!(cap(count, px_for(scale), MAX_DECOY_COVERAGE) <= count);
+                }
+            }
+        }
+
+        #[test]
+        fn trims_the_crowded_corner_of_every_band_below_the_ceiling() {
+            for band in PUZZLE_DIFFICULTY_LEVELS.iter() {
+                let piece: f64 = px_for(band.piece_scale.max);
+                let capped: f64 = cap(band.decoy_count.max, piece, MAX_DECOY_COVERAGE);
+                if capped > MIN_DECOY_COUNT {
+                    assert!(coverage(capped, piece) <= MAX_DECOY_COVERAGE);
+                }
+                assert!(capped < band.decoy_count.max);
+            }
+        }
+
+        #[test]
+        fn never_trims_below_the_floor() {
+            assert_eq!(cap(40.0, px_for(0.9), MAX_DECOY_COVERAGE), MIN_DECOY_COUNT);
+            assert_eq!(cap(2.0, px_for(0.9), MAX_DECOY_COVERAGE), MIN_DECOY_COUNT);
+        }
+
+        #[test]
+        fn is_a_no_op_on_degenerate_geometry_rather_than_throwing() {
+            assert_eq!(cap_decoy_count_for_coverage(12.0, 0.0, W, H, MAX_DECOY_COVERAGE), 12.0);
+            assert_eq!(cap_decoy_count_for_coverage(12.0, 40.0, 0.0, 0.0, MAX_DECOY_COVERAGE), 12.0);
+        }
+
+        #[test]
+        fn the_touch_ceiling_is_below_the_desktop_one() {
+            assert!(MAX_DECOY_COVERAGE_TOUCH < MAX_DECOY_COVERAGE);
+        }
+
+        #[test]
+        fn brings_every_bands_touch_floor_back_under_the_touch_ceiling() {
+            for band in PUZZLE_DIFFICULTY_LEVELS.iter() {
+                let touch_piece: f64 = px_for(band.piece_scale.min.max(TOUCH_MIN_PIECE_SCALE));
+                let capped: f64 = cap(band.decoy_count.min, touch_piece, MAX_DECOY_COVERAGE_TOUCH);
+                if capped > MIN_DECOY_COUNT {
+                    assert!(coverage(capped, touch_piece) <= MAX_DECOY_COVERAGE_TOUCH);
+                }
+            }
+        }
+
+        #[test]
+        fn level_4_on_touch_no_longer_always_buries_the_background() {
+            let band: &PuzzleDifficultyBand = &PUZZLE_DIFFICULTY_LEVELS[4];
+            let touch_piece: f64 = px_for(band.piece_scale.min.max(TOUCH_MIN_PIECE_SCALE));
+            assert!(coverage(band.decoy_count.min, touch_piece) > 1.0);
+            let capped: f64 = cap(band.decoy_count.min, touch_piece, MAX_DECOY_COVERAGE_TOUCH);
+            assert!(coverage(capped, touch_piece) <= MAX_DECOY_COVERAGE_TOUCH);
         }
     }
 }
