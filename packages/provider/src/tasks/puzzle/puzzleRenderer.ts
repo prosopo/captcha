@@ -12,13 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { MIN_DECOY_HOLE_DARKEN_MARGIN } from "@prosopo/captcha-severity";
+import {
+	MAX_HOLE_DARKEN,
+	MIN_DECOY_HOLE_DARKEN_MARGIN,
+} from "@prosopo/captcha-severity";
 import {
 	DEFAULT_GEOMETRY,
 	DEFAULT_RENDER_SETTINGS,
 	type NotchPlacement,
 	type PuzzleRenderSettings,
+	type PuzzleRendererVersion,
 	renderPuzzle,
+	renderPuzzleBoard,
 	toDataUri,
 } from "@prosopo/puzzle-assets";
 import {
@@ -31,6 +36,7 @@ import {
 	getPuzzleBackgroundBuffer,
 	initPuzzleBackgroundBuffer,
 } from "./backgroundBuffer.js";
+import { regrainNative } from "./nativeBackground.js";
 import { createStratifiedSampler } from "./stratifiedSampler.js";
 
 export interface RenderedPuzzleImages {
@@ -46,6 +52,7 @@ export interface RenderedPuzzleImages {
 	 */
 	backgroundSeed: string;
 	renderSeed: string;
+	rendererVersion: PuzzleRendererVersion;
 }
 
 /**
@@ -78,6 +85,9 @@ export const resolvePuzzleRenderSettings = (
 		if (override.decoyHoleDarken !== undefined) {
 			resolved = { ...resolved, decoyHoleDarken: override.decoyHoleDarken };
 		}
+		if (override.lookalikeDecoys !== undefined) {
+			resolved = { ...resolved, lookalikeDecoys: override.lookalikeDecoys };
+		}
 	}
 	// The real cutout must remain the deepest region on the frame or a human
 	// cannot tell target from decoy at all. Enforced HERE rather than at each
@@ -85,10 +95,14 @@ export const resolvePuzzleRenderSettings = (
 	// layered sources above (asset defaults, site settings, traffic-filter
 	// policy, session overrides from the difficulty ladder) each set one field
 	// without sight of the other, so any of them can invert the relationship
-	// even when individually valid.
+	// even when individually valid. A `holeDarken` too close to 1 is lowered
+	// rather than letting both meet at 1, which would make them identical.
+	if (resolved.holeDarken > MAX_HOLE_DARKEN) {
+		resolved = { ...resolved, holeDarken: MAX_HOLE_DARKEN };
+	}
 	const floor = resolved.holeDarken + MIN_DECOY_HOLE_DARKEN_MARGIN;
 	if (resolved.decoyHoleDarken < floor) {
-		resolved = { ...resolved, decoyHoleDarken: Math.min(1, floor) };
+		resolved = { ...resolved, decoyHoleDarken: floor };
 	}
 	return resolved;
 };
@@ -156,25 +170,31 @@ export const isPuzzleRenderAvailable = (): boolean => {
 // that has image disabled — it would have served exactly the type the
 // customer asked us never to serve.
 
-export const renderPuzzleImages = async (
-	placement: NotchPlacement,
-	settings: PuzzleRenderSettings = DEFAULT_RENDER_SETTINGS,
-	pieceSize?: number,
-): Promise<RenderedPuzzleImages> => {
+export const renderPuzzleImages = async ({
+	placement,
+	settings = DEFAULT_RENDER_SETTINGS,
+	pieceSize,
+}: {
+	placement: NotchPlacement;
+	settings?: PuzzleRenderSettings;
+	pieceSize?: number;
+}): Promise<RenderedPuzzleImages> => {
 	const buffer = getPuzzleBackgroundBuffer() ?? initPuzzleBackgroundBuffer();
 	const background = buffer.take();
 
 	// Only the decoy paint and notch cut are billed to the span; renderPuzzle
 	// hands the encode to sharp, which runs off the event loop.
 	const rendered = await measureSync("puzzle_render", () =>
-		renderPuzzle(
-			background.image,
+		renderPuzzle({
+			background: background.image,
 			placement,
-			pieceSize !== undefined
-				? { ...DEFAULT_GEOMETRY, pieceSize }
-				: DEFAULT_GEOMETRY,
+			geometry:
+				pieceSize !== undefined
+					? { ...DEFAULT_GEOMETRY, pieceSize }
+					: DEFAULT_GEOMETRY,
 			settings,
-		),
+			regrain: regrainNative,
+		}),
 	);
 
 	return {
@@ -183,5 +203,55 @@ export const renderPuzzleImages = async (
 		pieceSize: rendered.pieceSize,
 		backgroundSeed: background.seed.toString("hex"),
 		renderSeed: rendered.seed.toString("hex"),
+		rendererVersion: rendered.rendererVersion,
+	};
+};
+
+export interface RenderedPuzzleBoardImages {
+	/** Board with the notch cut and the piece drawn at its start, data URI. */
+	background: string;
+	/** The piece's alpha, one byte per pixel. */
+	mask: Buffer;
+	pieceSize: number;
+	backgroundSeed: string;
+	renderSeed: string;
+	rendererVersion: PuzzleRendererVersion;
+}
+
+export const renderPuzzleBoardImages = async ({
+	placement,
+	start,
+	settings = DEFAULT_RENDER_SETTINGS,
+	pieceSize,
+}: {
+	placement: NotchPlacement;
+	start: { x: number; y: number };
+	settings?: PuzzleRenderSettings;
+	pieceSize?: number;
+}): Promise<RenderedPuzzleBoardImages> => {
+	const buffer = getPuzzleBackgroundBuffer() ?? initPuzzleBackgroundBuffer();
+	const background = buffer.take();
+
+	const rendered = await measureSync("puzzle_render", () =>
+		renderPuzzleBoard({
+			background: background.image,
+			placement,
+			start,
+			geometry:
+				pieceSize !== undefined
+					? { ...DEFAULT_GEOMETRY, pieceSize }
+					: DEFAULT_GEOMETRY,
+			settings,
+			regrain: regrainNative,
+		}),
+	);
+
+	return {
+		background: toDataUri(rendered.board),
+		mask: rendered.mask,
+		pieceSize: rendered.pieceSize,
+		backgroundSeed: background.seed.toString("hex"),
+		renderSeed: rendered.seed.toString("hex"),
+		rendererVersion: rendered.rendererVersion,
 	};
 };

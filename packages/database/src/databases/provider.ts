@@ -13,7 +13,7 @@
 // limitations under the License.
 
 import { isHex } from "@polkadot/util/is";
-import { ProsopoDBError } from "@prosopo/common";
+import { ProsopoError } from "@prosopo/common";
 import type { Logger } from "@prosopo/logger";
 import {
 	type RedisConnection,
@@ -28,7 +28,6 @@ import {
 	CaptchaStates,
 	CaptchaStatus,
 	CaptchaType,
-	type CompositeIpAddress,
 	type Dataset,
 	type DatasetBase,
 	type DatasetWithIds,
@@ -36,17 +35,15 @@ import {
 	DatasetWithIdsAndTreeSchema,
 	type DecisionMachineArtifact,
 	DecisionMachineKind,
-	type DecisionMachineScope,
+	type DecisionMachineModule,
+	type DetectorData,
 	type Hash,
-	type IPInfoResponse,
 	type IconOrderCaptchaStored,
 	type InteractiveCaptchaStored,
 	type PendingImageCaptchaRequest,
 	type PoWCaptchaStored,
-	type PoWChallengeComponents,
 	type PoWChallengeId,
 	type PuzzleCaptchaStored,
-	type RequestHeaders,
 	type ResultReason,
 	type ScheduledTaskNames,
 	type ScheduledTaskResult,
@@ -55,7 +52,6 @@ import {
 	type SimdReadingsStage,
 	type SolutionRecord,
 	type StoredCaptcha,
-	type StoredIconTarget,
 	StoredStatusNames,
 	type UserCommitment,
 	UserCommitmentSchema,
@@ -70,6 +66,9 @@ import {
 	ClientRecordSchema,
 	DatasetRecordSchema,
 	DecisionMachineArtifactRecordSchema,
+	DecisionMachineModuleRecordSchema,
+	type DecisionMachineTarget,
+	type HandAddedSpamEmailDomainKind,
 	type IProviderDatabase,
 	type IUserDataSlim,
 	type IconOrderCaptchaRecord,
@@ -81,14 +80,27 @@ import {
 	PuzzleCaptchaRecordSchema,
 	SESSION_PROJECTION,
 	type ScheduledTask,
+	type ScheduledTaskLease,
+	ScheduledTaskLeaseRecordSchema,
 	type ScheduledTaskRecord,
 	ScheduledTaskRecordSchema,
 	ScheduledTaskSchema,
 	SessionRecordSchema,
 	SolutionRecordSchema,
+	type SpamEmailDomainChanges,
 	type SpamEmailDomainRecord,
 	SpamEmailDomainRecordSchema,
+	type StoreAudioCaptchaRecordArgs,
+	type StoreCaptchaRecordArgs,
+	type StoreIconOrderCaptchaRecordArgs,
+	type StorePendingImageCommitmentArgs,
+	type StorePowCaptchaRecordArgs,
+	type StorePuzzleCaptchaRecordArgs,
+	type StoredSpamEmailDomain,
 	type Tables,
+	type UnstoredRecordsPage,
+	type UpdateInteractiveCaptchaRecordResultArgs,
+	type UpdatePowCaptchaRecordResultArgs,
 	type UserCommitmentRecord,
 	UserCommitmentRecordSchema,
 	type UserSolutionRecord,
@@ -103,14 +115,43 @@ import { assertCoordsSafe, buildDomainSuffixCandidates } from "@prosopo/util";
 // Types.ObjectId is the bson-backed id that Document._id carries. mongoose's bare
 // ObjectId export is the *schema* type, which as of mongoose 8.24 no longer
 // structurally matches it (missing _bsontype/toHexString/...).
-import type { Types } from "mongoose";
+import { Types } from "mongoose";
 import { MongoDatabase } from "../base/mongo.js";
+import { reconcileIndexes } from "../base/reconcileIndexes.js";
 import type {
 	CentralDbStreamer,
 	MarkStoredCallback,
 } from "./centralDbStreamer.js";
+import { clientRecordCache } from "./clientRecordCache.js";
+import {
+	readSpamEmailDomains,
+	writeSpamEmailDomainChanges,
+} from "./spamEmailDomains.js";
+import { submitDetectorDataSets } from "./submitDetectorData.js";
 
 const TWENTY_FOUR_HOURS_IN_MS = 24 * 60 * 60 * 1000;
+
+const MONGO_DUPLICATE_KEY = 11000;
+
+const isDuplicateKeyError = (err: unknown): boolean =>
+	typeof err === "object" &&
+	err !== null &&
+	"code" in err &&
+	err.code === MONGO_DUPLICATE_KEY;
+// A lean read returns a Buffer field as a BSON Binary, not a Buffer.
+const toBytes = (value: unknown): Uint8Array => {
+	if (value instanceof Uint8Array) return value;
+	if (
+		typeof value === "object" &&
+		value !== null &&
+		"buffer" in value &&
+		value.buffer instanceof Uint8Array
+	) {
+		return value.buffer;
+	}
+	return new Uint8Array();
+};
+
 const MAX_DOMAIN_SUFFIX_CANDIDATES = 5;
 
 enum TableNames {
@@ -120,6 +161,7 @@ enum TableNames {
 	commitment = "commitment",
 	usersolution = "usersolution",
 	scheduler = "scheduler",
+	schedulerLease = "schedulerLease",
 	powcaptcha = "powcaptcha",
 	puzzlecaptcha = "puzzlecaptcha",
 	audiocaptcha = "audiocaptcha",
@@ -128,6 +170,7 @@ enum TableNames {
 	session = "session",
 	detector = "detector",
 	decisionMachine = "decisionMachine",
+	decisionMachineModule = "decisionMachineModule",
 	spamEmailDomain = "spamEmailDomain",
 }
 
@@ -216,6 +259,11 @@ const PROVIDER_TABLES = [
 		schema: ScheduledTaskRecordSchema,
 	},
 	{
+		collectionName: TableNames.schedulerLease,
+		modelName: "SchedulerLease",
+		schema: ScheduledTaskLeaseRecordSchema,
+	},
+	{
 		collectionName: TableNames.client,
 		modelName: "Client",
 		schema: ClientRecordSchema,
@@ -229,6 +277,11 @@ const PROVIDER_TABLES = [
 		collectionName: TableNames.decisionMachine,
 		modelName: "DecisionMachine",
 		schema: DecisionMachineArtifactRecordSchema,
+	},
+	{
+		collectionName: TableNames.decisionMachineModule,
+		modelName: "DecisionMachineModule",
+		schema: DecisionMachineModuleRecordSchema,
 	},
 	{
 		collectionName: TableNames.spamEmailDomain,
@@ -326,9 +379,11 @@ export class ProviderDatabase
 
 	getTables(): Tables<TableNames> {
 		if (!this.tables) {
-			throw new ProsopoDBError("DATABASE.TABLES_UNDEFINED", {
+			throw new ProsopoError({
+				code: "DB_UNAVAILABLE",
+				errorSite: "DBSE-5",
+				message: "Tables undefined",
 				context: { failedFuncName: this.getTables.name },
-				logger: this.logger,
 			});
 		}
 		return this.tables;
@@ -336,9 +391,11 @@ export class ProviderDatabase
 
 	public getRedisAccessRulesConnection(): RedisConnection {
 		if (null === this.redisAccessRulesConnection) {
-			throw new ProsopoDBError(
-				"DATABASE.REDIS_ACCESS_RULES_CONNECTION_UNDEFINED",
-			);
+			throw new ProsopoError({
+				code: "DB_UNAVAILABLE",
+				errorSite: "DBSE-6",
+				message: "Redis access rules connection undefined",
+			});
 		}
 
 		return this.redisAccessRulesConnection;
@@ -346,55 +403,58 @@ export class ProviderDatabase
 
 	public getRedisConnection(): RedisConnection {
 		if (null === this.redisConnection) {
-			throw new ProsopoDBError(
-				"DATABASE.REDIS_ACCESS_RULES_CONNECTION_UNDEFINED",
-			);
+			throw new ProsopoError({
+				code: "DB_UNAVAILABLE",
+				errorSite: "DBSE-7",
+				message: "Redis connection undefined",
+			});
 		}
 
 		return this.redisConnection;
 	}
 
 	async ensureIndexes(): Promise<void> {
-		const indexPromises: Promise<void>[] = [];
-		if (!this.indexesEnsured) {
-			PROVIDER_TABLES.map(({ collectionName }) => {
-				indexPromises.push(
-					new Promise((resolve) => {
-						if (this.connected) {
-							this.tables[collectionName].collection.dropIndexes().then(() => {
-								this.tables[collectionName]
-									.ensureIndexes()
-									.then(() => {
-										this.logger.info(() => ({
-											msg: `Indexes ensured for collection ${collectionName}`,
-										}));
-										resolve();
-									})
-									.catch((err) => {
-										this.logger.warn(() => ({
-											err,
-											msg: `Error creating indexes for collection ${collectionName}`,
-										}));
-										resolve();
-									});
-							});
+		if (!this.indexesEnsured && this.connected) {
+			await Promise.all(
+				PROVIDER_TABLES.map(async ({ collectionName }) => {
+					try {
+						const result = await reconcileIndexes(this.tables[collectionName], {
+							dropUndeclared: true,
+						});
+						if (result.failed.length > 0) {
+							this.logger.warn(() => ({
+								msg: `Error creating indexes for collection ${collectionName}`,
+								data: result,
+							}));
 						} else {
 							this.logger.info(() => ({
-								msg: `Skipping index creation for collection ${collectionName} as not connected`,
+								msg: `Indexes ensured for collection ${collectionName}`,
+								data: result,
 							}));
-							resolve();
 						}
-					}),
-				);
-			});
+					} catch (err) {
+						this.logger.warn(() => ({
+							err,
+							msg: `Error creating indexes for collection ${collectionName}`,
+						}));
+					}
+				}),
+			);
+		} else if (!this.connected) {
+			this.logger.info(() => ({
+				msg: "Skipping index creation as not connected",
+			}));
 		}
-		await Promise.all(indexPromises);
 		this.indexesEnsured = true;
 	}
 
 	public getUserAccessRulesStorage(): AccessRulesStorage {
 		if (null === this.userAccessRulesStorage) {
-			throw new ProsopoDBError("DATABASE.USER_ACCESS_RULES_STORAGE_UNDEFINED");
+			throw new ProsopoError({
+				code: "DB_UNAVAILABLE",
+				errorSite: "DBSE-8",
+				message: "User access rules storage undefined",
+			});
 		}
 
 		return this.userAccessRulesStorage;
@@ -502,9 +562,12 @@ export class ProviderDatabase
 				msg: "Dataset stored in database",
 			}));
 		} catch (err) {
-			throw new ProsopoDBError("DATABASE.DATASET_LOAD_FAILED", {
-				context: { failedFuncName: this.storeDataset.name, error: err },
-				logger: this.logger,
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-9",
+				message: "Data set load failed",
+				cause: err,
+				context: { failedFuncName: this.storeDataset.name },
 			});
 		}
 	}
@@ -580,7 +643,10 @@ export class ProviderDatabase
 				}),
 			};
 		}
-		throw new ProsopoDBError("DATABASE.DATASET_GET_FAILED", {
+		throw new ProsopoError({
+			code: "DB_QUERY_FAILED",
+			errorSite: "DBSE-10",
+			message: "Failed to get dataset",
 			context: { failedFuncName: this.getDataset.name, datasetId },
 		});
 	}
@@ -597,7 +663,10 @@ export class ProviderDatabase
 		size?: number,
 	): Promise<Captcha[] | undefined> {
 		if (!isHex(datasetId)) {
-			throw new ProsopoDBError("DATABASE.INVALID_HASH", {
+			throw new ProsopoError({
+				code: "INVALID_DATA",
+				errorSite: "DBSE-11",
+				message: "Invalid hash",
 				context: { failedFuncName: this.getRandomCaptcha.name, datasetId },
 			});
 		}
@@ -663,7 +732,10 @@ export class ProviderDatabase
 			return docs;
 		}
 
-		throw new ProsopoDBError("DATABASE.CAPTCHA_GET_FAILED", {
+		throw new ProsopoError({
+			code: "DB_QUERY_FAILED",
+			errorSite: "DBSE-12",
+			message: "Failed to get captcha",
 			context: {
 				failedFuncName: this.getRandomCaptcha.name,
 				solved,
@@ -696,34 +768,12 @@ export class ProviderDatabase
 			return docs.map(({ _id, ...keepAttrs }) => keepAttrs);
 		}
 
-		throw new ProsopoDBError("DATABASE.CAPTCHA_GET_FAILED", {
+		throw new ProsopoError({
+			code: "DB_QUERY_FAILED",
+			errorSite: "DBSE-13",
+			message: "Failed to get captcha",
 			context: { failedFuncName: this.getCaptchaById.name, captchaId },
 		});
-	}
-
-	/**
-	 * @description Update a captcha
-	 * @param {Captcha}  captcha
-	 * @param {string}   datasetId  the id of the data set
-	 */
-	async updateCaptcha(captcha: Captcha, datasetId: Hash): Promise<void> {
-		if (!isHex(datasetId)) {
-			throw new ProsopoDBError("DATABASE.INVALID_HASH", {
-				context: { failedFuncName: this.updateCaptcha.name, datasetId },
-			});
-		}
-		try {
-			const filter: Pick<DatasetBase, "datasetId"> = { datasetId };
-			await this.tables?.captcha.updateOne(
-				filter,
-				{ $set: captcha },
-				{ upsert: false },
-			);
-		} catch (err) {
-			throw new ProsopoDBError("DATABASE.CAPTCHA_UPDATE_FAILED", {
-				context: { failedFuncName: this.getDatasetDetails.name, error: err },
-			});
-		}
 	}
 
 	/**
@@ -756,7 +806,10 @@ export class ProviderDatabase
 
 	async getDatasetDetails(datasetId: Hash): Promise<DatasetBase> {
 		if (!isHex(datasetId)) {
-			throw new ProsopoDBError("DATABASE.INVALID_HASH", {
+			throw new ProsopoError({
+				code: "INVALID_DATA",
+				errorSite: "DBSE-16",
+				message: "Invalid hash",
 				context: { failedFuncName: this.getDatasetDetails.name, datasetId },
 			});
 		}
@@ -770,11 +823,11 @@ export class ProviderDatabase
 			return doc;
 		}
 
-		throw new ProsopoDBError("DATABASE.DATASET_GET_FAILED", {
-			context: {
-				failedFuncName: this.getDatasetDetails.name,
-				datasetId,
-			},
+		throw new ProsopoError({
+			code: "RECORD_NOT_FOUND",
+			errorSite: "DBSE-17",
+			message: "Failed to get dataset",
+			context: { failedFuncName: this.getDatasetDetails.name, datasetId },
 		});
 	}
 
@@ -837,35 +890,23 @@ export class ProviderDatabase
 
 	/**
 	 * @description Adds a new PoW Captcha record to the database.
-	 * @param {string} challenge The challenge string for the captcha.
-	 * @param components The components of the PoW challenge.
-	 * @param difficulty
-	 * @param providerSignature
-	 * @param ipAddress
-	 * @param headers
-	 * @param ja4
-	 * @param sessionId
-	 * @param serverChecked
-	 * @param userSubmitted
-	 * @param storedStatus
-	 * @param userSignature
-	 * @param ipInfo full ipinfo payload from the ipInfoMiddleware
 	 * @returns {Promise<void>} A promise that resolves when the record is added.
 	 */
-	async storePowCaptchaRecord(
-		challenge: PoWChallengeId,
-		components: PoWChallengeComponents,
-		difficulty: number,
-		providerSignature: string,
-		ipAddress: CompositeIpAddress,
-		headers: RequestHeaders,
-		ja4: string,
-		sessionId?: string,
+	async storePowCaptchaRecord({
+		challenge,
+		components,
+		difficulty,
+		providerSignature,
+		ipAddress,
+		headers,
+		ja4,
+		sessionId,
 		serverChecked = false,
 		userSubmitted = false,
-		userSignature?: string,
-		ipInfo?: IPInfoResponse,
-	): Promise<void> {
+		userSignature,
+		ipInfo,
+		fingerprintSummary,
+	}: StorePowCaptchaRecordArgs): Promise<void> {
 		const tables = this.getTables();
 
 		const powCaptchaRecord: PoWCaptchaStored = {
@@ -886,6 +927,7 @@ export class ProviderDatabase
 			pendingStage: true,
 			sessionId,
 			ipInfo,
+			...(fingerprintSummary && { fingerprintSummary }),
 		};
 
 		try {
@@ -917,15 +959,12 @@ export class ProviderDatabase
 						.then(() => {}),
 			);
 		} catch (error) {
-			const err = new ProsopoDBError("DATABASE.CAPTCHA_UPDATE_FAILED", {
-				context: {
-					error,
-					challenge,
-					userSubmitted,
-					serverChecked,
-					ipInfo,
-				},
-				logger: this.logger,
+			const err = new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-18",
+				message: "Failed to update captcha",
+				cause: error,
+				context: { challenge, userSubmitted, serverChecked, ipInfo },
 			});
 			this.logger.error(() => ({
 				err: error,
@@ -944,9 +983,11 @@ export class ProviderDatabase
 		challenge: string,
 	): Promise<PoWCaptchaRecord | null> {
 		if (!this.tables) {
-			throw new ProsopoDBError("DATABASE.DATABASE_UNDEFINED", {
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-19",
+				message: "Database client is not connected",
 				context: { failedFuncName: this.getPowCaptchaRecordByChallenge.name },
-				logger: this.logger,
 			});
 		}
 
@@ -973,6 +1014,7 @@ export class ProviderDatabase
 						ipInfo: 1,
 						deviceCapability: 1,
 						behavioralDataPacked: 1,
+						input: 1,
 						serverChecked: 1,
 						userSubmitted: 1,
 						coords: 1,
@@ -996,9 +1038,12 @@ export class ProviderDatabase
 			}));
 			return null;
 		} catch (error) {
-			const err = new ProsopoDBError("DATABASE.CAPTCHA_GET_FAILED", {
-				context: { error, challenge },
-				logger: this.logger,
+			const err = new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-20",
+				message: "Failed to get captcha",
+				cause: error,
+				context: { challenge },
 			});
 			this.logger.error(() => ({
 				err: err,
@@ -1010,21 +1055,16 @@ export class ProviderDatabase
 
 	/**
 	 * @description Updates a PoW Captcha record in the database.
-	 * @param {string} challenge The challenge string of the captcha to be updated.
-	 * @param result
-	 * @param serverChecked
-	 * @param userSubmitted
-	 * @param userSignature
 	 * @returns {Promise<void>} A promise that resolves when the record is updated.
 	 */
-	async updatePowCaptchaRecordResult(
-		challenge: PoWChallengeId,
-		result: CaptchaResult,
+	async updatePowCaptchaRecordResult({
+		challenge,
+		result,
 		serverChecked = false,
 		userSubmitted = false,
-		userSignature?: string,
-		coords?: [number, number][][],
-	): Promise<void> {
+		userSignature,
+		coords,
+	}: UpdatePowCaptchaRecordResultArgs): Promise<void> {
 		const tables = this.getTables();
 		const timestamp = new Date();
 		const isDisapproved = result.status === CaptchaStatus.disapproved;
@@ -1063,12 +1103,11 @@ export class ProviderDatabase
 				{ updatePipeline: true },
 			);
 			if (updateResult.matchedCount === 0) {
-				const err = new ProsopoDBError("DATABASE.CAPTCHA_GET_FAILED", {
-					context: {
-						challenge,
-						...setStage,
-					},
-					logger: this.logger,
+				const err = new ProsopoError({
+					code: "DB_QUERY_FAILED",
+					errorSite: "DBSE-21",
+					message: "Failed to get captcha",
+					context: { challenge, ...setStage },
 				});
 				this.logger.info(() => ({
 					err: err,
@@ -1097,13 +1136,12 @@ export class ProviderDatabase
 						.then(() => {}),
 			);
 		} catch (error) {
-			const err = new ProsopoDBError("DATABASE.CAPTCHA_UPDATE_FAILED", {
-				context: {
-					error,
-					challenge,
-					...setStage,
-				},
-				logger: this.logger,
+			const err = new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-22",
+				message: "Failed to update captcha",
+				cause: error,
+				context: { challenge, ...setStage },
 			});
 			this.logger.error(() => ({
 				err: err,
@@ -1160,9 +1198,24 @@ export class ProviderDatabase
 							record as PuzzleCaptchaRecord,
 							markStored,
 						),
+					// The render inputs and the submitted drop position are patched
+					// on after the record is first streamed, so only an update can
+					// carry them to the central copy. They are read here and on no
+					// other path: verify never needs them.
 					streamUpdate: (challenge, markStored) =>
 						this.centralStreamer?.streamPuzzleUpdate(
-							() => this.getPuzzleCaptchaRecordByChallenge(challenge),
+							() =>
+								this.getInteractiveCaptchaRecordByChallenge<PuzzleCaptchaRecord>(
+									this.interactiveCollection(CaptchaType.puzzle),
+									challenge,
+									"streamPuzzleUpdate",
+									{
+										render: 1,
+										finalX: 1,
+										finalY: 1,
+										distanceFromTarget: 1,
+									},
+								),
 							markStored,
 						),
 				};
@@ -1183,9 +1236,17 @@ export class ProviderDatabase
 							record as IconOrderCaptchaRecord,
 							markStored,
 						),
+					// The full record replaces the central copy's fields, so the
+					// render inputs the portal redraws from have to come with it.
 					streamUpdate: (challenge, markStored) =>
 						this.centralStreamer?.streamIconOrderUpdate(
-							() => this.getIconOrderCaptchaRecordByChallenge(challenge),
+							() =>
+								this.getInteractiveCaptchaRecordByChallenge<IconOrderCaptchaRecord>(
+									this.interactiveCollection(CaptchaType.iconOrder),
+									challenge,
+									"streamIconOrderUpdate",
+									{ render: 1 },
+								),
 							markStored,
 						),
 				};
@@ -1260,13 +1321,12 @@ export class ProviderDatabase
 				this.markInteractiveRecordStored(collection, challenge),
 			);
 		} catch (error) {
-			const err = new ProsopoDBError("DATABASE.CAPTCHA_UPDATE_FAILED", {
-				context: {
-					error,
-					challenge,
-					ipInfo,
-				},
-				logger: this.logger,
+			const err = new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-23",
+				message: "Failed to update captcha",
+				cause: error,
+				context: { challenge, ipInfo },
 			});
 			this.logger.error(() => ({
 				err: error,
@@ -1276,16 +1336,16 @@ export class ProviderDatabase
 		}
 	}
 
-	private pendingInteractiveRecord(
-		challenge: PoWChallengeId,
-		components: PoWChallengeComponents,
-		providerSignature: string,
-		ipAddress: CompositeIpAddress,
-		headers: RequestHeaders,
-		ja4: string,
-		sessionId?: string,
-		ipInfo?: IPInfoResponse,
-	): InteractiveCaptchaStored {
+	private pendingInteractiveRecord({
+		challenge,
+		components,
+		providerSignature,
+		ipAddress,
+		headers,
+		ja4,
+		sessionId,
+		ipInfo,
+	}: StoreCaptchaRecordArgs): InteractiveCaptchaStored {
 		return {
 			challenge,
 			userAccount: components.userAccount,
@@ -1305,99 +1365,55 @@ export class ProviderDatabase
 		};
 	}
 
-	async storePuzzleCaptchaRecord(
-		challenge: PoWChallengeId,
-		components: PoWChallengeComponents,
-		targetX: number,
-		targetY: number,
-		originX: number,
-		originY: number,
-		tolerance: number,
-		providerSignature: string,
-		ipAddress: CompositeIpAddress,
-		headers: RequestHeaders,
-		ja4: string,
-		sessionId?: string,
-		ipInfo?: IPInfoResponse,
-	): Promise<void> {
+	async storePuzzleCaptchaRecord({
+		targetX,
+		targetY,
+		originX,
+		originY,
+		tolerance,
+		fingerprintSummary,
+		...context
+	}: StorePuzzleCaptchaRecordArgs): Promise<void> {
 		await this.storeInteractiveCaptchaRecord(
 			this.interactiveCollection(CaptchaType.puzzle),
 			{
-				...this.pendingInteractiveRecord(
-					challenge,
-					components,
-					providerSignature,
-					ipAddress,
-					headers,
-					ja4,
-					sessionId,
-					ipInfo,
-				),
+				...this.pendingInteractiveRecord(context),
 				tolerance,
 				targetX,
 				targetY,
 				originX,
 				originY,
+				...(fingerprintSummary && { fingerprintSummary }),
 			},
 		);
 	}
 
-	async storeAudioCaptchaRecord(
-		challenge: PoWChallengeId,
-		components: PoWChallengeComponents,
-		answer: string,
-		providerSignature: string,
-		ipAddress: CompositeIpAddress,
-		headers: RequestHeaders,
-		ja4: string,
-		sessionId?: string,
-		ipInfo?: IPInfoResponse,
-	): Promise<void> {
+	async storeAudioCaptchaRecord({
+		answer,
+		...context
+	}: StoreAudioCaptchaRecordArgs): Promise<void> {
 		await this.storeInteractiveCaptchaRecord(
 			this.interactiveCollection(CaptchaType.audio),
 			{
-				...this.pendingInteractiveRecord(
-					challenge,
-					components,
-					providerSignature,
-					ipAddress,
-					headers,
-					ja4,
-					sessionId,
-					ipInfo,
-				),
+				...this.pendingInteractiveRecord(context),
 				answer,
 			},
 		);
 	}
 
-	async storeIconOrderCaptchaRecord(
-		challenge: PoWChallengeId,
-		components: PoWChallengeComponents,
-		targets: StoredIconTarget[],
-		tolerance: number,
-		providerSignature: string,
-		ipAddress: CompositeIpAddress,
-		headers: RequestHeaders,
-		ja4: string,
-		sessionId?: string,
-		ipInfo?: IPInfoResponse,
-	): Promise<void> {
+	async storeIconOrderCaptchaRecord({
+		targets,
+		tolerance,
+		render,
+		...context
+	}: StoreIconOrderCaptchaRecordArgs): Promise<void> {
 		await this.storeInteractiveCaptchaRecord(
 			this.interactiveCollection(CaptchaType.iconOrder),
 			{
-				...this.pendingInteractiveRecord(
-					challenge,
-					components,
-					providerSignature,
-					ipAddress,
-					headers,
-					ja4,
-					sessionId,
-					ipInfo,
-				),
+				...this.pendingInteractiveRecord(context),
 				targets,
 				tolerance,
+				...(render && { render }),
 			},
 		);
 	}
@@ -1408,11 +1424,14 @@ export class ProviderDatabase
 		collection: InteractiveCaptchaCollection,
 		challenge: string,
 		failedFuncName: string,
+		extraProjection: Record<string, 1> = {},
 	): Promise<T | null> {
 		if (!this.tables) {
-			throw new ProsopoDBError("DATABASE.DATABASE_UNDEFINED", {
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-24",
+				message: "Database client is not connected",
 				context: { failedFuncName },
-				logger: this.logger,
 			});
 		}
 
@@ -1425,6 +1444,10 @@ export class ProviderDatabase
 						userAccount: 1,
 						dappAccount: 1,
 						requestedAtTimestamp: 1,
+						// The streamer orders central writes and clears
+						// pendingStage by this; without it every update reads
+						// as the insert.
+						lastUpdatedTimestamp: 1,
 						// submittedAtTimestamp gates the submit → verify
 						// recency check in serverVerifyInteractiveCaptchaSolution.
 						// Missing it here silently trips the "too old" path
@@ -1439,12 +1462,14 @@ export class ProviderDatabase
 						ipInfo: 1,
 						deviceCapability: 1,
 						behavioralDataPacked: 1,
+						input: 1,
 						serverChecked: 1,
 						userSubmitted: 1,
 						coords: 1,
 						// See the PoW projection above — same verify-time read.
 						clientMetaData: 1,
 						...collection.answerProjection,
+						...extraProjection,
 					},
 				)
 				.lean<T>();
@@ -1461,9 +1486,12 @@ export class ProviderDatabase
 			}));
 			return null;
 		} catch (error) {
-			const err = new ProsopoDBError("DATABASE.CAPTCHA_GET_FAILED", {
-				context: { error, challenge },
-				logger: this.logger,
+			const err = new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-25",
+				message: "Failed to get captcha",
+				cause: error,
+				context: { challenge },
 			});
 			this.logger.error(() => ({
 				err: err,
@@ -1533,9 +1561,12 @@ export class ProviderDatabase
 			}));
 			return won;
 		} catch (error) {
-			const err = new ProsopoDBError("DATABASE.CAPTCHA_UPDATE_FAILED", {
-				context: { error, challenge },
-				logger: this.logger,
+			const err = new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-26",
+				message: "Failed to update captcha",
+				cause: error,
+				context: { challenge },
 			});
 			this.logger.error(() => ({
 				err: err,
@@ -1543,6 +1574,15 @@ export class ProviderDatabase
 			}));
 			throw err;
 		}
+	}
+
+	async claimPuzzleCaptchaSubmission(
+		challenge: PoWChallengeId,
+	): Promise<boolean> {
+		return this.claimInteractiveCaptchaSubmission(
+			this.interactiveCollection(CaptchaType.puzzle),
+			challenge,
+		);
 	}
 
 	async claimIconOrderCaptchaSubmission(
@@ -1565,13 +1605,15 @@ export class ProviderDatabase
 
 	private async updateInteractiveCaptchaRecordResult(
 		collection: InteractiveCaptchaCollection,
-		challenge: PoWChallengeId,
-		result: CaptchaResult,
-		serverChecked: boolean,
-		userSubmitted: boolean,
-		userSignature?: string,
-		coords?: [number, number][][],
-		lastUpdatedTimestamp?: Date,
+		{
+			challenge,
+			result,
+			serverChecked,
+			userSubmitted,
+			userSignature,
+			coords,
+			lastUpdatedTimestamp,
+		}: UpdateInteractiveCaptchaRecordResultArgs,
 	): Promise<void> {
 		const tables = this.getTables();
 		const timestamp = lastUpdatedTimestamp ?? new Date();
@@ -1608,12 +1650,11 @@ export class ProviderDatabase
 				{ $set: setStage },
 			);
 			if (updateResult.matchedCount === 0) {
-				const err = new ProsopoDBError("DATABASE.CAPTCHA_GET_FAILED", {
-					context: {
-						challenge,
-						...setStage,
-					},
-					logger: this.logger,
+				const err = new ProsopoError({
+					code: "DB_QUERY_FAILED",
+					errorSite: "DBSE-27",
+					message: "Failed to get captcha",
+					context: { challenge, ...setStage },
 				});
 				this.logger.info(() => ({
 					err: err,
@@ -1630,13 +1671,12 @@ export class ProviderDatabase
 			}));
 			this.streamInteractiveUpdate(collection, challenge);
 		} catch (error) {
-			const err = new ProsopoDBError("DATABASE.CAPTCHA_UPDATE_FAILED", {
-				context: {
-					error,
-					challenge,
-					...setStage,
-				},
-				logger: this.logger,
+			const err = new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-28",
+				message: "Failed to update captcha",
+				cause: error,
+				context: { challenge, ...setStage },
 			});
 			this.logger.error(() => ({
 				err: err,
@@ -1648,75 +1688,32 @@ export class ProviderDatabase
 
 	/**
 	 * @description Updates a Puzzle Captcha record result in the database.
-	 * @param {string} challenge The challenge string of the captcha to be updated.
-	 * @param result
-	 * @param serverChecked
-	 * @param userSubmitted
-	 * @param userSignature
-	 * @param coords
-	 * @param lastUpdatedTimestamp
 	 * @returns {Promise<void>} A promise that resolves when the record is updated.
 	 */
 	async updatePuzzleCaptchaRecordResult(
-		challenge: PoWChallengeId,
-		result: CaptchaResult,
-		serverChecked = false,
-		userSubmitted = false,
-		userSignature?: string,
-		coords?: [number, number][][],
-		lastUpdatedTimestamp?: Date,
+		args: UpdateInteractiveCaptchaRecordResultArgs,
 	): Promise<void> {
 		await this.updateInteractiveCaptchaRecordResult(
 			this.interactiveCollection(CaptchaType.puzzle),
-			challenge,
-			result,
-			serverChecked,
-			userSubmitted,
-			userSignature,
-			coords,
-			lastUpdatedTimestamp,
+			args,
 		);
 	}
 
 	async updateIconOrderCaptchaRecordResult(
-		challenge: PoWChallengeId,
-		result: CaptchaResult,
-		serverChecked = false,
-		userSubmitted = false,
-		userSignature?: string,
-		coords?: [number, number][][],
-		lastUpdatedTimestamp?: Date,
+		args: UpdateInteractiveCaptchaRecordResultArgs,
 	): Promise<void> {
 		await this.updateInteractiveCaptchaRecordResult(
 			this.interactiveCollection(CaptchaType.iconOrder),
-			challenge,
-			result,
-			serverChecked,
-			userSubmitted,
-			userSignature,
-			coords,
-			lastUpdatedTimestamp,
+			args,
 		);
 	}
 
 	async updateAudioCaptchaRecordResult(
-		challenge: PoWChallengeId,
-		result: CaptchaResult,
-		serverChecked = false,
-		userSubmitted = false,
-		userSignature?: string,
-		coords?: [number, number][][],
-		lastUpdatedTimestamp?: Date,
+		args: UpdateInteractiveCaptchaRecordResultArgs,
 	): Promise<void> {
 		await this.updateInteractiveCaptchaRecordResult(
 			this.interactiveCollection(CaptchaType.audio),
-			challenge,
-			result,
-			serverChecked,
-			userSubmitted,
-			userSignature,
-			coords,
-			lastUpdatedTimestamp,
+			args,
 		);
 	}
 
@@ -1731,6 +1728,7 @@ export class ProviderDatabase
 		// on `updateInteractiveCaptchaRecordResult`.
 		const baseSet: Record<string, unknown> = {
 			...updates,
+			lastUpdatedTimestamp: timestamp,
 			pendingStage: true,
 			...(updates.serverChecked === true && {
 				verifiedAtTimestamp: timestamp,
@@ -1755,6 +1753,26 @@ export class ProviderDatabase
 			challenge,
 			updates,
 		);
+	}
+
+	/**
+	 * Take a failed puzzle for one retry. Succeeds once per puzzle, and only
+	 * for a puzzle that was submitted and disapproved.
+	 * @returns true when this call took it
+	 */
+	async claimPuzzleCaptchaRetry(challenge: PoWChallengeId): Promise<boolean> {
+		const tables = this.getTables();
+		const collection = this.interactiveCollection(CaptchaType.puzzle);
+		const result = await tables[collection.table].updateOne(
+			{
+				challenge,
+				userSubmitted: true,
+				"result.status": CaptchaStatus.disapproved,
+				retried: { $ne: true },
+			},
+			{ $set: { retried: true } },
+		);
+		return result.modifiedCount === 1;
 	}
 
 	async updateIconOrderCaptchaRecord(
@@ -1869,10 +1887,10 @@ export class ProviderDatabase
 	 * once but doesn't prevent the regression re-appearing after future
 	 * catalog changes — the hint makes the choice explicit.
 	 */
-	async getUnstoredDappUserCommitments(
+	async getUnstoredDappUserCommitments({
 		limit = 1000,
-		afterId?: unknown,
-	): Promise<UserCommitmentRecord[]> {
+		afterId,
+	}: UnstoredRecordsPage = {}): Promise<UserCommitmentRecord[]> {
 		const filter: { pendingStage: true; _id?: { $gt: unknown } } = {
 			pendingStage: true,
 		};
@@ -1982,13 +2000,16 @@ export class ProviderDatabase
 	}
 
 	/**
-	 * Counts server-checked captcha records across the image (`commitment`),
-	 * PoW, puzzle and icon-order collections whose `metadata.emailNormalised`
-	 * matches. Each collection carries the same partial index
-	 * (`spamEmailCount_partial`) so every count hits an index-only scan. The
-	 * counts are summed — one dapp can mix captcha types over time, and
-	 * per-email rate limits should apply across the whole verified surface,
-	 * not per-type.
+	 * Counts approved, server-checked captcha records across the image
+	 * (`commitment`), PoW, puzzle and icon-order collections whose
+	 * `metadata.emailNormalised` matches. Only approved records count: a
+	 * refused verification backed no submission, and counting it would let
+	 * every refusal (including this limit's own) use up the address's
+	 * allowance. Each collection carries the same partial index
+	 * (`spamEmailCount_partial`), which narrows the count to the address's
+	 * records before the status is read. The counts are summed — one dapp can
+	 * mix captcha types over time, and per-email rate limits should apply
+	 * across the whole verified surface, not per-type.
 	 */
 	async countCommitmentsByNormalisedEmail(
 		dappAccount: string,
@@ -2000,6 +2021,7 @@ export class ProviderDatabase
 			dappAccount,
 			serverChecked: true,
 			"metadata.emailNormalised": emailNormalised,
+			"result.status": CaptchaStatus.approved,
 		};
 		const counts = await Promise.all([
 			tables.commitment.countDocuments(filter),
@@ -2017,10 +2039,10 @@ export class ProviderDatabase
 	 * @param {number} skip Number of records to skip (for pagination)
 	 * @returns {Promise<PoWCaptchaRecord[]>} Array of PoW captcha records
 	 */
-	async getUnstoredDappUserPoWCommitments(
+	async getUnstoredDappUserPoWCommitments({
 		limit = 1000,
-		afterId?: unknown,
-	): Promise<PoWCaptchaRecord[]> {
+		afterId,
+	}: UnstoredRecordsPage = {}): Promise<PoWCaptchaRecord[]> {
 		// Served by the compound `pendingStage_partial` index — see
 		// `getUnstoredDappUserCommitments` for the lifecycle of the flag
 		// and the keyset-pagination contract.
@@ -2124,9 +2146,12 @@ export class ProviderDatabase
 						.then(() => {}),
 			);
 		} catch (err) {
-			throw new ProsopoDBError("DATABASE.SESSION_STORE_FAILED", {
-				context: { error: err, sessionId: sessionRecord.sessionId },
-				logger: this.logger,
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-29",
+				message: "Failed to store session",
+				cause: err,
+				context: { sessionId: sessionRecord.sessionId },
 			});
 		}
 	}
@@ -2237,9 +2262,12 @@ export class ProviderDatabase
 				.lean<SessionRecord>();
 			return session || undefined;
 		} catch (err) {
-			throw new ProsopoDBError("DATABASE.SESSION_CHECK_REMOVE_FAILED", {
-				context: { error: err, sessionId },
-				logger: this.logger,
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-30",
+				message: "Failed to check and remove session",
+				cause: err,
+				context: { sessionId },
 			});
 		}
 	}
@@ -2258,9 +2286,12 @@ export class ProviderDatabase
 			);
 			return result.modifiedCount > 0;
 		} catch (err) {
-			throw new ProsopoDBError("DATABASE.SESSION_GET_FAILED", {
-				context: { error: err, sessionId },
-				logger: this.logger,
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-31",
+				message: "Failed to get session",
+				cause: err,
+				context: { sessionId },
 			});
 		}
 	}
@@ -2310,9 +2341,12 @@ export class ProviderDatabase
 					.catch(() => {});
 			}
 		} catch (err) {
-			throw new ProsopoDBError("DATABASE.SESSION_GET_FAILED", {
-				context: { error: err, sessionId },
-				logger: this.logger,
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-32",
+				message: "Failed to get session",
+				cause: err,
+				context: { sessionId },
 			});
 		}
 	}
@@ -2345,9 +2379,12 @@ export class ProviderDatabase
 				{ updatePipeline: true },
 			);
 		} catch (err) {
-			throw new ProsopoDBError("DATABASE.SESSION_GET_FAILED", {
-				context: { error: err, sessionId, stage },
-				logger: this.logger,
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-33",
+				message: "Failed to get session",
+				cause: err,
+				context: { sessionId, stage },
 			});
 		}
 	}
@@ -2369,6 +2406,7 @@ export class ProviderDatabase
 			resolverIp?: string;
 			peerIp?: string;
 			pathValid?: boolean;
+			assetSeen?: boolean;
 		},
 		receivedAtIfAbsent: Date,
 	): Promise<boolean> {
@@ -2390,6 +2428,9 @@ export class ProviderDatabase
 		if (fields.pathValid !== undefined) {
 			setStage["dnsEvent.pathValid"] = fields.pathValid;
 		}
+		if (fields.assetSeen !== undefined) {
+			setStage["dnsEvent.assetSeen"] = fields.assetSeen;
+		}
 		try {
 			const result = await this.tables.session.updateOne(
 				{ sessionId },
@@ -2398,9 +2439,41 @@ export class ProviderDatabase
 			);
 			return result.matchedCount > 0;
 		} catch (err) {
-			throw new ProsopoDBError("DATABASE.SESSION_GET_FAILED", {
-				context: { error: err, sessionId },
-				logger: this.logger,
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-34",
+				message: "Failed to get session",
+				cause: err,
+				context: { sessionId },
+			});
+		}
+	}
+
+	async mergeSessionSubmitDetectorData(
+		sessionId: string,
+		data: DetectorData,
+	): Promise<boolean> {
+		const sets = submitDetectorDataSets(data);
+		if (Object.keys(sets).length === 0) return false;
+		try {
+			const result = await this.tables.session.updateOne(
+				{ sessionId },
+				{
+					$set: {
+						...sets,
+						lastUpdatedTimestamp: new Date(),
+						pendingStage: true,
+					},
+				},
+			);
+			return result.matchedCount > 0;
+		} catch (err) {
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-52",
+				message: "Failed to merge submitted detector data into the session",
+				cause: err,
+				context: { sessionId },
 			});
 		}
 	}
@@ -2430,9 +2503,12 @@ export class ProviderDatabase
 				.lean<SessionRecord>();
 			return session || undefined;
 		} catch (err) {
-			throw new ProsopoDBError("DATABASE.SESSION_GET_FAILED", {
-				context: { error: err, userSitekeyIpHash },
-				logger: this.logger,
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-35",
+				message: "Failed to get session",
+				cause: err,
+				context: { userSitekeyIpHash },
 			});
 		}
 	}
@@ -2446,10 +2522,10 @@ export class ProviderDatabase
 	 * the flag so consumed sessions propagate to the central DB via the
 	 * next sweep.
 	 */
-	getUnstoredSessionRecords(
+	getUnstoredSessionRecords({
 		limit = 1000,
-		afterId?: unknown,
-	): Promise<SessionRecord[]> {
+		afterId,
+	}: UnstoredRecordsPage = {}): Promise<SessionRecord[]> {
 		const filter: { pendingStage: true; _id?: { $gt: unknown } } = {
 			pendingStage: true,
 		};
@@ -2466,6 +2542,110 @@ export class ProviderDatabase
 					.lean<SessionRecord[]>(),
 			)
 			.then((docs) => docs || []);
+	}
+
+	/**
+	 * Keyset-paginated sweep of pending interactive captcha records, the
+	 * safety net for snapshots the streamer failed to land. See
+	 * {@link getUnstoredDappUserCommitments} for the resumption contract.
+	 *
+	 * `since` bounds the first page by insert time. Records written by older
+	 * releases never had pendingStage cleared after an update, so without a
+	 * bound the sweep would resend the whole local TTL window.
+	 */
+	private async getUnstoredInteractiveCaptchaRecords<
+		T extends InteractiveCaptchaRecordType,
+	>(
+		captchaType: InteractiveCaptchaType,
+		limit: number,
+		afterId: unknown,
+		since: Date | undefined,
+	): Promise<T[]> {
+		const lowerBound =
+			afterId ??
+			(since &&
+				Types.ObjectId.createFromTime(Math.floor(since.getTime() / 1000)));
+		const filter: { pendingStage: true; _id?: { $gt: unknown } } = {
+			pendingStage: true,
+		};
+		if (lowerBound !== undefined) {
+			filter._id = { $gt: lowerBound };
+		}
+		const docs = await this.tables?.[
+			this.interactiveCollection(captchaType).table
+		]
+			.find(filter)
+			.hint("pendingStage_partial")
+			.sort({ _id: 1 })
+			.limit(limit)
+			.lean<T[]>();
+		return docs || [];
+	}
+
+	getUnstoredPuzzleCaptchaRecords({
+		limit = 1000,
+		afterId,
+		since,
+	}: UnstoredRecordsPage & { since?: Date } = {}): Promise<
+		PuzzleCaptchaRecord[]
+	> {
+		return this.getUnstoredInteractiveCaptchaRecords<PuzzleCaptchaRecord>(
+			CaptchaType.puzzle,
+			limit,
+			afterId,
+			since,
+		);
+	}
+
+	getUnstoredIconOrderCaptchaRecords({
+		limit = 1000,
+		afterId,
+		since,
+	}: UnstoredRecordsPage & { since?: Date } = {}): Promise<
+		IconOrderCaptchaRecord[]
+	> {
+		return this.getUnstoredInteractiveCaptchaRecords<IconOrderCaptchaRecord>(
+			CaptchaType.iconOrder,
+			limit,
+			afterId,
+			since,
+		);
+	}
+
+	getUnstoredAudioCaptchaRecords({
+		limit = 1000,
+		afterId,
+		since,
+	}: UnstoredRecordsPage & { since?: Date } = {}): Promise<
+		AudioCaptchaRecord[]
+	> {
+		return this.getUnstoredInteractiveCaptchaRecords<AudioCaptchaRecord>(
+			CaptchaType.audio,
+			limit,
+			afterId,
+			since,
+		);
+	}
+
+	/** Same guard as {@link markDappUserCommitmentsStored}. */
+	async markInteractiveCaptchaRecordsStored(
+		captchaType: InteractiveCaptchaType,
+		challenges: string[],
+		asOfTimestamp: Date = new Date(),
+	): Promise<void> {
+		await this.tables?.[
+			this.interactiveCollection(captchaType).table
+		].updateMany(
+			{
+				challenge: { $in: challenges },
+				lastUpdatedTimestamp: { $lte: asOfTimestamp },
+			},
+			{
+				$set: { storedAtTimestamp: new Date() },
+				$unset: { pendingStage: 1 },
+			},
+			{ upsert: false },
+		);
 	}
 
 	/** Mark a list of session records as stored.
@@ -2494,19 +2674,22 @@ export class ProviderDatabase
 	/**
 	 * @description Store a Dapp User's pending record
 	 */
-	async storePendingImageCommitment(
-		userAccount: string,
-		requestHash: string,
-		salt: string,
-		deadlineTimestamp: Date,
-		requestedAtTimestamp: Date,
-		ipAddress: CompositeIpAddress,
-		threshold: number,
-		sessionId?: string,
-		ipInfo?: IPInfoResponse,
-	): Promise<void> {
+	async storePendingImageCommitment({
+		userAccount,
+		requestHash,
+		salt,
+		deadlineTimestamp,
+		requestedAtTimestamp,
+		ipAddress,
+		threshold,
+		sessionId,
+		ipInfo,
+	}: StorePendingImageCommitmentArgs): Promise<void> {
 		if (!isHex(requestHash)) {
-			throw new ProsopoDBError("DATABASE.INVALID_HASH", {
+			throw new ProsopoError({
+				code: "INVALID_DATA",
+				errorSite: "DBSE-36",
+				message: "Invalid hash",
 				context: {
 					failedFuncName: this.storePendingImageCommitment.name,
 					requestHash,
@@ -2558,9 +2741,12 @@ export class ProviderDatabase
 	 */
 	async getPendingImageCommitment(
 		requestHash: string,
-	): Promise<PendingImageCaptchaRequest> {
+	): Promise<PendingImageCaptchaRequest | undefined> {
 		if (!isHex(requestHash)) {
-			throw new ProsopoDBError("DATABASE.INVALID_HASH", {
+			throw new ProsopoError({
+				code: "INVALID_DATA",
+				errorSite: "DBSE-37",
+				message: "Invalid hash",
 				context: {
 					failedFuncName: this.getPendingImageCommitment.name,
 					requestHash,
@@ -2589,12 +2775,7 @@ export class ProviderDatabase
 			};
 		}
 
-		throw new ProsopoDBError("DATABASE.PENDING_RECORD_NOT_FOUND", {
-			context: {
-				failedFuncName: this.getPendingImageCommitment.name,
-				requestHash,
-			},
-		});
+		return undefined;
 	}
 
 	/**
@@ -2604,7 +2785,10 @@ export class ProviderDatabase
 		requestHash: string,
 	): Promise<boolean> {
 		if (!isHex(requestHash)) {
-			throw new ProsopoDBError("DATABASE.INVALID_HASH", {
+			throw new ProsopoError({
+				code: "INVALID_DATA",
+				errorSite: "DBSE-39",
+				message: "Invalid hash",
 				context: {
 					failedFuncName: this.updatePendingImageCommitmentStatus.name,
 					requestHash,
@@ -2644,7 +2828,11 @@ export class ProviderDatabase
 			return docs.map(({ _id, ...keepAttrs }) => keepAttrs);
 		}
 
-		throw new ProsopoDBError("DATABASE.CAPTCHA_GET_FAILED");
+		throw new ProsopoError({
+			code: "DB_QUERY_FAILED",
+			errorSite: "DBSE-40",
+			message: "Failed to get captcha",
+		});
 	}
 
 	/**
@@ -2670,7 +2858,11 @@ export class ProviderDatabase
 			) as UserSolutionRecord[];
 		}
 
-		throw new ProsopoDBError("DATABASE.SOLUTION_GET_FAILED");
+		throw new ProsopoError({
+			code: "DB_QUERY_FAILED",
+			errorSite: "DBSE-41",
+			message: "Failed to get solution",
+		});
 	}
 
 	async getDatasetIdWithSolvedCaptchasOfSizeN(
@@ -2702,7 +2894,11 @@ export class ProviderDatabase
 			return docs[0]._id;
 		}
 
-		throw new ProsopoDBError("DATABASE.DATASET_WITH_SOLUTIONS_GET_FAILED");
+		throw new ProsopoError({
+			code: "DATASET_INVALID",
+			errorSite: "DBSE-42",
+			message: "No datasets found with required number of solutions",
+		});
 	}
 
 	async getRandomSolvedCaptchasFromSingleDataset(
@@ -2710,7 +2906,10 @@ export class ProviderDatabase
 		size: number,
 	): Promise<CaptchaSolution[]> {
 		if (!isHex(datasetId)) {
-			throw new ProsopoDBError("DATABASE.INVALID_HASH", {
+			throw new ProsopoError({
+				code: "INVALID_DATA",
+				errorSite: "DBSE-43",
+				message: "Invalid hash",
 				context: {
 					failedFuncName: this.getRandomSolvedCaptchasFromSingleDataset.name,
 					datasetId,
@@ -2736,7 +2935,10 @@ export class ProviderDatabase
 			return docs as CaptchaSolution[];
 		}
 
-		throw new ProsopoDBError("DATABASE.SOLUTION_GET_FAILED", {
+		throw new ProsopoError({
+			code: "DB_QUERY_FAILED",
+			errorSite: "DBSE-44",
+			message: "Failed to get solution",
 			context: {
 				failedFuncName: this.getRandomSolvedCaptchasFromSingleDataset.name,
 				datasetId,
@@ -2763,7 +2965,10 @@ export class ProviderDatabase
 			return doc as unknown as UserSolutionRecord;
 		}
 
-		throw new ProsopoDBError("DATABASE.SOLUTION_GET_FAILED", {
+		throw new ProsopoError({
+			code: "DB_QUERY_FAILED",
+			errorSite: "DBSE-45",
+			message: "Failed to get solution",
 			context: { failedFuncName: this.getCaptchaById.name, commitmentId },
 		});
 	}
@@ -2788,6 +2993,7 @@ export class ProviderDatabase
 		headers: 1,
 		ipInfo: 1,
 		behavioralDataPacked: 1,
+		input: 1,
 		deviceCapability: 1,
 		coords: 1,
 		// Read by `verifyImageCaptchaSolution` for the client-session
@@ -2797,6 +3003,8 @@ export class ProviderDatabase
 		// that supplied a session id — a token replay reported on solves that
 		// were earned in exactly the session they claimed.
 		clientMetaData: 1,
+		// The verify-time hard-block check scopes its rule lookup by it.
+		ja4: 1,
 	} as { [key in keyof Partial<UserCommitmentRecord>]: 1 };
 
 	/**
@@ -2887,8 +3095,12 @@ export class ProviderDatabase
 						.then(() => {}),
 			);
 		} catch (err) {
-			throw new ProsopoDBError("DATABASE.SOLUTION_APPROVE_FAILED", {
-				context: { error: err, commitmentId },
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-46",
+				message: "Failed to approve solution",
+				cause: err,
+				context: { commitmentId },
 			});
 		}
 	}
@@ -2899,11 +3111,15 @@ export class ProviderDatabase
 	 * @param coords
 	 * @param reason
 	 */
-	async disapproveDappUserCommitment(
-		commitmentId: string,
-		reason?: ResultReason,
-		coords?: [number, number][][],
-	): Promise<void> {
+	async disapproveDappUserCommitment({
+		commitmentId,
+		reason,
+		coords,
+	}: {
+		commitmentId: string;
+		reason?: ResultReason;
+		coords?: [number, number][][];
+	}): Promise<void> {
 		try {
 			const result: CaptchaResult = {
 				status: CaptchaStatus.disapproved,
@@ -2949,8 +3165,12 @@ export class ProviderDatabase
 						.then(() => {}),
 			);
 		} catch (err) {
-			throw new ProsopoDBError("DATABASE.SOLUTION_APPROVE_FAILED", {
-				context: { error: err, commitmentId },
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-47",
+				message: "Failed to approve solution",
+				cause: err,
+				context: { commitmentId },
 			});
 		}
 	}
@@ -2969,29 +3189,12 @@ export class ProviderDatabase
 				)
 				.lean();
 		} catch (err) {
-			throw new ProsopoDBError("DATABASE.SOLUTION_FLAG_FAILED", {
-				context: { error: err, captchaIds },
-			});
-		}
-	}
-
-	/**
-	 * @description Flag dapp users' commitments as used by calculated solution
-	 * @param {string[]} commitmentIds
-	 */
-	async flagProcessedDappUserCommitments(commitmentIds: Hash[]): Promise<void> {
-		try {
-			const distinctCommitmentIds = [...new Set(commitmentIds)];
-			await this.tables?.commitment
-				?.updateMany(
-					{ id: { $in: distinctCommitmentIds } },
-					{ $set: { processed: true } },
-					{ upsert: false },
-				)
-				.lean();
-		} catch (err) {
-			throw new ProsopoDBError("DATABASE.COMMITMENT_FLAG_FAILED", {
-				context: { error: err, commitmentIds },
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-48",
+				message: "Failed to flag solution as processed",
+				cause: err,
+				context: { captchaIds },
 			});
 		}
 	}
@@ -3080,6 +3283,42 @@ export class ProviderDatabase
 		);
 	}
 
+	async acquireScheduledTaskLease(
+		task: ScheduledTaskNames,
+		holder: string,
+		ttlMs: number,
+	): Promise<boolean> {
+		const now = new Date();
+		try {
+			// The upsert only inserts when no unexpired lease held by someone
+			// else matched; the unique _id turns a contested insert into a
+			// duplicate key error, so exactly one caller wins.
+			const lease = await this.tables.schedulerLease
+				.findOneAndUpdate(
+					{
+						_id: task,
+						$or: [{ expiresAt: { $lte: now } }, { holder }],
+					},
+					{ $set: { holder, expiresAt: new Date(now.getTime() + ttlMs) } },
+					{ upsert: true, new: true },
+				)
+				.lean<ScheduledTaskLease>();
+			return lease?.holder === holder;
+		} catch (err) {
+			if (isDuplicateKeyError(err)) {
+				return false;
+			}
+			throw err;
+		}
+	}
+
+	async releaseScheduledTaskLease(
+		task: ScheduledTaskNames,
+		holder: string,
+	): Promise<void> {
+		await this.tables.schedulerLease.deleteOne({ _id: task, holder });
+	}
+
 	/**
 	 * @description Clean up the scheduled task status records
 	 */
@@ -3129,7 +3368,11 @@ export class ProviderDatabase
 			await this.logger.debug(() => ({ msg: "No client updates to apply" }));
 			return;
 		}
-		await this.tables?.client.bulkWrite(ops);
+		try {
+			await this.tables?.client.bulkWrite(ops);
+		} finally {
+			clientRecordCache.clear();
+		}
 	}
 
 	/**
@@ -3139,9 +3382,17 @@ export class ProviderDatabase
 		if (!accounts || accounts.length === 0) {
 			return;
 		}
-		await this.tables?.client.deleteMany({
-			account: { $in: accounts },
-		});
+		// Revoked keys are re-sent on every client sync, so the cache is only
+		// dropped when a row actually goes.
+		let removedAny = true;
+		try {
+			const result = await this.tables?.client.deleteMany({
+				account: { $in: accounts },
+			});
+			removedAny = (result?.deletedCount ?? 0) > 0;
+		} finally {
+			if (removedAny) clientRecordCache.clear();
+		}
 	}
 
 	/**
@@ -3156,6 +3407,9 @@ export class ProviderDatabase
 	 * @description Get a client record
 	 */
 	async getClientRecord(account: string): Promise<ClientRecord | undefined> {
+		const cacheKey = `${this.url}|${account}`;
+		const cached = clientRecordCache.get(cacheKey);
+		if (cached) return cached;
 		const filter: Pick<ClientRecord, "account"> = { account };
 		const doc = await this.tables?.client
 			.findOne(filter, {
@@ -3164,7 +3418,9 @@ export class ProviderDatabase
 				tier: 1,
 			})
 			.lean<ClientRecord>();
-		return doc ? doc : undefined;
+		if (!doc) return undefined;
+		clientRecordCache.set(cacheKey, doc);
+		return doc;
 	}
 
 	/**
@@ -3218,11 +3474,13 @@ export class ProviderDatabase
 	 * @param dappAccount - Required for Dapp scope, unused for Global scope
 	 * @returns The matching artifact, or undefined if not found
 	 */
-	async getDecisionMachineArtifact(
-		scope: DecisionMachineScope,
-		dappAccount?: string,
-		kind?: DecisionMachineKind,
-	): Promise<DecisionMachineArtifact | undefined> {
+	async getDecisionMachineArtifact({
+		scope,
+		dappAccount,
+		kind,
+	}: DecisionMachineTarget & { kind?: DecisionMachineKind }): Promise<
+		DecisionMachineArtifact | undefined
+	> {
 		const filter: Record<string, unknown> = {
 			scope,
 			dappAccount: dappAccount ?? null,
@@ -3288,11 +3546,54 @@ export class ProviderDatabase
 		return result?.deletedCount ?? 0;
 	}
 
+	async upsertDecisionMachineModule({
+		name,
+		version,
+		sha256,
+		wasm,
+	}: Omit<DecisionMachineModule, "createdAt" | "updatedAt">): Promise<void> {
+		const now = new Date();
+		await this.tables?.decisionMachineModule.updateOne(
+			{ name },
+			{
+				$set: {
+					name,
+					version,
+					sha256,
+					wasm: Buffer.from(wasm),
+					updatedAt: now,
+				},
+				$setOnInsert: { createdAt: now },
+			},
+			{ upsert: true },
+		);
+	}
+
+	async getAllDecisionMachineModules(): Promise<DecisionMachineModule[]> {
+		const docs = await this.tables?.decisionMachineModule
+			.find({}, { _id: 0, __v: 0 })
+			.lean<DecisionMachineModule[]>();
+		return (docs ?? []).map((doc) => ({
+			...doc,
+			wasm: toBytes(doc.wasm),
+		}));
+	}
+
+	async removeDecisionMachineModule(name: string): Promise<boolean> {
+		const result = await this.tables?.decisionMachineModule.deleteOne({
+			name,
+		});
+		return (result?.deletedCount ?? 0) > 0;
+	}
+
 	async getSpamEmailDomain(
 		domain: string,
 	): Promise<SpamEmailDomainRecord | null> {
 		if (!this.tables?.spamEmailDomain) {
-			throw new ProsopoDBError("DATABASE.DATABASE_IMPORT_FAILED", {
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-50",
+				message: "Failed to import database engine",
 				context: { failedFuncName: this.getSpamEmailDomain.name },
 			});
 		}
@@ -3301,36 +3602,61 @@ export class ProviderDatabase
 			0,
 			MAX_DOMAIN_SUFFIX_CANDIDATES,
 		);
-		const query =
-			suffixCandidates.length > 0
-				? { domain: { $in: suffixCandidates } }
-				: { domain };
+		const query = {
+			domain: suffixCandidates.length > 0 ? { $in: suffixCandidates } : domain,
+			allow: { $ne: true },
+		};
 
 		return await this.tables.spamEmailDomain
 			.findOne<SpamEmailDomainRecord>(query)
 			.exec();
 	}
 
-	async bulkUpdateSpamEmailDomains(
-		domains: Array<{ filter: { domain: string }; update: { domain: string } }>,
-		upsert: boolean,
+	getAllSpamEmailDomains(): AsyncIterable<StoredSpamEmailDomain> {
+		return readSpamEmailDomains(
+			this.spamEmailDomainTable(this.getAllSpamEmailDomains.name),
+		);
+	}
+
+	async writeSpamEmailDomainChanges(
+		changes: SpamEmailDomainChanges,
 	): Promise<void> {
+		await writeSpamEmailDomainChanges(
+			this.spamEmailDomainTable(this.writeSpamEmailDomainChanges.name),
+			changes,
+		);
+	}
+
+	async setHandAddedSpamEmailDomain(
+		domain: string,
+		kind: HandAddedSpamEmailDomainKind,
+	): Promise<void> {
+		const table = this.spamEmailDomainTable(
+			this.setHandAddedSpamEmailDomain.name,
+		);
+		await table.updateOne(
+			{ domain },
+			{
+				$set: kind === "allow" ? { allow: true } : { manual: true },
+				$unset:
+					kind === "allow"
+						? { manual: "", sources: "", missingSince: "" }
+						: { allow: "", missingSince: "" },
+				$setOnInsert: { firstSeenAt: new Date() },
+			},
+			{ upsert: true },
+		);
+	}
+
+	private spamEmailDomainTable(failedFuncName: string) {
 		if (!this.tables?.spamEmailDomain) {
-			throw new ProsopoDBError("DATABASE.DATABASE_IMPORT_FAILED", {
-				context: { failedFuncName: this.bulkUpdateSpamEmailDomains.name },
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-51",
+				message: "Failed to import database engine",
+				context: { failedFuncName },
 			});
 		}
-
-		const bulkOps = domains.map((op) => ({
-			updateOne: {
-				filter: op.filter,
-				update: { $set: op.update },
-				upsert,
-			},
-		}));
-
-		if (bulkOps.length > 0) {
-			await this.tables.spamEmailDomain.bulkWrite(bulkOps);
-		}
+		return this.tables.spamEmailDomain;
 	}
 }

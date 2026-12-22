@@ -13,12 +13,14 @@
 // limitations under the License.
 
 import { handleErrors } from "@prosopo/api-express-router";
-import { ProsopoApiError } from "@prosopo/common";
+import { ProsopoError } from "@prosopo/common";
 import type { ProviderEnvironment } from "@prosopo/env";
 import { type ProviderDetails, PublicApiPaths } from "@prosopo/types";
 import { version } from "@prosopo/util";
 import express, { type Router } from "express";
+import { SUPPORTED_DECISION_MACHINE_RUNTIMES } from "../tasks/decisionMachine/decisionMachineRunner.js";
 import { assetDocumentRouter } from "./assetDocument.js";
+import { createExternalStoreCompletedAtReader } from "./externalStoreStatus.js";
 import { getHealthzGeoRouter } from "./healthzGeo.js";
 import {
 	metricsEnabled,
@@ -38,6 +40,9 @@ export function publicRouter(env: ProviderEnvironment): Router {
 	// with the API and has converged before real traffic arrives. It is a
 	// no-op, and starts nothing, when steering is off.
 	const geo = getHealthzGeoRouter(env);
+	const readExternalStoreCompletedAt = createExternalStoreCompletedAtReader(
+		() => env.getDb(),
+	);
 
 	// The `host` field is the per-pronode identity (e.g. `pronode4.prosopo.io`).
 	// Clients hit `pronode.prosopo.io/healthz` to discover which pronode the
@@ -115,6 +120,10 @@ export function publicRouter(env: ProviderEnvironment): Router {
 						),
 					},
 				],
+				decisionMachineRuntimes: [...SUPPORTED_DECISION_MACHINE_RUNTIMES],
+				...(env.config.mongoCaptchaUri && {
+					externalStoreCompletedAt: await readExternalStoreCompletedAt(),
+				}),
 			};
 
 			return res.json(response);
@@ -125,8 +134,10 @@ export function publicRouter(env: ProviderEnvironment): Router {
 				msg: "Error getting provider details",
 			}));
 			return next(
-				new ProsopoApiError("API.BAD_REQUEST", {
-					context: { code: 500 },
+				new ProsopoError({
+					code: "UNEXPECTED",
+					errorSite: "PROV-34",
+					message: "BadRequest",
 				}),
 			);
 		}

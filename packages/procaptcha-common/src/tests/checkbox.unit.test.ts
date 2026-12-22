@@ -12,9 +12,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { darkTheme, lightTheme, withAlpha } from "@prosopo/widget-skeleton";
+import { InputMethod } from "@prosopo/types";
+import {
+	createTheme,
+	darkTheme,
+	lightTheme,
+	withAlpha,
+} from "@prosopo/widget-skeleton";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { type CheckboxProps, mountCheckbox } from "../components/checkbox.js";
+import {
+	type CheckboxProps,
+	mountCheckbox,
+	splitErrorCode,
+	widgetLinkContext,
+} from "../components/checkbox.js";
 import type { Component } from "../dom/component.js";
 import {
 	type Mounted,
@@ -167,6 +178,23 @@ describe("what the checkbox renders", () => {
 		expect(dark).not.toBeNull();
 		expect(dark?.textContent).toContain(darkTheme.palette.onSurface);
 	});
+
+	test("swaps the stylesheet for a new palette in the same mode", () => {
+		// In the checkbox frame the theme arrives through postMessage, so a
+		// site's colours change the sheet without the mode changing.
+		render();
+		render({
+			theme: createTheme("light", {
+				palette: { primary: "#0a7d3b" },
+				font: "Inter",
+			}),
+		});
+
+		const sheets = mounted.container.querySelectorAll(STYLE_SELECTOR("light"));
+		expect(sheets).toHaveLength(1);
+		expect(sheets[0]?.textContent).toContain("#0a7d3b");
+		expect(sheets[0]?.textContent).toContain("Inter");
+	});
 });
 
 describe("what a scripted solver can hold on to", () => {
@@ -259,24 +287,94 @@ describe("what a scripted solver can hold on to", () => {
 	});
 });
 
+describe("splitErrorCode", () => {
+	test("separates the errorId localiseError appends", () => {
+		expect(
+			splitErrorCode(
+				"Site key not registered (SITE_KEY_NOT_REGISTERED:PROV-30)",
+			),
+		).toEqual({
+			message: "Site key not registered",
+			code: "SITE_KEY_NOT_REGISTERED:PROV-30",
+		});
+	});
+
+	test("leaves a message with no code, or ordinary brackets, whole", () => {
+		expect(splitErrorCode("Cannot load CAPTCHA")).toEqual({
+			message: "Cannot load CAPTCHA",
+		});
+		expect(splitErrorCode("Try again (later)")).toEqual({
+			message: "Try again (later)",
+		});
+	});
+});
+
 describe("the error state", () => {
-	test("replaces the label with a link to the FAQ", () => {
+	const CODED_ERROR =
+		"Site key not registered (SITE_KEY_NOT_REGISTERED:PROV-30)";
+
+	test("replaces the label with the message, and links the code to the FAQ", () => {
+		render({ error: CODED_ERROR });
+		const [message, code] = Array.from(label().children) as HTMLElement[];
+		expect(message?.tagName).toBe("SPAN");
+		expect(message?.textContent).toBe("Site key not registered");
+		expect(code?.tagName).toBe("A");
+		expect(code?.textContent).toBe("SITE_KEY_NOT_REGISTERED:PROV-30");
+		expect(code?.getAttribute("href")).toContain("faq");
+	});
+
+	test("tells the FAQ which site, site key and language the visitor came from", () => {
+		render({
+			error: CODED_ERROR,
+			link: { host: "pimeyes.com", siteKey: "5Fsite", language: "de" },
+		});
+		const href: string = label().querySelector("a")?.getAttribute("href") ?? "";
+		const params: URLSearchParams = new URL(href).searchParams;
+		expect(params.get("ref")).toBe("pimeyes.com");
+		expect(params.get("utm_campaign")).toBe("5Fsite");
+		expect(params.get("utm_medium")).toBe("error");
+		expect(params.get("hl")).toBe("de");
+	});
+
+	test("says the error text was clicked, even with no site named", () => {
 		render({ error: "Cannot load CAPTCHA" });
-		const link = label().querySelector("a");
-		expect(link?.textContent).toBe("Cannot load CAPTCHA");
-		expect(link?.getAttribute("href")).toContain("faq");
+		const href: string = label().querySelector("a")?.getAttribute("href") ?? "";
+		expect(new URL(href).searchParams.get("utm_medium")).toBe("error");
+	});
+
+	test("cannot be handed a script link through the site name", () => {
+		render({
+			error: "Cannot load CAPTCHA",
+			link: { host: "javascript:alert(1)" },
+		});
+		const href: string = label().querySelector("a")?.getAttribute("href") ?? "";
+		expect(new URL(href).protocol).toBe("https:");
+	});
+
+	test("lets the code wrap anywhere so it stays inside the widget", () => {
+		render({ error: CODED_ERROR });
+		expect(label().querySelector("a")?.style.overflowWrap).toBe("anywhere");
+	});
+
+	test("links the message itself to the FAQ when there is no code", () => {
+		render({ error: "Cannot load CAPTCHA" });
+		const links = label().querySelectorAll("a");
+		expect(links).toHaveLength(1);
+		expect(links[0]?.textContent).toBe("Cannot load CAPTCHA");
+		expect(links[0]?.getAttribute("href")).toContain("faq");
 	});
 
 	test("paints the message in the theme's error colour", () => {
-		render({ error: "Cannot load CAPTCHA" });
-		expect(label().querySelector("a")?.style.color).toBe(
+		render({ error: CODED_ERROR });
+		expect(label().querySelector("span")?.style.color).toBe(
 			asRgb(lightTheme.palette.error.main),
 		);
 	});
 
-	test("makes the message selectable so a support code can be copied", () => {
-		render({ error: "Cannot load CAPTCHA" });
+	test("makes the message and code selectable so a support code can be copied", () => {
+		render({ error: CODED_ERROR });
 		expect(label().style.userSelect).toBe("text");
+		expect(label().querySelector("span")?.style.userSelect).toBe("text");
 		expect(label().querySelector("a")?.style.userSelect).toBe("text");
 	});
 
@@ -444,6 +542,45 @@ describe("theming", () => {
 });
 
 describe("activating it", () => {
+	const row = (): HTMLElement => {
+		const element = box().parentElement;
+		if (!element) throw new Error("expected the box to sit in a row");
+		return element;
+	};
+
+	test("a tap on the row around the box reports the change with its coordinates", () => {
+		render();
+		fire(row(), "click", { clientX: 12, clientY: 40 });
+		expect(onChange).toHaveBeenCalledTimes(1);
+		expect(onChange.mock.calls[0]?.[0]).toMatchObject({ x: 12, y: 40 });
+	});
+
+	test("the row is at least 44px tall, so the tap area is too", () => {
+		render();
+		expect(Number.parseFloat(row().style.minHeight)).toBeGreaterThanOrEqual(44);
+	});
+
+	test("a synthetic click on the row is ignored", () => {
+		render();
+		fire(row(), "click", { trusted: false });
+		expect(onChange).not.toHaveBeenCalled();
+	});
+
+	test("a tap on the row does nothing while the box is disabled by an error", () => {
+		render({ error: "Something went wrong" });
+		fire(row(), "click");
+		expect(onChange).not.toHaveBeenCalled();
+	});
+
+	test("a tap on the row does nothing while loading", () => {
+		render({ loading: true });
+		const spinner = mounted.container.querySelector(SPINNER_SELECTOR);
+		const loadingRow = spinner?.parentElement;
+		if (!loadingRow) throw new Error("expected the spinner to sit in a row");
+		fire(loadingRow, "click");
+		expect(onChange).not.toHaveBeenCalled();
+	});
+
 	test("a real click reports the change", async () => {
 		render();
 		fire(box(), "click");
@@ -490,13 +627,23 @@ describe("activating it", () => {
 		expect(onChange).not.toHaveBeenCalled();
 	});
 
-	test("hands the raw event through, so coordinates survive", () => {
-		// The solution salt records where on the page the user clicked.
+	test("reports where the click landed, so coordinates survive", () => {
+		// The solution salt records where on the page the user clicked. The
+		// harness's click has a press count of 0, as a click the browser forwards
+		// from the label can, and its position must still come through.
 		render();
 		fire(box(), "click", { clientX: 42, clientY: 7 });
-		const event = onChange.mock.calls[0]?.[0] as MouseEvent;
-		expect(event.clientX).toBe(42);
-		expect(event.clientY).toBe(7);
+		expect(onChange.mock.calls[0]?.[0]).toMatchObject({ x: 42, y: 7 });
+	});
+
+	test("reports Enter as a keyboard activation with no position", () => {
+		render();
+		fire(box(), "keydown", { key: "Enter" });
+		expect(onChange.mock.calls[0]?.[0]).toEqual({
+			x: 0,
+			y: 0,
+			inputMethod: InputMethod.keyboard,
+		});
 	});
 
 	test("prevents the browser toggling the box itself", () => {
@@ -632,5 +779,23 @@ describe("handing focus across the loading swap", () => {
 
 		expect(document.activeElement).toBe(elsewhere);
 		elsewhere.remove();
+	});
+});
+
+describe("widgetLinkContext", () => {
+	test("names the page the widget is on, not the frame it may be drawn in", () => {
+		expect(widgetLinkContext("5Fsite", "fr")).toEqual({
+			host: window.location.hostname,
+			siteKey: "5Fsite",
+			language: "fr",
+		});
+	});
+
+	test("falls back to the browser's language and leaves out an empty site key", () => {
+		expect(widgetLinkContext("", undefined)).toEqual({
+			host: window.location.hostname,
+			siteKey: undefined,
+			language: navigator.language,
+		});
 	});
 });

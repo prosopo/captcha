@@ -23,7 +23,10 @@ import {
 } from "@prosopo/types";
 import { setClientSessionId } from "../clientSession.js";
 import { createConfig } from "../configCreator.js";
+import { setIntegration } from "../integration.js";
 import { resolveLanguage, setLanguage } from "../language.js";
+import { setNonce } from "../nonce.js";
+import { siteRegion } from "../region.js";
 import { setStartMode } from "../startMode.js";
 import { setValidChallengeLength } from "../timeout.js";
 import {
@@ -56,6 +59,9 @@ class CaptchaRenderer {
 		const config = createConfig({
 			siteKey: renderOptions.siteKey,
 			theme: renderOptions.theme,
+			palette: renderOptions.palette,
+			shape: renderOptions.shape,
+			font: renderOptions.font,
 			// Validated here, not only in readAndValidateSettings: an unsupported
 			// code (e.g. "he") otherwise fails the config schema and leaves the
 			// skeleton spinning.
@@ -69,6 +75,7 @@ class CaptchaRenderer {
 			userAccountAddress: renderOptions.userAccountAddress,
 			ipv4: renderOptions.ipv4,
 			ipv6: renderOptions.ipv6,
+			region: siteRegion(renderOptions, sourceElement || container),
 		});
 		this.readAndValidateSettings(
 			sourceElement || container,
@@ -98,7 +105,9 @@ class CaptchaRenderer {
 		setValidChallengeLength(renderOptions, element, config);
 		setLanguage(renderOptions, element, config);
 		setClientSessionId(renderOptions, element, config);
+		setIntegration(renderOptions, element, config);
 		setStartMode(renderOptions, element, config);
+		setNonce(renderOptions, element, config);
 	}
 }
 

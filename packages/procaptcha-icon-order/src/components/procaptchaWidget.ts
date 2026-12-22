@@ -12,12 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { toProsopoError, toPublicError } from "@prosopo/common";
 import {
 	createTranslator,
 	loadI18next,
-	localiseErrorMessage,
+	localiseError,
+	toCallbackError,
 } from "@prosopo/locale";
 import {
+	type Activation,
 	type CheckboxProps,
 	type ClickCoords,
 	type Component,
@@ -30,9 +33,8 @@ import {
 	createElement,
 	createProcaptchaState,
 	createRenderScheduler,
-	mountCheckbox,
 	mountHoneypot,
-	trustedClickCoords,
+	mountWidgetCheckbox,
 } from "@prosopo/procaptcha-common";
 import {
 	type GetIconOrderCaptchaResponse,
@@ -42,8 +44,8 @@ import {
 	type ProcaptchaProps,
 	type ProcaptchaState,
 } from "@prosopo/types";
-import { darkTheme, lightTheme } from "@prosopo/widget-skeleton";
-import { Manager } from "../services/Manager.js";
+import { createTheme } from "@prosopo/widget-skeleton";
+import { type IconOrderSubmitOutcome, Manager } from "../services/Manager.js";
 import {
 	type IconOrderCanvasProps,
 	mountIconOrderCanvas,
@@ -66,7 +68,7 @@ export const mountProcaptchaIconOrderWidget = (
 	const callbacks = props.callbacks || {};
 	const translator = createTranslator(i18n);
 	const isInvisible = ModeEnum.invisible === config.mode;
-	const theme = "light" === config.theme ? lightTheme : darkTheme;
+	const theme = createTheme(config.theme, config);
 
 	const store: ProcaptchaStateHandle = createProcaptchaState();
 	let loading = false;
@@ -92,6 +94,7 @@ export const mountProcaptchaIconOrderWidget = (
 		callbacks,
 		frictionlessState,
 		() => honeypot?.getValue(),
+		props.onEscalate,
 	);
 
 	const root = createElement("div");
@@ -103,7 +106,10 @@ export const mountProcaptchaIconOrderWidget = (
 
 	const reportError = (error: unknown) => {
 		callbacks.onError?.(
-			error instanceof Error ? error : new Error(String(error)),
+			toCallbackError(
+				translator.i18n,
+				toPublicError(toProsopoError(error, "ICON-7"), "FRONTEND_ERROR"),
+			),
 		);
 	};
 
@@ -129,14 +135,17 @@ export const mountProcaptchaIconOrderWidget = (
 		iconOrderPhase = "submitting";
 		scheduler.schedule();
 
-		let verified = false;
+		let outcome: IconOrderSubmitOutcome = "failed";
 		try {
-			verified = await manager.submitSolution(clicks, iconOrderEvents);
+			outcome = await manager.submitSolution(clicks, iconOrderEvents);
 		} catch (error) {
 			reportError(error);
 		}
 
-		if (verified) {
+		// The wrapper is mounting the follow-up challenge in our place.
+		if (outcome === "escalated") return;
+
+		if (outcome === "verified") {
 			returnToCheckbox();
 			loading = false;
 			scheduler.schedule();
@@ -182,6 +191,7 @@ export const mountProcaptchaIconOrderWidget = (
 	const canvasProps = (
 		challenge: GetIconOrderCaptchaResponse,
 	): IconOrderCanvasProps => ({
+		nonce: config.nonce,
 		background: challenge.background,
 		legend: challenge.legend,
 		legendIconSize: challenge.legendIconSize,
@@ -211,7 +221,7 @@ export const mountProcaptchaIconOrderWidget = (
 		}
 		loading = false;
 		returnToCheckbox();
-		if ("CAPTCHA.NO_SESSION_FOUND" !== store.state.error.key) {
+		if (store.state.error.code !== "NO_SESSION_FOUND") {
 			return;
 		}
 		// An internal recovery signal, not something the user should read: hold
@@ -282,23 +292,23 @@ export const mountProcaptchaIconOrderWidget = (
 	};
 
 	const checkboxProps = (): CheckboxProps => ({
+		nonce: config.nonce,
 		checked: store.state.isHuman,
 		theme,
 		labelText: translator.isReady() ? translator.t("WIDGET.I_AM_HUMAN") : "",
 		error: store.state.error
-			? localiseErrorMessage(translator.i18n, store.state.error)
+			? localiseError(translator.i18n, store.state.error)
 			: undefined,
 		loadingText: translator.t("WIDGET.CHECKING", {
 			defaultValue: "Checking that you are human",
 		}),
 		loading: loading || "submitting" === iconOrderPhase,
-		onChange: (event: MouseEvent | KeyboardEvent | TouchEvent) =>
-			beginChallenge(trustedClickCoords(event)),
+		onChange: (activation: Activation) => beginChallenge(activation),
 	});
 
 	// Invisible mode has no checkbox: the host page's execute() drives it.
 	if (!isInvisible) {
-		checkbox = mountCheckbox(root, checkboxProps());
+		checkbox = mountWidgetCheckbox(root, checkboxProps());
 	}
 
 	teardown.add(scheduler.cancel);
@@ -307,7 +317,12 @@ export const mountProcaptchaIconOrderWidget = (
 
 	// A bare execute() reaches every invisible widget via document; a targeted
 	// one is dispatched on this widget's container and works in either mode.
+	// Host pages that poll execute() until open-callback fires would otherwise
+	// swap the challenge out from under a user who is still answering it.
 	const handleExecute = () => {
+		if ("checkbox" !== iconOrderPhase) {
+			return;
+		}
 		void beginChallenge();
 	};
 

@@ -11,12 +11,13 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+export { default as commandDetectorPoolSet } from "./detectorPoolSet.js";
 export { default as commandProviderSetDataset } from "./providerSetDataset.js";
 export { default as commandStoreCaptchasExternally } from "./storeCaptchasExternally.js";
 export { default as commandUpdateSpamEmailDomains } from "./updateSpamEmailDomains.js";
+export { default as commandSpamEmailDomainSet } from "./spamEmailDomainSet.js";
 export { default as commandVersion } from "./version.js";
 export { default as commandSiteKeyRegister } from "./siteKeyRegister.js";
 export { default as commandSiteKeyRegisterApi } from "./siteKeyRegisterApi.js";
 export { default as commandEnsureExternalIndexes } from "./ensureExternalIndexes.js";
 export { default as commandEnsureIndexes } from "./ensureIndexes.js";
-export { default as commandMigrateAbuserScoreThreshold } from "./migrateAbuserScoreThreshold.js";

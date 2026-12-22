@@ -17,6 +17,7 @@ import { isDevMode, randomToken } from "@prosopo/widget-skeleton";
 import type { Component } from "../dom/component.js";
 import { Teardown } from "../dom/component.js";
 import { type StyleMap, applyStyles, createElement } from "../dom/element.js";
+import { lastInputWasPointer } from "../events/inputModality.js";
 
 /**
  * The layer every challenge is presented on. Appended to `document.body` so a
@@ -99,20 +100,29 @@ export interface FloatPosition {
  * Document coordinates rather than viewport ones, because the panel is
  * `position: absolute`: the page carries it while scrolling instead of the
  * panel being recomputed against a moving viewport, which is what made it
- * drift. Always above, never flipped, so the challenge does not jump to the
- * other side of the widget as the page moves.
+ * drift. Nothing repositions on scroll, so it never hops sides as the page
+ * moves.
+ *
+ * Below, or failing that the top of the visible area, is only used when
+ * above would start off-screen: inside a fixed dialog or a scroll-locked
+ * page the user cannot scroll up to reach the panel's header.
  */
 export const computeFloatPosition = (
 	anchorRect: DOMRect,
 	panelHeight: number,
 	scrollX: number,
 	scrollY: number,
-): FloatPosition => ({
-	// Clamped at the top of the document so a widget near the top of the page
-	// cannot push the panel out of reach.
-	top: Math.max(0, anchorRect.top + scrollY - panelHeight - FLOAT_GAP_PX),
-	left: anchorRect.left + scrollX,
-});
+	viewportHeight: number,
+): FloatPosition => {
+	const above = anchorRect.top - panelHeight - FLOAT_GAP_PX;
+	const below = anchorRect.bottom + FLOAT_GAP_PX;
+	const viewportTop =
+		above >= 0 ? above : below + panelHeight <= viewportHeight ? below : 0;
+	return {
+		top: Math.max(0, viewportTop + scrollY),
+		left: anchorRect.left + scrollX,
+	};
+};
 
 /**
  * Each branch below clears the other's declarations before writing its own, so
@@ -230,6 +240,7 @@ export const mountChallengeSurface = (
 	let openTeardown: Teardown | null = null;
 	let opener: HTMLElement | null = null;
 	let dialogOpen = false;
+	let openedByPointer = false;
 
 	// Drawn per mount: a name scraped from one page load names nothing on the
 	// next. The placement pair is drawn up front so switching placement at
@@ -243,6 +254,9 @@ export const mountChallengeSurface = (
 
 	const content = createElement("div", {
 		className: names.content,
+		// The panel only takes focus as a stand-in for the dialog as a whole,
+		// so it draws no ring of its own.
+		style: { outline: "none" },
 		attributes: { "data-cy": isDevMode() ? "challenge-content" : undefined },
 	});
 
@@ -264,6 +278,7 @@ export const mountChallengeSurface = (
 			content.getBoundingClientRect().height,
 			window.scrollX,
 			window.scrollY,
+			window.innerHeight,
 		);
 		if (
 			floatPosition &&
@@ -291,9 +306,15 @@ export const mountChallengeSurface = (
 			document.activeElement instanceof HTMLElement
 				? document.activeElement
 				: null;
-		// The panel itself is the fallback so the dialog's name is still
-		// announced when it holds nothing focusable.
-		(focusableWithin(content)[0] ?? content).focus();
+		// After a pointer activation the panel takes focus rather than its
+		// first control, so nothing in it draws a keyboard focus ring the user
+		// did not ask for. The panel is also the fallback, so the dialog's name
+		// is still announced when it holds nothing focusable.
+		openedByPointer = lastInputWasPointer();
+		(openedByPointer
+			? content
+			: (focusableWithin(content)[0] ?? content)
+		).focus();
 	};
 
 	/**
@@ -304,7 +325,7 @@ export const mountChallengeSurface = (
 	 * panel, so a user who has since moved is left alone.
 	 */
 	const upgradeDialogFocus = () => {
-		if (!dialogOpen || document.activeElement !== content) {
+		if (!dialogOpen || openedByPointer || document.activeElement !== content) {
 			return;
 		}
 		focusableWithin(content)[0]?.focus();

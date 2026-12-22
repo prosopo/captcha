@@ -27,13 +27,35 @@ const isIPAddress = (hostname: string): boolean => {
 	}
 };
 
-/** Prepends `https://` to a URL that has no http(s) protocol. Empty input is returned unchanged. */
+const HTTP_SCHEME = /^https?:\/\//i;
+
+/** Trims the URL and prepends `https://` when it has no http(s) scheme, in any case. Empty input stays empty. */
 export const prependProtocolToUrl = (url: string): string => {
-	if (url && url.length > 0 && !url.startsWith("http")) {
-		return `https://${url}`;
+	const trimmed = url.trim();
+	if (!trimmed || HTTP_SCHEME.test(trimmed)) {
+		return trimmed;
 	}
-	return url;
+	return `https://${trimmed}`;
 };
+
+/**
+ * Removes every trailing `/`, so `${base}/path` cannot produce `//`. A bare
+ * scheme such as `https://` is left whole, as those slashes are not a path.
+ */
+export const stripTrailingSlashes = (url: string): string => {
+	if (url.endsWith("://")) return url;
+	// A loop rather than /\/+$/, which backtracks quadratically on runs of `/`.
+	let end = url.length;
+	while (end > 0 && url[end - 1] === "/") end--;
+	return url.slice(0, end);
+};
+
+/**
+ * Appends `path` to `base` using the URL constructor. Slashes where they meet are
+ * collapsed, and a path on `base` is kept, which `new URL("/x", base)` would drop.
+ */
+export const joinUrl = (base: string, path: string): string =>
+	new URL(path.replace(/^\/+/, ""), `${stripTrailingSlashes(base)}/`).href;
 
 export const getURLProtocol = (url: URL) => {
 	if (!isIPAddress(url.hostname)) {
@@ -49,9 +71,12 @@ export const parseUrl = (domain: string) => {
 		throw new Error("Invalid domain");
 	}
 
-	return new URL(
-		`https://${domain.replace(/^https?:\/\//, "").replace(/^www\./, "")}`,
-	);
+	const bare = domain
+		.trim()
+		.toLowerCase()
+		.replace(HTTP_SCHEME, "")
+		.replace(/^www\./, "");
+	return new URL(`https://${bare}`);
 };
 
 export const validateDomain = (domain: string): boolean => {
@@ -248,6 +273,17 @@ export const sanitisePageUrl = (
 	return url.toString();
 };
 
+export const hostnameOfUrl = (
+	url: string | undefined | null,
+): string | undefined => {
+	if (!url) return undefined;
+	try {
+		return new URL(url).hostname.toLowerCase() || undefined;
+	} catch {
+		return undefined;
+	}
+};
+
 /**
  * @description Decides whether a frictionless session came through a Protect
  * deployment — i.e. the widget was served from `protect.<tenant>` and embedded
@@ -298,4 +334,56 @@ export const isProtectDeployment = (
 	if (!tail || !tail.includes(".")) return false;
 
 	return currentHost === tail || currentHost.endsWith(`.${tail}`);
+};
+
+const decodeParamName = (raw: string): string => {
+	const spaced = raw.replace(/\+/g, " ");
+	try {
+		return decodeURIComponent(spaced).toLowerCase();
+	} catch {
+		return spaced.toLowerCase();
+	}
+};
+
+const emptyParamValues = (query: string, names: ReadonlySet<string>): string =>
+	query
+		.split("&")
+		.map((pair) => {
+			const eq = pair.indexOf("=");
+			if (eq === -1) return pair;
+			const name = pair.slice(0, eq);
+			return names.has(decodeParamName(name)) ? `${name}=` : pair;
+		})
+		.join("&");
+
+const emptyQueryValues = (
+	part: string,
+	names: ReadonlySet<string>,
+	whenNoQuery: "keep" | "asQuery",
+): string => {
+	const q = part.indexOf("?");
+	if (q === -1) {
+		return whenNoQuery === "asQuery" ? emptyParamValues(part, names) : part;
+	}
+	return `${part.slice(0, q + 1)}${emptyParamValues(part.slice(q + 1), names)}`;
+};
+
+/**
+ * @description Empties the values of the named query parameters in a URL,
+ * keeping each name (`accountId=`). Names match case-insensitively and after
+ * percent-decoding. The fragment is treated the same way, whether it holds a
+ * query (`#/route?a=1`) or is itself one (`#a=1`). Everything else in the URL
+ * is left byte-for-byte as it was.
+ */
+export const stripUrlParamValues = (
+	url: string,
+	paramNames: readonly string[] | undefined,
+): string => {
+	if (!paramNames?.length) return url;
+	const names = new Set(paramNames.map((name) => name.toLowerCase()));
+	const hash = url.indexOf("#");
+	const beforeHash = hash === -1 ? url : url.slice(0, hash);
+	const stripped = emptyQueryValues(beforeHash, names, "keep");
+	if (hash === -1) return stripped;
+	return `${stripped}#${emptyQueryValues(url.slice(hash + 1), names, "asQuery")}`;
 };

@@ -1,5 +1,907 @@
 # @prosopo/scripts
 
+## 3.1.259
+### Patch Changes
+
+- Updated dependencies [b97a415]
+- Updated dependencies [016e6ba]
+  - @prosopo/cli@3.12.9
+  - @prosopo/provider@5.40.1
+
+## 3.1.258
+### Patch Changes
+
+- Updated dependencies [b4f189f]
+- Updated dependencies [7737f83]
+  - @prosopo/cli@3.12.8
+  - @prosopo/types@5.40.0
+  - @prosopo/provider@5.40.0
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.46
+  - @prosopo/env@3.7.16
+  - @prosopo/keyring@2.10.46
+  - @prosopo/types-env@2.12.25
+
+## 3.1.257
+### Patch Changes
+
+- Updated dependencies [a7b2c42]
+- Updated dependencies [f5d1c3d]
+- Updated dependencies [9aca715]
+- Updated dependencies [9aca715]
+  - @prosopo/provider@5.39.0
+  - @prosopo/types@5.39.0
+  - @prosopo/env@3.7.15
+  - @prosopo/cli@3.12.7
+  - @prosopo/types-env@2.12.24
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.45
+  - @prosopo/keyring@2.10.45
+
+## 3.1.256
+### Patch Changes
+
+- Updated dependencies [cd7675f]
+- Updated dependencies [dab9014]
+- Updated dependencies [0d590bc]
+- Updated dependencies [555198b]
+- Updated dependencies [7c8754d]
+  - @prosopo/provider@5.38.0
+  - @prosopo/types@5.38.0
+  - @prosopo/cli@3.12.6
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.44
+  - @prosopo/env@3.7.14
+  - @prosopo/keyring@2.10.44
+  - @prosopo/types-env@2.12.23
+
+## 3.1.255
+### Patch Changes
+
+- Updated dependencies [61047b8]
+  - @prosopo/cli@3.12.5
+  - @prosopo/provider@5.37.4
+
+## 3.1.254
+### Patch Changes
+
+- Updated dependencies [42f074e]
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [57a13bf]
+- Updated dependencies [4e10911]
+- Updated dependencies [d313dc4]
+  - @prosopo/provider@5.37.3
+  - @prosopo/types@5.37.0
+  - @prosopo/util@3.8.2
+  - @prosopo/cli@3.12.4
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.43
+  - @prosopo/env@3.7.13
+  - @prosopo/keyring@2.10.43
+  - @prosopo/types-env@2.12.22
+  - @prosopo/logger@2.1.16
+  - @prosopo/dotenv@3.0.73
+
+## 3.1.253
+### Patch Changes
+
+- Updated dependencies [ec95232]
+  - @prosopo/provider@5.37.2
+  - @prosopo/cli@3.12.3
+
+## 3.1.252
+### Patch Changes
+
+- Updated dependencies [fbf5921]
+- Updated dependencies [4f0039f]
+- Updated dependencies [4f0039f]
+- Updated dependencies [663539c]
+  - @prosopo/provider@5.37.1
+  - @prosopo/types@5.36.0
+  - @prosopo/util@3.8.1
+  - @prosopo/cli@3.12.2
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.42
+  - @prosopo/env@3.7.12
+  - @prosopo/keyring@2.10.42
+  - @prosopo/types-env@2.12.21
+  - @prosopo/logger@2.1.15
+  - @prosopo/dotenv@3.0.72
+
+## 3.1.251
+### Patch Changes
+
+- Updated dependencies [c4b5647]
+- Updated dependencies [eb6ed17]
+- Updated dependencies [1e3f6c3]
+- Updated dependencies [def6204]
+- Updated dependencies [91be3de]
+- Updated dependencies [acdbc58]
+- Updated dependencies [db707a9]
+  - @prosopo/util-crypto@13.7.0
+  - @prosopo/provider@5.37.0
+  - @prosopo/types@5.35.0
+  - @prosopo/util@3.8.0
+  - @prosopo/datasets@3.2.41
+  - @prosopo/env@3.7.11
+  - @prosopo/keyring@2.10.41
+  - @prosopo/cli@3.12.1
+  - @prosopo/common@3.3.2
+  - @prosopo/types-env@2.12.20
+  - @prosopo/logger@2.1.14
+  - @prosopo/dotenv@3.0.71
+
+## 3.1.250
+### Patch Changes
+
+- Updated dependencies [b1c88ca]
+- Updated dependencies [ab089b4]
+- Updated dependencies [efd8f27]
+- Updated dependencies [1f0cf4f]
+- Updated dependencies [aacd5a8]
+- Updated dependencies [897fcb3]
+- Updated dependencies [45944f7]
+- Updated dependencies [5998160]
+- Updated dependencies [793fe2a]
+- Updated dependencies [bb76442]
+- Updated dependencies [05c784b]
+  - @prosopo/types@5.34.0
+  - @prosopo/provider@5.36.0
+  - @prosopo/cli@3.12.0
+  - @prosopo/util@3.7.2
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.40
+  - @prosopo/env@3.7.10
+  - @prosopo/keyring@2.10.40
+  - @prosopo/types-env@2.12.19
+  - @prosopo/logger@2.1.13
+  - @prosopo/dotenv@3.0.70
+
+## 3.1.249
+### Patch Changes
+
+- Updated dependencies [8ae0d52]
+- Updated dependencies [2259e3a]
+- Updated dependencies [02eed08]
+- Updated dependencies [32fe779]
+- Updated dependencies [2d029db]
+  - @prosopo/types@5.33.0
+  - @prosopo/provider@5.35.0
+  - @prosopo/cli@3.11.17
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.39
+  - @prosopo/env@3.7.9
+  - @prosopo/keyring@2.10.39
+  - @prosopo/types-env@2.12.18
+
+## 3.1.248
+### Patch Changes
+
+- Updated dependencies [7b76735]
+  - @prosopo/provider@5.34.0
+  - @prosopo/cli@3.11.16
+
+## 3.1.247
+### Patch Changes
+
+- Updated dependencies [78b2cf1]
+- Updated dependencies [820cfb4]
+  - @prosopo/provider@5.33.9
+  - @prosopo/types@5.32.7
+  - @prosopo/cli@3.11.15
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.38
+  - @prosopo/env@3.7.8
+  - @prosopo/keyring@2.10.38
+  - @prosopo/types-env@2.12.17
+
+## 3.1.246
+### Patch Changes
+
+- Updated dependencies [869afe9]
+- Updated dependencies [3bf430f]
+  - @prosopo/types@5.32.6
+  - @prosopo/provider@5.33.8
+  - @prosopo/cli@3.11.14
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.37
+  - @prosopo/env@3.7.7
+  - @prosopo/keyring@2.10.37
+  - @prosopo/types-env@2.12.16
+
+## 3.1.245
+### Patch Changes
+
+  - @prosopo/env@3.7.6
+  - @prosopo/provider@5.33.7
+  - @prosopo/cli@3.11.13
+
+## 3.1.244
+### Patch Changes
+
+- Updated dependencies [39f7f5d]
+- Updated dependencies [72a65e0]
+  - @prosopo/types@5.32.5
+  - @prosopo/provider@5.33.6
+  - @prosopo/cli@3.11.12
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.36
+  - @prosopo/env@3.7.5
+  - @prosopo/keyring@2.10.36
+  - @prosopo/types-env@2.12.15
+
+## 3.1.243
+### Patch Changes
+
+- Updated dependencies [70f698c]
+  - @prosopo/provider@5.33.5
+  - @prosopo/cli@3.11.11
+
+## 3.1.242
+### Patch Changes
+
+- Updated dependencies [50cf56e]
+- Updated dependencies [4d2a7fc]
+- Updated dependencies [84cc501]
+- Updated dependencies [73f2e14]
+  - @prosopo/provider@5.33.4
+  - @prosopo/cli@3.11.10
+  - @prosopo/types@5.32.4
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.35
+  - @prosopo/env@3.7.4
+  - @prosopo/keyring@2.10.35
+  - @prosopo/types-env@2.12.14
+
+## 3.1.241
+### Patch Changes
+
+- Updated dependencies [b4e427e]
+  - @prosopo/cli@3.11.9
+
+## 3.1.240
+### Patch Changes
+
+- Updated dependencies [3162109]
+- Updated dependencies [2fa0548]
+- Updated dependencies [1a51d8b]
+  - @prosopo/cli@3.11.8
+  - @prosopo/types@5.32.3
+  - @prosopo/provider@5.33.3
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.34
+  - @prosopo/env@3.7.3
+  - @prosopo/keyring@2.10.34
+  - @prosopo/types-env@2.12.13
+
+## 3.1.239
+### Patch Changes
+
+- Updated dependencies [b0d6c75]
+  - @prosopo/cli@3.11.7
+
+## 3.1.238
+### Patch Changes
+
+- Updated dependencies [fccb9d9]
+  - @prosopo/cli@3.11.6
+
+## 3.1.237
+### Patch Changes
+
+- Updated dependencies [da603f4]
+  - @prosopo/types@5.32.2
+  - @prosopo/provider@5.33.2
+  - @prosopo/cli@3.11.5
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.33
+  - @prosopo/env@3.7.2
+  - @prosopo/keyring@2.10.33
+  - @prosopo/types-env@2.12.12
+
+## 3.1.236
+### Patch Changes
+
+- Updated dependencies [a06ca60]
+  - @prosopo/types@5.32.1
+  - @prosopo/provider@5.33.1
+  - @prosopo/cli@3.11.4
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.32
+  - @prosopo/env@3.7.1
+  - @prosopo/keyring@2.10.32
+  - @prosopo/types-env@2.12.11
+
+## 3.1.235
+### Patch Changes
+
+- Updated dependencies [fe8c938]
+  - @prosopo/cli@3.11.3
+
+## 3.1.234
+### Patch Changes
+
+- Updated dependencies [55da81f]
+  - @prosopo/types@5.32.0
+  - @prosopo/env@3.7.0
+  - @prosopo/provider@5.33.0
+  - @prosopo/cli@3.11.2
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.31
+  - @prosopo/keyring@2.10.31
+  - @prosopo/types-env@2.12.10
+
+## 3.1.233
+### Patch Changes
+
+- Updated dependencies [1f29d99]
+- Updated dependencies [adabe50]
+  - @prosopo/types@5.31.0
+  - @prosopo/provider@5.32.0
+  - @prosopo/cli@3.11.1
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.30
+  - @prosopo/env@3.6.99
+  - @prosopo/keyring@2.10.30
+  - @prosopo/types-env@2.12.9
+
+## 3.1.232
+### Patch Changes
+
+- Updated dependencies [2df0139]
+- Updated dependencies [a7a60f4]
+- Updated dependencies [a7a60f4]
+- Updated dependencies [b877bd4]
+  - @prosopo/provider@5.31.0
+  - @prosopo/types@5.30.0
+  - @prosopo/cli@3.11.0
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.29
+  - @prosopo/env@3.6.98
+  - @prosopo/keyring@2.10.29
+  - @prosopo/types-env@2.12.8
+
+## 3.1.231
+### Patch Changes
+
+- Updated dependencies [0f600c3]
+  - @prosopo/provider@5.30.2
+  - @prosopo/cli@3.10.13
+
+## 3.1.230
+### Patch Changes
+
+- Updated dependencies [93620d4]
+  - @prosopo/provider@5.30.1
+  - @prosopo/types@5.29.1
+  - @prosopo/cli@3.10.12
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.28
+  - @prosopo/env@3.6.97
+  - @prosopo/keyring@2.10.28
+  - @prosopo/types-env@2.12.7
+
+## 3.1.229
+### Patch Changes
+
+- Updated dependencies [31ba8be]
+- Updated dependencies [051d218]
+- Updated dependencies [391182a]
+- Updated dependencies [8473b14]
+- Updated dependencies [ed81f2a]
+- Updated dependencies [9b460b4]
+- Updated dependencies [d30aaea]
+- Updated dependencies [1b71105]
+- Updated dependencies [6c07dfe]
+- Updated dependencies [f9540f2]
+- Updated dependencies [88aa878]
+- Updated dependencies [32075aa]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [821743e]
+- Updated dependencies [5c1d60e]
+- Updated dependencies [66f512b]
+- Updated dependencies [89c3078]
+- Updated dependencies [eb5b4ae]
+- Updated dependencies [70eeb41]
+- Updated dependencies [f868427]
+- Updated dependencies [14e524b]
+- Updated dependencies [206235c]
+- Updated dependencies [5345619]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [d89de6c]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [cfba6f9]
+- Updated dependencies [502ec6e]
+- Updated dependencies [2e606df]
+- Updated dependencies [f7e7ea0]
+- Updated dependencies [c8f0b16]
+- Updated dependencies [06d1e89]
+- Updated dependencies [8c68a26]
+- Updated dependencies [21877ba]
+- Updated dependencies [c677fb6]
+- Updated dependencies [818c669]
+  - @prosopo/provider@5.30.0
+  - @prosopo/util-crypto@13.6.6
+  - @prosopo/cli@3.10.11
+  - @prosopo/types@5.29.0
+  - @prosopo/keyring@2.10.27
+  - @prosopo/logger@2.1.12
+  - @prosopo/util@3.7.1
+  - @prosopo/datasets@3.2.27
+  - @prosopo/env@3.6.96
+  - @prosopo/types-env@2.12.6
+  - @prosopo/common@3.3.2
+  - @prosopo/workspace@3.2.6
+  - @prosopo/dotenv@3.0.69
+
+## 3.1.228
+### Patch Changes
+
+- Updated dependencies [7a4767d]
+- Updated dependencies [624db1a]
+  - @prosopo/provider@5.29.2
+  - @prosopo/types@5.28.2
+  - @prosopo/env@3.6.95
+  - @prosopo/cli@3.10.10
+  - @prosopo/types-env@2.12.5
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.26
+  - @prosopo/keyring@2.10.26
+
+## 3.1.227
+### Patch Changes
+
+- Updated dependencies [b2e3f27]
+- Updated dependencies [4693a20]
+  - @prosopo/types@5.28.1
+  - @prosopo/provider@5.29.1
+  - @prosopo/cli@3.10.9
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.25
+  - @prosopo/env@3.6.94
+  - @prosopo/keyring@2.10.25
+  - @prosopo/types-env@2.12.4
+
+## 3.1.226
+### Patch Changes
+
+- Updated dependencies [af1b2d3]
+- Updated dependencies [2732f63]
+- Updated dependencies [196f2c0]
+- Updated dependencies [6b8a477]
+- Updated dependencies [fc89f02]
+  - @prosopo/cli@3.10.8
+  - @prosopo/provider@5.29.0
+  - @prosopo/util@3.7.0
+  - @prosopo/types@5.28.0
+  - @prosopo/datasets@3.2.24
+  - @prosopo/keyring@2.10.24
+  - @prosopo/logger@2.1.11
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.93
+  - @prosopo/types-env@2.12.3
+  - @prosopo/dotenv@3.0.68
+
+## 3.1.225
+### Patch Changes
+
+- a191c21: Move TODO and FIXME comments into GitHub issues. Comments that still help a reader now state the fact plainly and link the issue; lint suppressions give a real reason. No behaviour changes.
+- Updated dependencies [e1cb7f4]
+- Updated dependencies [213678a]
+- Updated dependencies [7caad4c]
+- Updated dependencies [6b96e77]
+- Updated dependencies [a191c21]
+  - @prosopo/types@5.27.0
+  - @prosopo/provider@5.28.1
+  - @prosopo/util@3.6.1
+  - @prosopo/util-crypto@13.6.5
+  - @prosopo/cli@3.10.7
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.23
+  - @prosopo/env@3.6.92
+  - @prosopo/keyring@2.10.23
+  - @prosopo/types-env@2.12.2
+  - @prosopo/logger@2.1.10
+  - @prosopo/workspace@3.2.6
+  - @prosopo/dotenv@3.0.67
+
+## 3.1.224
+### Patch Changes
+
+- Updated dependencies [65d87f2]
+- Updated dependencies [65d87f2]
+- Updated dependencies [65d87f2]
+- Updated dependencies [d9520ea]
+- Updated dependencies [1ba238e]
+  - @prosopo/provider@5.28.0
+  - @prosopo/cli@3.10.6
+  - @prosopo/types@5.26.0
+  - @prosopo/util@3.6.0
+  - @prosopo/env@3.6.91
+  - @prosopo/types-env@2.12.1
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.22
+  - @prosopo/keyring@2.10.22
+  - @prosopo/logger@2.1.9
+  - @prosopo/dotenv@3.0.66
+
+## 3.1.223
+### Patch Changes
+
+- 223ec85: Self-hosting no longer needs a Rust toolchain. The guide used `pnpm run build:all`, which also compiles the provider's Rust addons and fails without `cargo`, even though the provider runs from the prebuilt image and nothing built on the host uses those addons. The new `pnpm run build:self-hosted` builds only what the env script and the widget need. `build:all` is unchanged.
+  
+  `docker-compose.self-hosted.yml` now sets `platform: linux/amd64` on the provider and Caddy, because those images are only published for amd64; the guide says ARM hosts run them under emulation. Its default Caddy image moves from 2.5.9 to 2.5.12: `docker/provider.Caddyfile` uses `crawler_list`, which 2.5.9 does not have, so Caddy would not start.
+  
+  The `@prosopo/datasets-fs` `cli` script pointed at `dist/esm/cli.js`, which the build never writes. It now runs `dist/tsc/cli.js`, the file `build:tsc` writes, and the guide and the package README build and run the CLI that way.
+  
+  Other corrections in the guide: the detector example runs `bundle` (`detector-botd` has no `build` script), and the expected startup log line is `bundle pool loaded {"count":0}`.
+- Updated dependencies [b80b627]
+- Updated dependencies [007f43c]
+- Updated dependencies [ec54f21]
+  - @prosopo/provider@5.27.0
+  - @prosopo/types@5.25.0
+  - @prosopo/types-env@2.12.0
+  - @prosopo/cli@3.10.5
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.21
+  - @prosopo/env@3.6.90
+  - @prosopo/keyring@2.10.21
+
+## 3.1.222
+### Patch Changes
+
+- cdea91f: Stop malformed input from turning into silent wrong values or unhandled throws. Numbers from env vars, headers, request fields and CLI flags are now parsed strictly: "12abc" is no longer read as 12, and an empty string is no longer read as 0. A bad request timestamp now gets a 400 response instead of a 500 or NaN. JSON reads name the file or source that was bad, and JSON writes no longer throw on bigints. Composite IP addresses and dates that cannot be read are now rejected instead of crashing or slipping through as an Invalid Date.
+- Updated dependencies [91ef450]
+- Updated dependencies [f9a2e30]
+- Updated dependencies [cc3436f]
+- Updated dependencies [04b6f70]
+- Updated dependencies [7c58be4]
+- Updated dependencies [cdea91f]
+- Updated dependencies [f679760]
+- Updated dependencies [cf9a1bb]
+- Updated dependencies [cdea91f]
+- Updated dependencies [ec4ed10]
+  - @prosopo/provider@5.26.2
+  - @prosopo/types@5.24.0
+  - @prosopo/cli@3.10.4
+  - @prosopo/datasets@3.2.20
+  - @prosopo/logger@2.1.8
+  - @prosopo/util-crypto@13.6.4
+  - @prosopo/util@3.5.0
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.89
+  - @prosopo/keyring@2.10.20
+  - @prosopo/types-env@2.11.35
+  - @prosopo/dotenv@3.0.65
+
+## 3.1.221
+### Patch Changes
+
+- Updated dependencies [bea67d6]
+  - @prosopo/provider@5.26.1
+  - @prosopo/types@5.23.1
+  - @prosopo/cli@3.10.3
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.19
+  - @prosopo/env@3.6.88
+  - @prosopo/keyring@2.10.19
+  - @prosopo/types-env@2.11.34
+
+## 3.1.220
+### Patch Changes
+
+- Updated dependencies [20c1b77]
+  - @prosopo/cli@3.10.2
+
+## 3.1.219
+### Patch Changes
+
+- Updated dependencies [ae0fc8d]
+- Updated dependencies [77fdb57]
+  - @prosopo/types@5.23.0
+  - @prosopo/provider@5.26.0
+  - @prosopo/cli@3.10.1
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.18
+  - @prosopo/env@3.6.87
+  - @prosopo/keyring@2.10.18
+  - @prosopo/types-env@2.11.33
+
+## 3.1.218
+### Patch Changes
+
+- Updated dependencies [8bf0957]
+  - @prosopo/types@5.22.0
+  - @prosopo/provider@5.25.0
+  - @prosopo/cli@3.10.0
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.17
+  - @prosopo/env@3.6.86
+  - @prosopo/keyring@2.10.17
+  - @prosopo/types-env@2.11.32
+
+## 3.1.217
+### Patch Changes
+
+- Updated dependencies [3815778]
+- Updated dependencies [b18a733]
+- Updated dependencies [fb7e3ec]
+- Updated dependencies [25a151e]
+  - @prosopo/provider@5.24.0
+  - @prosopo/types@5.21.0
+  - @prosopo/cli@3.9.8
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.16
+  - @prosopo/env@3.6.85
+  - @prosopo/keyring@2.10.16
+  - @prosopo/types-env@2.11.31
+
+## 3.1.216
+### Patch Changes
+
+- f53d027: A self-hosted widget (one built with `PROSOPO_PROVIDER_LIST`) now sends Prosopo a usage beacon on about one render in a thousand: a single `GET https://beacon.prosopo.io/v1/b.gif` carrying the page hostname, site key, bundle version and sample rate, with no referrer, cookies or visitor data. It lets us count self-hosted installs and the versions they run, so we can tell self-hosters about new releases and critical fixes. Hosted widgets never send it.
+  
+  Build the bundle with `PROSOPO_USAGE_BEACON=false` to turn it off. The generated self-hosted `.env` now includes the setting, and `SELF_HOSTING.md` documents exactly what is sent.
+- Updated dependencies [23ef59a]
+- Updated dependencies [b52263f]
+  - @prosopo/types@5.20.2
+  - @prosopo/cli@3.9.7
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.15
+  - @prosopo/env@3.6.84
+  - @prosopo/keyring@2.10.15
+  - @prosopo/provider@5.23.2
+  - @prosopo/types-env@2.11.30
+  - @prosopo/workspace@3.2.6
+  - @prosopo/dotenv@3.0.64
+  - @prosopo/logger@2.1.7
+  - @prosopo/util@3.4.0
+  - @prosopo/util-crypto@13.6.3
+
+## 3.1.215
+### Patch Changes
+
+- Updated dependencies [f019ec4]
+  - @prosopo/types@5.20.1
+  - @prosopo/cli@3.9.6
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.14
+  - @prosopo/env@3.6.83
+  - @prosopo/keyring@2.10.14
+  - @prosopo/provider@5.23.1
+  - @prosopo/types-env@2.11.29
+
+## 3.1.214
+### Patch Changes
+
+- 1966fc1: Bump the npm-minor-and-patch group across 1 directory with 15 updates
+- Updated dependencies [736e988]
+- Updated dependencies [ab3c124]
+- Updated dependencies [1966fc1]
+- Updated dependencies [c69b636]
+- Updated dependencies [78107d9]
+- Updated dependencies [d6cc6fe]
+- Updated dependencies [7cabc96]
+- Updated dependencies [f13677e]
+- Updated dependencies [3473baf]
+- Updated dependencies [77bd891]
+- Updated dependencies [cb7db6c]
+- Updated dependencies [76b6edd]
+  - @prosopo/provider@5.23.0
+  - @prosopo/cli@3.9.5
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.13
+  - @prosopo/dotenv@3.0.64
+  - @prosopo/keyring@2.10.13
+  - @prosopo/logger@2.1.7
+  - @prosopo/types@5.20.0
+  - @prosopo/util@3.4.0
+  - @prosopo/util-crypto@13.6.3
+  - @prosopo/workspace@3.2.6
+  - @prosopo/env@3.6.82
+  - @prosopo/types-env@2.11.28
+
+## 3.1.213
+### Patch Changes
+
+- Updated dependencies [92aa8f5]
+  - @prosopo/cli@3.9.4
+
+## 3.1.212
+### Patch Changes
+
+- 2086040: Each kind of build now writes to its own folder under dist: dist/esm (vite ESM), dist/cjs (vite CommonJS), dist/types (declarations), dist/tsc (plain tsc), dist/bundle and dist/bundle-webpack (bundles) and dist/native (the Rust addons). Turbo caches each folder separately, so building one variant no longer overwrites or invalidates another. Package exports point at the new folders; anything importing a file from dist by path has to add the variant folder.
+  
+  The Rust addons are no longer committed. They are built into dist/native, in debug for development and tests and fully optimised when NODE_ENV=production, so building them now needs a Rust toolchain.
+  
+  Code that found the repo root or its certificates by climbing a fixed number of folders up from its own file now starts from its package's folder instead (new `packageDir` in @prosopo/util/node). The fixed count stopped working once the build output moved one folder deeper.
+- Updated dependencies [870fab7]
+- Updated dependencies [2086040]
+- Updated dependencies [915f30b]
+  - @prosopo/provider@5.22.0
+  - @prosopo/cli@3.9.3
+  - @prosopo/common@3.3.1
+  - @prosopo/datasets@3.2.12
+  - @prosopo/dotenv@3.0.63
+  - @prosopo/env@3.6.81
+  - @prosopo/keyring@2.10.12
+  - @prosopo/logger@2.1.6
+  - @prosopo/types-env@2.11.27
+  - @prosopo/types@5.19.0
+  - @prosopo/util-crypto@13.6.2
+  - @prosopo/util@3.3.17
+  - @prosopo/workspace@3.2.5
+
+## 3.1.211
+### Patch Changes
+
+- Updated dependencies [5c9792b]
+- Updated dependencies [4201cf0]
+  - @prosopo/provider@5.21.1
+  - @prosopo/cli@3.9.2
+
+## 3.1.210
+### Patch Changes
+
+- Updated dependencies [0d94ae6]
+  - @prosopo/cli@3.9.1
+
+## 3.1.209
+### Patch Changes
+
+- b4235b4: Document and support self-hosting on Cloudflare's free plan, for anyone without a server that has a public IP.
+  
+  A Worker on the free `workers.dev` subdomain serves the widget and forwards API calls through a Workers VPC binding to a
+  Cloudflare Tunnel, so the provider can run on any machine with Docker: no domain, no open ports, no certificates.
+  
+  - `docker/cloudflare/worker.ts` and `wrangler.jsonc`: the Worker. It also serves a demo page at `/` that shows whether
+    the provider is reachable, renders the CAPTCHA and displays the response token. It sets `X-Forwarded-For` to the
+    visitor's address, because without it the provider sees every visitor as the tunnel and per-IP limits apply to all of
+    them together.
+  - `docker-compose.self-hosted.cloudflare.yml`: adds `cloudflared` and leaves Caddy out, since Cloudflare terminates TLS.
+  - `generateSelfHostedEnv.ts --cloudflare`: writes a `COMPOSE_FILE` that loads both compose files and a
+    `CLOUDFLARE_TUNNEL_TOKEN` to fill in.
+  - `SELF_HOSTING.md`: a "No server? Run it on Cloudflare's free plan" section.
+- 159766a: Let a self-hosted provider run a detector you built yourself, and ship a working example built on BotD.
+  
+  Until now the only detector a provider could load was ours. Its output can only be read by the closed decoder in the
+  provider, so a self-hosted node with any other detector had nothing to score visitors with.
+  
+  **Open detector format.** A pool bundle can now be marked `format: "open-v1"`. The provider reads those bundles with a
+  short, documented decoder: an AES-256-GCM payload whose key is wrapped with the bundle's RSA-OAEP public key, carrying
+  `{ score, timestamp, userId, userAgent, headHash, d }`. The same checks apply as for our detector — the token must
+  match this visitor's account, user agent and page, and be under ten minutes old — and `d` reaches decision and routing
+  machines as `input.d`. Open bundles are only loaded when `PROSOPO_DETECTOR_OPEN_FORMAT=1`; the hosted fleet never sets
+  it, so nothing changes there.
+  
+  **`demos/detector-botd`.** A detector built on BotD that scores automated browsers as 1 and everything else as 0, plus a
+  `pool` script that builds the bundles with a fresh keypair each. Writing your own detector means replacing one function;
+  the encryption is done for you.
+  
+  **`detector_pool_set` CLI command.** Writes a pool read from stdin into the provider's pool directory. Stdin rather than a
+  file because the provider image runs as a non-root user and cannot read a file copied in as root.
+  
+  **Self-hosted compose and image.** The image now creates its pool directory owned by the runtime user, and the
+  self-hosted compose file mounts a `detector_pool` volume there and turns the open format on. The compose file no longer
+  defaults to provider 3.8.19, which it had silently stayed on for nineteen releases: `generateSelfHostedEnv.ts` writes
+  the version of the checkout it runs from.
+  
+  `SELF_HOSTING.md` gains a "Bring your own detector" section and now loads the widget with `type="module"`, which the
+  bundle has needed since it was split into chunks.
+  
+  Tested end to end on a stack built from this branch: stock headless Chromium was flagged by BotD and served a puzzle,
+  headed Chromium passed with proof of work, the detector's signals were stored on the session, and a provider without
+  the flag rejected the pool.
+- 5a1db28: Fix four things that broke the self-hosting guide for anyone starting from a fresh clone.
+  
+  - **The `fingerprintjs` submodule used an SSH URL**, so it could only be fetched by someone with GitHub SSH keys. It is
+    now HTTPS. The repository is public, so nobody needs credentials for it. Without it `pnpm run build:all` fails.
+  - **The guide ran the env script before anything was built.** The script imports built workspace packages, so on a fresh
+    clone it crashed with `ERR_MODULE_NOT_FOUND`. The guide now clones with `--recurse-submodules` and runs
+    `pnpm run build:all` in step 1.
+  - **Every `docker compose exec` in the guide failed** with "no configuration file provided", because the compose file is
+    not named `docker-compose.yml`. `generateSelfHostedEnv.ts` now writes `COMPOSE_FILE=docker-compose.self-hosted.yml`
+    into `.env`, which Compose reads on its own, so plain `docker compose` commands work.
+  - **The provider CLI exited 0 on a command it did not have.** An older image given `detector_pool_set` did nothing and
+    reported success. It now fails with `Unknown command`.
+- Updated dependencies [d02b3bc]
+- Updated dependencies [159766a]
+- Updated dependencies [5a1db28]
+  - @prosopo/provider@5.21.0
+  - @prosopo/types@5.18.0
+  - @prosopo/cli@3.9.0
+  - @prosopo/env@3.6.80
+  - @prosopo/common@3.3.0
+  - @prosopo/datasets@3.2.11
+  - @prosopo/keyring@2.10.11
+  - @prosopo/types-env@2.11.26
+
+## 3.1.208
+### Patch Changes
+
+- Updated dependencies [749fe8a]
+  - @prosopo/provider@5.20.2
+  - @prosopo/cli@3.8.38
+
+## 3.1.207
+### Patch Changes
+
+  - @prosopo/cli@3.8.37
+  - @prosopo/provider@5.20.1
+  - @prosopo/types@5.17.1
+  - @prosopo/common@3.3.0
+  - @prosopo/datasets@3.2.10
+  - @prosopo/env@3.6.79
+  - @prosopo/keyring@2.10.10
+  - @prosopo/types-env@2.11.25
+
+## 3.1.206
+### Patch Changes
+
+- 46b97b7: Roll up the open Dependabot updates: express 5 (with `@types/express` 5), dotenv 18, undici 8, geolib 4, vitest 5, vite 8.1.6 everywhere, 17 minor and patch bumps (Babel, mongoose, i18next, ip-address, turbo and others), `@angular/router` in the Angular demo, and a GitHub Actions bump.
+  
+  The whole vitest family moves to 5.0.4, including `@vitest/coverage-v8`, because `@vitest/browser-playwright` 5 only works with vitest 5. The `@types/express-serve-static-core` override moves to 5.1.3 to match `@types/express` 5.
+  
+  `@prosopo/dotenv` now loads env files with `quiet: true`. Since dotenv 17, every load prints an "injected env" line to stderr unless told not to.
+- d2148c8: Errors now carry a fixed code and a site instead of a translation key.
+  
+  Every error is a `ProsopoError` with a `code` from one list in
+  `@prosopo/common` (`ERROR_CODES`) and an `errorSite` such as `PROV-12`, which
+  names the one place it was thrown. Together they make the `errorId`, e.g.
+  `SITE_KEY_INVALID:PROV-31`, which the widget shows after the message so a
+  screenshot is enough to find the throw.
+  
+  What a client sees:
+  
+  - A public error (bad site key, blocked network, and so on) sends its code,
+    English message, data and errorId.
+  - Anything else sends only `BACKEND_ERROR:<site>` (or `FRONTEND_ERROR:<site>`
+    from the widget) and a status. Internal details never leave the server.
+  
+  The provider no longer translates errors. The widget looks up
+  `ERRORS.<CODE>` in its catalogue and falls back to the English message. The
+  old error classes (`ProsopoApiError`, `ProsopoEnvError` and the rest), the
+  `key`/`messageEn` fields and `localiseErrorMessage` are gone.
+  
+  Other changes in behaviour:
+  
+  - An error with no specific code is a hidden 500.
+  - Errors no longer log themselves when they are created. The server logs each
+    unhandled one once: 5xx as errors, 4xx at debug.
+  - An invalid PoW signature is a 401 instead of a 500.
+  - `stringifyBigInts` returns a copy instead of changing its input, so frozen
+    error context can be logged.
+  - The provider's last hand-written error replies now use the same error body.
+    These were the missing-header 401s, the access-policy block, autoBan, the
+    metrics 401/403 and the rate limiter. The rate limiter answers with a new
+    public `RATE_LIMITED` (429) code.
+- Updated dependencies [46b97b7]
+- Updated dependencies [d2148c8]
+- Updated dependencies [2bcf2fe]
+- Updated dependencies [22f0721]
+- Updated dependencies [860948c]
+  - @prosopo/cli@3.8.36
+  - @prosopo/common@3.3.0
+  - @prosopo/datasets@3.2.9
+  - @prosopo/dotenv@3.0.62
+  - @prosopo/env@3.6.78
+  - @prosopo/keyring@2.10.9
+  - @prosopo/logger@2.1.5
+  - @prosopo/provider@5.20.0
+  - @prosopo/types@5.17.0
+  - @prosopo/types-env@2.11.24
+  - @prosopo/util@3.3.16
+  - @prosopo/util-crypto@13.6.1
+  - @prosopo/workspace@3.2.4
+
 ## 3.1.205
 ### Patch Changes
 

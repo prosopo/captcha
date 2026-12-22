@@ -1,5 +1,166 @@
 # @prosopo/locale
 
+## 3.14.8
+### Patch Changes
+
+- Updated dependencies [256d73d]
+- Updated dependencies [d313dc4]
+  - @prosopo/util@3.8.2
+
+## 3.14.7
+### Patch Changes
+
+- Updated dependencies [4f0039f]
+  - @prosopo/util@3.8.1
+
+## 3.14.6
+### Patch Changes
+
+- Updated dependencies [91be3de]
+  - @prosopo/util@3.8.0
+
+## 3.14.5
+### Patch Changes
+
+- Updated dependencies [05c784b]
+  - @prosopo/util@3.7.2
+
+## 3.14.4
+### Patch Changes
+
+- Updated dependencies [206235c]
+  - @prosopo/util@3.7.1
+
+## 3.14.3
+### Patch Changes
+
+- Updated dependencies [2732f63]
+  - @prosopo/util@3.7.0
+
+## 3.14.2
+### Patch Changes
+
+- Updated dependencies [a191c21]
+  - @prosopo/util@3.6.1
+
+## 3.14.1
+### Patch Changes
+
+- Updated dependencies [1ba238e]
+  - @prosopo/util@3.6.0
+
+## 3.14.0
+### Minor Changes
+
+- ec4ed10: A site's error-callback now gets an Error that also has `code` and `errorId`, so sites can branch on the code and log the id. `message` still works as before.
+
+### Patch Changes
+
+- 7c58be4: Finish the puzzle refresh and switch-to-image work.
+  
+  - A user who switched their puzzle to an image now keeps the image when they refresh it. Before, a plain refresh handed the puzzle straight back.
+  - That image now has a puzzle-piece button to go back to the puzzle. It is only offered on an image the user chose themselves, and only while going back would not run into the three-refresh limit. Going back only drops the user's choice: if routing would serve an image anyway, they still get the image.
+  - A refresh only extends a chain started by the same user, IP and site, so nobody can borrow someone else's refresh count or switch.
+  - Sites pinned to puzzle now record refreshes too. The three-refresh switch to image applies to them only when the superadmin puzzle-to-image switch is on, since they chose puzzle on purpose.
+  - Routing machines now receive `input.refresh` (`count` and `afterMs`) on a refresh, so rules can act on how often and how fast a user refreshes.
+  - New widget string `WIDGET.SWITCH_TO_PUZZLE`, translated into every locale. The puzzle's switch button is now a shared `mountChallengeSwitchButton` with an image or puzzle icon.
+- Updated dependencies [cdea91f]
+  - @prosopo/util@3.5.0
+
+## 3.13.2
+### Patch Changes
+
+- 1966fc1: Bump the npm-minor-and-patch group across 1 directory with 15 updates
+- Updated dependencies [1966fc1]
+- Updated dependencies [f13677e]
+  - @prosopo/util@3.4.0
+
+## 3.13.1
+### Patch Changes
+
+- 2086040: Each kind of build now writes to its own folder under dist: dist/esm (vite ESM), dist/cjs (vite CommonJS), dist/types (declarations), dist/tsc (plain tsc), dist/bundle and dist/bundle-webpack (bundles) and dist/native (the Rust addons). Turbo caches each folder separately, so building one variant no longer overwrites or invalidates another. Package exports point at the new folders; anything importing a file from dist by path has to add the variant folder.
+  
+  The Rust addons are no longer committed. They are built into dist/native, in debug for development and tests and fully optimised when NODE_ENV=production, so building them now needs a Rust toolchain.
+  
+  Code that found the repo root or its certificates by climbing a fixed number of folders up from its own file now starts from its package's folder instead (new `packageDir` in @prosopo/util/node). The fixed count stopped working once the build output moved one folder deeper.
+- Updated dependencies [2086040]
+  - @prosopo/util@3.3.17
+
+## 3.13.0
+### Minor Changes
+
+- b460b0b: Add a British English (`en-GB`) catalogue. Browsers and sites asking for `en-GB` now get British spelling and words (unauthorised, data centre, number plate, petrol pump, airship) instead of falling back to US English.
+
+## 3.12.1
+### Patch Changes
+
+- 49892fc: Hold express at 4 in `@prosopo/locale`, because the i18next middleware it uses
+  has no express 5 typings.
+  
+  `i18next-http-middleware@3.9.9` types the handler returned by `handle()` against
+  express 4. On express 5 that handler no longer matches the `app.use` it is passed
+  to, so locale stops compiling with "Argument of type 'Handler' is not assignable
+  to parameter of type 'PathParams'".
+  
+  This repo's own CI never saw it. The middleware's type definitions import
+  `express-serve-static-core` by bare name while declaring it only as a
+  devDependency, so pnpm gives the middleware no copy of its own and the import
+  resolves to whichever version reached the hoisted directory. Here that is
+  express 5 and everything passes. In a workspace that embeds this one alongside
+  express 4 consumers, the express 4 types win the hoist instead, the handler comes
+  back typed for express 4, and the build fails. That is how v3.8.36 shipped green
+  and broke its consumer.
+  
+  Dependabot is set to ignore express 5 for now. Lift the pin and the ignore
+  together once the middleware ships express 5 typings.
+
+## 3.12.0
+### Minor Changes
+
+- d2148c8: Errors now carry a fixed code and a site instead of a translation key.
+  
+  Every error is a `ProsopoError` with a `code` from one list in
+  `@prosopo/common` (`ERROR_CODES`) and an `errorSite` such as `PROV-12`, which
+  names the one place it was thrown. Together they make the `errorId`, e.g.
+  `SITE_KEY_INVALID:PROV-31`, which the widget shows after the message so a
+  screenshot is enough to find the throw.
+  
+  What a client sees:
+  
+  - A public error (bad site key, blocked network, and so on) sends its code,
+    English message, data and errorId.
+  - Anything else sends only `BACKEND_ERROR:<site>` (or `FRONTEND_ERROR:<site>`
+    from the widget) and a status. Internal details never leave the server.
+  
+  The provider no longer translates errors. The widget looks up
+  `ERRORS.<CODE>` in its catalogue and falls back to the English message. The
+  old error classes (`ProsopoApiError`, `ProsopoEnvError` and the rest), the
+  `key`/`messageEn` fields and `localiseErrorMessage` are gone.
+  
+  Other changes in behaviour:
+  
+  - An error with no specific code is a hidden 500.
+  - Errors no longer log themselves when they are created. The server logs each
+    unhandled one once: 5xx as errors, 4xx at debug.
+  - An invalid PoW signature is a 401 instead of a 500.
+  - `stringifyBigInts` returns a copy instead of changing its input, so frozen
+    error context can be logged.
+  - The provider's last hand-written error replies now use the same error body.
+    These were the missing-header 401s, the access-policy block, autoBan, the
+    metrics 401/403 and the rate limiter. The rate limiter answers with a new
+    public `RATE_LIMITED` (429) code.
+
+### Patch Changes
+
+- 46b97b7: Roll up the open Dependabot updates: express 5 (with `@types/express` 5), dotenv 18, undici 8, geolib 4, vitest 5, vite 8.1.6 everywhere, 17 minor and patch bumps (Babel, mongoose, i18next, ip-address, turbo and others), `@angular/router` in the Angular demo, and a GitHub Actions bump.
+  
+  The whole vitest family moves to 5.0.4, including `@vitest/coverage-v8`, because `@vitest/browser-playwright` 5 only works with vitest 5. The `@types/express-serve-static-core` override moves to 5.1.3 to match `@types/express` 5.
+  
+  `@prosopo/dotenv` now loads env files with `quiet: true`. Since dotenv 17, every load prints an "injected env" line to stderr unless told not to.
+- Updated dependencies [46b97b7]
+- Updated dependencies [d2148c8]
+  - @prosopo/util@3.3.16
+
 ## 3.11.1
 ### Patch Changes
 

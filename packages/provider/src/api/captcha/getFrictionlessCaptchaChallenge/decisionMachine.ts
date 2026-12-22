@@ -12,12 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { sendProsopoError } from "@prosopo/api-express-router";
+import { ProsopoError } from "@prosopo/common";
 import {
 	CaptchaType,
+	DetectionRuleAction,
 	type IPInfoResponse,
 	type RequestHeaders,
 	type ScoreComponents,
 	clampImageRounds,
+	detectionRuleActionDefault,
+	ipDetectorRiskWeightDefault,
 	resolveImageRoundsBounds,
 } from "@prosopo/types";
 import type { ClientRecord } from "@prosopo/types-database";
@@ -32,6 +37,7 @@ import { timestampDecayFunction } from "../../../tasks/frictionless/frictionless
 import type { Tasks } from "../../../tasks/index.js";
 import { hashUserAgent } from "../../../utils/hashUserAgent.js";
 import { recordFrictionlessDecision } from "../../metrics.js";
+import { isProtectChallengeReferer } from "./challengeReferer.js";
 import {
 	DECRYPTION_FAILED_IMAGE_ROUNDS,
 	MISSING_HEAD_HASH_IMAGE_ROUNDS,
@@ -39,6 +45,7 @@ import {
 	getRoundsFromTriggeredDetectors,
 } from "./constants.js";
 import { attachHoneypot } from "./honeypotResponse.js";
+import { applyIpDetectorRisk } from "./ipDetectorRisk.js";
 
 export type DecisionMachineInput = {
 	tasks: Tasks;
@@ -88,7 +95,7 @@ type ExpressHandle = {
 	next: NextFunction;
 };
 
-// Post-validation pipeline: payload presence → decrypt → UA → context →
+// Post-validation pipeline: challenge-page referer → payload presence → decrypt → UA → context →
 // webview → timestamp → host → score → default-pow. Runs after the access-rule
 // ladder in the handler. Always terminates the request.
 export const runDecisionMachine = async (
@@ -106,6 +113,12 @@ export const runDecisionMachine = async (
 	} = input;
 	const { req, res } = handle;
 	let { botScore, scoreComponents } = input;
+
+	const challengeRefererResponse = await runProtectChallengeRefererCheck(
+		input,
+		handle,
+	);
+	if (challengeRefererResponse) return challengeRefererResponse;
 
 	// An absent payload is never a pass. A client that ran no detector — for any
 	// reason, self-reported or not — has told us nothing about itself, so it
@@ -245,7 +258,9 @@ export const runDecisionMachine = async (
 			},
 		}));
 		recordFrictionlessDecision("auto_ban_score");
-		await tasks.frictionlessManager.registerBlockedSession({
+		// Auto-ban fires before any challenge is chosen; image is what the
+		// built-in heuristics below would have served.
+		await tasks.frictionlessManager.registerBlockedSession(CaptchaType.image, {
 			solvedImagesCount: resolveImageRoundsBounds(clientRecord.settings).max,
 			userSitekeyIpHash,
 			reason: FrictionlessReason.AUTO_BAN_SCORE,
@@ -253,7 +268,10 @@ export const runDecisionMachine = async (
 			ipInfo,
 			headers: flatHeaders,
 		});
-		return res.status(401).json({ error: "Unauthorized" });
+		return sendProsopoError(
+			res,
+			new ProsopoError({ code: "UNAUTHORIZED", errorSite: "PROV-88" }),
+		);
 	}
 
 	if (webViewTripped) {
@@ -309,6 +327,27 @@ export const runDecisionMachine = async (
 		);
 	}
 
+	const ipDetectorRiskWeight =
+		clientRecord.settings.ipDetectorRiskWeight ?? ipDetectorRiskWeightDefault;
+	const rawBotScore = botScore;
+	const ipDetectorRiskOutcome = applyIpDetectorRisk(
+		botScore,
+		scoreComponents,
+		ipInfo,
+		ipDetectorRiskWeight,
+	);
+	if (ipDetectorRiskOutcome.score !== botScore) {
+		botScore = ipDetectorRiskOutcome.score;
+		scoreComponents = ipDetectorRiskOutcome.scoreComponents;
+		tasks.frictionlessManager.updateScore(botScore, scoreComponents);
+	}
+	const scoreAudit = {
+		rawBotScore,
+		effectiveBotScore: botScore,
+		ipDetectorRisk: ipDetectorRiskOutcome.detectorRisk ?? null,
+		ipDetectorRiskWeight,
+	};
+
 	// Rounds an image challenge would carry from here on: the sitekey's
 	// baseline plus one per signal that fired, clamped into its bounds.
 	// Computed once because the puzzle band uses it too — a puzzle session
@@ -342,6 +381,7 @@ export const runDecisionMachine = async (
 				botThreshold: input.botThreshold,
 				botImageThreshold,
 				token: input.token,
+				...scoreAudit,
 			},
 		}));
 		recordFrictionlessDecision("bot_score_puzzle_band");
@@ -376,6 +416,7 @@ export const runDecisionMachine = async (
 				captchaType: CaptchaType.image,
 				solvedImagesCount: scoredImageRounds,
 				triggeredDetectorCount: input.triggeredDetectors?.length ?? 0,
+				...scoreAudit,
 			},
 		}));
 		recordFrictionlessDecision("bot_score_above_threshold");
@@ -401,6 +442,7 @@ export const runDecisionMachine = async (
 				decision: "missing_current_url",
 				captchaType: CaptchaType.image,
 				token: input.token,
+				...scoreAudit,
 			},
 		}));
 		recordFrictionlessDecision("missing_current_url");
@@ -425,6 +467,7 @@ export const runDecisionMachine = async (
 		data: {
 			decision: "default_pow",
 			captchaType: CaptchaType.pow,
+			...scoreAudit,
 		},
 	}));
 	recordFrictionlessDecision("default_pow");
@@ -436,6 +479,64 @@ export const runDecisionMachine = async (
 			ipInfo,
 			headers: flatHeaders,
 		}),
+	);
+};
+
+// Per site and shadow by default: some older browsers ignore the challenge
+// page's Referrer-Policy and send its full URL.
+const runProtectChallengeRefererCheck = async (
+	input: DecisionMachineInput,
+	handle: ExpressHandle,
+): Promise<unknown> => {
+	const { tasks, clientRecord, dapp, userSitekeyIpHash, flatHeaders, ipInfo } =
+		input;
+	const { req, res } = handle;
+	const action =
+		clientRecord.settings.detectionRuleActions?.protectChallengeReferer ??
+		detectionRuleActionDefault;
+	if (
+		action === DetectionRuleAction.Off ||
+		!isProtectChallengeReferer(req.headers.referer)
+	) {
+		return undefined;
+	}
+	req.logger.info(() => ({
+		msg: "Frictionless decision",
+		data: {
+			decision: "protect_challenge_referer",
+			action,
+			referer: req.headers.referer,
+		},
+	}));
+	if (action === DetectionRuleAction.Shadow) {
+		tasks.frictionlessManager.addShadowRule(
+			FrictionlessReason.PROTECT_CHALLENGE_REFERER,
+		);
+		return undefined;
+	}
+	const sessionParams = {
+		solvedImagesCount: resolveImageRoundsBounds(clientRecord.settings).max,
+		userSitekeyIpHash,
+		reason: FrictionlessReason.PROTECT_CHALLENGE_REFERER,
+		siteKey: dapp,
+		ipInfo,
+		headers: flatHeaders,
+	};
+	if (action === DetectionRuleAction.Challenge) {
+		recordFrictionlessDecision("protect_challenge_referer_challenge");
+		attachHoneypot(res, clientRecord);
+		return res.json(
+			await tasks.frictionlessManager.sendImageCaptcha(sessionParams),
+		);
+	}
+	recordFrictionlessDecision("protect_challenge_referer");
+	await tasks.frictionlessManager.registerBlockedSession(
+		CaptchaType.image,
+		sessionParams,
+	);
+	return sendProsopoError(
+		res,
+		new ProsopoError({ code: "UNAUTHORIZED", errorSite: "PROV-102" }),
 	);
 };
 

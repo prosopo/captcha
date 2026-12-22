@@ -12,26 +12,29 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { toProsopoError, toPublicError } from "@prosopo/common";
 import {
 	createTranslator,
 	loadI18next,
-	localiseErrorMessage,
+	localiseError,
+	toCallbackError,
 } from "@prosopo/locale";
 import {
+	type Activation,
 	type CheckboxProps,
 	type Component,
 	type HoneypotComponent,
 	PROCAPTCHA_EXECUTE_EVENT,
 	type ProcaptchaStateHandle,
+	type SolutionSubmitOutcome,
 	Teardown,
 	audioAlternativeOffer,
 	buildUpdateState,
 	createElement,
 	createProcaptchaState,
 	createRenderScheduler,
-	mountCheckbox,
 	mountHoneypot,
-	trustedClickCoords,
+	mountWidgetCheckbox,
 } from "@prosopo/procaptcha-common";
 import {
 	type GetPuzzleCaptchaResponse,
@@ -41,8 +44,9 @@ import {
 	type PuzzleEvent,
 	type ReloadOptions,
 } from "@prosopo/types";
-import { darkTheme, lightTheme } from "@prosopo/widget-skeleton";
+import { createTheme } from "@prosopo/widget-skeleton";
 import { Manager } from "../services/Manager.js";
+import type { PuzzleChallengeWithPiece } from "../services/pieceMask.js";
 import { type PuzzleCanvasProps, mountPuzzleCanvas } from "./puzzleCanvas.js";
 
 // Wrong answers and refreshes in a row before the switch to an image
@@ -70,7 +74,7 @@ export const mountProcaptchaPuzzleWidget = (
 	const store: ProcaptchaStateHandle = createProcaptchaState();
 	let loading = false;
 	let puzzlePhase: PuzzlePhase = "checkbox";
-	let challengeData: GetPuzzleCaptchaResponse | null = null;
+	let challengeData: PuzzleChallengeWithPiece | null = null;
 	// A re-mint after a wrong answer builds a brand new widget, so the miss is
 	// only still on screen if the wrapper hands it back to us.
 	let showRetry = true === props.startShowRetry;
@@ -99,7 +103,7 @@ export const mountProcaptchaPuzzleWidget = (
 		callbacks,
 		frictionlessState,
 		() => honeypot?.getValue(),
-		{ widgetReloadsOnFailure: remintsSession },
+		{ widgetReloadsOnFailure: remintsSession, onEscalate: props.onEscalate },
 	);
 
 	const root = createElement("div");
@@ -117,16 +121,22 @@ export const mountProcaptchaPuzzleWidget = (
 		puzzlePhase = "submitting";
 		scheduler.schedule();
 
-		let verified = false;
+		let outcome: SolutionSubmitOutcome = "failed";
 		try {
-			verified = await manager.submitSolution(finalX, finalY, puzzleEvents);
+			outcome = await manager.submitSolution(finalX, finalY, puzzleEvents);
 		} catch (error) {
 			callbacks.onError?.(
-				error instanceof Error ? error : new Error(String(error)),
+				toCallbackError(
+					translator.i18n,
+					toPublicError(toProsopoError(error, "PUZZ-7"), "FRONTEND_ERROR"),
+				),
 			);
 		}
 
-		if (verified) {
+		// The wrapper is mounting the follow-up challenge in our place.
+		if (outcome === "escalated") return;
+
+		if (outcome === "verified") {
 			puzzlePhase = "checkbox";
 			challengeData = null;
 			showRetry = false;
@@ -136,18 +146,22 @@ export const mountProcaptchaPuzzleWidget = (
 		}
 
 		// Failed — show retry message and fetch a new challenge
+		const failedChallenge = challengeData?.challenge;
 		showRetry = true;
 		puzzlePhase = "dragging";
 		scheduler.schedule();
 
-		await replaceChallenge({ showRetry: true });
+		await replaceChallenge({
+			showRetry: true,
+			...(failedChallenge && { retryOf: failedChallenge }),
+		});
 	};
 
 	const replaceChallenge = async (options: ReloadOptions): Promise<void> => {
 		// A frictionless session is single-use: the provider consumed it when it
 		// issued the current puzzle, so asking `manager.start()` for a
 		// replacement on the same sessionId can only ever come back
-		// CAPTCHA.NO_SESSION_FOUND — a wasted round trip that surfaces an error
+		// NO_SESSION_FOUND — a wasted round trip that surfaces an error
 		// on the checkbox before the wrapper recovers. Go straight to the
 		// re-mint instead; the wrapper mints a new session and re-mounts us with
 		// `autoStart`, so a fresh puzzle appears in place.
@@ -215,8 +229,9 @@ export const mountProcaptchaPuzzleWidget = (
 	};
 
 	const puzzleProps = (
-		challenge: GetPuzzleCaptchaResponse,
+		challenge: PuzzleChallengeWithPiece,
 	): PuzzleCanvasProps => ({
+		nonce: config.nonce,
 		originX: challenge.originX,
 		originY: challenge.originY,
 		background: challenge.background,
@@ -227,7 +242,7 @@ export const mountProcaptchaPuzzleWidget = (
 		},
 		showRetry,
 		submitting: "submitting" === puzzlePhase,
-		theme: "light" === config.theme ? lightTheme : darkTheme,
+		theme: createTheme(config.theme, config),
 		translator,
 		placement: config.placement,
 		anchor: props.container,
@@ -256,7 +271,7 @@ export const mountProcaptchaPuzzleWidget = (
 		puzzlePhase = "checkbox";
 		challengeData = null;
 		showRetry = false;
-		if ("CAPTCHA.NO_SESSION_FOUND" !== store.state.error.key) {
+		if (store.state.error.code !== "NO_SESSION_FOUND") {
 			return;
 		}
 		// Suppressed only when something is actually going to re-mint: this is
@@ -311,19 +326,18 @@ export const mountProcaptchaPuzzleWidget = (
 	const scheduler = createRenderScheduler(render);
 
 	const checkboxProps = (): CheckboxProps => ({
+		nonce: config.nonce,
 		checked: store.state.isHuman,
-		theme: "light" === config.theme ? lightTheme : darkTheme,
+		theme: createTheme(config.theme, config),
 		labelText: translator.isReady() ? translator.t("WIDGET.I_AM_HUMAN") : "",
 		error: store.state.error
-			? localiseErrorMessage(translator.i18n, store.state.error)
+			? localiseError(translator.i18n, store.state.error)
 			: undefined,
 		loadingText: translator.t("WIDGET.CHECKING", {
 			defaultValue: "Checking that you are human",
 		}),
 		loading: loading || "submitting" === puzzlePhase,
-		onChange: async (
-			event: MouseEvent | KeyboardEvent | TouchEvent,
-		): Promise<void> => {
+		onChange: async ({ x, y }: Activation): Promise<void> => {
 			if (loading) {
 				return;
 			}
@@ -331,7 +345,6 @@ export const mountProcaptchaPuzzleWidget = (
 			showRetry = false;
 			scheduler.schedule();
 
-			const { x, y } = trustedClickCoords(event);
 			lastCoords = { x, y };
 			try {
 				const challenge = await manager.start(x, y);
@@ -345,7 +358,10 @@ export const mountProcaptchaPuzzleWidget = (
 				// only produces an unhandled rejection, since nothing awaits this
 				// handler.
 				callbacks.onError?.(
-					error instanceof Error ? error : new Error(String(error)),
+					toCallbackError(
+						translator.i18n,
+						toPublicError(toProsopoError(error, "PUZZ-8"), "FRONTEND_ERROR"),
+					),
 				);
 			} finally {
 				// A rejected start would otherwise leave the spinner up for good,
@@ -359,7 +375,7 @@ export const mountProcaptchaPuzzleWidget = (
 	// Checkbox — only in visible mode. Invisible mode is driven by the host
 	// page's execute() call (e.g. on form submit).
 	if (!isInvisible) {
-		checkbox = mountCheckbox(root, checkboxProps());
+		checkbox = mountWidgetCheckbox(root, checkboxProps());
 	}
 
 	teardown.add(scheduler.cancel);
@@ -371,9 +387,11 @@ export const mountProcaptchaPuzzleWidget = (
 	// mode, which is what lets a bound button drive a visible widget. Either
 	// way it fetches a challenge and drives the puzzle UI through the same
 	// phase transitions as the visible checkbox flow.
+	// Host pages that poll execute() until open-callback fires would otherwise
+	// swap the puzzle out from under a user who is still dragging it.
 	const handleExecute = () => {
 		void (async () => {
-			if (loading) {
+			if (loading || "checkbox" !== puzzlePhase) {
 				return;
 			}
 			loading = true;
@@ -387,7 +405,10 @@ export const mountProcaptchaPuzzleWidget = (
 				}
 			} catch (error) {
 				callbacks.onError?.(
-					error instanceof Error ? error : new Error(String(error)),
+					toCallbackError(
+						translator.i18n,
+						toPublicError(toProsopoError(error, "PUZZ-9"), "FRONTEND_ERROR"),
+					),
 				);
 			} finally {
 				loading = false;
@@ -433,7 +454,7 @@ export const mountProcaptchaPuzzleWidget = (
 		lastCoords = coords ?? null;
 		scheduler.schedule();
 		manager.start(coords?.x ?? 0, coords?.y ?? 0).then(
-			(challenge: GetPuzzleCaptchaResponse | undefined) => {
+			(challenge: PuzzleChallengeWithPiece | undefined) => {
 				if (challenge) {
 					challengeData = challenge;
 					puzzlePhase = "dragging";

@@ -1,5 +1,882 @@
 # @prosopo/cli
 
+## 3.12.9
+### Patch Changes
+
+- b97a415: The puzzle and icon-order captchas now fire `open-callback` when a challenge opens, as the image captcha already did. In invisible mode they also ignore `execute()` while a challenge is on screen.
+  
+  Pages that call `execute()` repeatedly until `open-callback` fires used to get a new puzzle every time, so users saw it swap out under them and could never finish it.
+- 016e6ba: Rebuild the payload decoder.
+- Updated dependencies [016e6ba]
+  - @prosopo/provider@5.40.1
+
+## 3.12.8
+### Patch Changes
+
+- b4f189f: Release the provider with wasm decision machine support.
+- Updated dependencies [7737f83]
+  - @prosopo/types@5.40.0
+  - @prosopo/api@4.13.0
+  - @prosopo/provider@5.40.0
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.16
+  - @prosopo/keyring@2.10.46
+  - @prosopo/types-database@5.26.1
+
+## 3.12.7
+### Patch Changes
+
+- Updated dependencies [262ec41]
+- Updated dependencies [a7b2c42]
+- Updated dependencies [f5d1c3d]
+- Updated dependencies [9aca715]
+- Updated dependencies [9aca715]
+  - @prosopo/types-database@5.26.0
+  - @prosopo/provider@5.39.0
+  - @prosopo/types@5.39.0
+  - @prosopo/env@3.7.15
+  - @prosopo/api@4.12.1
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.45
+
+## 3.12.6
+### Patch Changes
+
+- cd7675f: Decision machines can call WebAssembly modules uploaded through the admin API.
+- Updated dependencies [cd7675f]
+- Updated dependencies [dab9014]
+- Updated dependencies [0d590bc]
+- Updated dependencies [555198b]
+- Updated dependencies [7c8754d]
+  - @prosopo/provider@5.38.0
+  - @prosopo/types@5.38.0
+  - @prosopo/types-database@5.25.0
+  - @prosopo/api@4.12.0
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.14
+  - @prosopo/keyring@2.10.44
+
+## 3.12.5
+### Patch Changes
+
+- 61047b8: The appearance editor now has a **Start from** row offering the docs' example looks: Default, Green and square, Dark with orange, Pink and Dark navy. Picking one fills in its theme, colours, corners and font, which can then be changed further. Each button shows a small swatch of the look, and the button matching the current form is marked as chosen. The list is exported as `APPEARANCE_PRESETS`, with `isPreset` to check a form against one.
+  - @prosopo/provider@5.37.4
+
+## 3.12.4
+### Patch Changes
+
+- 57a13bf: Release the widget's saved-appearance support, the new `@prosopo/widget-appearance` editor and the checkbox fix for pages without a `process` global. `@prosopo/cli` names the release and its `cli-v` tag triggers publishing, but its `workspace:*` dependencies don't pick up the bumps by themselves.
+- Updated dependencies [42f074e]
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [4e10911]
+- Updated dependencies [d313dc4]
+  - @prosopo/provider@5.37.3
+  - @prosopo/types@5.37.0
+  - @prosopo/util@3.8.2
+  - @prosopo/types-database@5.24.0
+  - @prosopo/api@4.11.14
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.13
+  - @prosopo/keyring@2.10.43
+  - @prosopo/locale@3.14.8
+  - @prosopo/logger@2.1.16
+  - @prosopo/dotenv@3.0.73
+
+## 3.12.3
+### Patch Changes
+
+- Updated dependencies [ec95232]
+  - @prosopo/provider@5.37.2
+
+## 3.12.2
+### Patch Changes
+
+- Updated dependencies [fbf5921]
+- Updated dependencies [4f0039f]
+- Updated dependencies [4f0039f]
+- Updated dependencies [663539c]
+  - @prosopo/provider@5.37.1
+  - @prosopo/types@5.36.0
+  - @prosopo/util@3.8.1
+  - @prosopo/types-database@5.23.1
+  - @prosopo/api@4.11.13
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.12
+  - @prosopo/keyring@2.10.42
+  - @prosopo/locale@3.14.7
+  - @prosopo/logger@2.1.15
+  - @prosopo/dotenv@3.0.72
+
+## 3.12.1
+### Patch Changes
+
+- Updated dependencies [c4b5647]
+- Updated dependencies [eb6ed17]
+- Updated dependencies [1e3f6c3]
+- Updated dependencies [def6204]
+- Updated dependencies [91be3de]
+- Updated dependencies [acdbc58]
+- Updated dependencies [db707a9]
+  - @prosopo/provider@5.37.0
+  - @prosopo/types@5.35.0
+  - @prosopo/types-database@5.23.0
+  - @prosopo/util@3.8.0
+  - @prosopo/env@3.7.11
+  - @prosopo/keyring@2.10.41
+  - @prosopo/api@4.11.12
+  - @prosopo/common@3.3.2
+  - @prosopo/locale@3.14.6
+  - @prosopo/logger@2.1.14
+  - @prosopo/dotenv@3.0.71
+
+## 3.12.0
+### Minor Changes
+
+- 1f0cf4f: The deprecated `trafficFilter.abuserScoreThreshold` and `ipValidationRules.abuseScoreThreshold` no longer get a default, so they are no longer filled in on records that don't have them. Neither has been read for decisions since the reputation score replaced them; stored values still parse. The `abuserScoreThreshold` migration command, which only wrote that field, is removed.
+- 793fe2a: The spam email domain sync now records which lists carry each domain. A domain no list has carried for 14 days (`SPAM_EMAIL_DOMAINS_EXPIRY_DAYS`) is removed, and domains on the allowlists (`SPAM_EMAIL_DOMAINS_ALLOWLIST_URLS`, plus rows marked `allow`) are never flagged. If a list shrinks by more than half, nothing expires that run. Hand-added domains are left alone. Two new CLI options: `update_spam_email_domains --dryRun` and `spam_email_domain_set --domain <d> --kind block|allow`.
+
+### Patch Changes
+
+- ab089b4: The cli now declares `@prosopo/native-bundle-payload` 0.2.0, whose native addon its bundle copies in. Without it the bundle could pick up a different, unbuilt copy of the package.
+- Updated dependencies [b1c88ca]
+- Updated dependencies [efd8f27]
+- Updated dependencies [1f0cf4f]
+- Updated dependencies [aacd5a8]
+- Updated dependencies [897fcb3]
+- Updated dependencies [45944f7]
+- Updated dependencies [5998160]
+- Updated dependencies [793fe2a]
+- Updated dependencies [bb76442]
+- Updated dependencies [05c784b]
+  - @prosopo/types@5.34.0
+  - @prosopo/types-database@5.22.0
+  - @prosopo/provider@5.36.0
+  - @prosopo/util@3.7.2
+  - @prosopo/api@4.11.11
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.10
+  - @prosopo/keyring@2.10.40
+  - @prosopo/locale@3.14.5
+  - @prosopo/logger@2.1.13
+  - @prosopo/dotenv@3.0.70
+
+## 3.11.17
+### Patch Changes
+
+- Updated dependencies [8ae0d52]
+- Updated dependencies [2259e3a]
+- Updated dependencies [02eed08]
+- Updated dependencies [32fe779]
+- Updated dependencies [2d029db]
+  - @prosopo/types@5.33.0
+  - @prosopo/provider@5.35.0
+  - @prosopo/api@4.11.10
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.9
+  - @prosopo/keyring@2.10.39
+
+## 3.11.16
+### Patch Changes
+
+- Updated dependencies [7b76735]
+  - @prosopo/provider@5.34.0
+
+## 3.11.15
+### Patch Changes
+
+- Updated dependencies [78b2cf1]
+- Updated dependencies [820cfb4]
+  - @prosopo/provider@5.33.9
+  - @prosopo/types@5.32.7
+  - @prosopo/api@4.11.9
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.8
+  - @prosopo/keyring@2.10.38
+
+## 3.11.14
+### Patch Changes
+
+- Updated dependencies [869afe9]
+- Updated dependencies [3bf430f]
+  - @prosopo/types@5.32.6
+  - @prosopo/provider@5.33.8
+  - @prosopo/api@4.11.8
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.7
+  - @prosopo/keyring@2.10.37
+
+## 3.11.13
+### Patch Changes
+
+  - @prosopo/env@3.7.6
+  - @prosopo/provider@5.33.7
+
+## 3.11.12
+### Patch Changes
+
+- Updated dependencies [39f7f5d]
+- Updated dependencies [72a65e0]
+  - @prosopo/types@5.32.5
+  - @prosopo/provider@5.33.6
+  - @prosopo/api@4.11.7
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.5
+  - @prosopo/keyring@2.10.36
+
+## 3.11.11
+### Patch Changes
+
+- Updated dependencies [70f698c]
+  - @prosopo/provider@5.33.5
+
+## 3.11.10
+### Patch Changes
+
+- 4d2a7fc: The checkbox frame also posts the frame's own coordinates for each forwarded mouse move.
+- 84cc501: Client settings can carry a site profile, which decision machines receive at verify.
+- Updated dependencies [50cf56e]
+- Updated dependencies [84cc501]
+- Updated dependencies [73f2e14]
+  - @prosopo/provider@5.33.4
+  - @prosopo/types@5.32.4
+  - @prosopo/api@4.11.6
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.4
+  - @prosopo/keyring@2.10.35
+
+## 3.11.9
+### Patch Changes
+
+- b4e427e: The checkbox frame also posts its pointer moves to the page, with the moves each event merged.
+
+## 3.11.8
+### Patch Changes
+
+- 3162109: The checkbox shows the spinner until its frame has drawn, and a plain checkbox if the frame fails to load.
+- 2fa0548: Client settings can record the widget mode a site renders, and routing receives it with the request's mode.
+- 1a51d8b: A correct image, puzzle or audio solve can now be escalated to another captcha type by the routing machine, as PoW and icon order solves already could. The provider runs a second routing pass on the new `postImage`, `postPuzzle` and `postAudio` phases, and the widget hands the user on to the follow-up challenge instead of issuing a token. Audio is judged against the visual type of the session it was served on.
+  
+  Escalations are capped at two in a row per visit (`escalationDepth` on the session), so a machine cannot bounce a user between two types for as long as they keep solving.
+- Updated dependencies [2fa0548]
+- Updated dependencies [1a51d8b]
+  - @prosopo/types@5.32.3
+  - @prosopo/provider@5.33.3
+  - @prosopo/api@4.11.5
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.3
+  - @prosopo/keyring@2.10.34
+
+## 3.11.7
+### Patch Changes
+
+- b0d6c75: The checkbox frame includes each event's time in the pointer and mouse messages it posts to the page.
+
+## 3.11.6
+### Patch Changes
+
+- fccb9d9: Release the widget logo link change.
+
+## 3.11.5
+### Patch Changes
+
+- Updated dependencies [da603f4]
+  - @prosopo/types@5.32.2
+  - @prosopo/provider@5.33.2
+  - @prosopo/api@4.11.4
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.2
+  - @prosopo/keyring@2.10.33
+
+## 3.11.4
+### Patch Changes
+
+- a06ca60: Decision machines can now read the session's WebRTC signal: routing machines as `raw.webrtc`, and verify-time decide rules as `webrtc`. The post-solve routing pass and escalated sessions carry it from the session where it was gathered.
+- Updated dependencies [a06ca60]
+  - @prosopo/types@5.32.1
+  - @prosopo/provider@5.33.1
+  - @prosopo/api@4.11.3
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.1
+  - @prosopo/keyring@2.10.32
+
+## 3.11.3
+### Patch Changes
+
+- fe8c938: Release alongside the framed checkbox input fix in the widget.
+
+## 3.11.2
+### Patch Changes
+
+- Updated dependencies [55da81f]
+  - @prosopo/types@5.32.0
+  - @prosopo/env@3.7.0
+  - @prosopo/provider@5.33.0
+  - @prosopo/api@4.11.2
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.31
+
+## 3.11.1
+### Patch Changes
+
+- Updated dependencies [1f29d99]
+- Updated dependencies [adabe50]
+  - @prosopo/types@5.31.0
+  - @prosopo/provider@5.32.0
+  - @prosopo/api@4.11.1
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.99
+  - @prosopo/keyring@2.10.30
+
+## 3.11.0
+### Minor Changes
+
+- b877bd4: Check where a browser's WebRTC traffic comes from. When a provider runs the stun-probe sidecar, it gives the widget a STUN address. The widget gathers WebRTC candidates while detection runs and sends them with the frictionless request. The provider asks stun-probe whether the STUN request really arrived and from which address, and stores the result on the session. A mismatch with the HTTP address means the HTTP traffic went through a proxy that the UDP traffic skipped. Only the outcome and the leaked address's network are stored, never the address. Nothing routes on it yet.
+
+### Patch Changes
+
+- Updated dependencies [2df0139]
+- Updated dependencies [a7a60f4]
+- Updated dependencies [a7a60f4]
+- Updated dependencies [b877bd4]
+  - @prosopo/provider@5.31.0
+  - @prosopo/types@5.30.0
+  - @prosopo/api@4.11.0
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.98
+  - @prosopo/keyring@2.10.29
+
+## 3.10.13
+### Patch Changes
+
+- Updated dependencies [0f600c3]
+  - @prosopo/provider@5.30.2
+
+## 3.10.12
+### Patch Changes
+
+- Updated dependencies [93620d4]
+  - @prosopo/provider@5.30.1
+  - @prosopo/types@5.29.1
+  - @prosopo/api@4.10.4
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.97
+  - @prosopo/keyring@2.10.28
+
+## 3.10.11
+### Patch Changes
+
+- 6c07dfe: `getConfig` (exported as `defaultConfig`), `start` and `authMiddleware` take one object argument instead of several optional positional ones. CLI flags are unchanged.
+- 5c1d60e: `ensure_external_indexes` now connects to the central database before ensuring its indexes, and closes the connection afterwards. Before, it never connected, so it skipped every collection and still reported success.
+- Updated dependencies [31ba8be]
+- Updated dependencies [051d218]
+- Updated dependencies [391182a]
+- Updated dependencies [ed81f2a]
+- Updated dependencies [9b460b4]
+- Updated dependencies [d30aaea]
+- Updated dependencies [1b71105]
+- Updated dependencies [6c07dfe]
+- Updated dependencies [f9540f2]
+- Updated dependencies [88aa878]
+- Updated dependencies [32075aa]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [821743e]
+- Updated dependencies [66f512b]
+- Updated dependencies [89c3078]
+- Updated dependencies [eb5b4ae]
+- Updated dependencies [70eeb41]
+- Updated dependencies [f868427]
+- Updated dependencies [14e524b]
+- Updated dependencies [206235c]
+- Updated dependencies [5345619]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [d89de6c]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [cfba6f9]
+- Updated dependencies [502ec6e]
+- Updated dependencies [2e606df]
+- Updated dependencies [f7e7ea0]
+- Updated dependencies [c8f0b16]
+- Updated dependencies [06d1e89]
+- Updated dependencies [8c68a26]
+- Updated dependencies [21877ba]
+- Updated dependencies [c677fb6]
+- Updated dependencies [818c669]
+  - @prosopo/provider@5.30.0
+  - @prosopo/types@5.29.0
+  - @prosopo/api@4.10.3
+  - @prosopo/keyring@2.10.27
+  - @prosopo/logger@2.1.12
+  - @prosopo/util@3.7.1
+  - @prosopo/env@3.6.96
+  - @prosopo/common@3.3.2
+  - @prosopo/workspace@3.2.6
+  - @prosopo/dotenv@3.0.69
+  - @prosopo/locale@3.14.4
+
+## 3.10.10
+### Patch Changes
+
+- Updated dependencies [7a4767d]
+- Updated dependencies [624db1a]
+  - @prosopo/provider@5.29.2
+  - @prosopo/types@5.28.2
+  - @prosopo/env@3.6.95
+  - @prosopo/api@4.10.2
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.26
+
+## 3.10.9
+### Patch Changes
+
+- b2e3f27: Accept behavioural data up to 512 KB on captcha answers. The cap was 128 KB. A visitor who moves around the page for a while fills the widget's behaviour buffers, and the encrypted data then goes over 128 KB. Their image answer was rejected with a 400, and the widget started a new challenge straight away. They could not get past the captcha. On 9 Nov, 502 of the 537 rejected image answers in 24 hours were over the old cap. A full buffer is about 340 KB, so the new cap leaves room to spare.
+  
+  The provider now also logs refused captcha answers at info, with the error site and the length of each field, so the next cause like this shows up in the logs.
+- 4693a20: Download the provider image's GeoLite2 databases from the publisher's `download` branch on raw.githubusercontent.com instead of via git.io, which redirects to GitHub release assets. Those returned 504 for hours on 8 Nov and broke the provider image build. The files are the same.
+- Updated dependencies [b2e3f27]
+  - @prosopo/types@5.28.1
+  - @prosopo/provider@5.29.1
+  - @prosopo/api@4.10.1
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.94
+  - @prosopo/keyring@2.10.25
+
+## 3.10.8
+### Patch Changes
+
+- af1b2d3: Stop CI depending on GitHub release downloads, which returned 504 for hours on 8 Nov and failed every PR. The actionlint check is removed. gitleaks and hadolint are now copied out of their official Docker Hub images, pinned by digest, instead of downloaded from GitHub releases.
+- Updated dependencies [2732f63]
+- Updated dependencies [196f2c0]
+- Updated dependencies [6b8a477]
+- Updated dependencies [fc89f02]
+  - @prosopo/provider@5.29.0
+  - @prosopo/util@3.7.0
+  - @prosopo/types@5.28.0
+  - @prosopo/api@4.10.0
+  - @prosopo/keyring@2.10.24
+  - @prosopo/locale@3.14.3
+  - @prosopo/logger@2.1.11
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.93
+  - @prosopo/dotenv@3.0.68
+
+## 3.10.7
+### Patch Changes
+
+- Updated dependencies [e1cb7f4]
+- Updated dependencies [213678a]
+- Updated dependencies [7caad4c]
+- Updated dependencies [6b96e77]
+- Updated dependencies [a191c21]
+  - @prosopo/types@5.27.0
+  - @prosopo/provider@5.28.1
+  - @prosopo/util@3.6.1
+  - @prosopo/api@4.9.2
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.92
+  - @prosopo/keyring@2.10.23
+  - @prosopo/locale@3.14.2
+  - @prosopo/logger@2.1.10
+  - @prosopo/workspace@3.2.6
+  - @prosopo/dotenv@3.0.67
+
+## 3.10.6
+### Patch Changes
+
+- 65d87f2: Provider deployments now define provider1 and provider2 from one shared block, and both always pull their image. Mongo and Redis no longer have host ports and sit on a private network that only their users can join. Development and test compose files bind datastores to localhost only.
+- 65d87f2: The provider now keeps retrying and logging when its database is not reachable at startup, for as long as that takes, instead of crashing. Containers can start in any order.
+- Updated dependencies [65d87f2]
+- Updated dependencies [d9520ea]
+- Updated dependencies [1ba238e]
+  - @prosopo/provider@5.28.0
+  - @prosopo/types@5.26.0
+  - @prosopo/util@3.6.0
+  - @prosopo/api@4.9.1
+  - @prosopo/env@3.6.91
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.22
+  - @prosopo/locale@3.14.1
+  - @prosopo/logger@2.1.9
+  - @prosopo/dotenv@3.0.66
+
+## 3.10.5
+### Patch Changes
+
+- Updated dependencies [b80b627]
+- Updated dependencies [007f43c]
+- Updated dependencies [ec54f21]
+  - @prosopo/provider@5.27.0
+  - @prosopo/types@5.25.0
+  - @prosopo/api@4.9.0
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.90
+  - @prosopo/keyring@2.10.21
+
+## 3.10.4
+### Patch Changes
+
+- f9a2e30: Stop logging the provider's whole config at debug level on start. It included database URIs, the Redis password, API keys and account secrets in plain text.
+- cc3436f: `ensure_indexes` now builds the provider's indexes instead of stopping with `mongoCaptchaUri not set in config`. That check belongs to `ensure_external_indexes`, which writes to the separate captcha store; `ensure_indexes` only touches the provider's own database, so a node without a captcha store, such as every self-hosted one, could never run it.
+- 04b6f70: The provider now decodes sealed detector payloads with
+  `@prosopo/native-bundle-payload`, a compiled Rust module published to npm. It
+  is the same code Prosopo's own servers use to read these payloads, and the
+  provider has stopped carrying its own TypeScript copy. It accepts and rejects
+  exactly the payloads the old decoder did, and a payload it cannot read still
+  counts as "decryption failed".
+  
+  - `decodePayload.js` has been regenerated. It is about half its old size, and a
+    full decode takes about 1.2 ms instead of 3.8 ms.
+  - `@prosopo/provider` depends on `@prosopo/native-bundle-payload` 0.1.0, a
+    prebuilt linux-x64 binary, so you don't need Rust to install it.
+  - The CLI bundle copies the binary beside `decodePayload.js`, as it already
+    does for the other native modules, so the Docker image needs no
+    `node_modules`. `@prosopo/native-*` packages are now hoisted so the CLI build
+    can find them.
+  - Open-format payloads (`open-v1`) are unchanged.
+- cdea91f: Stop malformed input from turning into silent wrong values or unhandled throws. Numbers from env vars, headers, request fields and CLI flags are now parsed strictly: "12abc" is no longer read as 12, and an empty string is no longer read as 0. A bad request timestamp now gets a 400 response instead of a 500 or NaN. JSON reads name the file or source that was bad, and JSON writes no longer throw on bigints. Composite IP addresses and dates that cannot be read are now rejected instead of crashing or slipping through as an Invalid Date.
+- Updated dependencies [91ef450]
+- Updated dependencies [04b6f70]
+- Updated dependencies [7c58be4]
+- Updated dependencies [cdea91f]
+- Updated dependencies [f679760]
+- Updated dependencies [cf9a1bb]
+- Updated dependencies [cdea91f]
+- Updated dependencies [ec4ed10]
+  - @prosopo/provider@5.26.2
+  - @prosopo/types@5.24.0
+  - @prosopo/api@4.8.7
+  - @prosopo/locale@3.14.0
+  - @prosopo/logger@2.1.8
+  - @prosopo/util@3.5.0
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.89
+  - @prosopo/keyring@2.10.20
+  - @prosopo/dotenv@3.0.65
+
+## 3.10.3
+### Patch Changes
+
+- bea67d6: Decide whether a visitor is on a phone in one place, from the same inputs, wherever the provider needs to know.
+  
+  Frictionless routing, post-PoW routing, the decision machines, puzzle sizing on escalation and puzzle issuance each built that verdict themselves, and fed it different evidence. Post-PoW routing judged the device before the solve was decrypted, so the touch readings the solve carried never counted, while the escalation that followed judged it again with them included. They now share `deriveDevice`, which takes the user agent, client hints, IP lookup, packet size, in-app flag and, wherever a solve exists, what that solve said about the input device. Post-PoW routing computes it once and the escalation reuses it. An escalated session keeps the solve's two device readings, so a puzzle issued for it judges the same device.
+  
+  An iPad that sends a Mac user agent but taps with a finger can now be recognised from its taps after a solve. The weighing itself is unchanged: a touchscreen laptop, or a phone browser asking for the desktop site, still counts as a desktop.
+- Updated dependencies [bea67d6]
+  - @prosopo/provider@5.26.1
+  - @prosopo/types@5.23.1
+  - @prosopo/api@4.8.6
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.88
+  - @prosopo/keyring@2.10.19
+
+## 3.10.2
+### Patch Changes
+
+- 20c1b77: Release the widget changes that record visitor behaviour from the moment the script loads. The release version follows `@prosopo/cli`, so it needs its own bump to cut a new release.
+
+## 3.10.1
+### Patch Changes
+
+- Updated dependencies [ae0fc8d]
+- Updated dependencies [77fdb57]
+  - @prosopo/types@5.23.0
+  - @prosopo/provider@5.26.0
+  - @prosopo/api@4.8.5
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.87
+  - @prosopo/keyring@2.10.18
+
+## 3.10.0
+### Minor Changes
+
+- 8bf0957: The IP lookup now reads a detector risk for the address (a number from 0 to 1, or nothing when there is no evidence) and keeps it on the lookup result, so it is saved with the session's IP info and written to the frictionless decision log next to the session's own bot score.
+  
+  Sites get a new setting, `ipDetectorRiskWeight` (0 to 1, default 0). When it is above 0, the frictionless flow adds weight × risk to the bot score, capped at 1, before comparing it with the site's thresholds. It can only change which challenge is served; it never blocks. The amount added is recorded in the session's score components, and the log shows the score before and after. At the default of 0 nothing changes.
+
+### Patch Changes
+
+- Updated dependencies [8bf0957]
+  - @prosopo/types@5.22.0
+  - @prosopo/provider@5.25.0
+  - @prosopo/api@4.8.4
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.86
+  - @prosopo/keyring@2.10.17
+
+## 3.9.8
+### Patch Changes
+
+- Updated dependencies [3815778]
+- Updated dependencies [b18a733]
+- Updated dependencies [fb7e3ec]
+- Updated dependencies [25a151e]
+  - @prosopo/provider@5.24.0
+  - @prosopo/types@5.21.0
+  - @prosopo/api@4.8.3
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.85
+  - @prosopo/keyring@2.10.16
+
+## 3.9.7
+### Patch Changes
+
+- Updated dependencies [23ef59a]
+- Updated dependencies [b52263f]
+  - @prosopo/types@5.20.2
+  - @prosopo/api@4.8.2
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.84
+  - @prosopo/keyring@2.10.15
+  - @prosopo/provider@5.23.2
+  - @prosopo/workspace@3.2.6
+  - @prosopo/dotenv@3.0.64
+  - @prosopo/locale@3.13.2
+  - @prosopo/logger@2.1.7
+  - @prosopo/util@3.4.0
+
+## 3.9.6
+### Patch Changes
+
+- Updated dependencies [f019ec4]
+  - @prosopo/types@5.20.1
+  - @prosopo/api@4.8.1
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.83
+  - @prosopo/keyring@2.10.14
+  - @prosopo/provider@5.23.1
+
+## 3.9.5
+### Patch Changes
+
+- 1966fc1: Bump the npm-minor-and-patch group across 1 directory with 15 updates
+- Updated dependencies [736e988]
+- Updated dependencies [ab3c124]
+- Updated dependencies [1966fc1]
+- Updated dependencies [c69b636]
+- Updated dependencies [78107d9]
+- Updated dependencies [d6cc6fe]
+- Updated dependencies [7cabc96]
+- Updated dependencies [f13677e]
+- Updated dependencies [3473baf]
+- Updated dependencies [77bd891]
+- Updated dependencies [cb7db6c]
+- Updated dependencies [76b6edd]
+  - @prosopo/provider@5.23.0
+  - @prosopo/common@3.3.2
+  - @prosopo/dotenv@3.0.64
+  - @prosopo/keyring@2.10.13
+  - @prosopo/locale@3.13.2
+  - @prosopo/logger@2.1.7
+  - @prosopo/types@5.20.0
+  - @prosopo/util@3.4.0
+  - @prosopo/workspace@3.2.6
+  - @prosopo/api@4.8.0
+  - @prosopo/env@3.6.82
+
+## 3.9.4
+### Patch Changes
+
+- 92aa8f5: Release the provider changes that were versioned as v3.9.3 but never published, because that release's build failed: traffic filter exceptions, plus account market countries reaching providers.
+
+## 3.9.3
+### Patch Changes
+
+- 2086040: Each kind of build now writes to its own folder under dist: dist/esm (vite ESM), dist/cjs (vite CommonJS), dist/types (declarations), dist/tsc (plain tsc), dist/bundle and dist/bundle-webpack (bundles) and dist/native (the Rust addons). Turbo caches each folder separately, so building one variant no longer overwrites or invalidates another. Package exports point at the new folders; anything importing a file from dist by path has to add the variant folder.
+  
+  The Rust addons are no longer committed. They are built into dist/native, in debug for development and tests and fully optimised when NODE_ENV=production, so building them now needs a Rust toolchain.
+  
+  Code that found the repo root or its certificates by climbing a fixed number of folders up from its own file now starts from its package's folder instead (new `packageDir` in @prosopo/util/node). The fixed count stopped working once the build output moved one folder deeper.
+- Updated dependencies [870fab7]
+- Updated dependencies [2086040]
+- Updated dependencies [915f30b]
+  - @prosopo/provider@5.22.0
+  - @prosopo/api@4.7.7
+  - @prosopo/common@3.3.1
+  - @prosopo/dotenv@3.0.63
+  - @prosopo/env@3.6.81
+  - @prosopo/keyring@2.10.12
+  - @prosopo/locale@3.13.1
+  - @prosopo/logger@2.1.6
+  - @prosopo/types@5.19.0
+  - @prosopo/util@3.3.17
+  - @prosopo/workspace@3.2.5
+
+## 3.9.2
+### Patch Changes
+
+- Updated dependencies [5c9792b]
+- Updated dependencies [4201cf0]
+  - @prosopo/provider@5.21.1
+
+## 3.9.1
+### Patch Changes
+
+- 0d94ae6: Pin Node to 24.22.1 in every Docker image and CI workflow, the first 24.x release with the fix for CVE-2026-111497 (an out-of-bounds write in the bundled Brotli decoder that can lead to remote code execution).
+  
+  Before this, everything asked for plain `24`, which does not guarantee a patched build. Docker reuses a cached base image, and `setup-node` uses whatever 24.x a runner already has cached.
+  
+  The provider image needed more than a tag bump. Its runtime, `gcr.io/distroless/nodejs24-debian12`, is stuck on Node 24.14.0 and will not get the fix. It now runs on `nodejs24-debian13`, pinned by digest because distroless publishes no Node version tags. The builder moves to `node:24.22.1-trixie-slim` so both stages still use the same Debian release and glibc. Sharp and the native ja4, merkle and puzzle addons were checked loading on the new runtime.
+
+## 3.9.0
+### Minor Changes
+
+- 159766a: Let a self-hosted provider run a detector you built yourself, and ship a working example built on BotD.
+  
+  Until now the only detector a provider could load was ours. Its output can only be read by the closed decoder in the
+  provider, so a self-hosted node with any other detector had nothing to score visitors with.
+  
+  **Open detector format.** A pool bundle can now be marked `format: "open-v1"`. The provider reads those bundles with a
+  short, documented decoder: an AES-256-GCM payload whose key is wrapped with the bundle's RSA-OAEP public key, carrying
+  `{ score, timestamp, userId, userAgent, headHash, d }`. The same checks apply as for our detector — the token must
+  match this visitor's account, user agent and page, and be under ten minutes old — and `d` reaches decision and routing
+  machines as `input.d`. Open bundles are only loaded when `PROSOPO_DETECTOR_OPEN_FORMAT=1`; the hosted fleet never sets
+  it, so nothing changes there.
+  
+  **`demos/detector-botd`.** A detector built on BotD that scores automated browsers as 1 and everything else as 0, plus a
+  `pool` script that builds the bundles with a fresh keypair each. Writing your own detector means replacing one function;
+  the encryption is done for you.
+  
+  **`detector_pool_set` CLI command.** Writes a pool read from stdin into the provider's pool directory. Stdin rather than a
+  file because the provider image runs as a non-root user and cannot read a file copied in as root.
+  
+  **Self-hosted compose and image.** The image now creates its pool directory owned by the runtime user, and the
+  self-hosted compose file mounts a `detector_pool` volume there and turns the open format on. The compose file no longer
+  defaults to provider 3.8.19, which it had silently stayed on for nineteen releases: `generateSelfHostedEnv.ts` writes
+  the version of the checkout it runs from.
+  
+  `SELF_HOSTING.md` gains a "Bring your own detector" section and now loads the widget with `type="module"`, which the
+  bundle has needed since it was split into chunks.
+  
+  Tested end to end on a stack built from this branch: stock headless Chromium was flagged by BotD and served a puzzle,
+  headed Chromium passed with proof of work, the detector's signals were stored on the session, and a provider without
+  the flag rejected the pool.
+
+### Patch Changes
+
+- 5a1db28: Fix four things that broke the self-hosting guide for anyone starting from a fresh clone.
+  
+  - **The `fingerprintjs` submodule used an SSH URL**, so it could only be fetched by someone with GitHub SSH keys. It is
+    now HTTPS. The repository is public, so nobody needs credentials for it. Without it `pnpm run build:all` fails.
+  - **The guide ran the env script before anything was built.** The script imports built workspace packages, so on a fresh
+    clone it crashed with `ERR_MODULE_NOT_FOUND`. The guide now clones with `--recurse-submodules` and runs
+    `pnpm run build:all` in step 1.
+  - **Every `docker compose exec` in the guide failed** with "no configuration file provided", because the compose file is
+    not named `docker-compose.yml`. `generateSelfHostedEnv.ts` now writes `COMPOSE_FILE=docker-compose.self-hosted.yml`
+    into `.env`, which Compose reads on its own, so plain `docker compose` commands work.
+  - **The provider CLI exited 0 on a command it did not have.** An older image given `detector_pool_set` did nothing and
+    reported success. It now fails with `Unknown command`.
+- Updated dependencies [d02b3bc]
+- Updated dependencies [b460b0b]
+- Updated dependencies [159766a]
+  - @prosopo/provider@5.21.0
+  - @prosopo/locale@3.13.0
+  - @prosopo/types@5.18.0
+  - @prosopo/env@3.6.80
+  - @prosopo/api@4.7.6
+  - @prosopo/common@3.3.0
+  - @prosopo/keyring@2.10.11
+
+## 3.8.38
+### Patch Changes
+
+- 749fe8a: Finish holding express at 4, and build `@prosopo/fingerprint` before the
+  provider that imports it.
+  
+  v3.8.37 pinned `@prosopo/locale` back to express 4 because the i18next
+  middleware has no express 5 typings, but left `provider`, `cli`,
+  `api-express-router` and the two demos on express 5. That split the workspace:
+  `provider` takes the middleware handler from `locale`, which is now typed for
+  express 4, and hands it to its own express 5 `app.use`, which does not accept
+  it. All six are on express 4 now.
+  
+  Separately, `packages/provider` gained a dependency on `@prosopo/fingerprint`
+  without a matching tsconfig project reference, so `tsc --build` did not build
+  it first. A full build hid this because something else built fingerprint
+  earlier; a partial build of just the packages a consumer needs did not, and
+  failed with "Cannot find module '@prosopo/fingerprint/summary'". The reference
+  is now declared.
+  
+  Lift the express pins together with the dependabot ignore once the middleware
+  ships express 5 typings.
+- Updated dependencies [749fe8a]
+  - @prosopo/provider@5.20.2
+
+## 3.8.37
+### Patch Changes
+
+- Updated dependencies [49892fc]
+  - @prosopo/locale@3.12.1
+  - @prosopo/provider@5.20.1
+  - @prosopo/types@5.17.1
+  - @prosopo/api@4.7.5
+  - @prosopo/common@3.3.0
+  - @prosopo/env@3.6.79
+  - @prosopo/keyring@2.10.10
+
+## 3.8.36
+### Patch Changes
+
+- 46b97b7: Roll up the open Dependabot updates: express 5 (with `@types/express` 5), dotenv 18, undici 8, geolib 4, vitest 5, vite 8.1.6 everywhere, 17 minor and patch bumps (Babel, mongoose, i18next, ip-address, turbo and others), `@angular/router` in the Angular demo, and a GitHub Actions bump.
+  
+  The whole vitest family moves to 5.0.4, including `@vitest/coverage-v8`, because `@vitest/browser-playwright` 5 only works with vitest 5. The `@types/express-serve-static-core` override moves to 5.1.3 to match `@types/express` 5.
+  
+  `@prosopo/dotenv` now loads env files with `quiet: true`. Since dotenv 17, every load prints an "injected env" line to stderr unless told not to.
+- d2148c8: Errors now carry a fixed code and a site instead of a translation key.
+  
+  Every error is a `ProsopoError` with a `code` from one list in
+  `@prosopo/common` (`ERROR_CODES`) and an `errorSite` such as `PROV-12`, which
+  names the one place it was thrown. Together they make the `errorId`, e.g.
+  `SITE_KEY_INVALID:PROV-31`, which the widget shows after the message so a
+  screenshot is enough to find the throw.
+  
+  What a client sees:
+  
+  - A public error (bad site key, blocked network, and so on) sends its code,
+    English message, data and errorId.
+  - Anything else sends only `BACKEND_ERROR:<site>` (or `FRONTEND_ERROR:<site>`
+    from the widget) and a status. Internal details never leave the server.
+  
+  The provider no longer translates errors. The widget looks up
+  `ERRORS.<CODE>` in its catalogue and falls back to the English message. The
+  old error classes (`ProsopoApiError`, `ProsopoEnvError` and the rest), the
+  `key`/`messageEn` fields and `localiseErrorMessage` are gone.
+  
+  Other changes in behaviour:
+  
+  - An error with no specific code is a hidden 500.
+  - Errors no longer log themselves when they are created. The server logs each
+    unhandled one once: 5xx as errors, 4xx at debug.
+  - An invalid PoW signature is a 401 instead of a 500.
+  - `stringifyBigInts` returns a copy instead of changing its input, so frozen
+    error context can be logged.
+  - The provider's last hand-written error replies now use the same error body.
+    These were the missing-header 401s, the access-policy block, autoBan, the
+    metrics 401/403 and the rate limiter. The rate limiter answers with a new
+    public `RATE_LIMITED` (429) code.
+- Updated dependencies [46b97b7]
+- Updated dependencies [d2148c8]
+- Updated dependencies [2bcf2fe]
+- Updated dependencies [22f0721]
+- Updated dependencies [860948c]
+  - @prosopo/api@4.7.4
+  - @prosopo/common@3.3.0
+  - @prosopo/dotenv@3.0.62
+  - @prosopo/env@3.6.78
+  - @prosopo/keyring@2.10.9
+  - @prosopo/locale@3.12.0
+  - @prosopo/logger@2.1.5
+  - @prosopo/provider@5.20.0
+  - @prosopo/types@5.17.0
+  - @prosopo/util@3.3.16
+  - @prosopo/workspace@3.2.4
+
 ## 3.8.35
 ### Patch Changes
 

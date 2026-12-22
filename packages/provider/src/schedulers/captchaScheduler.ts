@@ -17,7 +17,7 @@ import type { KeyringPair } from "@prosopo/types";
 import { type ProsopoConfigOutput, ScheduledTaskNames } from "@prosopo/types";
 import { CronJob } from "cron";
 import { Tasks } from "../tasks/tasks.js";
-import { checkIfTaskIsRunning } from "../util.js";
+import { runUnderScheduledTaskLease } from "./scheduledTaskLease.js";
 
 export async function storeCaptchasExternally(
 	pair: KeyringPair,
@@ -30,25 +30,20 @@ export async function storeCaptchasExternally(
 	const tasks = new Tasks(env);
 
 	const job = new CronJob(cronSchedule, async () => {
-		const taskRunning = await checkIfTaskIsRunning(
-			ScheduledTaskNames.StoreCommitmentsExternal,
+		await runUnderScheduledTaskLease(
 			env.getDb(),
+			env.logger,
+			ScheduledTaskNames.StoreCommitmentsExternal,
+			(signal) =>
+				tasks.clientTaskManager
+					.storeCommitmentsExternal(signal)
+					.catch((err) => {
+						env.logger.error(() => ({
+							err,
+							msg: "Error storing commitments externally",
+						}));
+					}),
 		);
-		env.logger.info(() => ({
-			data: { taskRunning },
-			msg: `${ScheduledTaskNames.StoreCommitmentsExternal} task running: ${taskRunning}`,
-		}));
-		if (!taskRunning) {
-			env.logger.info(() => ({
-				msg: `${ScheduledTaskNames.StoreCommitmentsExternal} task....`,
-			}));
-			await tasks.clientTaskManager.storeCommitmentsExternal().catch((err) => {
-				env.logger.error(() => ({
-					err,
-					msg: "Error storing commitments externally",
-				}));
-			});
-		}
 	});
 
 	job.start();

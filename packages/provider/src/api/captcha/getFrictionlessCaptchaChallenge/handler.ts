@@ -12,18 +12,22 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ProsopoApiError } from "@prosopo/common";
+import { ProsopoError } from "@prosopo/common";
+import { summariseFingerprintProof } from "@prosopo/fingerprint/summary";
 import {
 	ApiParams,
 	CaptchaType,
+	type ConcreteCaptchaType,
 	GetFrictionlessCaptchaChallengeRequestBody,
 	ModeEnum,
 	type ScoreComponents,
+	isConcreteCaptchaType,
 } from "@prosopo/types";
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import {
 	AccessPolicyType,
 	type AccessRulesStorage,
+	hashBypassKey,
 } from "@prosopo/user-access-policy";
 import { flatten, isProtectDeployment, sanitisePageUrl } from "@prosopo/util";
 import { verifyWebBotAuth } from "@prosopo/web-bot-auth";
@@ -38,7 +42,11 @@ import {
 import { coerceToEnabledCaptchaType } from "../../../tasks/captchaTypeSelection.js";
 import { Tasks } from "../../../tasks/index.js";
 import {
-	derivePlatform,
+	attachPuzzleKey,
+	puzzleKeySecret,
+} from "../../../tasks/puzzle/puzzleKey.js";
+import {
+	deriveDevice,
 	deriveTrafficPolicies,
 } from "../../../utils/devicePlatform.js";
 import { hashUserAgent } from "../../../utils/hashUserAgent.js";
@@ -49,7 +57,8 @@ import {
 	getRequestUserScope,
 	normalizeHeadersForMatching,
 } from "../../blacklistRequestInspector.js";
-import { buildDnsEventUrl } from "../../dnsEventUrl.js";
+import { dnsBeaconUrls } from "../../dnsEventUrl.js";
+import { errorCodeForReason } from "../../errorCodeForReason.js";
 import {
 	recordBotScore,
 	recordDetectorTriggered,
@@ -65,21 +74,25 @@ import {
 import { handleAccessPolicy } from "./accessPolicy.js";
 import {
 	isPuzzleImageSwitchAvailable,
+	isRefreshLimitSwitchEnabled,
 	resolveScoreLadder,
 	resolveSiteAllowedCaptchaTypes,
 } from "./constants.js";
 import { runDecisionMachine } from "./decisionMachine.js";
 import { decryptIncomingSimdReadings } from "./decryptSimdReadings.js";
+import { decryptIncomingSolveDevice } from "./decryptSolveDevice.js";
 import { attachHoneypot } from "./honeypotResponse.js";
 import {
-	isImageSwitchRequestValid,
+	isUserImageChoiceActive,
 	resolveRefreshLineage,
 } from "./refreshLineage.js";
+import { resolveRetrySolveDevice } from "./retrySolveDevice.js";
 import { resolveSessionDedup } from "./sessionDedup.js";
 import {
 	runConfiguredCaptchaTypeShortCircuit,
 	runEmptyDetectorPoolPowFallback,
 } from "./shortCircuit.js";
+import { evaluateWebRtc } from "./webrtcSignal.js";
 
 export default (
 	env: ProviderEnvironment,
@@ -109,13 +122,27 @@ export default (
 				user,
 				mode,
 				simdReadings,
+				behavioralData,
 				detectorSessionId,
 				currentUrl: reportedCurrentUrl,
 				iframeUrl: reportedIframeUrl,
 				clientSessionId,
 				refreshOf,
+				retryOf,
 				switchToImage,
+				switchToPuzzle,
+				fingerprintProof,
+				widgetSlot,
+				bypassKey,
+				webrtc: webrtcReport,
 			} = GetFrictionlessCaptchaChallengeRequestBody.parse(req.body);
+			const bypassKeyHash = bypassKey ? hashBypassKey(bypassKey) : undefined;
+
+			// Recorded on the session and copied onto whichever captcha record it
+			// leads to, so the device bucket exists for image and puzzle solves
+			// too. Not handed to the routing machine here: counter rules naming
+			// `deviceBucket` are written for the PoW-submit stage.
+			const fingerprintSummary = summariseFingerprintProof(fingerprintProof);
 
 			// Re-sanitise whatever the client reported: keep only scheme + host
 			// + path and drop the query string, fragment and any embedded
@@ -142,6 +169,9 @@ export default (
 			const sessionToken = token || `notoken-${uuidv4()}`;
 
 			const normalizedIp = normalizeRequestIp(req.ip, req.logger);
+			if (env.pair) {
+				attachPuzzleKey(res, normalizedIp, puzzleKeySecret(env.pair));
+			}
 			// Always persist a concrete mode on the session — the client only
 			// sends `mode` when it wants to opt into invisible; visible is the
 			// implicit default. Previously the visible path collapsed to
@@ -205,25 +235,54 @@ export default (
 			}
 
 			const tasks = new Tasks(env, req.logger);
-			const userSitekeyIpHash = hashUserIp(user, normalizedIp, dapp);
+			const userSitekeyIpHash = hashUserIp(
+				user,
+				normalizedIp,
+				dapp,
+				widgetSlot,
+			);
 
-			// Fan out the three independent async dependencies in
-			// parallel: SIMD reading decrypt, session dedup lookup, and
+			// Fan out the independent async dependencies in parallel: the
+			// SIMD reading and behavioural decrypts, session dedup lookup, and
 			// the client record fetch. The original sequential ordering
 			// paid for each in series on every request and dominated p50
 			// on the hottest endpoint. Errors in any branch surface via
 			// Promise.all rejection, which the outer catch already
 			// handles.
-			const [decodedSimdReadings, { existingToken, dedup }, clientRecord] =
-				await Promise.all([
-					decryptIncomingSimdReadings(
-						tasks.frictionlessManager,
-						simdReadings,
-						detectorSessionId,
-					),
-					resolveSessionDedup(tasks, token, userSitekeyIpHash, req.logger),
-					tasks.db.getClientRecord(dapp),
-				]);
+			const [
+				decodedSimdReadings,
+				frictionlessSolveDevice,
+				{ existingToken, dedup },
+				clientRecord,
+				webrtc,
+			] = await Promise.all([
+				decryptIncomingSimdReadings(
+					tasks.frictionlessManager,
+					simdReadings,
+					detectorSessionId,
+				),
+				// Behavioural data must never fail the request.
+				decryptIncomingSolveDevice(
+					tasks.frictionlessManager,
+					behavioralData,
+					detectorSessionId,
+				).catch((err: unknown) => {
+					req.logger.warn(() => ({
+						err,
+						msg: "Failed to read the frictionless behavioural data",
+					}));
+					return undefined;
+				}),
+				resolveSessionDedup(tasks, token, userSitekeyIpHash, req.logger),
+				tasks.db.getClientRecord(dapp),
+				evaluateWebRtc({
+					report: webrtcReport,
+					requestIp: normalizedIp,
+					socketPath: env.config.stunProbe?.socketPath,
+					ipInfoService: env.ipInfoService,
+					logger: req.logger,
+				}),
+			]);
 
 			if (existingToken) {
 				req.logger.info(() => ({
@@ -231,20 +290,21 @@ export default (
 					msg: "Token has already been used",
 				}));
 				return next(
-					new ProsopoApiError("API.BAD_REQUEST", {
-						context: { code: 400, siteKey: dapp, user },
-						i18n: req.i18n,
-						logger: req.logger,
+					new ProsopoError({
+						code: "INVALID_REQUEST",
+						errorSite: "PROV-5",
+						message: "BadRequest",
+						context: { siteKey: dapp, user },
 					}),
 				);
 			}
 
 			if (!clientRecord) {
 				return next(
-					new ProsopoApiError("API.SITE_KEY_NOT_REGISTERED", {
-						context: { code: 400, siteKey: dapp },
-						i18n: req.i18n,
-						logger: req.logger,
+					new ProsopoError({
+						code: "SITE_KEY_NOT_REGISTERED",
+						errorSite: "PROV-6",
+						context: { siteKey: dapp },
 					}),
 				);
 			}
@@ -257,6 +317,7 @@ export default (
 			);
 			const allowedCaptchaTypes = resolveSiteAllowedCaptchaTypes(
 				clientRecord.settings,
+				clientRecord.tier,
 			);
 			tasks.frictionlessManager.setAllowedCaptchaTypes(allowedCaptchaTypes);
 
@@ -317,37 +378,32 @@ export default (
 					req.ipInfo && "isValid" in req.ipInfo && req.ipInfo.isValid
 						? req.ipInfo.asnNumber
 						: undefined;
-				const dedupIsMobile =
-					req.ipInfo && "isValid" in req.ipInfo && req.ipInfo.isValid
-						? req.ipInfo.isMobile
-						: undefined;
 				const dedupFlatHeaders = flatten(req.headers);
 				const dedupUserAgent = String(req.headers["user-agent"] ?? "");
 				const dedupTrafficPolicies = deriveTrafficPolicies(
 					clientRecord.settings?.trafficFilter,
 				);
-				const dedupUserScope = getRequestUserScope(
-					dedupFlatHeaders,
-					req.ja4,
-					normalizedIp,
+				const dedupUserScope = getRequestUserScope({
+					requestHeaders: dedupFlatHeaders,
+					ja4: req.ja4,
+					ip: normalizedIp,
 					user,
-					undefined,
-					undefined,
-					dedupCountryCode,
-					dedupAsn,
-					verifiedSignerUrl,
-				);
+					countryCode: dedupCountryCode,
+					asn: dedupAsn,
+					webBotAuthAgent: verifiedSignerUrl,
+					bypassKeyHash,
+				});
 				// Skip deferToVerify policies — they enforce at verify time
 				// only; using them here to invalidate a dedup session would
 				// prematurely eject a user whose frictionless flow should
 				// complete normally before the block fires downstream.
 				const dedupAccessPolicy = (
-					await tasks.frictionlessManager.getPrioritisedAccessPolicies(
+					await tasks.frictionlessManager.getPrioritisedAccessPolicies({
 						userAccessRulesStorage,
-						dapp,
-						dedupUserScope,
-						normalizeHeadersForMatching(req.headers),
-					)
+						clientId: dapp,
+						userScope: dedupUserScope,
+						requestHeaders: normalizeHeadersForMatching(req.headers),
+					})
 				).find((p) => !p.deferToVerify);
 				// A request that now matches an Allow rule gets a fresh authenticated
 				// session instead of its old challenge.
@@ -370,11 +426,7 @@ export default (
 				// behave identically. One that mixes per-request signals with
 				// session-derived ones gets the request-time view of every
 				// input that's available without re-decrypting the payload.
-				const cachedCaptchaType = dedup.captchaType as
-					| CaptchaType.image
-					| CaptchaType.pow
-					| CaptchaType.puzzle
-					| CaptchaType.iconOrder;
+				const cachedCaptchaType = dedup.captchaType as ConcreteCaptchaType;
 				const dedupRouted = normalizedIp
 					? await tasks.frictionlessManager.applyRoutingMachine(
 							{
@@ -392,17 +444,13 @@ export default (
 								ip: normalizedIp,
 								...(dedupCountryCode && { countryCode: dedupCountryCode }),
 								score: dedup.session.score,
-								platform: derivePlatform(
-									dedupUserAgent,
-									dedup.session.webView,
-									{
-										headers: dedupFlatHeaders,
-										...(typeof dedupIsMobile === "boolean" && {
-											carrierNetwork: dedupIsMobile,
-										}),
-										...(req.tcpMss !== undefined && { tcpMss: req.tcpMss }),
-									},
-								),
+								platform: deriveDevice({
+									userAgent: dedupUserAgent,
+									headers: dedupFlatHeaders,
+									ipInfo: req.ipInfo,
+									tcpMss: req.tcpMss,
+									webView: dedup.session.webView,
+								}).platform,
 								// Session-derived, like `score` and `webView` above:
 								// the replay never re-decrypts a payload.
 								...(dedup.session.d !== undefined && {
@@ -422,6 +470,11 @@ export default (
 										chelloToHandshakeUs: req.chelloToHandshakeUs,
 									}),
 									...rawTlsSignalsForSession(req),
+									// The replayed session may predate the probe, so this
+									// request's own report is preferred.
+									...((webrtc ?? dedup.session.webrtc) && {
+										webrtc: webrtc ?? dedup.session.webrtc,
+									}),
 									// req.ipInfo is the per-request ipapi lookup. Only
 									// surface it into `raw` when the lookup succeeded —
 									// an `isValid:false` payload just means the middleware
@@ -445,13 +498,33 @@ export default (
 									...(dedupTrafficPolicies && {
 										trafficPolicies: dedupTrafficPolicies,
 									}),
+									...(clientRecord.settings?.detectionRuleActions && {
+										detectionRuleActions:
+											clientRecord.settings.detectionRuleActions,
+									}),
+									mode: dedup.session.mode ?? sessionMode,
+									...(clientRecord.settings?.mode && {
+										siteMode: clientRecord.settings.mode,
+									}),
+									...(clientRecord.settings?.siteProfile && {
+										siteProfile: clientRecord.settings.siteProfile,
+									}),
+									...(dedup.session.scoreComponents?.triggeredDetectors?.length
+										? {
+												triggeredDetectors:
+													dedup.session.scoreComponents.triggeredDetectors,
+											}
+										: {}),
 								},
 							},
 						)
 					: { captchaType: cachedCaptchaType };
 				// Compared after coercion, as `sendCaptcha` would mint it, so a router
 				// that keeps asking for a disallowed type doesn't evict every reuse.
+				// A rule that names the type overrules the router here too, as it
+				// does when the session is first minted.
 				const dedupConflictsWithRouting =
+					!isConcreteCaptchaType(dedupAccessPolicy?.captchaType) &&
 					coerceToEnabledCaptchaType(
 						dedupRouted.captchaType,
 						allowedCaptchaTypes,
@@ -577,14 +650,10 @@ export default (
 					recordFrictionlessDecision("reuse_session");
 					attachHoneypot(res, clientRecord);
 					return res.json({
-						[ApiParams.captchaType]: dedup.captchaType as
-							| CaptchaType.image
-							| CaptchaType.pow
-							| CaptchaType.puzzle
-							| CaptchaType.iconOrder,
+						[ApiParams.captchaType]: dedup.captchaType as ConcreteCaptchaType,
 						[ApiParams.sessionId]: dedup.sessionId,
 						[ApiParams.status]: "ok",
-						dns_url: buildDnsEventUrl(dedup.sessionId),
+						...dnsBeaconUrls(dedup.sessionId),
 						...(offersAudioAlternative(
 							dedup.captchaType,
 							audioAlternativeEnabled,
@@ -603,6 +672,44 @@ export default (
 				req.ipInfo && "isValid" in req.ipInfo && req.ipInfo.isValid
 					? req.ipInfo.asnNumber
 					: undefined;
+
+			// Ahead of the short-circuits, so a site pinned to puzzle can still be
+			// switched to image and still has its refreshes recorded.
+			const refresh = await resolveRefreshLineage({
+				db: tasks.db,
+				refreshOf,
+				siteKey: dapp,
+				userSitekeyIpHash,
+				now: new Date(),
+			});
+			// A retry that cannot be checked is served as a fresh session.
+			const retry = await resolveRetrySolveDevice(tasks.db, {
+				retryOf,
+				siteKey: dapp,
+				userAccount: user,
+				ipAddress,
+				userAgent: String(req.headers["user-agent"] ?? ""),
+				ja4: req.ja4,
+			}).catch((err: unknown) => {
+				req.logger.warn(() => ({
+					err,
+					msg: "Failed to resolve the puzzle a retry replaces",
+				}));
+				return undefined;
+			});
+			// A failed solve's readings outrank what the widget saw before any
+			// challenge was shown.
+			const solveDevice = retry?.solveDevice ?? frictionlessSolveDevice;
+			tasks.frictionlessManager.setImageSwitchRequested(
+				isUserImageChoiceActive(
+					{ switchToImage, switchToPuzzle },
+					refresh,
+					isPuzzleImageSwitchAvailable(clientRecord.settings),
+				),
+			);
+			tasks.frictionlessManager.setRefreshLimitSwitchEnabled(
+				isRefreshLimitSwitchEnabled(clientRecord.settings),
+			);
 
 			const shortCircuitInput = {
 				tasks,
@@ -629,48 +736,37 @@ export default (
 					chelloToHandshakeUs: req.chelloToHandshakeUs,
 				}),
 				...rawTlsSignalsForSession(req),
+				...(refresh && { refresh: refresh.lineage }),
+				...(retry && { retry }),
+				...(solveDevice && { solveDevice }),
+				...(webrtc && { webrtc }),
+				...(verifiedSignerUrl && { webBotAuthAgent: verifiedSignerUrl }),
 			};
 
-			// Ahead of the short-circuits, so a site pinned to puzzle can still be
-			// switched to image.
-			const refresh = await resolveRefreshLineage(
-				tasks.db,
-				refreshOf,
-				dapp,
-				new Date(),
-			);
-			tasks.frictionlessManager.setImageSwitchRequested(
-				isImageSwitchRequestValid(
-					switchToImage,
-					refresh,
-					isPuzzleImageSwitchAvailable(clientRecord.settings),
-				),
-			);
-
-			const userScope = getRequestUserScope(
-				flatten(req.headers),
-				req.ja4,
-				normalizedIp,
+			const userScope = getRequestUserScope({
+				requestHeaders: flatten(req.headers),
+				ja4: req.ja4,
+				ip: normalizedIp,
 				user,
-				undefined,
-				undefined,
 				countryCode,
 				asn,
-				verifiedSignerUrl,
-			);
+				webBotAuthAgent: verifiedSignerUrl,
+				bypassKeyHash,
+			});
 			const lookupAccessPolicies = () =>
-				tasks.frictionlessManager.getPrioritisedAccessPolicies(
+				tasks.frictionlessManager.getPrioritisedAccessPolicies({
 					userAccessRulesStorage,
-					dapp,
+					clientId: dapp,
 					userScope,
-					normalizeHeadersForMatching(req.headers),
-				);
+					requestHeaders: normalizeHeadersForMatching(req.headers),
+				});
 
 			// Authenticated fast-path. Fires when any non-deferToVerify Allow
 			// rule matches the userScope — the qualifier can be a verified
 			// Web Bot Auth agent, an IP CIDR, a JA4 fingerprint, a UA
-			// substring, an ASN, a country, or any combination. Web Bot Auth
-			// is one of the ways to qualify, not the only one.
+			// substring, an ASN, a country, a site bypass key, or any
+			// combination. Web Bot Auth is one of the ways to qualify, not the
+			// only one.
 			//
 			// Skips decrypt/detect/decision-machine entirely, mints an
 			// authenticated session with `serverChecked: false`, and the
@@ -698,22 +794,23 @@ export default (
 						);
 				if (!allowingPolicy) return null;
 				const authenticatedSession =
-					await tasks.frictionlessManager.createAuthenticatedSession(
-						sessionToken,
+					await tasks.frictionlessManager.createAuthenticatedSession({
+						token: sessionToken,
 						ipAddress,
 						// Undefined when the Allow was matched by IP / JA4 / UA
 						// instead of webBotAuthAgent. The session field stays
 						// unset in that case so verify-side observability
 						// distinguishes "verified signer" from "trusted IP".
-						verifiedSignerUrl,
-						dapp,
+						webBotAuthAgent: verifiedSignerUrl,
+						siteKey: dapp,
 						userSitekeyIpHash,
-						flatHeaders,
-						req.ipInfo && "isValid" in req.ipInfo && req.ipInfo.isValid
-							? req.ipInfo
-							: undefined,
+						headers: flatHeaders,
+						ipInfo:
+							req.ipInfo && "isValid" in req.ipInfo && req.ipInfo.isValid
+								? req.ipInfo
+								: undefined,
 						clientSessionId,
-					);
+					});
 				req.logger.info(() => ({
 					msg: "Frictionless decision",
 					data: {
@@ -730,7 +827,7 @@ export default (
 					[ApiParams.captchaType]: CaptchaType.authenticated,
 					[ApiParams.sessionId]: authenticatedSession.sessionId,
 					[ApiParams.status]: "ok",
-					dns_url: buildDnsEventUrl(authenticatedSession.sessionId),
+					...dnsBeaconUrls(authenticatedSession.sessionId),
 					...(verifiedSignerUrl && { agent: verifiedSignerUrl }),
 				});
 			};
@@ -759,6 +856,7 @@ export default (
 						ipInfo: req.ipInfo,
 						headers: flatHeaders,
 						mode: sessionMode,
+						webBotAuthAgent: verifiedSignerUrl,
 					});
 					const blockOutcome = await handleAccessPolicy(
 						{
@@ -813,11 +911,11 @@ export default (
 					headHash,
 					detectorSessionId,
 				),
-				tasks.frictionlessManager.isValidRequest(
-					clientRecord,
-					CaptchaType.frictionless,
+				tasks.frictionlessManager.isValidRequest({
+					clientSettings: clientRecord,
+					requestedCaptchaType: CaptchaType.frictionless,
 					env,
-				),
+				}),
 				signerAccessPolicies ?? lookupAccessPolicies(),
 			]);
 
@@ -881,10 +979,10 @@ export default (
 
 			if (!valid) {
 				return next(
-					new ProsopoApiError(reason || "API.BAD_REQUEST", {
-						context: { code: 400, siteKey: dapp, user },
-						i18n: req.i18n,
-						logger: req.logger,
+					new ProsopoError({
+						code: errorCodeForReason(reason),
+						errorSite: "PROV-80",
+						context: { siteKey: dapp, user },
 					}),
 				);
 			}
@@ -932,7 +1030,11 @@ export default (
 				...(decodedSimdReadings && { simdReadings: decodedSimdReadings }),
 				...(d !== undefined && { d }),
 				...(clientSessionId && { clientMetaData: { clientSessionId } }),
+				...(fingerprintSummary && { fingerprintSummary }),
+				...(webrtc && { webrtc }),
 				...refresh?.lineage,
+				...retry,
+				...(solveDevice && { solveDevice }),
 				...(req.tcpToChelloUs !== undefined && {
 					tcpToChelloUs: req.tcpToChelloUs,
 				}),
@@ -940,12 +1042,9 @@ export default (
 					chelloToHandshakeUs: req.chelloToHandshakeUs,
 				}),
 				...rawTlsSignalsForSession(req),
+				...(verifiedSignerUrl && { webBotAuthAgent: verifiedSignerUrl }),
 			});
 
-			const ipInfoMobile =
-				req.ipInfo && "isValid" in req.ipInfo && req.ipInfo.isValid
-					? req.ipInfo.isMobile
-					: undefined;
 			// `userAgent` is hashed and only meaningful to
 			// `runUserAgentMismatchCheck`; passing it here left `isApple` and any
 			// UA classification permanently false. The dedup replay above already
@@ -957,6 +1056,7 @@ export default (
 			tasks.frictionlessManager.setRoutingContext({
 				dappAccount: dapp,
 				userAccount: user,
+				tier: clientRecord.tier,
 				ip: normalizedIp,
 				countryCode,
 				score: botScore,
@@ -964,16 +1064,22 @@ export default (
 				imageMinRounds: clientRecord.settings.imageMinRounds,
 				baseImageRounds: env.config.captchas.solved.count,
 				puzzleMaxDifficulty: clientRecord.settings.puzzleMaxDifficulty,
-				platform: derivePlatform(requestUserAgent, webView, {
+				platform: deriveDevice({
+					userAgent: requestUserAgent,
 					headers: flatHeaders,
-					...(typeof ipInfoMobile === "boolean" && {
-						carrierNetwork: ipInfoMobile,
-					}),
-					...(req.tcpMss !== undefined && { tcpMss: req.tcpMss }),
-				}),
+					ipInfo: req.ipInfo,
+					tcpMss: req.tcpMss,
+					webView,
+				}).platform,
 				// Straight from the payload this request arrived with — the
 				// session record is written from the same value.
 				...(d !== undefined && { d }),
+				...(refresh && {
+					refresh: {
+						count: refresh.lineage.refreshCount,
+						afterMs: refresh.lineage.refreshedAfterMs,
+					},
+				}),
 				raw: {
 					headers: flatHeaders,
 					userAgent: requestUserAgent,
@@ -985,6 +1091,7 @@ export default (
 						chelloToHandshakeUs: req.chelloToHandshakeUs,
 					}),
 					...rawTlsSignalsForSession(req),
+					...(webrtc && { webrtc }),
 					// req.ipInfo is the per-request ipapi lookup; only surface
 					// on the successful branch of the discriminated union.
 					// See the dedup replay path above for the full comment.
@@ -996,6 +1103,18 @@ export default (
 					// Which egress categories this site blocks, so egress-sensitive
 					// route rules can skip sites that accept VPN / proxy / DC users.
 					...(trafficPolicies && { trafficPolicies }),
+					...(clientRecord.settings?.detectionRuleActions && {
+						detectionRuleActions: clientRecord.settings.detectionRuleActions,
+					}),
+					...(triggeredDetectors &&
+						triggeredDetectors.length > 0 && { triggeredDetectors }),
+					mode: sessionMode,
+					...(clientRecord.settings?.mode && {
+						siteMode: clientRecord.settings.mode,
+					}),
+					...(clientRecord.settings?.siteProfile && {
+						siteProfile: clientRecord.settings.siteProfile,
+					}),
 				},
 			});
 
@@ -1092,10 +1211,11 @@ export default (
 				msg: "Error in frictionless captcha challenge",
 			}));
 			return next(
-				new ProsopoApiError("API.BAD_REQUEST", {
-					context: { code: 400, error: err },
-					i18n: req.i18n,
-					logger: req.logger,
+				new ProsopoError({
+					code: "INVALID_REQUEST",
+					errorSite: "PROV-7",
+					message: "BadRequest",
+					cause: err,
 				}),
 			);
 		}

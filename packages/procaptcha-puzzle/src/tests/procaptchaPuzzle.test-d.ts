@@ -17,6 +17,7 @@ import {
 	type Translator,
 	createUntranslatedI18n,
 } from "@prosopo/locale";
+import type { SolutionSubmitOutcome } from "@prosopo/procaptcha-common";
 import type {
 	FrictionlessState,
 	GetPuzzleCaptchaResponse,
@@ -36,6 +37,7 @@ import {
 import type * as entrypoint from "../index.js";
 import { mountProcaptchaPuzzle } from "../index.js";
 import { Manager } from "../services/Manager.js";
+import type { PuzzleChallengeWithPiece } from "../services/pieceMask.js";
 import {
 	challengeResponse,
 	config,
@@ -115,7 +117,7 @@ describe("Manager's types", () => {
 		// manager returns the challenge — the widget cannot render a board
 		// without the origin/target coordinates.
 		expectTypeOf<ReturnType<typeof Manager>["start"]>().toEqualTypeOf<
-			(x?: number, y?: number) => Promise<GetPuzzleCaptchaResponse | undefined>
+			(x?: number, y?: number) => Promise<PuzzleChallengeWithPiece | undefined>
 		>();
 	});
 
@@ -127,7 +129,7 @@ describe("Manager's types", () => {
 		>();
 		expectTypeOf<
 			ReturnType<ReturnType<typeof Manager>["submitSolution"]>
-		>().toEqualTypeOf<Promise<boolean>>();
+		>().toEqualTypeOf<Promise<SolutionSubmitOutcome>>();
 	});
 
 	test("resetState takes the frictionless restart callback and nothing else", () => {

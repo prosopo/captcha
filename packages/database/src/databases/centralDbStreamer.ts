@@ -21,7 +21,12 @@ import type {
 	StoredSession,
 	UserCommitmentRecord,
 } from "@prosopo/types-database";
-import { CaptchaDatabase } from "./captcha.js";
+import {
+	CaptchaDatabase,
+	interactiveRecordWrites,
+	toCentralRecord,
+	toCentralSession,
+} from "./captcha.js";
 
 /**
  * Callback invoked after a successful central DB write to mark the local
@@ -131,7 +136,7 @@ export class CentralDbStreamer {
 		const timestamp = this.getRecordTimestamp(record);
 		this.ensureConnected()
 			.then(() => {
-				const { _id, ...safeDoc } = record;
+				const safeDoc = toCentralRecord(record);
 				return this.db.tables.powcaptcha.updateOne(
 					{ challenge: safeDoc.challenge },
 					{ $set: safeDoc },
@@ -179,7 +184,7 @@ export class CentralDbStreamer {
 		const timestamp = this.getRecordTimestamp(record);
 		this.ensureConnected()
 			.then(() => {
-				const { _id, ...safeDoc } = record;
+				const safeDoc = toCentralRecord(record);
 				return this.db.tables.commitment.updateOne(
 					{ id: safeDoc.id },
 					{ $set: safeDoc },
@@ -290,14 +295,11 @@ export class CentralDbStreamer {
 	): void {
 		const timestamp = this.getRecordTimestamp(record);
 		this.ensureConnected()
-			.then(() => {
-				const { _id, ...safeDoc } = record;
-				return this.db.tables[table].updateOne(
-					{ challenge: safeDoc.challenge },
-					{ $set: safeDoc },
-					{ upsert: true },
-				);
-			})
+			.then(() =>
+				this.db.tables[table].bulkWrite(
+					interactiveRecordWrites(toCentralRecord(record)),
+				),
+			)
 			.then(() => markStored?.(timestamp))
 			.catch((err: unknown) => {
 				this.logger.error(() => ({
@@ -337,7 +339,7 @@ export class CentralDbStreamer {
 		const timestamp = this.getRecordTimestamp(record);
 		this.ensureConnected()
 			.then(() => {
-				const { _id, ...safeDoc } = record;
+				const safeDoc = toCentralSession(record);
 				return this.db.tables.session.updateOne(
 					{ sessionId: safeDoc.sessionId },
 					{ $set: safeDoc },

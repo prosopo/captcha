@@ -13,23 +13,34 @@
 // limitations under the License.
 
 import type { Language } from "@prosopo/locale";
-import { getWindowCallback } from "@prosopo/procaptcha-common";
+import {
+	getWindowCallback,
+	startPageBehaviourCapture,
+} from "@prosopo/procaptcha-common";
+
+// The framed checkbox's page imports this from the bundle it sits beside.
+export { runCheckboxFrame } from "@prosopo/procaptcha-common";
 import {
 	type EnvironmentTypes,
 	PROCAPTCHA_START_EVENT,
 	type ProcaptchaRenderOptions,
 	type ProcaptchaStartEventDetail,
+	type ProviderRegion,
 	StartModeEnum,
 } from "@prosopo/types";
 import { at } from "@prosopo/util";
 import type { BundleCaptchaHandle } from "./util/captcha/components/bundleCaptcha.js";
-import { extractParams, getProcaptchaScript } from "./util/config.js";
+import { extractParams } from "./util/config.js";
+import { siteIntegration } from "./util/integration.js";
 import { siteLanguage } from "./util/language.js";
+import { siteRegion } from "./util/region.js";
 import { resolveStartMode } from "./util/startMode.js";
 import { type CreatedWidget, WidgetFactory } from "./util/widgetFactory.js";
 import { WidgetThemeResolver } from "./util/widgetThemeResolver.js";
 
 const BUNDLE_NAMES = ["procaptcha.bundle.iife.js", "procaptcha.bundle.js"];
+
+startPageBehaviourCapture();
 
 /**
  * Everything needed to rebuild a widget in place.
@@ -94,8 +105,14 @@ const widgetFactory = new WidgetFactory(new WidgetThemeResolver());
  */
 const startDetectorPrefetch = (
 	siteKey: string | null,
-	flags: { ipv4?: boolean; ipv6?: boolean; startMode?: StartModeEnum },
+	flags: {
+		ipv4?: boolean;
+		ipv6?: boolean;
+		region?: ProviderRegion;
+		startMode?: StartModeEnum;
+	},
 	language: Language | undefined,
+	integration: string | undefined,
 ): void => {
 	if (!siteKey) return;
 	if (flags.startMode === StartModeEnum.manual) return;
@@ -109,6 +126,8 @@ const startDetectorPrefetch = (
 				common.pickIpMode(flags),
 				siteKey,
 				language,
+				integration,
+				common.pickRegion(flags),
 			);
 		})
 		.catch(() => undefined);
@@ -120,12 +139,27 @@ const PROCAPTCHA_EXECUTE_EVENT = "procaptcha:execute";
 // Define a custom event name for procaptcha ready
 const PROCAPTCHA_READY_EVENT = "procaptcha:ready";
 
+const IMPLICIT_RENDER_MARK = "data-procaptcha-rendered";
+
+// The mark lives on the element rather than in this module so that a second
+// copy of the bundle loaded on the same page skips the element too.
+const claimImplicitElements = (): Element[] => {
+	const unclaimed = Array.from(
+		document.getElementsByClassName("procaptcha"),
+	).filter((element) => !element.hasAttribute(IMPLICIT_RENDER_MARK));
+	for (const element of unclaimed) {
+		element.setAttribute(IMPLICIT_RENDER_MARK, "");
+	}
+	return unclaimed;
+};
+
+const isButton = (element: Element): boolean =>
+	element.tagName.toLowerCase() === "button";
+
 // Implicit render for targeting all elements with class 'procaptcha'
 const implicitRender = async () => {
-	// Get elements with class 'procaptcha', not including buttons
-	const elements: Element[] = Array.from(
-		document.getElementsByClassName("procaptcha"),
-	).filter((element) => element.tagName.toLowerCase() !== "button");
+	const claimed = claimImplicitElements();
+	const elements = claimed.filter((element) => !isButton(element));
 
 	// Set siteKey from renderOptions or from the first element's data-sitekey attribute
 	if (elements.length) {
@@ -134,6 +168,7 @@ const implicitRender = async () => {
 		const web3 = firstElement.getAttribute("data-web3");
 		const ipv4 = firstElement.getAttribute("data-ipv4") === "true";
 		const ipv6 = firstElement.getAttribute("data-ipv6") === "true";
+		const region = siteRegion(undefined, firstElement);
 		const startMode = resolveStartMode(undefined, firstElement);
 		if (!siteKey) {
 			console.error("No site key found");
@@ -147,14 +182,16 @@ const implicitRender = async () => {
 		// `customDetectBot` claims the in-flight promise when it eventually runs.
 		startDetectorPrefetch(
 			siteKey,
-			{ ipv4, ipv6, startMode },
+			{ ipv4, ipv6, region, startMode },
 			siteLanguage(undefined, firstElement),
+			siteIntegration(undefined, firstElement),
 		);
 
 		const implicitRenderOptions: ProcaptchaRenderOptions = {
 			siteKey: siteKey,
 			ipv4,
 			ipv6,
+			region,
 			startMode,
 		};
 
@@ -181,9 +218,7 @@ const implicitRender = async () => {
 	}
 
 	// Check for invisible mode indicators (procaptcha class on buttons)
-	const invisibleButtons = Array.from(
-		document.getElementsByClassName("procaptcha"),
-	).filter((button) => button.tagName.toLowerCase() === "button");
+	const invisibleButtons = claimed.filter(isButton);
 
 	if (invisibleButtons.length) {
 		for (const button of invisibleButtons) {
@@ -191,12 +226,14 @@ const implicitRender = async () => {
 			const callback = button.getAttribute("data-callback") || "";
 			const ipv4 = button.getAttribute("data-ipv4") === "true";
 			const ipv6 = button.getAttribute("data-ipv6") === "true";
+			const region = siteRegion(undefined, button);
 			const startMode = resolveStartMode(undefined, button);
 
 			startDetectorPrefetch(
 				siteKey,
-				{ ipv4, ipv6, startMode },
+				{ ipv4, ipv6, region, startMode },
 				siteLanguage(undefined, button),
+				siteIntegration(undefined, button),
 			);
 
 			const buttonRenderOptions: ProcaptchaRenderOptions = {
@@ -204,6 +241,7 @@ const implicitRender = async () => {
 				callback: callback,
 				ipv4,
 				ipv6,
+				region,
 				startMode,
 			};
 
@@ -222,11 +260,7 @@ const implicitRender = async () => {
 				true,
 			);
 
-			// Add click event listener to the button
-			button.addEventListener("click", async (event) => {
-				event.preventDefault();
-				execute(id);
-			});
+			if (id) bindTrigger(id, button.getAttribute("data-bind"), button);
 		}
 	}
 };
@@ -249,9 +283,11 @@ export const render = async (
 		renderOptions.siteKey,
 		{
 			...renderOptions,
+			region: siteRegion(renderOptions, element),
 			startMode: resolveStartMode(renderOptions, element),
 		},
 		siteLanguage(renderOptions, element),
+		siteIntegration(renderOptions, element),
 	);
 
 	const hasInvisibleSize =
@@ -291,11 +327,15 @@ export default function ready(fn: () => void) {
 		fn();
 	} else {
 		console.log("DOMContentLoaded listener!");
-		document.addEventListener("DOMContentLoaded", () => {
-			console.log("DOMContentLoaded fired");
-			console.log(window);
-			fn();
-		});
+		document.addEventListener(
+			"DOMContentLoaded",
+			() => {
+				console.log("DOMContentLoaded fired");
+				console.log(window);
+				fn();
+			},
+			{ once: true },
+		);
 	}
 }
 
@@ -346,30 +386,54 @@ export const execute = (widgetId?: string) => {
  * The click's default is prevented so a submit button does not post the form
  * before a token exists.
  */
-const bindTrigger = (widgetId: string, selector: string): void => {
+const bindTrigger = (
+	widgetId: string,
+	selector: string | null,
+	button?: Element,
+): void => {
 	const entry = procaptchaWidgets.get(widgetId);
 	if (!entry) {
 		console.error(`No Procaptcha widget found with id ${widgetId}`);
 		return;
 	}
 
-	const trigger = document.querySelector(selector);
-	if (!trigger) {
-		console.error(`Procaptcha: no element matches bind selector ${selector}`);
-		return;
+	const triggers = new Set<Element>();
+	if (button) triggers.add(button);
+	if (selector) {
+		try {
+			const trigger = document.querySelector(selector);
+			if (trigger) triggers.add(trigger);
+			else
+				console.error(
+					`Procaptcha: no element matches bind selector ${selector}`,
+				);
+		} catch (error) {
+			if (!button) throw error;
+			console.error(`Procaptcha: invalid bind selector ${selector}`);
+		}
 	}
+	if (!triggers.size) return;
 
 	// Binding the same widget twice would otherwise stack listeners and leave
 	// the earlier one behind, since only the last unbind is remembered.
 	entry.unbindTrigger?.();
 
 	const onClick = (event: Event) => {
+		if (
+			triggers.size > 1 &&
+			event.composedPath().find((target) => triggers.has(target as Element)) !==
+				event.currentTarget
+		)
+			return;
 		event.preventDefault();
 		execute(widgetId);
 	};
 
-	trigger.addEventListener("click", onClick);
-	entry.unbindTrigger = () => trigger.removeEventListener("click", onClick);
+	for (const trigger of triggers) trigger.addEventListener("click", onClick);
+	entry.unbindTrigger = () => {
+		for (const trigger of triggers)
+			trigger.removeEventListener("click", onClick);
+	};
 };
 
 /** Starts a `startMode: "manual"` widget; omit the id to start all of them. */
@@ -444,36 +508,17 @@ declare global {
 	}
 }
 
+// Boots straight away rather than on the script's `load` event: that event
+// fires immediately after this script has run, however the script was added.
 const boot = () => {
 	// onLoadUrlCallback defines the name of the callback function to be called when the script is loaded
 	// onRenderExplicit takes values of either explicit or implicit
 	const { onloadUrlCallback, renderExplicit } = extractParams(BUNDLE_NAMES);
-	let readyCalled = false;
-
-	// Render the Procaptcha component implicitly if renderExplicit is not set to explicit
 	if (renderExplicit !== "explicit") {
-		getProcaptchaScript(BUNDLE_NAMES)?.addEventListener("load", () => {
-			ready(implicitRender);
-			readyCalled = true;
-		});
-		// or if the document has already loaded, call the implicit render function
-		if (document.readyState === "complete" && !readyCalled) {
-			ready(implicitRender);
-		}
+		ready(implicitRender);
 	}
-
 	if (onloadUrlCallback) {
-		// Add event listener to the script tag to call the callback function when the script is loaded
-		getProcaptchaScript(BUNDLE_NAMES)?.addEventListener("load", () => {
-			const onloadCallback = getWindowCallback(onloadUrlCallback);
-			ready(onloadCallback);
-		});
-
-		// or if the document has already loaded, call the callback function
-		if (document.readyState === "complete" && !readyCalled) {
-			const onloadCallback = getWindowCallback(onloadUrlCallback);
-			ready(onloadCallback);
-		}
+		ready(getWindowCallback(onloadUrlCallback));
 	}
 };
 
@@ -503,10 +548,6 @@ const clearHost = (entry: WidgetEntry): void => {
  * skeleton stayed in the DOM with no checkbox inside it and no fresh captcha
  * request was ever made. Rebuilding from the stored descriptor makes reset
  * behave the same way on both paths.
- *
- * `boot()` is deliberately not called here any more. It re-renders implicit
- * widgets, which would double up with the remount below, and it attaches
- * another `load` listener to the script tag on every call.
  */
 export const reset = async (widgetId?: string): Promise<void> => {
 	const ids: string[] =
@@ -572,12 +613,19 @@ export const remove = (widgetId?: string): void => {
 		entry.unbindTrigger?.();
 		entry.handle.destroy();
 		clearHost(entry);
+		entry.element.removeAttribute(IMPLICIT_RENDER_MARK);
 		procaptchaWidgets.delete(id);
 	}
 };
 
-// set the procaptcha attribute on the window
-window.procaptcha = { ready, render, reset, remove, execute, start };
+// A second copy of the bundle leaves the first copy's API in place: only the
+// first copy tracks the widgets it has already rendered, so reset() and
+// remove() must keep reaching it.
+const BUNDLE_LOADED = Symbol.for("@prosopo/procaptcha-bundle/loaded");
+if (!Reflect.has(window, BUNDLE_LOADED)) {
+	Reflect.set(window, BUNDLE_LOADED, true);
+	window.procaptcha = { ready, render, reset, remove, execute, start };
+}
 
 // Dispatch a custom event to notify that window.procaptcha is ready
 const procaptchaReadyEvent = new CustomEvent(PROCAPTCHA_READY_EVENT, {

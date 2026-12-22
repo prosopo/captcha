@@ -15,6 +15,7 @@
 import type { RedisWriteQueue } from "@prosopo/database";
 import { type Logger, getLogger } from "@prosopo/logger";
 import {
+	type FingerprintSummaryStored,
 	IpAddressType,
 	type KeyringPair,
 	type Session,
@@ -25,9 +26,12 @@ import {
 	type ICaptchaTypeFeatureFlags,
 	type IUserSettings,
 	ResultReason,
+	SiteverifyTimeoutAction,
 	Tier,
 	TrafficFilterAction,
+	ipDetectorRiskWeightDefault,
 	puzzleMaxDifficultyDefault,
+	siteverifyPolicyDefault,
 } from "@prosopo/types";
 import type { ClientRecord, IProviderDatabase } from "@prosopo/types-database";
 import type { ProviderEnvironment } from "@prosopo/types-env";
@@ -64,6 +68,7 @@ const defaultUserSettings: IUserSettings = {
 	puzzleTolerance: 15,
 	iconOrderTolerance: iconOrderToleranceDefault,
 	puzzleMaxDifficulty: puzzleMaxDifficultyDefault,
+	ipDetectorRiskWeight: ipDetectorRiskWeightDefault,
 	disallowWebView: false,
 };
 
@@ -79,6 +84,7 @@ describe("CaptchaManager", () => {
 		db = {
 			checkAndRemoveSession: vi.fn(),
 			getSessionRecordBySessionId: vi.fn(),
+			mergeSessionSubmitDetectorData: vi.fn().mockResolvedValue(true),
 		} as unknown as IProviderDatabase;
 
 		pair = {
@@ -116,13 +122,13 @@ describe("CaptchaManager", () => {
 			getDetectorBundle: vi.fn().mockResolvedValue(null),
 		} as unknown as RedisWriteQueue;
 
-		captchaManager = new CaptchaManager(
+		captchaManager = new CaptchaManager({
 			db,
 			pair,
-			mockEnv.config,
+			config: mockEnv.config,
 			logger,
-			mockWriteQueue,
-		);
+			writeQueue: mockWriteQueue,
+		});
 
 		vi.clearAllMocks();
 	});
@@ -133,6 +139,17 @@ describe("CaptchaManager", () => {
 	// fields that live on the origin are surfaced on the escalation record
 	// without duplicating them at write time.
 	describe("getSessionRecordWithOriginFallback", () => {
+		const originSummary: FingerprintSummaryStored = {
+			root: "0xorigin",
+			groupHash: "0xgroup",
+			bucketId: "a".repeat(32),
+		};
+		const escalationSummary: FingerprintSummaryStored = {
+			root: "0xescalation",
+			groupHash: "0xgroup",
+			bucketId: "b".repeat(32),
+		};
+
 		const dbGet = () =>
 			db.getSessionRecordBySessionId as unknown as ReturnType<typeof vi.fn>;
 
@@ -151,6 +168,41 @@ describe("CaptchaManager", () => {
 			expect(dbGet()).toHaveBeenCalledTimes(1);
 		});
 
+		it("merges detector data sent at submit over the bag", async () => {
+			const session = {
+				sessionId: "sess",
+				captchaType: CaptchaType.pow,
+				d: { b: { first: ["x"] }, k: 1 },
+				dSubmit: { b: { second: ["y"] } },
+			} as unknown as Session;
+			dbGet().mockResolvedValue(session);
+
+			const got =
+				await captchaManager.getSessionRecordWithOriginFallback("sess");
+
+			expect(got?.d).toEqual({ b: { first: ["x"], second: ["y"] }, k: 1 });
+		});
+
+		it("keeps the origin's bag under an escalation's submitted data", async () => {
+			const origin = {
+				sessionId: "origin",
+				captchaType: CaptchaType.pow,
+				d: { b: { first: ["x"] }, k: 1 },
+			} as unknown as Session;
+			const escalation = {
+				sessionId: "esc",
+				originSessionId: "origin",
+				captchaType: CaptchaType.puzzle,
+				dSubmit: { b: { second: ["y"] } },
+			} as unknown as Session;
+			dbGet().mockResolvedValueOnce(escalation).mockResolvedValueOnce(origin);
+
+			const got =
+				await captchaManager.getSessionRecordWithOriginFallback("esc");
+
+			expect(got?.d).toEqual({ b: { first: ["x"], second: ["y"] }, k: 1 });
+		});
+
 		it("returns undefined when the session isn't found", async () => {
 			dbGet().mockResolvedValue(null);
 			const got =
@@ -166,6 +218,7 @@ describe("CaptchaManager", () => {
 				simdReadings: { supported: true, results: [] },
 				dnsEvent: { receivedAt: new Date() },
 				d: { k1: "v1", k2: false },
+				fingerprintSummary: escalationSummary,
 			} as unknown as Session;
 			dbGet().mockResolvedValue(session);
 
@@ -258,6 +311,49 @@ describe("CaptchaManager", () => {
 			});
 		});
 
+		it("fills the fingerprint summary from origin when the escalation has none", async () => {
+			const origin = {
+				sessionId: "origin",
+				captchaType: CaptchaType.pow,
+				fingerprintSummary: originSummary,
+			} as unknown as Session;
+			const escalation = {
+				sessionId: "esc",
+				originSessionId: "origin",
+				captchaType: CaptchaType.puzzle,
+				d: { k1: "escalation-value" },
+				simdReadings: { supported: false, reason: "n/a" },
+				dnsEvent: { receivedAt: new Date() },
+			} as unknown as Session;
+			dbGet().mockResolvedValueOnce(escalation).mockResolvedValueOnce(origin);
+
+			const got =
+				await captchaManager.getSessionRecordWithOriginFallback("esc");
+
+			expect(got?.fingerprintSummary).toEqual(originSummary);
+			expect(got?.sessionId).toBe("esc");
+		});
+
+		it("keeps the escalation's own fingerprint summary over the origin's", async () => {
+			const origin = {
+				sessionId: "origin",
+				captchaType: CaptchaType.pow,
+				fingerprintSummary: originSummary,
+			} as unknown as Session;
+			const escalation = {
+				sessionId: "esc",
+				originSessionId: "origin",
+				captchaType: CaptchaType.puzzle,
+				fingerprintSummary: escalationSummary,
+			} as unknown as Session;
+			dbGet().mockResolvedValueOnce(escalation).mockResolvedValueOnce(origin);
+
+			const got =
+				await captchaManager.getSessionRecordWithOriginFallback("esc");
+
+			expect(got?.fingerprintSummary).toEqual(escalationSummary);
+		});
+
 		it("does not walk to the origin when the escalation has everything", async () => {
 			const escalation = {
 				sessionId: "esc",
@@ -266,6 +362,7 @@ describe("CaptchaManager", () => {
 				d: { k1: "escalation-value" },
 				simdReadings: { supported: false, reason: "n/a" },
 				dnsEvent: { receivedAt: new Date() },
+				fingerprintSummary: escalationSummary,
 			} as unknown as Session;
 			dbGet().mockResolvedValueOnce(escalation);
 
@@ -456,11 +553,11 @@ describe("CaptchaManager", () => {
 			});
 
 			it("refuses a sessionless puzzle on a puzzle site with puzzle switched off", async () => {
-				const result = await captchaManager.isValidRequest(
-					puzzleSwitchedOff(CaptchaType.puzzle),
-					CaptchaType.puzzle,
-					mockEnv,
-				);
+				const result = await captchaManager.isValidRequest({
+					clientSettings: puzzleSwitchedOff(CaptchaType.puzzle),
+					requestedCaptchaType: CaptchaType.puzzle,
+					env: mockEnv,
+				});
 
 				expect(result).toEqual({
 					valid: false,
@@ -475,12 +572,12 @@ describe("CaptchaManager", () => {
 					captchaType: CaptchaType.puzzle,
 				} as Session);
 
-				const result = await captchaManager.isValidRequest(
-					puzzleSwitchedOff(CaptchaType.frictionless),
-					CaptchaType.puzzle,
-					mockEnv,
-					"sessionId",
-				);
+				const result = await captchaManager.isValidRequest({
+					clientSettings: puzzleSwitchedOff(CaptchaType.frictionless),
+					requestedCaptchaType: CaptchaType.puzzle,
+					env: mockEnv,
+					sessionId: "sessionId",
+				});
 
 				expect(result).toEqual({
 					valid: false,
@@ -496,19 +593,19 @@ describe("CaptchaManager", () => {
 					captchaType: CaptchaType.image,
 				} as Session);
 
-				const result = await captchaManager.isValidRequest(
-					puzzleSwitchedOff(CaptchaType.frictionless),
-					CaptchaType.image,
-					mockEnv,
-					"sessionId",
-				);
+				const result = await captchaManager.isValidRequest({
+					clientSettings: puzzleSwitchedOff(CaptchaType.frictionless),
+					requestedCaptchaType: CaptchaType.image,
+					env: mockEnv,
+					sessionId: "sessionId",
+				});
 
 				expect(result.valid).toBe(true);
 			});
 
 			it("serves puzzle when the flag is absent", async () => {
-				const result = await captchaManager.isValidRequest(
-					{
+				const result = await captchaManager.isValidRequest({
+					clientSettings: {
 						account: "account",
 						tier: Tier.Free,
 						settings: {
@@ -516,9 +613,9 @@ describe("CaptchaManager", () => {
 							captchaType: CaptchaType.puzzle,
 						},
 					},
-					CaptchaType.puzzle,
-					mockEnv,
-				);
+					requestedCaptchaType: CaptchaType.puzzle,
+					env: mockEnv,
+				});
 
 				expect(result).toEqual({ valid: true, type: CaptchaType.puzzle });
 			});
@@ -526,9 +623,10 @@ describe("CaptchaManager", () => {
 			describe("icon-order", () => {
 				const iconOrderSite = (
 					captchaTypeFeatureFlags?: ICaptchaTypeFeatureFlags,
+					tier: Tier = Tier.Professional,
 				): Pick<ClientRecord, "account" | "tier" | "settings"> => ({
 					account: "account",
-					tier: Tier.Free,
+					tier,
 					settings: {
 						...defaultUserSettings,
 						captchaType: CaptchaType.iconOrder,
@@ -537,11 +635,11 @@ describe("CaptchaManager", () => {
 				});
 
 				it("refuses a sessionless icon-order request on a site without the flag", async () => {
-					const result = await captchaManager.isValidRequest(
-						iconOrderSite(),
-						CaptchaType.iconOrder,
-						mockEnv,
-					);
+					const result = await captchaManager.isValidRequest({
+						clientSettings: iconOrderSite(),
+						requestedCaptchaType: CaptchaType.iconOrder,
+						env: mockEnv,
+					});
 
 					expect(result).toEqual({
 						valid: false,
@@ -556,12 +654,12 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.iconOrder,
 					} as Session);
 
-					const result = await captchaManager.isValidRequest(
-						iconOrderSite(),
-						CaptchaType.iconOrder,
-						mockEnv,
-						"sessionId",
-					);
+					const result = await captchaManager.isValidRequest({
+						clientSettings: iconOrderSite(),
+						requestedCaptchaType: CaptchaType.iconOrder,
+						env: mockEnv,
+						sessionId: "sessionId",
+					});
 
 					expect(result).toEqual({
 						valid: false,
@@ -571,12 +669,39 @@ describe("CaptchaManager", () => {
 					expect(db.checkAndRemoveSession).not.toHaveBeenCalled();
 				});
 
+				it("serves icon-order on a free site with no flag set", async () => {
+					const result = await captchaManager.isValidRequest({
+						clientSettings: iconOrderSite(undefined, Tier.Free),
+						requestedCaptchaType: CaptchaType.iconOrder,
+						env: mockEnv,
+					});
+
+					expect(result).toEqual({
+						valid: true,
+						type: CaptchaType.iconOrder,
+					});
+				});
+
+				it("refuses icon-order on a free site whose flag is switched off", async () => {
+					const result = await captchaManager.isValidRequest({
+						clientSettings: iconOrderSite({ iconOrder: false }, Tier.Free),
+						requestedCaptchaType: CaptchaType.iconOrder,
+						env: mockEnv,
+					});
+
+					expect(result).toEqual({
+						valid: false,
+						reason: ResultReason.INCORRECT_CAPTCHA_TYPE,
+						type: CaptchaType.iconOrder,
+					});
+				});
+
 				it("serves icon-order once Prosopo turns the flag on", async () => {
-					const result = await captchaManager.isValidRequest(
-						iconOrderSite({ iconOrder: true }),
-						CaptchaType.iconOrder,
-						mockEnv,
-					);
+					const result = await captchaManager.isValidRequest({
+						clientSettings: iconOrderSite({ iconOrder: true }),
+						requestedCaptchaType: CaptchaType.iconOrder,
+						env: mockEnv,
+					});
 
 					expect(result).toEqual({
 						valid: true,
@@ -587,8 +712,8 @@ describe("CaptchaManager", () => {
 		});
 
 		it("should validate a request for an image captcha when the client settings are set to image and no session ID is passed", async () => {
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -596,17 +721,17 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.image,
 					},
 				},
-				CaptchaType.image,
-				mockEnv,
-			);
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
+			});
 			expect(result).toEqual({
 				valid: true,
 				type: CaptchaType.image,
 			});
 		});
 		it("should validate a request for an pow captcha when the client settings are set to pow and no session ID is passed", async () => {
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -614,9 +739,9 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.pow,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
-			);
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
+			});
 			expect(result).toEqual({
 				valid: true,
 				type: CaptchaType.pow,
@@ -629,8 +754,8 @@ describe("CaptchaManager", () => {
 				captchaType: CaptchaType.pow,
 			} as Pick<Session, "sessionId" | "captchaType">);
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -638,12 +763,11 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
-				"sessionId",
-				undefined,
-				"127.0.0.1",
-			);
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
+				sessionId: "sessionId",
+				currentIP: "127.0.0.1",
+			});
 
 			expect(result).toEqual({
 				valid: true,
@@ -662,8 +786,8 @@ describe("CaptchaManager", () => {
 			};
 			vi.mocked(db.checkAndRemoveSession).mockResolvedValue(session as Session);
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "victimSiteKey",
 					tier: Tier.Free,
 					settings: {
@@ -671,12 +795,11 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
-				"sessionId",
-				undefined,
-				"127.0.0.1",
-			);
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
+				sessionId: "sessionId",
+				currentIP: "127.0.0.1",
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -693,8 +816,8 @@ describe("CaptchaManager", () => {
 			};
 			vi.mocked(db.checkAndRemoveSession).mockResolvedValue(session as Session);
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -702,12 +825,11 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
-				"sessionId",
-				undefined,
-				"127.0.0.1",
-			);
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
+				sessionId: "sessionId",
+				currentIP: "127.0.0.1",
+			});
 
 			expect(result.valid).toBe(true);
 		});
@@ -737,8 +859,8 @@ describe("CaptchaManager", () => {
 				ipInfo: stubIpInfo,
 			} as Pick<Session, "sessionId" | "captchaType" | "ipInfo">);
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -746,12 +868,11 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
-				"sessionId",
-				undefined,
-				"127.0.0.1",
-			);
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
+				sessionId: "sessionId",
+				currentIP: "127.0.0.1",
+			});
 
 			expect(result.ipInfo).toBe(stubIpInfo);
 		});
@@ -763,8 +884,8 @@ describe("CaptchaManager", () => {
 				userSitekeyIpHash: "hash-xyz",
 			} as Pick<Session, "sessionId" | "captchaType" | "userSitekeyIpHash">);
 
-			await captchaManager.isValidRequest(
-				{
+			await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -772,12 +893,11 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
-				"sessionId",
-				undefined,
-				"127.0.0.1",
-			);
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
+				sessionId: "sessionId",
+				currentIP: "127.0.0.1",
+			});
 
 			expect(mockWriteQueue.invalidateCachedSession).toHaveBeenCalledWith(
 				"sessionId",
@@ -794,8 +914,8 @@ describe("CaptchaManager", () => {
 				userSitekeyIpHash: "hash-xyz",
 			} as Pick<Session, "sessionId" | "captchaType" | "userSitekeyIpHash">);
 
-			await captchaManager.isValidRequest(
-				{
+			await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -803,12 +923,11 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.image,
-				mockEnv,
-				"sessionId",
-				undefined,
-				"127.0.0.1",
-			);
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
+				sessionId: "sessionId",
+				currentIP: "127.0.0.1",
+			});
 
 			expect(mockWriteQueue.invalidateCachedSession).toHaveBeenCalledWith(
 				"sessionId",
@@ -831,8 +950,8 @@ describe("CaptchaManager", () => {
 				userSitekeyIpHash: "hash-xyz",
 			});
 
-			await captchaManager.isValidRequest(
-				{
+			await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -840,10 +959,10 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
-				"sessionId",
-			);
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
+				sessionId: "sessionId",
+			});
 
 			// When DB has no record but Redis cache does, BOTH the sessionId
 			// cache and the hash → sessionId mapping must be invalidated;
@@ -868,7 +987,7 @@ describe("CaptchaManager", () => {
 		// follow-up `/captcha/{type}` request — old bundled SDKs, dapps
 		// that hand-roll the wrapper, network-glitch retries, browser-tab
 		// races. Without the fallback below, those requests landed on
-		// CAPTCHA.NO_SESSION_FOUND because the origin session had already
+		// NO_SESSION_FOUND because the origin session had already
 		// been consumed by the preceding /captcha/pow. The four tests
 		// below pin the contract.
 
@@ -904,8 +1023,8 @@ describe("CaptchaManager", () => {
 				>
 			).mockResolvedValueOnce("escalation-id");
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -913,12 +1032,11 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.image,
-				mockEnv,
-				"origin-id",
-				undefined,
-				"127.0.0.1",
-			);
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
+				sessionId: "origin-id",
+				currentIP: "127.0.0.1",
+			});
 
 			expect(result).toEqual({
 				valid: true,
@@ -960,8 +1078,8 @@ describe("CaptchaManager", () => {
 				>
 			).mockResolvedValueOnce("escalation-id");
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -969,12 +1087,11 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.image,
-				mockEnv,
-				"origin-id",
-				undefined,
-				"127.0.0.1",
-			);
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
+				sessionId: "origin-id",
+				currentIP: "127.0.0.1",
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1013,8 +1130,8 @@ describe("CaptchaManager", () => {
 				>
 			).mockResolvedValueOnce("escalation-id");
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1022,12 +1139,11 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
-				"origin-id",
-				undefined,
-				"127.0.0.1",
-			);
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
+				sessionId: "origin-id",
+				currentIP: "127.0.0.1",
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1059,8 +1175,8 @@ describe("CaptchaManager", () => {
 				>
 			).mockResolvedValueOnce(null);
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1068,12 +1184,11 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
-				"origin-id",
-				undefined,
-				"127.0.0.1",
-			);
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
+				sessionId: "origin-id",
+				currentIP: "127.0.0.1",
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1100,8 +1215,8 @@ describe("CaptchaManager", () => {
 				captchaType: CaptchaType.pow,
 			} as Pick<Session, "sessionId" | "captchaType">);
 
-			await captchaManager.isValidRequest(
-				{
+			await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1109,12 +1224,11 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
-				"origin-id",
-				undefined,
-				"127.0.0.1",
-			);
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
+				sessionId: "origin-id",
+				currentIP: "127.0.0.1",
+			});
 
 			expect(mockWriteQueue.getCachedSessionEscalation).not.toHaveBeenCalled();
 			expect(
@@ -1123,13 +1237,13 @@ describe("CaptchaManager", () => {
 		});
 
 		it("should not throw when writeQueue is null and session is consumed", async () => {
-			const managerWithoutRedis = new CaptchaManager(
+			const managerWithoutRedis = new CaptchaManager({
 				db,
 				pair,
-				mockEnv.config,
+				config: mockEnv.config,
 				logger,
-				null,
-			);
+				writeQueue: null,
+			});
 
 			// biome-ignore lint/suspicious/noExplicitAny: tests
 			(db.checkAndRemoveSession as any).mockResolvedValue({
@@ -1137,8 +1251,8 @@ describe("CaptchaManager", () => {
 				captchaType: CaptchaType.pow,
 			} as Pick<Session, "sessionId" | "captchaType">);
 
-			const result = await managerWithoutRedis.isValidRequest(
-				{
+			const result = await managerWithoutRedis.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1146,12 +1260,11 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
-				"sessionId",
-				undefined,
-				"127.0.0.1",
-			);
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
+				sessionId: "sessionId",
+				currentIP: "127.0.0.1",
+			});
 
 			expect(result).toEqual({
 				valid: true,
@@ -1166,8 +1279,8 @@ describe("CaptchaManager", () => {
 				captchaType: CaptchaType.image,
 			} as Pick<Session, "sessionId" | "captchaType">);
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1175,12 +1288,11 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.image,
-				mockEnv,
-				"sessionId",
-				undefined,
-				"127.0.0.1",
-			);
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
+				sessionId: "sessionId",
+				currentIP: "127.0.0.1",
+			});
 
 			expect(result).toEqual({
 				valid: true,
@@ -1196,8 +1308,8 @@ describe("CaptchaManager", () => {
 				captchaType: CaptchaType.pow,
 			} as Pick<Session, "sessionId" | "captchaType">);
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1205,10 +1317,10 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.image,
-				mockEnv,
-				"sessionId",
-			);
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
+				sessionId: "sessionId",
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1224,8 +1336,8 @@ describe("CaptchaManager", () => {
 				captchaType: CaptchaType.image,
 			} as Pick<Session, "sessionId" | "captchaType">);
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1233,10 +1345,10 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
-				"sessionId",
-			);
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
+				sessionId: "sessionId",
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1251,8 +1363,8 @@ describe("CaptchaManager", () => {
 
 			const sessionId = "sessionId";
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1260,10 +1372,10 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.image,
-				mockEnv,
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
 				sessionId,
-			);
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1277,8 +1389,8 @@ describe("CaptchaManager", () => {
 
 			const sessionId = "sessionId";
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1286,10 +1398,10 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
 				sessionId,
-			);
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1298,8 +1410,8 @@ describe("CaptchaManager", () => {
 			});
 		});
 		it("should not validate a request for a pow captcha when the client settings are set to frictionless but no session ID is passed in", async () => {
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1307,10 +1419,9 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
-				undefined,
-			);
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1319,8 +1430,8 @@ describe("CaptchaManager", () => {
 			});
 		});
 		it("should not validate a request for an image captcha when the client settings are set to frictionless but no session ID is passed in", async () => {
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1328,10 +1439,9 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.image,
-				mockEnv,
-				undefined,
-			);
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1341,8 +1451,8 @@ describe("CaptchaManager", () => {
 		});
 
 		it("should not validate a request for a pow captcha when the client settings are set to image", async () => {
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1350,9 +1460,9 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.image,
 					},
 				},
-				CaptchaType.pow,
-				mockEnv,
-			);
+				requestedCaptchaType: CaptchaType.pow,
+				env: mockEnv,
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1361,8 +1471,8 @@ describe("CaptchaManager", () => {
 			});
 		});
 		it("should not validate a request for an image captcha when the client settings are set to pow", async () => {
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1370,9 +1480,9 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.pow,
 					},
 				},
-				CaptchaType.image,
-				mockEnv,
-			);
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1397,8 +1507,8 @@ describe("CaptchaManager", () => {
 				type: AccessPolicyType.Block,
 			};
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1406,11 +1516,10 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.image,
 					},
 				},
-				CaptchaType.image,
-				mockEnv,
-				undefined,
-				strippedBlock,
-			);
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
+				userAccessPolicy: strippedBlock,
+			});
 
 			expect(result).toEqual({
 				valid: true,
@@ -1424,8 +1533,8 @@ describe("CaptchaManager", () => {
 				deferToVerify: true,
 			};
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1433,11 +1542,10 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.image,
 					},
 				},
-				CaptchaType.image,
-				mockEnv,
-				undefined,
-				deferredBlock,
-			);
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
+				userAccessPolicy: deferredBlock,
+			});
 
 			expect(result).toEqual({
 				valid: true,
@@ -1455,8 +1563,8 @@ describe("CaptchaManager", () => {
 				captchaType: CaptchaType.pow,
 			};
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1464,11 +1572,10 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.image,
-				mockEnv,
-				undefined,
-				restrictPow,
-			);
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
+				userAccessPolicy: restrictPow,
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1524,8 +1631,8 @@ describe("CaptchaManager", () => {
 				captchaType: CaptchaType.image,
 			} as Pick<Session, "sessionId" | "captchaType">);
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1533,12 +1640,11 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.image,
-				mockEnv,
-				"sessionId",
-				undefined,
-				"192.168.1.100",
-			);
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
+				sessionId: "sessionId",
+				currentIP: "192.168.1.100",
+			});
 
 			expect(result).toEqual({
 				valid: true,
@@ -1554,8 +1660,8 @@ describe("CaptchaManager", () => {
 				captchaType: CaptchaType.image,
 			} as Pick<Session, "sessionId" | "captchaType">);
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: {
@@ -1563,12 +1669,10 @@ describe("CaptchaManager", () => {
 						captchaType: CaptchaType.frictionless,
 					},
 				},
-				CaptchaType.image,
-				mockEnv,
-				"sessionId",
-				undefined,
-				undefined, // No currentIP provided
-			);
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
+				sessionId: "sessionId",
+			});
 
 			expect(result).toEqual({
 				valid: true,
@@ -1605,8 +1709,8 @@ describe("CaptchaManager", () => {
 					captchaType: CaptchaType.image,
 				} as AccessPolicy;
 
-				const result = await captchaManager.isValidRequest(
-					{
+				const result = await captchaManager.isValidRequest({
+					clientSettings: {
 						account: "account",
 						tier: Tier.Free,
 						settings: {
@@ -1614,12 +1718,12 @@ describe("CaptchaManager", () => {
 							captchaType: CaptchaType.frictionless,
 						},
 					},
-					CaptchaType.pow, // widget hits /captcha/pow with the in-flight session
-					mockEnv,
-					"sessionId",
-					restrictImagePolicy,
-					"127.0.0.1",
-				);
+					requestedCaptchaType: CaptchaType.pow,
+					env: mockEnv,
+					sessionId: "sessionId",
+					userAccessPolicy: restrictImagePolicy,
+					currentIP: "127.0.0.1",
+				});
 
 				// Before the fix this returned INCORRECT_CAPTCHA_TYPE; after,
 				// the session's own captchaType wins because it's the
@@ -1643,8 +1747,8 @@ describe("CaptchaManager", () => {
 					captchaType: CaptchaType.image,
 				} as Pick<Session, "sessionId" | "captchaType">);
 
-				const result = await captchaManager.isValidRequest(
-					{
+				const result = await captchaManager.isValidRequest({
+					clientSettings: {
 						account: "account",
 						tier: Tier.Free,
 						settings: {
@@ -1652,12 +1756,11 @@ describe("CaptchaManager", () => {
 							captchaType: CaptchaType.frictionless,
 						},
 					},
-					CaptchaType.pow,
-					mockEnv,
-					"sessionId",
-					undefined,
-					"127.0.0.1",
-				);
+					requestedCaptchaType: CaptchaType.pow,
+					env: mockEnv,
+					sessionId: "sessionId",
+					currentIP: "127.0.0.1",
+				});
 
 				expect(result.valid).toBe(false);
 				expect(result.reason).toBe(ResultReason.INCORRECT_CAPTCHA_TYPE);
@@ -1673,8 +1776,8 @@ describe("CaptchaManager", () => {
 					captchaType: CaptchaType.image,
 				} as AccessPolicy;
 
-				const result = await captchaManager.isValidRequest(
-					{
+				const result = await captchaManager.isValidRequest({
+					clientSettings: {
 						account: "account",
 						tier: Tier.Free,
 						settings: {
@@ -1682,11 +1785,10 @@ describe("CaptchaManager", () => {
 							captchaType: CaptchaType.pow,
 						},
 					},
-					CaptchaType.pow,
-					mockEnv,
-					undefined, // no sessionId
-					restrictImagePolicy,
-				);
+					requestedCaptchaType: CaptchaType.pow,
+					env: mockEnv,
+					userAccessPolicy: restrictImagePolicy,
+				});
 
 				expect(result.valid).toBe(false);
 				expect(result.reason).toBe(ResultReason.INCORRECT_CAPTCHA_TYPE);
@@ -1698,8 +1800,8 @@ describe("CaptchaManager", () => {
 					captchaType: CaptchaType.image,
 				} as AccessPolicy;
 
-				const result = await captchaManager.isValidRequest(
-					{
+				const result = await captchaManager.isValidRequest({
+					clientSettings: {
 						account: "account",
 						tier: Tier.Free,
 						settings: {
@@ -1707,11 +1809,10 @@ describe("CaptchaManager", () => {
 							captchaType: CaptchaType.image,
 						},
 					},
-					CaptchaType.image,
-					mockEnv,
-					undefined,
-					restrictImagePolicy,
-				);
+					requestedCaptchaType: CaptchaType.image,
+					env: mockEnv,
+					userAccessPolicy: restrictImagePolicy,
+				});
 
 				expect(result.valid).toBe(true);
 				expect(result.type).toBe(CaptchaType.image);
@@ -1737,12 +1838,16 @@ describe("CaptchaManager", () => {
 				sessionOf(CaptchaType.image),
 			);
 
-			const result = await captchaManager.isValidRequest(
-				{ account: "account", tier: Tier.Free, settings: settingsWith(true) },
-				CaptchaType.audio,
-				mockEnv,
-				"sessionId",
-			);
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
+					account: "account",
+					tier: Tier.Free,
+					settings: settingsWith(true),
+				},
+				requestedCaptchaType: CaptchaType.audio,
+				env: mockEnv,
+				sessionId: "sessionId",
+			});
 
 			expect(result).toEqual({
 				valid: true,
@@ -1756,12 +1861,16 @@ describe("CaptchaManager", () => {
 				sessionOf(CaptchaType.iconOrder),
 			);
 
-			const result = await captchaManager.isValidRequest(
-				{ account: "account", tier: Tier.Free, settings: settingsWith(true) },
-				CaptchaType.audio,
-				mockEnv,
-				"sessionId",
-			);
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
+					account: "account",
+					tier: Tier.Free,
+					settings: settingsWith(true),
+				},
+				requestedCaptchaType: CaptchaType.audio,
+				env: mockEnv,
+				sessionId: "sessionId",
+			});
 
 			expect(result.valid).toBe(true);
 		});
@@ -1771,12 +1880,16 @@ describe("CaptchaManager", () => {
 				sessionOf(CaptchaType.image),
 			);
 
-			const result = await captchaManager.isValidRequest(
-				{ account: "account", tier: Tier.Free, settings: settingsWith(false) },
-				CaptchaType.audio,
-				mockEnv,
-				"sessionId",
-			);
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
+					account: "account",
+					tier: Tier.Free,
+					settings: settingsWith(false),
+				},
+				requestedCaptchaType: CaptchaType.audio,
+				env: mockEnv,
+				sessionId: "sessionId",
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1791,16 +1904,16 @@ describe("CaptchaManager", () => {
 				sessionOf(CaptchaType.image),
 			);
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: settingsWith(true, false),
 				},
-				CaptchaType.audio,
-				mockEnv,
-				"sessionId",
-			);
+				requestedCaptchaType: CaptchaType.audio,
+				env: mockEnv,
+				sessionId: "sessionId",
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1815,16 +1928,16 @@ describe("CaptchaManager", () => {
 				sessionOf(CaptchaType.image),
 			);
 
-			const result = await captchaManager.isValidRequest(
-				{
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
 					account: "account",
 					tier: Tier.Free,
 					settings: settingsWith(true, false),
 				},
-				CaptchaType.image,
-				mockEnv,
-				"sessionId",
-			);
+				requestedCaptchaType: CaptchaType.image,
+				env: mockEnv,
+				sessionId: "sessionId",
+			});
 
 			expect(result.valid).toBe(true);
 		});
@@ -1834,12 +1947,16 @@ describe("CaptchaManager", () => {
 				sessionOf(CaptchaType.pow),
 			);
 
-			const result = await captchaManager.isValidRequest(
-				{ account: "account", tier: Tier.Free, settings: settingsWith(true) },
-				CaptchaType.audio,
-				mockEnv,
-				"sessionId",
-			);
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
+					account: "account",
+					tier: Tier.Free,
+					settings: settingsWith(true),
+				},
+				requestedCaptchaType: CaptchaType.audio,
+				env: mockEnv,
+				sessionId: "sessionId",
+			});
 
 			expect(result.valid).toBe(false);
 			expect(result.reason).toBe(ResultReason.INCORRECT_CAPTCHA_TYPE);
@@ -1850,23 +1967,31 @@ describe("CaptchaManager", () => {
 				sessionOf(CaptchaType.image),
 			);
 
-			const result = await captchaManager.isValidRequest(
-				{ account: "account", tier: Tier.Free, settings: settingsWith(true) },
-				CaptchaType.puzzle,
-				mockEnv,
-				"sessionId",
-			);
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
+					account: "account",
+					tier: Tier.Free,
+					settings: settingsWith(true),
+				},
+				requestedCaptchaType: CaptchaType.puzzle,
+				env: mockEnv,
+				sessionId: "sessionId",
+			});
 
 			expect(result.valid).toBe(false);
 			expect(result.reason).toBe(ResultReason.INCORRECT_CAPTCHA_TYPE);
 		});
 
 		it("refuses a sessionless audio request even with the alternative on", async () => {
-			const result = await captchaManager.isValidRequest(
-				{ account: "account", tier: Tier.Free, settings: settingsWith(true) },
-				CaptchaType.audio,
-				mockEnv,
-			);
+			const result = await captchaManager.isValidRequest({
+				clientSettings: {
+					account: "account",
+					tier: Tier.Free,
+					settings: settingsWith(true),
+				},
+				requestedCaptchaType: CaptchaType.audio,
+				env: mockEnv,
+			});
 
 			expect(result).toEqual({
 				valid: false,
@@ -1879,117 +2004,142 @@ describe("CaptchaManager", () => {
 
 	describe("getVerificationResponse", () => {
 		it("should return a verification response with a score if the tier is not free", async () => {
-			const result = captchaManager.getVerificationResponse(
-				true,
-				{
+			const result = captchaManager.getVerificationResponse({
+				verified: true,
+				clientRecord: {
 					account: "account",
 					tier: Tier.Professional,
 				} as unknown as ClientRecord,
-				() => "translated",
-				0.5,
-			);
+				translateFn: () => "translated",
+				score: 0.5,
+			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: true,
 				score: 0.5,
 			});
 		});
 		it("should return a verification response without a score if the tier is free", async () => {
-			const result = captchaManager.getVerificationResponse(
-				true,
-				{
+			const result = captchaManager.getVerificationResponse({
+				verified: true,
+				clientRecord: {
 					account: "account",
 					tier: Tier.Free,
 				} as unknown as ClientRecord,
-				() => "translated",
-				0.5,
-			);
+				translateFn: () => "translated",
+				score: 0.5,
+			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: true,
 			});
 		});
 		it("should return a reason when verified is false and the tier is not free", () => {
-			const result = captchaManager.getVerificationResponse(
-				false,
-				{
+			const result = captchaManager.getVerificationResponse({
+				verified: false,
+				clientRecord: {
 					account: "account",
 					tier: Tier.Professional,
 				} as unknown as ClientRecord,
-				() => "translated",
-				0.5,
-				"API.TIMESTAMP_TOO_OLD",
-			);
+				translateFn: () => "translated",
+				score: 0.5,
+				reason: "API.TIMESTAMP_TOO_OLD",
+			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: false,
 				score: 0.5,
 				reason: "API.TIMESTAMP_TOO_OLD",
 			});
 		});
 		it("should not return a reason when verified is false and the tier is free", () => {
-			const result = captchaManager.getVerificationResponse(
-				false,
-				{
+			const result = captchaManager.getVerificationResponse({
+				verified: false,
+				clientRecord: {
 					account: "account",
 					tier: Tier.Free,
 				} as unknown as ClientRecord,
-				() => "translated",
-				undefined,
-				"API.TIMESTAMP_TOO_OLD",
-			);
+				translateFn: () => "translated",
+				reason: "API.TIMESTAMP_TOO_OLD",
+			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: false,
 			});
 		});
 		it("should not return a reason when verified is true", () => {
-			const result = captchaManager.getVerificationResponse(
-				true,
-				{
+			const result = captchaManager.getVerificationResponse({
+				verified: true,
+				clientRecord: {
 					account: "account",
 					tier: Tier.Professional,
 				} as unknown as ClientRecord,
-				() => "translated",
-				0.5,
-				"API.TIMESTAMP_TOO_OLD",
-			);
+				translateFn: () => "translated",
+				score: 0.5,
+				reason: "API.TIMESTAMP_TOO_OLD",
+			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: true,
 				score: 0.5,
 			});
 		});
+		it("should return the page's hostname only when verified", () => {
+			const clientRecord = {
+				account: "account",
+				tier: Tier.Free,
+			} as unknown as ClientRecord;
+			const verified = captchaManager.getVerificationResponse({
+				verified: true,
+				clientRecord,
+				translateFn: () => "translated",
+				hostname: "shop.example.com",
+			});
+			const notVerified = captchaManager.getVerificationResponse({
+				verified: false,
+				clientRecord,
+				translateFn: () => "translated",
+				hostname: "shop.example.com",
+			});
+			expect(verified.hostname).toBe("shop.example.com");
+			expect(notVerified).not.toHaveProperty("hostname");
+		});
 		it("should not return a reason when reason is undefined", () => {
-			const result = captchaManager.getVerificationResponse(
-				false,
-				{
+			const result = captchaManager.getVerificationResponse({
+				verified: false,
+				clientRecord: {
 					account: "account",
 					tier: Tier.Professional,
 				} as unknown as ClientRecord,
-				() => "translated",
-				0.5,
-			);
+				translateFn: () => "translated",
+				score: 0.5,
+			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: false,
 				score: 0.5,
 			});
 		});
 		it("should return the sessionId even on the free tier, which hides the score", () => {
-			const result = captchaManager.getVerificationResponse(
-				true,
-				{
+			const result = captchaManager.getVerificationResponse({
+				verified: true,
+				clientRecord: {
 					account: "account",
 					tier: Tier.Free,
 				} as unknown as ClientRecord,
-				() => "translated",
-				0.5,
-				undefined,
-				"session-abc",
-			);
+				translateFn: () => "translated",
+				score: 0.5,
+				sessionId: "session-abc",
+			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: true,
 				sessionId: "session-abc",
 			});
@@ -1999,61 +2149,80 @@ describe("CaptchaManager", () => {
 			// the field for exactly those users — so a paying customer saw a
 			// score for every suspicious visitor and none for their best
 			// ones, which reads as "no score available" rather than "no risk".
-			const result = captchaManager.getVerificationResponse(
-				true,
-				{
+			const result = captchaManager.getVerificationResponse({
+				verified: true,
+				clientRecord: {
 					account: "account",
 					tier: Tier.Professional,
 				} as unknown as ClientRecord,
-				() => "translated",
-				0,
-			);
+				translateFn: () => "translated",
+				score: 0,
+			});
 			expect(result).toEqual({
 				status: "translated",
+				siteverifyPolicy: siteverifyPolicyDefault,
 				verified: true,
 				score: 0,
 			});
 		});
 
 		it("omits the score when there is no score to report", () => {
-			const result = captchaManager.getVerificationResponse(
-				true,
-				{
+			const result = captchaManager.getVerificationResponse({
+				verified: true,
+				clientRecord: {
 					account: "account",
 					tier: Tier.Professional,
 				} as unknown as ClientRecord,
-				() => "translated",
-				undefined,
-			);
+				translateFn: () => "translated",
+			});
 			expect(result).not.toHaveProperty("score");
 		});
 
 		it("still hides a zero score from the free tier", () => {
-			const result = captchaManager.getVerificationResponse(
-				true,
-				{
+			const result = captchaManager.getVerificationResponse({
+				verified: true,
+				clientRecord: {
 					account: "account",
 					tier: Tier.Free,
 				} as unknown as ClientRecord,
-				() => "translated",
-				0,
-			);
+				translateFn: () => "translated",
+				score: 0,
+			});
 			expect(result).not.toHaveProperty("score");
 		});
 
 		it("should omit the sessionId when there isn't one", () => {
-			const result = captchaManager.getVerificationResponse(
-				true,
-				{
+			const result = captchaManager.getVerificationResponse({
+				verified: true,
+				clientRecord: {
 					account: "account",
 					tier: Tier.Professional,
 				} as unknown as ClientRecord,
-				() => "translated",
-				0.5,
-				undefined,
-				undefined,
-			);
+				translateFn: () => "translated",
+				score: 0.5,
+			});
 			expect(result).not.toHaveProperty("sessionId");
+		});
+
+		it("echoes the site's own siteverify policy", () => {
+			const result = captchaManager.getVerificationResponse({
+				verified: true,
+				clientRecord: {
+					account: "account",
+					tier: Tier.Professional,
+					settings: {
+						siteverify: {
+							onTimeout: SiteverifyTimeoutAction.Reject,
+							budgetMs: 3000,
+						},
+					},
+				} as unknown as ClientRecord,
+				translateFn: () => "translated",
+			});
+			expect(result.siteverifyPolicy).toEqual({
+				onTimeout: SiteverifyTimeoutAction.Reject,
+				budgetMs: 3000,
+			});
 		});
 	});
 
@@ -2188,6 +2357,54 @@ describe("CaptchaManager", () => {
 			expect(decoded.simd).toEqual({ ops: [1] });
 		});
 
+		const behaviourWith = (l?: Record<string, unknown>): BehavioralDataResult =>
+			({
+				collector1: [],
+				collector2: [],
+				collector3: [],
+				deviceCapability: "desktop",
+				timestamp: 1000,
+				...(l && { l }),
+			}) as BehavioralDataResult;
+
+		const mergeSubmit = () =>
+			db.mergeSessionSubmitDetectorData as unknown as ReturnType<typeof vi.fn>;
+
+		it("stores the detector data a behaviour payload carried", async () => {
+			vi.spyOn(captchaManager, "decryptBehavioralData").mockResolvedValue(
+				behaviourWith({ b: { second: ["y"] } }),
+			);
+
+			await captchaManager.decodeSubmissionPayloads("s1", { behavioural: "b" });
+
+			expect(mergeSubmit()).toHaveBeenCalledWith("s1", {
+				b: { second: ["y"] },
+			});
+		});
+
+		it("stores nothing when the behaviour payload carried none", async () => {
+			vi.spyOn(captchaManager, "decryptBehavioralData").mockResolvedValue(
+				behaviourWith(),
+			);
+
+			await captchaManager.decodeSubmissionPayloads("s1", { behavioural: "b" });
+
+			expect(mergeSubmit()).not.toHaveBeenCalled();
+		});
+
+		it("still returns the payloads when storing the detector data fails", async () => {
+			vi.spyOn(captchaManager, "decryptBehavioralData").mockResolvedValue(
+				behaviourWith({ b: { second: ["y"] } }),
+			);
+			mergeSubmit().mockRejectedValue(new Error("mongo down"));
+
+			const decoded = await captchaManager.decodeSubmissionPayloads("s1", {
+				behavioural: "b",
+			});
+
+			expect(decoded.behavioural).toBeDefined();
+		});
+
 		it("does not resolve a bundle when there is nothing to decode", async () => {
 			const decoded = await captchaManager.decodeSubmissionPayloads("s1", {});
 			expect(decoded).toEqual({});
@@ -2286,12 +2503,12 @@ describe("CaptchaManager", () => {
 				"getPrioritisedAccessPolicies",
 			).mockResolvedValue([]);
 
-			const result = await captchaManager.checkForHardBlock(
-				{} as AccessRulesStorage,
-				mockChallengeRecord,
-				"userAccount",
-				mockHeaders,
-			);
+			const result = await captchaManager.checkForHardBlock({
+				userAccessRulesStorage: {} as AccessRulesStorage,
+				challengeRecord: mockChallengeRecord,
+				userAccount: "userAccount",
+				headers: mockHeaders,
+			});
 			expect(result).toBeUndefined();
 		});
 
@@ -2305,12 +2522,12 @@ describe("CaptchaManager", () => {
 				"getPrioritisedAccessPolicies",
 			).mockResolvedValue([blockWithCaptchaType]);
 
-			const result = await captchaManager.checkForHardBlock(
-				{} as AccessRulesStorage,
-				mockChallengeRecord,
-				"userAccount",
-				mockHeaders,
-			);
+			const result = await captchaManager.checkForHardBlock({
+				userAccessRulesStorage: {} as AccessRulesStorage,
+				challengeRecord: mockChallengeRecord,
+				userAccount: "userAccount",
+				headers: mockHeaders,
+			});
 			expect(result).toBeUndefined();
 		});
 
@@ -2324,12 +2541,12 @@ describe("CaptchaManager", () => {
 				"getPrioritisedAccessPolicies",
 			).mockResolvedValue([hardBlockPolicy]);
 
-			const result = await captchaManager.checkForHardBlock(
-				{} as AccessRulesStorage,
-				mockChallengeRecord,
-				"userAccount",
-				mockHeaders,
-			);
+			const result = await captchaManager.checkForHardBlock({
+				userAccessRulesStorage: {} as AccessRulesStorage,
+				challengeRecord: mockChallengeRecord,
+				userAccount: "userAccount",
+				headers: mockHeaders,
+			});
 			expect(result).toEqual(hardBlockPolicy);
 		});
 
@@ -2342,12 +2559,12 @@ describe("CaptchaManager", () => {
 				"getPrioritisedAccessPolicies",
 			).mockResolvedValue([restrictPolicy]);
 
-			const result = await captchaManager.checkForHardBlock(
-				{} as AccessRulesStorage,
-				mockChallengeRecord,
-				"userAccount",
-				mockHeaders,
-			);
+			const result = await captchaManager.checkForHardBlock({
+				userAccessRulesStorage: {} as AccessRulesStorage,
+				challengeRecord: mockChallengeRecord,
+				userAccount: "userAccount",
+				headers: mockHeaders,
+			});
 			expect(result).toBeUndefined();
 		});
 
@@ -2369,12 +2586,12 @@ describe("CaptchaManager", () => {
 				"getPrioritisedAccessPolicies",
 			).mockResolvedValue([deferBlock]);
 
-			const result = await captchaManager.checkForHardBlock(
-				{} as AccessRulesStorage,
-				mockChallengeRecord,
-				"userAccount",
-				mockHeaders,
-			);
+			const result = await captchaManager.checkForHardBlock({
+				userAccessRulesStorage: {} as AccessRulesStorage,
+				challengeRecord: mockChallengeRecord,
+				userAccount: "userAccount",
+				headers: mockHeaders,
+			});
 			expect(result).toEqual(deferBlock);
 		});
 
@@ -2393,12 +2610,12 @@ describe("CaptchaManager", () => {
 				"getPrioritisedAccessPolicies",
 			).mockResolvedValue([deferBlockNoType]);
 
-			const result = await captchaManager.checkForHardBlock(
-				{} as AccessRulesStorage,
-				mockChallengeRecord,
-				"userAccount",
-				mockHeaders,
-			);
+			const result = await captchaManager.checkForHardBlock({
+				userAccessRulesStorage: {} as AccessRulesStorage,
+				challengeRecord: mockChallengeRecord,
+				userAccount: "userAccount",
+				headers: mockHeaders,
+			});
 			expect(result).toEqual(deferBlockNoType);
 		});
 
@@ -2421,12 +2638,12 @@ describe("CaptchaManager", () => {
 				"getPrioritisedAccessPolicies",
 			).mockResolvedValue([restrictDefer]);
 
-			const result = await captchaManager.checkForHardBlock(
-				{} as AccessRulesStorage,
-				mockChallengeRecord,
-				"userAccount",
-				mockHeaders,
-			);
+			const result = await captchaManager.checkForHardBlock({
+				userAccessRulesStorage: {} as AccessRulesStorage,
+				challengeRecord: mockChallengeRecord,
+				userAccount: "userAccount",
+				headers: mockHeaders,
+			});
 			expect(result).toEqual(restrictDefer);
 		});
 
@@ -2445,12 +2662,12 @@ describe("CaptchaManager", () => {
 				"getPrioritisedAccessPolicies",
 			).mockResolvedValue([restrictRoute]);
 
-			const result = await captchaManager.checkForHardBlock(
-				{} as AccessRulesStorage,
-				mockChallengeRecord,
-				"userAccount",
-				mockHeaders,
-			);
+			const result = await captchaManager.checkForHardBlock({
+				userAccessRulesStorage: {} as AccessRulesStorage,
+				challengeRecord: mockChallengeRecord,
+				userAccount: "userAccount",
+				headers: mockHeaders,
+			});
 			expect(result).toBeUndefined();
 		});
 	});
@@ -2470,6 +2687,7 @@ describe("CaptchaManager", () => {
 				isAbuser: boolean;
 				abuserScore: number;
 				companyAbuserScore: number;
+				reputationScore: number;
 				providerType: "isp" | "hosting" | undefined;
 				datacenterName: string | undefined;
 				providerName: string | undefined;
@@ -2489,26 +2707,14 @@ describe("CaptchaManager", () => {
 			...overrides,
 		});
 
-		const mkEnvWithIpLookup = (
-			// biome-ignore lint/suspicious/noExplicitAny: only ipInfoService.lookup is read
-			ipLookup: () => Promise<any>,
-		): ProviderEnvironment =>
-			({
-				config: {},
-				ipInfoService: { lookup: ipLookup },
-			}) as unknown as ProviderEnvironment;
-
 		it("blocks a datacenter IP at verify time when the site configures datacenter:{action:block}", async () => {
-			const check = await captchaManager.resolveTrafficFilterCheck(
-				mkEnvWithIpLookup(() =>
-					Promise.resolve(
-						ipInfoResponse({ isDatacenter: true, providerType: "hosting" }),
-					),
-				),
-				undefined,
-				{ datacenter: { action: TrafficFilterAction.Block } },
-				"1.2.3.4",
-			);
+			const check = await captchaManager.resolveTrafficFilterCheck({
+				trafficFilter: { datacenter: { action: TrafficFilterAction.Block } },
+				currentIpInfo: ipInfoResponse({
+					isDatacenter: true,
+					providerType: "hosting",
+				}),
+			});
 			expect(check.isBlocked).toBe(true);
 			if (check.isBlocked) {
 				expect(check.reason).toBe(ResultReason.DATACENTER_BLOCKED);
@@ -2520,21 +2726,18 @@ describe("CaptchaManager", () => {
 			// overrides only affect the captcha-type / difficulty at
 			// request-time; at verify-time they don't produce a block, so
 			// the interaction succeeds and is billed as normal.
-			const check = await captchaManager.resolveTrafficFilterCheck(
-				mkEnvWithIpLookup(() =>
-					Promise.resolve(
-						ipInfoResponse({ isDatacenter: true, providerType: "hosting" }),
-					),
-				),
-				undefined,
-				{
+			const check = await captchaManager.resolveTrafficFilterCheck({
+				trafficFilter: {
 					datacenter: {
 						action: TrafficFilterAction.Challenge,
 						captchaType: CaptchaType.image,
 					},
 				},
-				"1.2.3.4",
-			);
+				currentIpInfo: ipInfoResponse({
+					isDatacenter: true,
+					providerType: "hosting",
+				}),
+			});
 			expect(check.isBlocked).toBe(false);
 		});
 
@@ -2543,33 +2746,57 @@ describe("CaptchaManager", () => {
 			// invariant in trafficFilterRequestTime.unit.test.ts — the
 			// asymmetry is deliberate. At verify-time we default the
 			// abuser block; at request-time we defer to the operator.
-			const check = await captchaManager.resolveTrafficFilterCheck(
-				mkEnvWithIpLookup(() =>
-					Promise.resolve(
-						ipInfoResponse({
-							isAbuser: true,
-							abuserScore: 0.9,
-							companyAbuserScore: 0.9,
-						}),
-					),
-				),
-				undefined,
-				{},
-				"1.2.3.4",
-			);
+			const check = await captchaManager.resolveTrafficFilterCheck({
+				trafficFilter: {},
+				currentIpInfo: ipInfoResponse({ reputationScore: 0.99 }),
+			});
 			expect(check.isBlocked).toBe(true);
 			if (check.isBlocked) {
 				expect(check.reason).toBe(ResultReason.ABUSER_BLOCKED);
 			}
 		});
 
+		it("does not apply the abuser default below the default reputation threshold, whatever the abuser scores", async () => {
+			const check = await captchaManager.resolveTrafficFilterCheck({
+				trafficFilter: {},
+				currentIpInfo: ipInfoResponse({
+					reputationScore: 0.97,
+					isAbuser: true,
+					abuserScore: 0.9,
+					companyAbuserScore: 0.9,
+				}),
+			});
+			expect(check.isBlocked).toBe(false);
+		});
+
 		it("passes when no category is active and the abuser default doesn't match (clean IP)", async () => {
-			const check = await captchaManager.resolveTrafficFilterCheck(
-				mkEnvWithIpLookup(() => Promise.resolve(ipInfoResponse())),
-				undefined,
-				{},
-				"1.2.3.4",
-			);
+			const check = await captchaManager.resolveTrafficFilterCheck({
+				trafficFilter: {},
+				currentIpInfo: ipInfoResponse(),
+			});
+			expect(check.isBlocked).toBe(false);
+		});
+
+		it("falls back to the record's ip info when the site sent no current ip", async () => {
+			const check = await captchaManager.resolveTrafficFilterCheck({
+				recordIpInfo: ipInfoResponse({
+					isDatacenter: true,
+					providerType: "hosting",
+				}),
+				trafficFilter: { datacenter: { action: TrafficFilterAction.Block } },
+			});
+			expect(check.isBlocked).toBe(true);
+		});
+
+		it("filters on the current ip info over the record's", async () => {
+			const check = await captchaManager.resolveTrafficFilterCheck({
+				recordIpInfo: ipInfoResponse({
+					isDatacenter: true,
+					providerType: "hosting",
+				}),
+				trafficFilter: { datacenter: { action: TrafficFilterAction.Block } },
+				currentIpInfo: ipInfoResponse(),
+			});
 			expect(check.isBlocked).toBe(false);
 		});
 	});

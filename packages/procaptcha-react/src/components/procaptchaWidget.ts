@@ -12,34 +12,30 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {
-	createTranslator,
-	loadI18next,
-	localiseErrorMessage,
-} from "@prosopo/locale";
+import { createTranslator, loadI18next, localiseError } from "@prosopo/locale";
 import { Manager } from "@prosopo/procaptcha";
 import {
+	type Activation,
 	type CheckboxProps,
 	type Component,
 	type HoneypotComponent,
 	type ProcaptchaStateHandle,
 	Teardown,
-	activationOf,
 	audioAlternativeOffer,
 	createElement,
 	createProcaptchaState,
 	createRenderScheduler,
-	isEventTrusted,
-	mountCheckbox,
 	mountHoneypot,
 	mountTestModeBanner,
+	mountWidgetCheckbox,
+	widgetLinkContext,
 } from "@prosopo/procaptcha-common";
 import {
 	ProcaptchaConfigSchema,
 	type ProcaptchaProps,
 	type ProcaptchaState,
 } from "@prosopo/types";
-import { darkTheme, lightTheme } from "@prosopo/widget-skeleton";
+import { createTheme } from "@prosopo/widget-skeleton";
 import {
 	type CaptchaComponentProps,
 	mountCaptchaComponent,
@@ -97,8 +93,9 @@ export const mountProcaptchaImageWidget = (
 		frictionlessState,
 		() => honeypot?.getValue(),
 		delegatesReload
-			? (x?: number, y?: number) => props.onReload?.(x, y, { refresh: true })
+			? (x, y, options) => props.onReload?.(x, y, { refresh: true, ...options })
 			: undefined,
+		props.onEscalate,
 	);
 
 	const root = createElement("div", {
@@ -138,7 +135,11 @@ export const mountProcaptchaImageWidget = (
 		onClick: manager.select,
 		onNext: manager.nextRound,
 		onReload: manager.reload,
-		themeColor: config.theme ?? "light",
+		...(delegatesReload &&
+			true === challenge.puzzleSwitchAvailable && {
+				onSwitchToPuzzle: () => manager.reload({ switchToPuzzle: true }),
+			}),
+		theme: createTheme(config.theme, config),
 		translator,
 		audioAlternative: audioAlternativeOffer(
 			props,
@@ -179,7 +180,7 @@ export const mountProcaptchaImageWidget = (
 			return;
 		}
 		loading = false;
-		if ("CAPTCHA.NO_SESSION_FOUND" !== store.state.error.key) {
+		if (store.state.error.code !== "NO_SESSION_FOUND") {
 			return;
 		}
 		// Suppressed only when something is actually going to re-mint: this is
@@ -217,11 +218,12 @@ export const mountProcaptchaImageWidget = (
 	const scheduler = createRenderScheduler(render);
 
 	const checkboxProps = (): CheckboxProps => ({
-		theme: "light" === props.config.theme ? lightTheme : darkTheme,
+		nonce: config.nonce,
+		theme: createTheme(props.config.theme, props.config),
 		checked: store.state.isHuman,
 		labelText: translator.isReady() ? translator.t("WIDGET.I_AM_HUMAN") : "",
 		error: store.state.error
-			? localiseErrorMessage(translator.i18n, store.state.error)
+			? localiseError(translator.i18n, store.state.error)
 			: undefined,
 		notice: store.state.answeredIncorrectly
 			? translator.t("WIDGET.PUZZLE.RETRY")
@@ -230,19 +232,13 @@ export const mountProcaptchaImageWidget = (
 			defaultValue: "Checking that you are human",
 		}),
 		loading,
-		onChange: async (
-			event: MouseEvent | KeyboardEvent | TouchEvent,
-		): Promise<void> => {
-			if (!isEventTrusted(event)) {
-				return;
-			}
+		link: widgetLinkContext(config.account.address, config.language),
+		onChange: async ({ x, y, inputMethod }: Activation): Promise<void> => {
 			if (loading) {
 				return;
 			}
 			loading = true;
 			scheduler.schedule();
-
-			const { x, y, inputMethod } = activationOf(event);
 
 			lastCoords = { x, y };
 			try {
@@ -262,7 +258,7 @@ export const mountProcaptchaImageWidget = (
 	});
 
 	if (!isInvisible) {
-		checkbox = mountCheckbox(root, checkboxProps());
+		checkbox = mountWidgetCheckbox(root, checkboxProps());
 	}
 
 	teardown.add(scheduler.cancel);

@@ -18,12 +18,13 @@ import type { ProsopoConfigOutput } from "@prosopo/types";
 import yargs, { type CommandModule } from "yargs";
 import { hideBin } from "yargs/helpers";
 import {
+	commandDetectorPoolSet,
 	commandEnsureExternalIndexes,
 	commandEnsureIndexes,
-	commandMigrateAbuserScoreThreshold,
 	commandProviderSetDataset,
 	commandSiteKeyRegister,
 	commandSiteKeyRegisterApi,
+	commandSpamEmailDomainSet,
 	commandStoreCaptchasExternally,
 	commandUpdateSpamEmailDomains,
 	commandVersion,
@@ -45,10 +46,11 @@ function getCommands(
 	return [
 		commandEnsureIndexes(pair, config, { logger }),
 		commandEnsureExternalIndexes(pair, config, { logger }),
-		commandMigrateAbuserScoreThreshold(pair, config, { logger }),
 		commandProviderSetDataset(pair, config, { logger }),
+		commandDetectorPoolSet(pair, config, { logger }),
 		commandStoreCaptchasExternally(pair, config, { logger }),
 		commandUpdateSpamEmailDomains(pair, config, { logger }),
+		commandSpamEmailDomainSet(pair, config, { logger }),
 		commandSiteKeyRegister(pair, config, { logger }),
 		commandSiteKeyRegisterApi(pair, authAccount, config, { logger }),
 		commandVersion(pair, config, { logger }),
@@ -63,8 +65,11 @@ export function processArgs(
 ) {
 	const logger = getLogger(LogLevel.enum.info, "cli");
 
+	// strictCommands so a command this release does not have fails loudly
+	// instead of exiting 0 having done nothing.
 	const commandManager = yargs(hideBin(args))
 		.usage("Usage: $0 [global options] <command> [options]")
+		.strictCommands()
 		.option("api", { demand: false, default: false, type: "boolean" } as const)
 		.option("adminApi", {
 			demand: false,

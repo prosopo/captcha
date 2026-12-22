@@ -12,7 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { EnvironmentTypes, RandomProvider } from "@prosopo/types";
+import type {
+	EnvironmentTypes,
+	ProviderRegion,
+	RandomProvider,
+} from "@prosopo/types";
+import { joinUrl, stripTrailingSlashes } from "@prosopo/util";
 import {
 	type HardcodedProvider,
 	type IpMode,
@@ -35,6 +40,13 @@ const dnsEndpoints = (): Record<EnvironmentTypes, string> => ({
 	production: "https://pronode.prosopo.io",
 });
 
+// Per-region DNS endpoints. Each resolves only to provider nodes in that region,
+// so a widget held to a region cannot be pinned outside it. Production only:
+// the other environments have no regional names and keep their usual endpoint.
+const regionEndpoints: Record<ProviderRegion, string> = {
+	eu: "https://eu.pronode.prosopo.io",
+};
+
 // Apply the `ipv4.` / `ipv6.` DNS label to a hostname. The single-stack
 // sub-zones only resolve to A or AAAA records respectively, so this pins the
 // network path before TLS negotiation. Ansible provisions the matching certs
@@ -47,7 +59,7 @@ const applyIpModeToUrl = (url: string, ipMode?: IpMode): string => {
 	try {
 		const parsed = new URL(url);
 		parsed.hostname = withIpModeLabel(parsed.hostname, ipMode);
-		return parsed.toString().replace(/\/$/, "");
+		return stripTrailingSlashes(parsed.toString());
 	} catch {
 		return url;
 	}
@@ -56,9 +68,13 @@ const applyIpModeToUrl = (url: string, ipMode?: IpMode): string => {
 // Cached, in-flight pin per (env, ipMode). Keyed so dual-stack and single-stack
 // callers maintain separate stickiness — they hit different /healthz endpoints
 // and shouldn't share each other's resolution.
-type CacheKey = `${EnvironmentTypes}|${IpMode | "dual"}`;
-const cacheKey = (env: EnvironmentTypes, ipMode?: IpMode): CacheKey =>
-	`${env}|${ipMode ?? "dual"}`;
+type CacheKey =
+	`${EnvironmentTypes}|${IpMode | "dual"}|${ProviderRegion | "global"}`;
+const cacheKey = (
+	env: EnvironmentTypes,
+	ipMode?: IpMode,
+	region?: ProviderRegion,
+): CacheKey => `${env}|${ipMode ?? "dual"}|${region ?? "global"}`;
 const pinPromiseCache: Map<CacheKey, Promise<string>> = new Map();
 
 // Healthz retry policy. Healthz is a prerequisite for pinning a session to a
@@ -75,7 +91,7 @@ let healthzRetryBaseDelayMs = HEALTHZ_RETRY_BASE_DELAY_MS;
 let healthzRetryMaxDelayMs = HEALTHZ_RETRY_MAX_DELAY_MS;
 
 const fetchPinnedHost = async (baseUrl: string): Promise<string> => {
-	const res = await fetch(`${baseUrl}/healthz`, {
+	const res = await fetch(joinUrl(baseUrl, "healthz"), {
 		method: "GET",
 		cache: "no-store",
 		credentials: "omit",
@@ -97,7 +113,11 @@ const fetchPinnedHostWithRetry = (baseUrl: string): Promise<string> =>
 		maxDelayMs: healthzRetryMaxDelayMs,
 	});
 
-const resolveBaseUrl = (env: EnvironmentTypes): string => {
+const resolveBaseUrl = (
+	env: EnvironmentTypes,
+	region?: ProviderRegion,
+): string => {
+	if (region && env === "production") return regionEndpoints[region];
 	const endpoints = dnsEndpoints();
 	return endpoints[env] ?? endpoints.development;
 };
@@ -105,6 +125,7 @@ const resolveBaseUrl = (env: EnvironmentTypes): string => {
 const resolvePinnedUrl = async (
 	env: EnvironmentTypes,
 	ipMode?: IpMode,
+	region?: ProviderRegion,
 ): Promise<string> => {
 	// An overridden list needs no discovery: healthz exists to report which
 	// pronode the DNS layer picked, and an override already names the nodes.
@@ -121,12 +142,12 @@ const resolvePinnedUrl = async (
 	// The base for /healthz already carries the ipv4./ipv6. label when one is
 	// requested, so DNS keeps the discovery request on the same single-stack
 	// path as the captcha calls that follow.
-	const base = applyIpModeToUrl(resolveBaseUrl(env), ipMode);
+	const base = applyIpModeToUrl(resolveBaseUrl(env, region), ipMode);
 	// Development has no global hostname to /healthz against; use the
 	// hardcoded local URL.
 	if (env === "development") return base;
 
-	const key = cacheKey(env, ipMode);
+	const key = cacheKey(env, ipMode, region);
 	const cached = pinPromiseCache.get(key);
 	if (cached) return cached;
 
@@ -138,7 +159,7 @@ const resolvePinnedUrl = async (
 			// Re-apply the ipMode label so the per-pronode URL stays on the same
 			// single-stack sub-zone (`ipv4.pronode4.prosopo.io`).
 			parsed.hostname = withIpModeLabel(host, ipMode);
-			return parsed.toString().replace(/\/$/, "");
+			return stripTrailingSlashes(parsed.toString());
 		} catch (err) {
 			// Healthz is a prerequisite for the rest of the captcha flow — the
 			// token must embed a specific pronodeN URL for verify to accept it.
@@ -165,17 +186,68 @@ export const PROVIDER_LIST_TTL_MS = 5 * 60 * 1000;
 // able to turn every request into a fresh fetch of the list.
 export const PROVIDER_LIST_MISS_RELOAD_MS = 10 * 1000;
 
+// How long a failed refresh keeps serving the last good list before the next
+// refresh is attempted.
+export const PROVIDER_LIST_FAILED_REFRESH_RETRY_MS = 30 * 1000;
+
 interface ProviderListEntry {
 	providers: Promise<HardcodedProvider[]>;
 	loadedAt: number;
+	lastGood?: HardcodedProvider[];
+	refreshing: boolean;
 }
 
-// Cached, in-flight provider-list load per env + ipMode. The list rarely
-// changes, so a single fetch is shared across callers rather than re-fetching
-// the provider-list JSON on every verify decision. Keyed the same way as the
-// pin cache: the `ipv4`/`ipv6` sections carry different urls to the dual-stack
-// default, so they cannot share an entry.
+// Cached provider list per env + ipMode. The list rarely changes, so a single
+// fetch is shared across callers rather than re-fetching the provider-list JSON
+// on every verify decision. Keyed the same way as the pin cache: the
+// `ipv4`/`ipv6` sections carry different urls to the dual-stack default, so
+// they cannot share an entry.
+//
+// Once a list has loaded, callers are never made to wait on the network again:
+// an expired list is refreshed in the background while the last good list
+// keeps being served, and a failed refresh keeps serving it too. Only the very
+// first load can be awaited, and only that load's failure reaches the caller.
 const providerListCache: Map<CacheKey, ProviderListEntry> = new Map();
+
+const isFresh = (entry: ProviderListEntry, maxAgeMs: number): boolean =>
+	Date.now() - entry.loadedAt < maxAgeMs;
+
+const loadProviders = (
+	key: CacheKey,
+	env: EnvironmentTypes,
+	ipMode: IpMode | undefined,
+	lastGood: HardcodedProvider[] | undefined,
+	timeoutMs?: number,
+): Promise<HardcodedProvider[]> => {
+	const entry: ProviderListEntry = {
+		loadedAt: Date.now(),
+		lastGood,
+		refreshing: true,
+		providers: loadBalancer(env, ipMode, timeoutMs).then(
+			(providers) => {
+				entry.lastGood = providers;
+				entry.refreshing = false;
+				return providers;
+			},
+			(err: unknown) => {
+				entry.refreshing = false;
+				if (lastGood) {
+					entry.loadedAt =
+						Date.now() -
+						PROVIDER_LIST_TTL_MS +
+						PROVIDER_LIST_FAILED_REFRESH_RETRY_MS;
+					return lastGood;
+				}
+				if (providerListCache.get(key) === entry) {
+					providerListCache.delete(key);
+				}
+				throw err;
+			},
+		),
+	};
+	providerListCache.set(key, entry);
+	return entry.providers;
+};
 
 /**
  * Returns the full (cached) list of active providers for an environment.
@@ -185,24 +257,20 @@ const providerListCache: Map<CacheKey, ProviderListEntry> = new Map();
 export const getProviders = async (
 	env: EnvironmentTypes,
 	ipMode?: IpMode,
+	timeoutMs?: number,
 ): Promise<HardcodedProvider[]> => {
 	const key = cacheKey(env, ipMode);
 	const cached = providerListCache.get(key);
-	if (cached && Date.now() - cached.loadedAt < PROVIDER_LIST_TTL_MS) {
+	if (!cached) {
+		return loadProviders(key, env, ipMode, undefined, timeoutMs);
+	}
+	if (!cached.lastGood) {
 		return cached.providers;
 	}
-
-	const providers = loadBalancer(env, ipMode).catch((err) => {
-		// Don't cache failures — a transient fetch error shouldn't poison the
-		// cache for the lifetime of the process. Only evict this entry: a
-		// later load may already have replaced it.
-		if (providerListCache.get(key)?.providers === providers) {
-			providerListCache.delete(key);
-		}
-		throw err;
-	});
-	providerListCache.set(key, { providers, loadedAt: Date.now() });
-	return providers;
+	if (!cached.refreshing && !isFresh(cached, PROVIDER_LIST_TTL_MS)) {
+		void loadProviders(key, env, ipMode, cached.lastGood);
+	}
+	return cached.lastGood;
 };
 
 /**
@@ -221,29 +289,36 @@ export const findProvider = async (
 	env: EnvironmentTypes,
 	providerUrl: string | undefined,
 	ipMode?: IpMode,
+	timeoutMs?: number,
 ): Promise<HardcodedProvider | undefined> => {
 	if (!providerUrl) return undefined;
 
-	const providers = await getProviders(env, ipMode);
+	const providers = await getProviders(env, ipMode, timeoutMs);
 	const provider = providers.find((p) => p.url === providerUrl);
 	if (provider) return provider;
 
 	const key = cacheKey(env, ipMode);
 	const cached = providerListCache.get(key);
-	if (cached && Date.now() - cached.loadedAt < PROVIDER_LIST_MISS_RELOAD_MS) {
+	if (cached && isFresh(cached, PROVIDER_LIST_MISS_RELOAD_MS)) {
 		return undefined;
 	}
-	providerListCache.delete(key);
 
-	const reloaded = await getProviders(env, ipMode);
+	const reloaded = await loadProviders(
+		key,
+		env,
+		ipMode,
+		cached?.lastGood,
+		timeoutMs,
+	);
 	return reloaded.find((p) => p.url === providerUrl);
 };
 
 export const getRandomActiveProvider = async (
 	env: EnvironmentTypes,
 	ipMode?: IpMode,
+	region?: ProviderRegion,
 ): Promise<RandomProvider> => {
-	const url = await resolvePinnedUrl(env, ipMode);
+	const url = await resolvePinnedUrl(env, ipMode, region);
 	return {
 		providerAccount: "dns-routed",
 		provider: { url },
@@ -253,7 +328,7 @@ export const getRandomActiveProvider = async (
 // Compare two provider URLs ignoring a trailing slash so a stored "failed" URL
 // still matches its list entry regardless of formatting.
 const sameProviderUrl = (a: string, b: string): boolean =>
-	a.replace(/\/$/, "") === b.replace(/\/$/, "");
+	stripTrailingSlashes(a) === stripTrailingSlashes(b);
 
 // Weighted random pick — providers advertise a capacity weight (1-100), so
 // fallback traffic is spread in proportion to capacity rather than uniformly.
@@ -283,17 +358,25 @@ const pickWeightedProvider = (
  * the pool when other providers remain. In development the list holds only the
  * single local provider, so this naturally degrades to retrying that provider.
  * `random` is injectable so tests can make the pick deterministic.
+ *
+ * With a `region`, only providers the list tags with that region are eligible.
+ * If none are, the pick goes back to the region's own DNS endpoint rather than
+ * widening to the whole list, so a retry can never leave the region.
  */
 export const getRandomProviderFromList = async (
 	env: EnvironmentTypes,
 	ipMode?: IpMode,
 	excludeUrl?: string,
 	random: () => number = Math.random,
+	region?: ProviderRegion,
 ): Promise<RandomProvider> => {
-	const providers = await getProviders(env);
+	const listed = await getProviders(env);
+	const providers = region
+		? listed.filter((provider) => provider.region === region)
+		: listed;
 	if (providers.length === 0) {
 		// Nothing to choose from — fall back to the DNS-routed endpoint.
-		return getRandomActiveProvider(env, ipMode);
+		return getRandomActiveProvider(env, ipMode, region);
 	}
 
 	// Only exclude the failed provider when at least one other remains, so we
@@ -308,7 +391,7 @@ export const getRandomProviderFromList = async (
 
 	const chosen = pickWeightedProvider(pool, random);
 	if (!chosen) {
-		return getRandomActiveProvider(env, ipMode);
+		return getRandomActiveProvider(env, ipMode, region);
 	}
 	return {
 		providerAccount: chosen.address,

@@ -13,14 +13,15 @@
 // limitations under the License.
 
 import { stringToHex, u8aToHex } from "@polkadot/util";
-import { ProsopoApiError, ProsopoEnvError } from "@prosopo/common";
-import type { RedisWriteQueue } from "@prosopo/database";
-import type { Logger } from "@prosopo/logger";
-import type { KeyringPair, ProsopoConfigOutput } from "@prosopo/types";
+import { ProsopoError } from "@prosopo/common";
+import { mergeSubmitDetectorData } from "@prosopo/database";
 import {
 	CaptchaType,
+	DEFAULT_POW_CAPTCHA_VERIFIED_TIMEOUT,
 	DecisionMachineDecision,
 	type DecisionMachineInput,
+	isInteractiveCaptchaType,
+	resolveVerifiedTimeout,
 } from "@prosopo/types";
 import {
 	ApiParams,
@@ -29,36 +30,30 @@ import {
 	CaptchaStatus,
 	type ClientMetaData,
 	type DecisionMachineBehavioralDataPacked,
+	type FingerprintSummaryStored,
 	FrictionlessReason,
 	type IPAddress,
-	type ISpamFilterRules,
-	type ITrafficFilter,
+	type InputBatch,
 	POW_SEPARATOR,
 	type PoWCaptcha,
 	type PoWChallengeId,
-	type RequestHeaders,
 	ResultReason,
 	type RoutingMachineBaseline,
 	type RoutingMachineOutput,
-	type RoutingMachinePlatform,
 	type RoutingMachineRawSignals,
 	type Session,
 	SimdReadingsStage,
+	type Tier,
 	isBlockingCaptchaResult,
+	isInputBatch,
 } from "@prosopo/types";
-import type {
-	IProviderDatabase,
-	PoWCaptchaRecord,
-} from "@prosopo/types-database";
-import type { ProviderEnvironment } from "@prosopo/types-env";
-import {
-	type AccessRulesStorage,
-	describeMatchedRule,
-} from "@prosopo/user-access-policy";
+import type { PoWCaptchaRecord } from "@prosopo/types-database";
+import { describeMatchedRule } from "@prosopo/user-access-policy";
 import {
 	assertCoordsSafe,
 	at,
 	extractData,
+	parseInteger,
 	verifyRecency,
 } from "@prosopo/util";
 import { rawTlsSignalsFromRecord } from "../../api/rawTlsSignalsMiddleware.js";
@@ -76,8 +71,15 @@ import {
 	isClientSessionMismatch,
 	toStoredClientMetaData,
 } from "../../utils/clientMetaData.js";
-import { deriveTrafficPolicies } from "../../utils/devicePlatform.js";
-import { CaptchaManager } from "../captchaManager.js";
+import {
+	type DeviceInputs,
+	type DeviceVerdict,
+	deriveDevice,
+	deriveTrafficPolicies,
+	solveDeviceSignals,
+} from "../../utils/devicePlatform.js";
+import { storedBehaviour } from "../../utils/storedBehaviour.js";
+import { CaptchaManager, type CaptchaManagerDeps } from "../captchaManager.js";
 import { DecisionMachineRunner } from "../decisionMachine/decisionMachineRunner.js";
 import {
 	computeDnsAsymmetry,
@@ -89,10 +91,15 @@ import {
 	type RoutingContext,
 	applyRouter,
 } from "../frictionless/routingMachine.js";
+import { sessionRoutingSignals } from "../postSolveRouting.js";
+import type { ServerVerifyCaptchaSolutionArgs } from "../serverVerifyArgs.js";
+import { mergeShadowRules } from "../shadowRules.js";
+import { solvedOnHostname } from "../solvedOnHostname.js";
 import {
 	evaluateEmailSpamRules,
 	normaliseEmailForMatching,
 } from "../spam/evaluateEmailSpamRules.js";
+import { BackgroundWrites } from "./backgroundWrites.js";
 import {
 	checkPowSignature,
 	isCoordsAllZero,
@@ -106,18 +113,41 @@ import {
  * behavioural payload are in hand.
  */
 export interface PostPowRoutingContext {
+	tier?: Tier;
 	ip: string;
 	countryCode?: string;
-	platform: RoutingMachinePlatform;
+	// The submit request's half of the device inputs. The session supplies
+	// `webView` and the decrypted solve supplies `solve`.
+	device: Omit<DeviceInputs, "webView" | "solve">;
 	raw: Omit<RoutingMachineRawSignals, "behavioralDataPacked">;
 }
 
 export type VerifyPowCaptchaSolutionResult = {
 	verified: boolean;
 	routingOutput?: RoutingMachineOutput;
+	// The verdict routing ran on, for sizing whatever the solve escalates to.
+	device?: DeviceVerdict;
 };
 
 const DEFAULT_POW_DIFFICULTY = 4;
+
+const verifyOutcomeWrites = new BackgroundWrites(500);
+
+export interface PowSolutionSubmission {
+	challenge: PoWChallengeId;
+	providerChallengeSignature: string;
+	/** The value the user found that satisfies the PoW challenge. */
+	nonce: number;
+	/** Milliseconds the user had to submit after the challenge was issued. */
+	timeout: number;
+	userTimestampSignature: string;
+	ipAddress: IPAddress;
+	behavioralData?: string;
+	salt?: string;
+	simdReadings?: string;
+	clientMetaData?: ClientMetaData;
+	fingerprintSummary?: FingerprintSummaryStored;
+}
 
 export class PowCaptchaManager extends CaptchaManager {
 	POW_SEPARATOR: string;
@@ -125,15 +155,12 @@ export class PowCaptchaManager extends CaptchaManager {
 	private readonly usageCounters: UsageCounters | null;
 	private postPowContext?: PostPowRoutingContext;
 
-	constructor(
-		db: IProviderDatabase,
-		pair: KeyringPair,
-		config: ProsopoConfigOutput,
-		logger?: Logger,
-		writeQueue?: RedisWriteQueue | null,
-		usageCounters?: UsageCounters | null,
-	) {
-		super(db, pair, config, logger, writeQueue);
+	constructor({
+		usageCounters,
+		...deps
+	}: CaptchaManagerDeps & { usageCounters?: UsageCounters | null }) {
+		super(deps);
+		const { db } = deps;
 		this.POW_SEPARATOR = POW_SEPARATOR;
 		this.decisionMachineRunner = new DecisionMachineRunner(db);
 		this.usageCounters = usageCounters ?? null;
@@ -181,30 +208,20 @@ export class PowCaptchaManager extends CaptchaManager {
 
 	/**
 	 * @description Verifies a PoW Captcha for a given user and dapp
-	 *
-	 * @param {string} challenge - the starting string for the PoW challenge
-	 * @param {string} providerChallengeSignature - proof that the Provider provided the challenge
-	 * @param {string} nonce - the string that the user has found that satisfies the PoW challenge
-	 * @param {number} timeout - the time in milliseconds since the Provider was selected to provide the PoW captcha
-	 * @param {string} userTimestampSignature
-	 * @param ipAddress
-	 * @param headers
-	 * @param behavioralData
-	 * @param salt
 	 */
-	async verifyPowCaptchaSolution(
-		challenge: PoWChallengeId,
-		providerChallengeSignature: string,
-		nonce: number,
-		timeout: number,
-		userTimestampSignature: string,
-		ipAddress: IPAddress,
-		headers: RequestHeaders,
-		behavioralData?: string,
-		salt?: string,
-		simdReadings?: string,
-		clientMetaData?: ClientMetaData,
-	): Promise<VerifyPowCaptchaSolutionResult> {
+	async verifyPowCaptchaSolution({
+		challenge,
+		providerChallengeSignature,
+		nonce,
+		timeout,
+		userTimestampSignature,
+		ipAddress,
+		behavioralData,
+		salt,
+		simdReadings,
+		clientMetaData,
+		fingerprintSummary,
+	}: PowSolutionSubmission): Promise<VerifyPowCaptchaSolutionResult> {
 		// Check signatures before doing DB reads to avoid unnecessary network connections
 		checkPowSignature(
 			challenge,
@@ -214,7 +231,22 @@ export class PowCaptchaManager extends CaptchaManager {
 		);
 
 		const challengeSplit = challenge.split(this.POW_SEPARATOR);
-		const timestamp = Number.parseInt(at(challengeSplit, 0));
+		// The challenge is provider-signed, so this only fails if the format
+		// changes; parseInt would turn that into NaN and a confusing signature
+		// error instead.
+		const timestampResult = parseInteger(at(challengeSplit, 0), { min: 0 });
+		if (!timestampResult.ok) {
+			throw new ProsopoError({
+				code: "INVALID_TIMESTAMP",
+				errorSite: "PROV-96",
+				cause: timestampResult.error,
+				context: {
+					failedFuncName: this.verifyPowCaptchaSolution.name,
+					challenge,
+				},
+			});
+		}
+		const timestamp = timestampResult.value;
 		const userAccount = at(challengeSplit, 1);
 
 		checkPowSignature(
@@ -278,14 +310,13 @@ export class PowCaptchaManager extends CaptchaManager {
 				reason: ResultReason.CAPTCHA_INVALID_SALT,
 			};
 			const writePromises: Promise<void>[] = [
-				this.db.updatePowCaptchaRecordResult(
+				this.db.updatePowCaptchaRecordResult({
 					challenge,
-					badSaltResult,
-					false, // serverChecked
-					true, // userSubmitted
-					userTimestampSignature,
-					undefined, // never persist the bad coords
-				),
+					result: badSaltResult,
+					serverChecked: false,
+					userSubmitted: true,
+					userSignature: userTimestampSignature,
+				}),
 			];
 			if (challengeRecord.sessionId) {
 				writePromises.push(
@@ -313,14 +344,14 @@ export class PowCaptchaManager extends CaptchaManager {
 			};
 			// Write pow record and session update in parallel
 			const writePromises: Promise<void>[] = [
-				this.db.updatePowCaptchaRecordResult(
+				this.db.updatePowCaptchaRecordResult({
 					challenge,
-					timeoutResult,
-					false, //serverchecked
-					true, // usersubmitted
-					userTimestampSignature,
+					result: timeoutResult,
+					serverChecked: false,
+					userSubmitted: true,
+					userSignature: userTimestampSignature,
 					coords,
-				),
+				}),
 			];
 			if (challengeRecord.sessionId) {
 				writePromises.push(
@@ -355,12 +386,13 @@ export class PowCaptchaManager extends CaptchaManager {
 			const dappAccount = at(challengeSplit, 2);
 			this.usageCounters.incrManyAsync(
 				dappAccount,
-				buildAllWindowIncrements(
-					"solved",
-					CaptchaType.pow,
-					ipAddress.address,
+				buildAllWindowIncrements({
+					kind: "solved",
+					captchaType: CaptchaType.pow,
+					ip: ipAddress.address,
 					userAccount,
-				),
+					deviceBucket: fingerprintSummary?.bucketId,
+				}),
 			);
 		}
 
@@ -374,6 +406,7 @@ export class PowCaptchaManager extends CaptchaManager {
 		let decryptedBehavioralDataPacked:
 			| DecisionMachineBehavioralDataPacked
 			| undefined;
+		let decryptedInput: InputBatch | undefined;
 		// Both payloads were encrypted by this session's detector pool bundle, so
 		// they share one bundle lookup and decode together — see
 		// decodeSubmissionPayloads.
@@ -413,11 +446,18 @@ export class PowCaptchaManager extends CaptchaManager {
 						d: decryptedData.deviceCapability,
 					};
 
+					// A solve that sent its input as a batch stores only the batch: its c1–c4
+					// are worked out from it, and every reader reads the batch.
 					behavioralUpdates = {
-						behavioralDataPacked: packedData,
 						deviceCapability: decryptedData.deviceCapability,
+						...(isInputBatch(decryptedData.input)
+							? { input: decryptedData.input }
+							: { behavioralDataPacked: packedData }),
 					};
 					decryptedBehavioralDataPacked = packedData;
+					decryptedInput = isInputBatch(decryptedData.input)
+						? decryptedData.input
+						: undefined;
 				}
 			} catch (error) {
 				this.logger?.error(() => ({
@@ -432,6 +472,9 @@ export class PowCaptchaManager extends CaptchaManager {
 		// updatePowCaptchaRecordResult triggers centralStreamer.streamPowUpdate(),
 		// which reads back the full record.
 		const recordUpdates: Partial<PoWCaptchaRecord> = { ...behavioralUpdates };
+		if (fingerprintSummary) {
+			recordUpdates.fingerprintSummary = fingerprintSummary;
+		}
 		const storedClientMetaData = toStoredClientMetaData(clientMetaData);
 		if (storedClientMetaData) {
 			recordUpdates.clientMetaData = storedClientMetaData;
@@ -442,14 +485,14 @@ export class PowCaptchaManager extends CaptchaManager {
 
 		// Then write result + session in parallel (different documents/collections).
 		const writePromises: Promise<void>[] = [
-			this.db.updatePowCaptchaRecordResult(
+			this.db.updatePowCaptchaRecordResult({
 				challenge,
 				result,
-				false,
-				true,
-				userTimestampSignature,
+				serverChecked: false,
+				userSubmitted: true,
+				userSignature: userTimestampSignature,
 				coords,
-			),
+			}),
 		];
 
 		if (challengeRecord.sessionId) {
@@ -524,24 +567,25 @@ export class PowCaptchaManager extends CaptchaManager {
 		// machine re-examines the (now richer) signals — score from the original
 		// session, decrypted behavioural data, counters — and may escalate the
 		// user to an image/puzzle captcha. Returning baseline (pow) means "done".
-		let routingOutput = this.postPowContext
+		const routed = this.postPowContext
 			? await this.runPostPowRouting({
 					challengeRecord,
 					challengeSplit,
 					behavioralDataPacked: decryptedBehavioralDataPacked,
+					input: decryptedInput,
 					coords,
 				})
 			: undefined;
+		let routingOutput = routed?.routingOutput;
 
 		// Either signal forces at least an image escalation, unless the routing
-		// machine already escalated to a visual challenge (image/puzzle) that we
-		// would keep anyway. Missing coords is reported in preference to a
+		// machine already escalated to an interactive challenge that we would
+		// keep anyway. Missing coords is reported in preference to a
 		// changed address when both fire: it is the stronger statement, since
 		// no legitimate widget omits them.
 		if (
 			(escalateForMissingCoords || escalateForIpChange) &&
-			routingOutput?.captchaType !== CaptchaType.image &&
-			routingOutput?.captchaType !== CaptchaType.puzzle
+			!isInteractiveCaptchaType(routingOutput?.captchaType)
 		) {
 			routingOutput = {
 				captchaType: CaptchaType.image,
@@ -551,7 +595,7 @@ export class PowCaptchaManager extends CaptchaManager {
 			};
 		}
 
-		return { verified: correct, routingOutput };
+		return { verified: correct, routingOutput, device: routed?.device };
 	}
 
 	/**
@@ -564,12 +608,20 @@ export class PowCaptchaManager extends CaptchaManager {
 		challengeRecord: PoWCaptchaRecord;
 		challengeSplit: string[];
 		behavioralDataPacked?: DecisionMachineBehavioralDataPacked;
+		input?: InputBatch;
 		coords?: [number, number][][];
-	}): Promise<RoutingMachineOutput | undefined> {
+	}): Promise<
+		{ routingOutput?: RoutingMachineOutput; device: DeviceVerdict } | undefined
+	> {
 		if (!this.postPowContext) return undefined;
 
-		const { challengeRecord, challengeSplit, behavioralDataPacked, coords } =
-			args;
+		const {
+			challengeRecord,
+			challengeSplit,
+			behavioralDataPacked,
+			input,
+			coords,
+		} = args;
 
 		if (!challengeRecord.sessionId) {
 			this.logger.debug(() => ({
@@ -593,45 +645,40 @@ export class PowCaptchaManager extends CaptchaManager {
 		const dappAccount = at(challengeSplit, 2);
 		const userAccount = at(challengeSplit, 1);
 
-		// Enrich platform.isWebView from the session — that flag is only
-		// derivable from the encrypted bot-detection payload at frictionless
-		// time, not from the submit request alone.
-		const platform = {
-			...this.postPowContext.platform,
-			isWebView: sessionRecord.webView,
-		};
+		const device = deriveDevice({
+			...this.postPowContext.device,
+			webView: sessionRecord.webView,
+			solve: solveDeviceSignals(behavioralDataPacked),
+		});
 
+		// The submission that triggered this routing may have carried detector
+		// data of its own; decodeSubmissionPayloads stored it as dSubmit.
+		const detectorData = sessionRecord.dSubmit
+			? mergeSubmitDetectorData(sessionRecord.d, sessionRecord.dSubmit)
+			: sessionRecord.d;
 		const ctx: RoutingContext = {
 			dappAccount,
 			userAccount,
+			...(this.postPowContext.tier !== undefined && {
+				tier: this.postPowContext.tier,
+			}),
 			ip: this.postPowContext.ip,
 			countryCode: this.postPowContext.countryCode,
 			score,
-			platform,
+			platform: device.platform,
 			// Off the originating session — the PoW submit carries no detector
 			// payload of its own.
-			...(sessionRecord.d !== undefined && { d: sessionRecord.d }),
+			...(detectorData !== undefined && { d: detectorData }),
 			raw: {
 				...this.postPowContext.raw,
 				...(behavioralDataPacked && { behavioralDataPacked }),
-				...(sessionRecord.mode && { mode: sessionRecord.mode }),
+				...(input && { input }),
 				coordsAllZero: isCoordsAllZero(coords),
+				...(coords && { coords }),
 				// SIMD readings are decrypted and attached to the session above
 				// (decryptAndAttachSimdReadingsIfAbsent) before this re-fetch, so
 				// they are available here in decoded form for the routing machine.
-				...(sessionRecord.simdReadings && { simd: sessionRecord.simdReadings }),
-				// currentUrl / iframeUrl were captured at frictionless time
-				// from the widget's payload — the submit request has no
-				// equivalent signal (its Referer is the captcha iframe, not
-				// the host page) so we surface them from the persisted
-				// session. iframeUrl is only present when the widget was
-				// embedded at frictionless time.
-				...(sessionRecord.currentUrl && {
-					currentUrl: sessionRecord.currentUrl,
-				}),
-				...(sessionRecord.iframeUrl && {
-					iframeUrl: sessionRecord.iframeUrl,
-				}),
+				...sessionRoutingSignals(sessionRecord),
 			},
 		};
 
@@ -640,56 +687,52 @@ export class PowCaptchaManager extends CaptchaManager {
 			powDifficulty: challengeRecord.difficulty,
 		};
 
-		return applyRouter(
-			this.decisionMachineRunner,
-			this.usageCounters,
+		const routingOutput = await applyRouter({
+			runner: this.decisionMachineRunner,
+			counters: this.usageCounters,
 			baseline,
 			ctx,
-			this.logger,
-			"postPow",
-		);
+			logger: this.logger,
+			phase: "postPow",
+		});
+		return { routingOutput, device };
 	}
 
 	/**
 	 * @description Verifies a PoW Captcha for a given user and dapp. This is called by the server to verify the user's solution
 	 * and update the record in the database to show that the user has solved the captcha
-	 *
-	 * @param {string} dappAccount - the dapp that is requesting the captcha
-	 * @param {string} challenge - the starting string for the PoW challenge
-	 * @param {number} timeout - the time in milliseconds since the Provider was selected to provide the PoW captcha
-	 * @param env - provider environment
-	 * @param ip - optional IP address for validation
-	 * @param userAccessRulesStorage - storage for querying user access policies
-	 * @param email
-	 * @param spamEmailDomainCheckingEnabled
-	 * @param spamFilter
-	 * @param trafficFilter
-	 * @param storeMetadata - when true, persists the dapp-server-provided
-	 *   `email` (and any future metadata fields) on the captcha record so
-	 *   it can be inspected for spam-rate analysis.
-	 * @param clientSessionId - the session id the site rendered the widget
-	 *   with. When supplied, the solve must carry the same value in its
-	 *   `clientMetaData` or it is disapproved.
 	 */
-	async serverVerifyPowCaptchaSolution(
-		dappAccount: string,
-		challenge: string,
-		timeout: number,
-		env: ProviderEnvironment,
-		ip?: string,
-		userAccessRulesStorage?: AccessRulesStorage,
-		email?: string,
-		spamEmailDomainCheckingEnabled = false,
-		spamFilter?: ISpamFilterRules,
-		trafficFilter?: ITrafficFilter,
-		storeMetadata = false,
-		clientSessionId?: string,
-	): Promise<{
+	async serverVerifyPowCaptchaSolution({
+		dappAccount,
+		challenge,
+		env,
+		settings: {
+			verifiedTimeout,
+			captchaTimeouts,
+			spamEmailDomainCheckEnabled: spamEmailDomainCheckingEnabled = false,
+			spamFilter,
+			trafficFilter,
+			storeMetadata = false,
+			ipValidationRules,
+			siteProfile,
+			detectionRuleActions,
+		},
+		ip,
+		email,
+		clientSessionId,
+		userAccessRulesStorage,
+	}: ServerVerifyCaptchaSolutionArgs): Promise<{
 		verified: boolean;
 		score?: number;
 		reason?: string;
 		sessionId?: string;
+		hostname?: string;
 	}> {
+		const timeout =
+			resolveVerifiedTimeout(
+				{ verifiedTimeout, captchaTimeouts },
+				CaptchaType.pow,
+			) ?? DEFAULT_POW_CAPTCHA_VERIFIED_TIMEOUT;
 		const notVerified = (
 			reason: string,
 			sessionId?: string,
@@ -715,13 +758,7 @@ export class PowCaptchaManager extends CaptchaManager {
 		}
 
 		if (challengeRecord.result.status !== CaptchaStatus.approved) {
-			throw new ProsopoApiError("CAPTCHA.INVALID_SOLUTION", {
-				context: {
-					code: 400,
-					failedFuncName: this.serverVerifyPowCaptchaSolution.name,
-					challenge,
-				},
-			});
+			return notVerified("CAPTCHA.INVALID_SOLUTION", challengeRecord.sessionId);
 		}
 
 		if (challengeRecord.serverChecked)
@@ -733,7 +770,10 @@ export class PowCaptchaManager extends CaptchaManager {
 		const challengeDappAccount = challengeRecord.dappAccount;
 
 		if (dappAccount !== challengeDappAccount) {
-			throw new ProsopoEnvError("CAPTCHA.DAPP_USER_SOLUTION_NOT_FOUND", {
+			throw new ProsopoError({
+				code: "SOLUTION_NOT_FOUND",
+				errorSite: "PROV-74",
+				message: "Dapp user solution not found",
 				context: {
 					failedFuncName: this.serverVerifyPowCaptchaSolution.name,
 					dappAccount,
@@ -811,22 +851,47 @@ export class PowCaptchaManager extends CaptchaManager {
 			failReason = "API.CLIENT_SESSION_MISMATCH";
 		}
 
+		// Run alongside the checks below.
+		const sessionRecordRead = challengeRecord.sessionId
+			? this.getSessionRecordWithOriginFallback(challengeRecord.sessionId)
+			: Promise.resolve(undefined);
+		const enrichedDnsEventRead = sessionRecordRead.then((sessionRecord) =>
+			enrichDnsEvent(
+				sessionRecord?.dnsEvent,
+				env.ipInfoService,
+				ip ?? challengeRecord.ipInfo?.ip,
+			),
+		);
+		const currentIpInfoRead =
+			ip && !failResult
+				? env.ipInfoService.lookup(ip)
+				: Promise.resolve(undefined);
+		// Avoids an unhandled rejection if a check throws before these are awaited.
+		for (const read of [
+			sessionRecordRead,
+			enrichedDnsEventRead,
+			currentIpInfoRead,
+		]) {
+			read.catch(() => undefined);
+		}
+
 		// Check user access policies for hard blocks
 		if (!failResult && userAccessRulesStorage) {
 			try {
-				const blockPolicy = await this.checkForHardBlock(
+				const blockPolicy = await this.checkForHardBlock({
 					userAccessRulesStorage,
 					challengeRecord,
-					challengeRecord.userAccount,
-					challengeRecord.headers,
-					challengeRecord.coords,
-					challengeRecord.ipInfo?.isValid
+					userAccount: challengeRecord.userAccount,
+					headers: challengeRecord.headers,
+					headHash: (await sessionRecordRead)?.decryptedHeadHash,
+					coords: challengeRecord.coords,
+					countryCode: challengeRecord.ipInfo?.isValid
 						? challengeRecord.ipInfo.countryCode
 						: undefined,
-					challengeRecord.ipInfo?.isValid
+					asn: challengeRecord.ipInfo?.isValid
 						? challengeRecord.ipInfo.asnNumber
 						: undefined,
-				);
+				});
 
 				if (blockPolicy) {
 					logger.info(() => ({
@@ -938,29 +1003,16 @@ export class PowCaptchaManager extends CaptchaManager {
 			}
 		}
 
-		// Walk to the origin session when this is an escalation record —
-		// simdReadings / dnsEvent / entropy fields are populated on the
-		// origin and don't automatically end up on the escalation. Non-
-		// escalations pass through unchanged (walker no-ops when there's
-		// no originSessionId).
-		const sessionRecord = challengeRecord.sessionId
-			? await this.getSessionRecordWithOriginFallback(challengeRecord.sessionId)
-			: undefined;
-
-		const enrichedDnsEvent = await enrichDnsEvent(
-			sessionRecord?.dnsEvent,
-			env.ipInfoService,
-			ip ?? challengeRecord.ipInfo?.ip,
-		);
+		const sessionRecord = await sessionRecordRead;
+		const enrichedDnsEvent = await enrichedDnsEventRead;
 
 		if (!failResult) {
-			const check = await this.resolveTrafficFilterCheck(
-				env,
-				challengeRecord.ipInfo,
+			const check = await this.resolveTrafficFilterCheck({
+				recordIpInfo: challengeRecord.ipInfo,
 				trafficFilter,
-				ip,
+				currentIpInfo: await currentIpInfoRead,
 				enrichedDnsEvent,
-			);
+			});
 			if (check.isBlocked) {
 				logger.info(() => ({
 					msg: "Traffic filter rejected request in PoW verification",
@@ -999,22 +1051,18 @@ export class PowCaptchaManager extends CaptchaManager {
 				challengeRecord.ipAddress,
 			);
 
-			// Get client settings for IP validation rules
-			const clientRecord = await this.db.getClientRecord(dappAccount);
-			const ipValidationRules = clientRecord?.settings?.ipValidationRules;
-
 			// Accumulate providedIp update instead of writing immediately
 			powRecordUpdates.providedIp = getCompositeIpAddress(ip);
 
 			if (ipValidationRules?.enabled === true) {
-				const ipValidation = await deepValidateIpAddress(
+				const ipValidation = await deepValidateIpAddress({
 					ip,
 					challengeIpAddress,
 					logger,
-					env.ipInfoService,
+					ipInfoService: env.ipInfoService,
 					ipValidationRules,
-					enrichedDnsEvent?.peerIp,
-				);
+					dnsPeerIp: enrichedDnsEvent?.peerIp,
+				});
 
 				if (!ipValidation.isValid) {
 					logger.error(() => ({
@@ -1059,6 +1107,7 @@ export class PowCaptchaManager extends CaptchaManager {
 			}));
 		}
 
+		let shadowRules: string[] | undefined;
 		// Decision machine evaluation (only if no prior failures)
 		if (!failResult) {
 			try {
@@ -1068,7 +1117,8 @@ export class PowCaptchaManager extends CaptchaManager {
 					captchaResult: "passed",
 					headers: challengeRecord.headers,
 					captchaType: CaptchaType.pow,
-					behavioralDataPacked: challengeRecord.behavioralDataPacked,
+					behavioralDataPacked: storedBehaviour(challengeRecord, sessionRecord),
+					...(challengeRecord.input && { input: challengeRecord.input }),
 					deviceCapability: challengeRecord.deviceCapability,
 					countryCode: challengeRecord.ipInfo?.isValid
 						? challengeRecord.ipInfo.countryCode
@@ -1094,17 +1144,26 @@ export class PowCaptchaManager extends CaptchaManager {
 					// middleware persists them at entry, verify surfaces them
 					// so decide rules can gate on the raw TCP fingerprint.
 					...rawTlsSignalsFromRecord(sessionRecord),
+					webrtc: sessionRecord?.webrtc,
+					webBotAuthAgent: sessionRecord?.webBotAuthAgent,
+					matchedRule: sessionRecord?.matchedRule,
 					// Which egress categories this site blocks. Gates the
 					// egress-sensitive TCP-stack deny rules — a VPN
 					// concentrator legitimately terminates the handshake, so
 					// on a site that accepts VPN users the observed stack
 					// says nothing about the client.
 					trafficPolicies: deriveTrafficPolicies(trafficFilter),
+					siteProfile,
+					detectionRuleActions,
 				};
 
 				const decision = await this.decisionMachineRunner.decide(
 					decisionInput,
 					logger,
+				);
+				shadowRules = mergeShadowRules(
+					sessionRecord?.shadowRules,
+					decision.shadowRules,
 				);
 
 				if (decision.decision === DecisionMachineDecision.Deny) {
@@ -1186,26 +1245,36 @@ export class PowCaptchaManager extends CaptchaManager {
 							blocked: true,
 						}),
 						...(matchedRule && { matchedRule }),
+						...(shadowRules && { shadowRules }),
 					},
 					true,
 				),
 			);
 		}
 
-		if (writePromises.length > 0) {
-			await Promise.all(writePromises);
-		}
+		// Backgrounded up to a cap; the claim above already made the token single-use.
+		await verifyOutcomeWrites.add(Promise.all(writePromises), (err) => {
+			logger.error(() => ({
+				msg: "Failed to record the outcome of a PoW verification",
+				err,
+			}));
+		});
 
 		if (failReason) {
 			return notVerified(failReason, challengeRecord.sessionId);
 		}
 
+		const hostname = solvedOnHostname(
+			sessionRecord?.currentUrl,
+			challengeRecord.headers,
+		);
 		return {
 			verified: true,
-			...(score ? { score } : {}),
+			...(Number.isFinite(score) && { score }),
 			...(challengeRecord.sessionId && {
 				sessionId: challengeRecord.sessionId,
 			}),
+			...(hostname && { hostname }),
 		};
 	}
 }

@@ -16,6 +16,7 @@ import type { FingerprintProof } from "@prosopo/fingerprint";
 import type { pickIpMode } from "@prosopo/procaptcha-common";
 import {
 	ApiParams,
+	BUNDLE_VERSION_HEADER,
 	type BehavioralData,
 	CaptchaType,
 	type ClickEventPoint,
@@ -31,6 +32,7 @@ import {
 	type ProcaptchaClientConfigInput,
 	type ProcaptchaEscalationHandler,
 	type ProcaptchaState,
+	type ProviderRegion,
 	type ProviderSelectRetryContext,
 	type RandomProvider,
 	type TouchEventPoint,
@@ -130,6 +132,7 @@ const mocks = vi.hoisted(() => {
 				defaultEnvironment: EnvironmentTypes,
 				ipMode?: IpMode,
 				retryContext?: ProviderSelectRetryContext,
+				region?: ProviderRegion,
 			) => Promise<RandomProvider>
 		>();
 	const solvePoW =
@@ -438,7 +441,9 @@ describe("start: choosing a provider", () => {
 		const harness = build({ configInput: config({ language: "tr" }) });
 		await harness.manager.start();
 		vi.unstubAllGlobals();
-		expect(mocks.providerApiHeaders).toEqual([{ "Prosopo-Lang": "tr" }]);
+		expect(mocks.providerApiHeaders).toEqual([
+			{ "Prosopo-Lang": "tr", [BUNDLE_VERSION_HEADER]: expect.any(String) },
+		]);
 	});
 
 	test("sends the browser's languages when the site set none", async () => {
@@ -446,7 +451,12 @@ describe("start: choosing a provider", () => {
 		const harness = build();
 		await harness.manager.start();
 		vi.unstubAllGlobals();
-		expect(mocks.providerApiHeaders).toEqual([{ "Prosopo-Lang": "tr-TR,en" }]);
+		expect(mocks.providerApiHeaders).toEqual([
+			{
+				"Prosopo-Lang": "tr-TR,en",
+				[BUNDLE_VERSION_HEADER]: expect.any(String),
+			},
+		]);
 	});
 
 	test("uses the provider the frictionless session already picked", async () => {
@@ -465,6 +475,7 @@ describe("start: choosing a provider", () => {
 			"production",
 			undefined,
 			{ attempt: 1, excludeUrl: undefined },
+			undefined,
 		);
 	});
 
@@ -478,6 +489,21 @@ describe("start: choosing a provider", () => {
 			"production",
 			"ipv4",
 			expect.anything(),
+			undefined,
+		);
+	});
+
+	test("passes the region through to selection", async () => {
+		const harness = build({
+			withFrictionless: false,
+			configInput: config({ region: "eu" }),
+		});
+		await harness.manager.start();
+		expect(mocks.getProcaptchaRandomActiveProvider).toHaveBeenCalledWith(
+			"production",
+			undefined,
+			expect.anything(),
+			"eu",
 		);
 	});
 
@@ -491,6 +517,7 @@ describe("start: choosing a provider", () => {
 			"production",
 			"ipv6",
 			expect.anything(),
+			undefined,
 		);
 	});
 
@@ -552,16 +579,18 @@ describe("start: the challenge request", () => {
 		mocks.getPowCaptchaChallenge.mockResolvedValue(
 			challengeResponse({
 				error: {
+					code: "NO_SESSION_FOUND",
+					errorId: "NO_SESSION_FOUND:PROV-1",
+					status: 400,
 					message: "no session",
-					key: "CAPTCHA.NO_SESSION_FOUND",
-					code: 400,
 				},
 			}),
 		);
 		await harness.manager.start();
-		expect(lastUpdate(harness, "error")).toEqual({
+		expect(lastUpdate(harness, "error")).toMatchObject({
+			code: "NO_SESSION_FOUND",
+			errorId: "NO_SESSION_FOUND:PROV-1",
 			message: "no session",
-			key: "CAPTCHA.NO_SESSION_FOUND",
 		});
 		expect(lastUpdate(harness, "loading")).toBe(false);
 		expect(mocks.solvePoW).not.toHaveBeenCalled();
@@ -570,17 +599,25 @@ describe("start: the challenge request", () => {
 		expect(harness.events.onHuman).not.toHaveBeenCalled();
 	});
 
-	test("an error with no key is still reported under a known key", async () => {
+	test("a hidden provider error is reported with its errorId", async () => {
 		// The widget switches on the key; an undefined one would fall through
 		// every branch that handles a specific failure.
 		const harness = build();
 		mocks.getPowCaptchaChallenge.mockResolvedValue(
-			challengeResponse({ error: { message: "boom", code: 500 } }),
+			challengeResponse({
+				error: {
+					code: "BACKEND_ERROR",
+					errorId: "BACKEND_ERROR:PROV-1",
+					status: 500,
+					message: "boom",
+				},
+			}),
 		);
 		await harness.manager.start();
-		expect(lastUpdate(harness, "error")).toEqual({
+		expect(lastUpdate(harness, "error")).toMatchObject({
+			code: "BACKEND_ERROR",
+			errorId: "BACKEND_ERROR:PROV-1",
 			message: "boom",
-			key: "API.UNKNOWN_ERROR",
 		});
 	});
 });
@@ -1055,6 +1092,26 @@ describe("start: what the provider decides", () => {
 			CaptchaType.puzzle,
 			"escalated-session",
 			{ x: 0, y: 7 },
+		);
+		expect(harness.events.onFailed).not.toHaveBeenCalled();
+	});
+
+	test("an icon-order escalation is handed over the same way", async () => {
+		const harness = build();
+		mocks.submitPowCaptchaSolution.mockResolvedValue(
+			solutionResponse({
+				verified: false,
+				escalation: {
+					[ApiParams.captchaType]: CaptchaType.iconOrder,
+					[ApiParams.sessionId]: "escalated-session",
+				},
+			}),
+		);
+		await harness.manager.start(3, 9);
+		expect(harness.onEscalate).toHaveBeenCalledWith(
+			CaptchaType.iconOrder,
+			"escalated-session",
+			{ x: 3, y: 9 },
 		);
 		expect(harness.events.onFailed).not.toHaveBeenCalled();
 	});

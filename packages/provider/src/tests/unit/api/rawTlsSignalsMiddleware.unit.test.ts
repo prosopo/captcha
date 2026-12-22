@@ -14,9 +14,11 @@
 
 import type { IncomingHttpHeaders } from "node:http";
 import type { Logger } from "@prosopo/logger";
+import type { TcpProbeHit } from "@prosopo/types";
 import { describe, expect, it, vi } from "vitest";
 import {
 	getRawTlsSignals,
+	parseTcpProbeHeader,
 	rawTlsSignalsForSession,
 	rawTlsSignalsFromRecord,
 } from "../../../api/rawTlsSignalsMiddleware.js";
@@ -105,6 +107,16 @@ describe("getRawTlsSignals", () => {
 		expect(result.tcpWscale).toBe(7);
 	});
 
+	it("rejects values with trailing junk or a fraction", () => {
+		const headers: IncomingHttpHeaders = {
+			"x-tls-tcp-mss": "1460abc",
+			"x-tls-tcp-wscale": "7.5",
+		};
+		const result = getRawTlsSignals(headers, mockLogger());
+		expect(result.tcpMss).toBeUndefined();
+		expect(result.tcpWscale).toBeUndefined();
+	});
+
 	it("takes the first value when the header is repeated (string[])", () => {
 		const headers: IncomingHttpHeaders = {
 			"x-tls-tcp-mss": ["1452", "1460"],
@@ -114,7 +126,217 @@ describe("getRawTlsSignals", () => {
 	});
 });
 
+const encodeProbe = (body: unknown): string =>
+	Buffer.from(JSON.stringify(body), "utf8").toString("base64url");
+
+const probeHit: TcpProbeHit = {
+	v: 2,
+	hit: true,
+	flags: 15,
+	remote_ip: "2001:db8::1",
+	remote_port: 51000,
+	local_ip: "2001:db8::2",
+	local_port: 443,
+	is_v6: true,
+	syn_ns: 2 ** 60,
+	est_ns: 2 ** 60,
+	est_srtt_us: 900,
+	est_mss: 1440,
+	ack_window: 502,
+	ack_tsval: 1,
+	ack_tsecr: 2,
+	retrans: 0,
+	last_state: 1,
+	rtt_us: [900, 950],
+	pkts: [{ ns: 5, tsval: 3, len: 517, window: 502, flags: 24 }],
+	syn: {
+		ttl: 52,
+		tos: 0,
+		total_len: 60,
+		ip_id: 0,
+		frag_flags: 0,
+		flow_label: 12345,
+		ip_options: false,
+		seq: 7,
+		data_offset_resv: 160,
+		tcp_flags: 2,
+		window: 64240,
+		urg_ptr: 0,
+		opts: [{ kind: 2, data: "05a0" }],
+		opts_malformed: false,
+		raw: "ab",
+	},
+	tcp_info: { state: 1, snd_cwnd: 10 },
+};
+
+// A record captured from tcp-probe v2 on staging, addresses replaced. Written
+// from the wire rather than from the schema, so a schema that disagrees with
+// what the probe sends fails here.
+const capturedV6Hit: TcpProbeHit = {
+	ack_tsecr: 3240538491,
+	ack_tsval: 397830579,
+	ack_window: 507,
+	est_mss: 1428,
+	est_ns: 1991669376458802,
+	est_srtt_us: 106401,
+	flags: 15,
+	hit: true,
+	is_v6: true,
+	last_state: 1,
+	local_ip: "2001:db8::443",
+	local_port: 443,
+	pkts: [
+		{
+			flags: 24,
+			len: 549,
+			ns: 4135637,
+			tsval: 397830583,
+			window: 507,
+		},
+		{
+			flags: 16,
+			len: 32,
+			ns: 115606308,
+			tsval: 397830692,
+			window: 505,
+		},
+	],
+	remote_ip: "2001:db8::1",
+	remote_port: 35542,
+	retrans: 0,
+	rtt_us: [106401],
+	syn: {
+		data_offset_resv: 160,
+		flow_label: 556646,
+		frag_flags: 0,
+		ip_id: 0,
+		ip_options: false,
+		opts: [
+			{
+				data: "05a0",
+				kind: 2,
+			},
+			{
+				data: "",
+				kind: 4,
+			},
+			{
+				data: "17b6694800000000",
+				kind: 8,
+			},
+			{
+				data: "",
+				kind: 1,
+			},
+			{
+				data: "07",
+				kind: 3,
+			},
+		],
+		opts_malformed: false,
+		raw: "60000000",
+		seq: 910862214,
+		tcp_flags: 2,
+		tos: 0,
+		total_len: 80,
+		ttl: 52,
+		urg_ptr: 0,
+		window: 64800,
+	},
+	syn_ns: 1991669269997656,
+	tcp_info: {
+		advmss: 1428,
+		bytes_acked: 3800,
+		bytes_received: 1157,
+		bytes_sent: 3933,
+		ca_state: 0,
+		delivery_rate: 39438,
+		lost: 0,
+		min_rtt: 106401,
+		options: 7,
+		pmtu: 1500,
+		rcv_mss: 536,
+		rcv_rtt: 0,
+		rcv_wscale: 7,
+		reordering: 3,
+		rto: 320000,
+		rtt: 107132,
+		rttvar: 23545,
+		segs_in: 9,
+		segs_out: 7,
+		snd_cwnd: 10,
+		snd_mss: 1428,
+		snd_wnd: 64896,
+		snd_wscale: 7,
+		state: 1,
+		total_retrans: 0,
+	},
+	v: 2,
+};
+
+describe("parseTcpProbeHeader", () => {
+	it("accepts a record exactly as tcp-probe v2 emits it", () => {
+		expect(
+			parseTcpProbeHeader(encodeProbe(capturedV6Hit), mockLogger()),
+		).toEqual(capturedV6Hit);
+	});
+
+	it("decodes a full IPv6 hit, keeping post-handshake packets", () => {
+		expect(parseTcpProbeHeader(encodeProbe(probeHit), mockLogger())).toEqual(
+			probeHit,
+		);
+	});
+
+	it("keeps a miss so the blank rate can be measured", () => {
+		const miss = { v: 2, hit: false, reason: "unavailable" };
+		expect(parseTcpProbeHeader(encodeProbe(miss), mockLogger())).toEqual(miss);
+	});
+
+	it("returns undefined when the header is absent", () => {
+		expect(parseTcpProbeHeader(undefined, mockLogger())).toBeUndefined();
+	});
+
+	it("takes the first value of a repeated header", () => {
+		const raw = [encodeProbe(probeHit), "junk"];
+		expect(parseTcpProbeHeader(raw, mockLogger())).toEqual(probeHit);
+	});
+
+	it.each<[string, string]>([
+		["non-base64 junk", "%%%"],
+		["base64 that is not JSON", Buffer.from("nope").toString("base64url")],
+		["an oversized value", "a".repeat(8193)],
+		["an unknown version", encodeProbe({ ...probeHit, v: 3 })],
+		["a missing field", encodeProbe({ v: 2, hit: true })],
+		["an out-of-range port", encodeProbe({ ...probeHit, remote_port: 70000 })],
+		[
+			"too many packets",
+			encodeProbe({ ...probeHit, pkts: Array(17).fill(probeHit.pkts[0]) }),
+		],
+		[
+			"non-hex SYN bytes",
+			encodeProbe({ ...probeHit, syn: { ...probeHit.syn, raw: "<script>" } }),
+		],
+	])("rejects %s", (_name, raw) => {
+		expect(parseTcpProbeHeader(raw, mockLogger())).toBeUndefined();
+	});
+
+	it("drops fields a forger added", () => {
+		const parsed = parseTcpProbeHeader(
+			encodeProbe({ ...probeHit, $where: "1" }),
+			mockLogger(),
+		);
+		expect(parsed).toEqual(probeHit);
+	});
+});
+
 describe("rawTlsSignalsForSession", () => {
+	it("carries the tcp-probe record", () => {
+		const out = rawTlsSignalsForSession({
+			tcpProbe: probeHit,
+		} as Parameters<typeof rawTlsSignalsForSession>[0]);
+		expect(out).toEqual({ tcpProbe: probeHit });
+	});
+
 	it("omits undefined fields so Mongo docs stay slim", () => {
 		const out = rawTlsSignalsForSession({
 			tcpMss: 1460,
@@ -256,6 +478,39 @@ describe("getRawTlsSignals — whole-SYN fields from the 104-byte record", () =>
 		expect(result.tcpOptsOrder).toBe(202818);
 		expect(result.tcpOptsKinds).toBeUndefined();
 		expect(result.tcpOptsPresent).toBeUndefined();
+	});
+});
+
+describe("getRawTlsSignals — TLS handshake round trip", () => {
+	it("reads the handshake round trip alongside the TCP one it is compared with", () => {
+		const headers: IncomingHttpHeaders = {
+			"x-tls-synack-ns": "1000000000",
+			"x-tls-ack-ns": "1021900000",
+			"x-tls-handshake-rtt-us": "1250000",
+		};
+		const signals = getRawTlsSignals(headers, mockLogger());
+		expect(signals.synackNs).toBe(1_000_000_000);
+		expect(signals.ackNs).toBe(1_021_900_000);
+		expect(signals.tlsHandshakeRttUs).toBe(1_250_000);
+	});
+
+	it("ignores a malformed or negative round trip", () => {
+		for (const raw of ["-5", "12.5", "fast", "4294967296"]) {
+			const headers: IncomingHttpHeaders = { "x-tls-handshake-rtt-us": raw };
+			expect(getRawTlsSignals(headers, mockLogger()).tlsHandshakeRttUs).toBe(
+				undefined,
+			);
+		}
+	});
+
+	it("is carried from the request onto the session record", () => {
+		const signals = getRawTlsSignals(
+			{ "x-tls-handshake-rtt-us": "21900" },
+			mockLogger(),
+		);
+		expect(rawTlsSignalsFromRecord(signals)).toEqual({
+			tlsHandshakeRttUs: 21_900,
+		});
 	});
 });
 

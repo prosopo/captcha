@@ -1,17 +1,4 @@
-// Copyright 2021-2026 Prosopo (UK) Ltd.
-//
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-//     http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-import { ProsopoApiError } from "@prosopo/common";
+import { ProsopoError } from "@prosopo/common";
 import { parseCaptchaAssets } from "@prosopo/datasets";
 import { Languages, isLanguage } from "@prosopo/locale";
 import {
@@ -37,9 +24,26 @@ import {
 	getRequestUserScope,
 	normalizeHeadersForMatching,
 } from "../blacklistRequestInspector.js";
+// Copyright 2021-2026 Prosopo (UK) Ltd.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+import { errorCodeForReason } from "../errorCodeForReason.js";
 import { recordCaptchaIssueError, recordCaptchaIssued } from "../metrics.js";
 import { isReservedTestSiteKey } from "../testSiteKey.js";
 import { validateAddr, validateSiteKey } from "../validateAddress.js";
+import { isPuzzleImageSwitchAvailable } from "./getFrictionlessCaptchaChallenge/constants.js";
+import { isPuzzleSwitchBackAvailable } from "./getFrictionlessCaptchaChallenge/refreshLineage.js";
+import { isStoredDataset, resolveSiteDatasetId } from "./imageDataset.js";
 import { localiseTarget } from "./localiseTarget.js";
 import { buildImageMaintenanceResponse } from "./maintenanceModeResponses.js";
 import { getSealedAssetsResolver } from "./sealedAssetsResolver.js";
@@ -60,10 +64,11 @@ export default (
 		const normalizedIp = normalizeRequestIp(req.ip, req.logger);
 		if (!normalizedIp) {
 			return next(
-				new ProsopoApiError("API.BAD_REQUEST", {
-					context: { code: 400, error: "IP address not found" },
-					i18n: req.i18n,
-					logger: req.logger,
+				new ProsopoError({
+					code: "INVALID_REQUEST",
+					errorSite: "PROV-8",
+					message: "BadRequest",
+					context: { error: "IP address not found" },
 				}),
 			);
 		}
@@ -74,10 +79,11 @@ export default (
 			parsed = CaptchaRequestBody.parse(req.body);
 		} catch (err) {
 			return next(
-				new ProsopoApiError("CAPTCHA.PARSE_ERROR", {
-					context: { code: 400, error: err },
-					i18n: req.i18n,
-					logger: req.logger,
+				new ProsopoError({
+					code: "INVALID_REQUEST",
+					errorSite: "PROV-9",
+					message: "Error parsing captcha",
+					cause: err,
 				}),
 			);
 		}
@@ -92,19 +98,19 @@ export default (
 
 		// Clients no longer send datasetId (DNS routes them to an arbitrary
 		// pronode; they can't know in advance which dataset to pin). Fall back
-		// to the env's default — populated from the most-recently-uploaded
-		// dataset at startup, see `Environment.isReady` in packages/env.
-		const datasetId = clientDatasetId ?? env.datasetId;
+		// to the env's default — resolved at startup, see `Environment.isReady`
+		// in packages/env — unless the site key's settings name a dataset.
+		const fallbackDatasetId = clientDatasetId ?? env.datasetId;
 
-		if (!datasetId) {
+		if (!fallbackDatasetId) {
 			return next(
-				new ProsopoApiError("API.BAD_REQUEST", {
+				new ProsopoError({
+					code: "INVALID_REQUEST",
+					errorSite: "PROV-10",
+					message: "BadRequest",
 					context: {
-						code: 400,
 						error: "No dataset available. Please upload a dataset first.",
 					},
-					i18n: req.i18n,
-					logger: req.logger,
 				}),
 			);
 		}
@@ -142,10 +148,10 @@ export default (
 
 			if (!clientRecord) {
 				return next(
-					new ProsopoApiError("API.SITE_KEY_NOT_REGISTERED", {
-						context: { code: 400, siteKey: dapp },
-						i18n: req.i18n,
-						logger: req.logger,
+					new ProsopoError({
+						code: "SITE_KEY_NOT_REGISTERED",
+						errorSite: "PROV-11",
+						context: { siteKey: dapp },
 					}),
 				);
 			}
@@ -169,16 +175,15 @@ export default (
 				? await tasks.db.getSessionRecordBySessionId(sessionId)
 				: undefined;
 
-			const userScope = getRequestUserScope(
-				flatten(req.headers),
-				req.ja4,
-				normalizedIp,
+			const userScope = getRequestUserScope({
+				requestHeaders: flatten(req.headers),
+				ja4: req.ja4,
+				ip: normalizedIp,
 				user,
-				sessionRecord?.decryptedHeadHash,
-				undefined, // coords
+				headHash: sessionRecord?.decryptedHeadHash,
 				countryCode,
 				asn,
-			);
+			});
 			// Skip deferToVerify policies at request time — they enforce at
 			// verify time via checkForHardBlock. Without this filter a
 			// Block+deferToVerify rule matches here, and because
@@ -189,12 +194,12 @@ export default (
 			// block at verify" pattern deferToVerify is meant to enable.
 			// Mirrors blockMiddleware's own deferToVerify filter.
 			const accessPolicies =
-				await tasks.imgCaptchaManager.getPrioritisedAccessPolicies(
+				await tasks.imgCaptchaManager.getPrioritisedAccessPolicies({
 					userAccessRulesStorage,
-					dapp,
+					clientId: dapp,
 					userScope,
-					normalizeHeadersForMatching(req.headers),
-				);
+					requestHeaders: normalizeHeadersForMatching(req.headers),
+				});
 			const userAccessPolicy = accessPolicies.find((p) => !p.deferToVerify);
 			// A deferred rule must never reject at request time, so it is
 			// kept out of `isValidRequest` above. It does still carry the
@@ -210,28 +215,51 @@ export default (
 				reason,
 				sessionId: validSessionId,
 				solvedImagesCount,
-			} = await tasks.imgCaptchaManager.isValidRequest(
-				clientRecord,
-				CaptchaType.image,
+			} = await tasks.imgCaptchaManager.isValidRequest({
+				clientSettings: clientRecord,
+				requestedCaptchaType: CaptchaType.image,
 				env,
 				sessionId,
 				userAccessPolicy,
-				normalizedIp,
-			);
+				currentIP: normalizedIp,
+			});
 
 			if (!valid) {
 				return next(
-					new ProsopoApiError(reason || "API.BAD_REQUEST", {
-						context: {
-							code: 400,
-							siteKey: dapp,
-							user,
-						},
-						i18n: req.i18n,
-						logger: req.logger,
+					new ProsopoError({
+						code: errorCodeForReason(reason),
+						errorSite: "PROV-81",
+						context: { siteKey: dapp, user },
 					}),
 				);
 			}
+
+			// After the type check, so a key that is not served image is told
+			// INCORRECT_CAPTCHA_TYPE whatever datasetId it sends. The demo monitor
+			// relies on that to tell which type a key serves.
+			if (
+				clientDatasetId !== undefined &&
+				!(await isStoredDataset(tasks.db, clientDatasetId))
+			) {
+				return next(
+					new ProsopoError({
+						code: "INVALID_REQUEST",
+						errorSite: "PROV-94",
+						message: "Unknown dataset",
+						context: { siteKey: dapp },
+					}),
+				);
+			}
+
+			const datasetId =
+				clientDatasetId ??
+				(await resolveSiteDatasetId({
+					db: tasks.db,
+					siteDatasetId: clientRecord.settings.datasetId,
+					defaultDatasetId: fallbackDatasetId,
+					siteKey: dapp,
+					logger: req.logger,
+				}));
 
 			// Evaluate the site's trafficFilter against the connecting IP.
 			// Only `challenge` policies affect the request-time gate — they
@@ -286,21 +314,20 @@ export default (
 			}
 
 			const taskData =
-				await tasks.imgCaptchaManager.getRandomCaptchasAndRequestHash(
+				await tasks.imgCaptchaManager.getRandomCaptchasAndRequestHash({
 					datasetId,
-					user,
+					userAccount: user,
 					ipAddress,
 					captchaConfig,
-					clientRecord.settings.imageThreshold ?? 0.8,
-					validSessionId,
-					// Persist the full ipinfo payload — consumers read
-					// individual flags off this object instead of separate
-					// flat fields.
-					req.ipInfo,
-				);
+					threshold: clientRecord.settings.imageThreshold ?? 0.8,
+					sessionId: validSessionId,
+					ipInfo: req.ipInfo,
+					solutionTimeout:
+						clientRecord.settings.captchaTimeouts?.image?.solutionTimeout,
+				});
 			const assetsResolver =
 				getSealedAssetsResolver() ??
-				getSignedAssetsResolver(ipAddress.toString()) ??
+				getSignedAssetsResolver(normalizedIp) ??
 				env.assetsResolver;
 
 			const padBytes = trafficVerdict.padBytes;
@@ -324,6 +351,10 @@ export default (
 						[ApiParams.requestHash]: taskData.signedRequestHash,
 					},
 				},
+				...(isPuzzleSwitchBackAvailable(
+					sessionRecord,
+					isPuzzleImageSwitchAvailable(clientRecord.settings),
+				) && { [ApiParams.puzzleSwitchAvailable]: true }),
 			};
 			req.logger.info(() => ({
 				msg: "Image captcha challenge issued",
@@ -347,15 +378,12 @@ export default (
 				msg: "Error in image captcha challenge request",
 			}));
 			return next(
-				new ProsopoApiError("API.BAD_REQUEST", {
-					context: {
-						error: err,
-
-						code: 500,
-						params: req.params,
-					},
-					i18n: req.i18n,
-					logger: req.logger,
+				new ProsopoError({
+					code: "UNEXPECTED",
+					errorSite: "PROV-12",
+					message: "BadRequest",
+					cause: err,
+					context: { params: req.params },
 				}),
 			);
 		}

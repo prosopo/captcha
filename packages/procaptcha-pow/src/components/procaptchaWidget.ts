@@ -12,12 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { createTranslator, loadI18next, localiseError } from "@prosopo/locale";
 import {
-	createTranslator,
-	loadI18next,
-	localiseErrorMessage,
-} from "@prosopo/locale";
-import {
+	type Activation,
 	type CheckboxProps,
 	type Component,
 	type HoneypotComponent,
@@ -27,16 +24,16 @@ import {
 	createElement,
 	createProcaptchaState,
 	createRenderScheduler,
-	isEventTrusted,
-	mountCheckbox,
 	mountHoneypot,
+	mountWidgetCheckbox,
+	widgetLinkContext,
 } from "@prosopo/procaptcha-common";
 import {
 	ModeEnum,
 	type ProcaptchaProps,
 	type ProcaptchaState,
 } from "@prosopo/types";
-import { darkTheme, lightTheme } from "@prosopo/widget-skeleton";
+import { createTheme } from "@prosopo/widget-skeleton";
 import { Manager } from "../services/Manager.js";
 
 // Define the same event name as in the bundle for consistency
@@ -107,7 +104,7 @@ export const mountProcaptchaPowWidget = (
 			return;
 		}
 		loading = false;
-		if ("CAPTCHA.NO_SESSION_FOUND" !== store.state.error.key) {
+		if (store.state.error.code !== "NO_SESSION_FOUND") {
 			return;
 		}
 		// Suppressed only when something is actually going to re-mint: this is
@@ -150,41 +147,24 @@ export const mountProcaptchaPowWidget = (
 	const scheduler = createRenderScheduler(render);
 
 	const checkboxProps = (): CheckboxProps => ({
+		nonce: config.nonce,
 		checked: store.state.isHuman,
-		theme: "light" === config.theme ? lightTheme : darkTheme,
+		theme: createTheme(config.theme, config),
 		labelText: translator.isReady() ? translator.t("WIDGET.I_AM_HUMAN") : "",
 		error: store.state.error
-			? localiseErrorMessage(translator.i18n, store.state.error)
+			? localiseError(translator.i18n, store.state.error)
 			: undefined,
 		loadingText: translator.t("WIDGET.CHECKING", {
 			defaultValue: "Checking that you are human",
 		}),
 		loading,
-		onChange: async (
-			event: MouseEvent | KeyboardEvent | TouchEvent,
-		): Promise<void> => {
+		link: widgetLinkContext(config.account.address, config.language),
+		onChange: async ({ x, y }: Activation): Promise<void> => {
 			if (loading) {
 				return;
 			}
 			loading = true;
 			scheduler.schedule();
-
-			// Capture click coordinates. Untrusted events are left at (0, 0) so a
-			// synthesised click can't seed the solution salt.
-			let x = 0;
-			let y = 0;
-			if (!isEventTrusted(event)) {
-				// Don't capture coordinates for non-trusted events
-			} else if ("touches" in event && event.touches.length > 0) {
-				const touch = event.touches[0];
-				if (touch) {
-					x = touch.clientX;
-					y = touch.clientY;
-				}
-			} else if ("clientX" in event && "clientY" in event) {
-				x = event.clientX;
-				y = event.clientY;
-			}
 
 			lastCoords = { x, y };
 			try {
@@ -200,7 +180,7 @@ export const mountProcaptchaPowWidget = (
 	});
 
 	if (!isInvisible) {
-		checkbox = mountCheckbox(root, checkboxProps());
+		checkbox = mountWidgetCheckbox(root, checkboxProps());
 	}
 
 	teardown.add(scheduler.cancel);

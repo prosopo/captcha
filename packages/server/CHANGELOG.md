@@ -1,5 +1,578 @@
 # @prosopo/server
 
+## 2.15.7
+### Patch Changes
+
+- Updated dependencies [7737f83]
+  - @prosopo/types@5.40.0
+  - @prosopo/api@4.13.0
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.46
+  - @prosopo/load-balancer@2.13.2
+
+## 2.15.6
+### Patch Changes
+
+- Updated dependencies [a7b2c42]
+- Updated dependencies [f5d1c3d]
+- Updated dependencies [9aca715]
+  - @prosopo/types@5.39.0
+  - @prosopo/api@4.12.1
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.45
+  - @prosopo/load-balancer@2.13.1
+
+## 2.15.5
+### Patch Changes
+
+- Updated dependencies [cd7675f]
+- Updated dependencies [dab9014]
+- Updated dependencies [0d590bc]
+- Updated dependencies [555198b]
+- Updated dependencies [7c8754d]
+  - @prosopo/types@5.38.0
+  - @prosopo/api@4.12.0
+  - @prosopo/load-balancer@2.13.0
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.44
+
+## 2.15.4
+### Patch Changes
+
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [4e10911]
+- Updated dependencies [d313dc4]
+  - @prosopo/types@5.37.0
+  - @prosopo/util@3.8.2
+  - @prosopo/api@4.11.14
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.43
+  - @prosopo/load-balancer@2.12.4
+  - @prosopo/locale@3.14.8
+  - @prosopo/logger@2.1.16
+
+## 2.15.3
+### Patch Changes
+
+- Updated dependencies [fbf5921]
+- Updated dependencies [4f0039f]
+- Updated dependencies [663539c]
+  - @prosopo/types@5.36.0
+  - @prosopo/util@3.8.1
+  - @prosopo/api@4.11.13
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.42
+  - @prosopo/load-balancer@2.12.3
+  - @prosopo/locale@3.14.7
+  - @prosopo/logger@2.1.15
+
+## 2.15.2
+### Patch Changes
+
+- c4b5647: JWT verification now allows 5 seconds of clock skew on `nbf`, `iat` and `exp` (exported as `CLOCK_SKEW_LEEWAY_SECONDS`), so a token from a machine whose clock is slightly ahead or behind is no longer rejected. The provider's client record sync also tolerates that skew. The 30 second allowance for future-dated captcha tokens is kept for now under a named constant, and drops to the shared value once a fleet clock-drift alert exists.
+- Updated dependencies [1e3f6c3]
+- Updated dependencies [91be3de]
+- Updated dependencies [acdbc58]
+- Updated dependencies [db707a9]
+  - @prosopo/types@5.35.0
+  - @prosopo/util@3.8.0
+  - @prosopo/keyring@2.10.41
+  - @prosopo/api@4.11.12
+  - @prosopo/common@3.3.2
+  - @prosopo/load-balancer@2.12.2
+  - @prosopo/locale@3.14.6
+  - @prosopo/logger@2.1.14
+
+## 2.15.1
+### Patch Changes
+
+- Updated dependencies [b1c88ca]
+- Updated dependencies [efd8f27]
+- Updated dependencies [1f0cf4f]
+- Updated dependencies [45944f7]
+- Updated dependencies [5998160]
+- Updated dependencies [793fe2a]
+- Updated dependencies [05c784b]
+  - @prosopo/types@5.34.0
+  - @prosopo/util@3.7.2
+  - @prosopo/api@4.11.11
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.40
+  - @prosopo/load-balancer@2.12.1
+  - @prosopo/locale@3.14.5
+  - @prosopo/logger@2.1.13
+
+## 2.15.0
+### Minor Changes
+
+- 32fe779: `isVerified` still answers `verified: false` when the provider or the provider list times out, and now also sets `timedOut: true` so a caller that fails open on an unanswered verify can tell a timeout from a rejection. A new optional `providerListTimeoutMs` server setting bounds the provider-list fetch, and `findProvider` / `getProviders` accept a timeout for it.
+  
+  The self-hosted `/siteverify` now answers a timed-out verify with `timedOut: true` and a neutral score of 0.5 (`TIMED_OUT_VERIFY_SCORE`) instead of 0, which read as a confident human.
+
+### Patch Changes
+
+- Updated dependencies [8ae0d52]
+- Updated dependencies [2259e3a]
+- Updated dependencies [32fe779]
+- Updated dependencies [2d029db]
+  - @prosopo/types@5.33.0
+  - @prosopo/load-balancer@2.12.0
+  - @prosopo/api@4.11.10
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.39
+
+## 2.14.27
+### Patch Changes
+
+- Updated dependencies [820cfb4]
+  - @prosopo/types@5.32.7
+  - @prosopo/api@4.11.9
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.38
+  - @prosopo/load-balancer@2.11.42
+
+## 2.14.26
+### Patch Changes
+
+- Updated dependencies [869afe9]
+  - @prosopo/types@5.32.6
+  - @prosopo/api@4.11.8
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.37
+  - @prosopo/load-balancer@2.11.41
+
+## 2.14.25
+### Patch Changes
+
+- Updated dependencies [39f7f5d]
+- Updated dependencies [72a65e0]
+  - @prosopo/types@5.32.5
+  - @prosopo/api@4.11.7
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.36
+  - @prosopo/load-balancer@2.11.40
+
+## 2.14.24
+### Patch Changes
+
+- Updated dependencies [84cc501]
+- Updated dependencies [73f2e14]
+  - @prosopo/types@5.32.4
+  - @prosopo/api@4.11.6
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.35
+  - @prosopo/load-balancer@2.11.39
+
+## 2.14.23
+### Patch Changes
+
+- Updated dependencies [2fa0548]
+- Updated dependencies [1a51d8b]
+  - @prosopo/types@5.32.3
+  - @prosopo/api@4.11.5
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.34
+  - @prosopo/load-balancer@2.11.38
+
+## 2.14.22
+### Patch Changes
+
+- Updated dependencies [da603f4]
+  - @prosopo/types@5.32.2
+  - @prosopo/api@4.11.4
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.33
+  - @prosopo/load-balancer@2.11.37
+
+## 2.14.21
+### Patch Changes
+
+- Updated dependencies [a06ca60]
+  - @prosopo/types@5.32.1
+  - @prosopo/api@4.11.3
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.32
+  - @prosopo/load-balancer@2.11.36
+
+## 2.14.20
+### Patch Changes
+
+- Updated dependencies [55da81f]
+  - @prosopo/types@5.32.0
+  - @prosopo/api@4.11.2
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.31
+  - @prosopo/load-balancer@2.11.35
+
+## 2.14.19
+### Patch Changes
+
+- Updated dependencies [1f29d99]
+- Updated dependencies [adabe50]
+  - @prosopo/types@5.31.0
+  - @prosopo/api@4.11.1
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.30
+  - @prosopo/load-balancer@2.11.34
+
+## 2.14.18
+### Patch Changes
+
+- Updated dependencies [a7a60f4]
+- Updated dependencies [b877bd4]
+  - @prosopo/types@5.30.0
+  - @prosopo/api@4.11.0
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.29
+  - @prosopo/load-balancer@2.11.33
+
+## 2.14.17
+### Patch Changes
+
+- Updated dependencies [93620d4]
+  - @prosopo/types@5.29.1
+  - @prosopo/api@4.10.4
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.28
+  - @prosopo/load-balancer@2.11.32
+
+## 2.14.16
+### Patch Changes
+
+- Updated dependencies [88aa878]
+- Updated dependencies [89c3078]
+- Updated dependencies [f868427]
+- Updated dependencies [206235c]
+- Updated dependencies [5345619]
+- Updated dependencies [2e606df]
+- Updated dependencies [f7e7ea0]
+- Updated dependencies [8c68a26]
+- Updated dependencies [c677fb6]
+- Updated dependencies [818c669]
+  - @prosopo/types@5.29.0
+  - @prosopo/api@4.10.3
+  - @prosopo/keyring@2.10.27
+  - @prosopo/logger@2.1.12
+  - @prosopo/util@3.7.1
+  - @prosopo/load-balancer@2.11.31
+  - @prosopo/common@3.3.2
+  - @prosopo/locale@3.14.4
+
+## 2.14.15
+### Patch Changes
+
+- Updated dependencies [624db1a]
+  - @prosopo/types@5.28.2
+  - @prosopo/api@4.10.2
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.26
+  - @prosopo/load-balancer@2.11.30
+
+## 2.14.14
+### Patch Changes
+
+- Updated dependencies [b2e3f27]
+  - @prosopo/types@5.28.1
+  - @prosopo/api@4.10.1
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.25
+  - @prosopo/load-balancer@2.11.29
+
+## 2.14.13
+### Patch Changes
+
+- Updated dependencies [2732f63]
+- Updated dependencies [fc89f02]
+  - @prosopo/util@3.7.0
+  - @prosopo/types@5.28.0
+  - @prosopo/api@4.10.0
+  - @prosopo/keyring@2.10.24
+  - @prosopo/load-balancer@2.11.28
+  - @prosopo/locale@3.14.3
+  - @prosopo/logger@2.1.11
+  - @prosopo/common@3.3.2
+
+## 2.14.12
+### Patch Changes
+
+- 6b96e77: Name the captcha-type sets, and serve or verify each type from one table.
+  
+  `@prosopo/types` now exports three named sets in place of the unions that were
+  spelled out by hand across the codebase:
+  
+  - `ChallengeCaptchaType`: pow, image, puzzle, icon-order and audio. Anything a
+    user can be asked to solve.
+  - `ConcreteCaptchaType`: the same minus audio. What a session can be minted
+    as (moved here from the provider).
+  - `InteractiveCaptchaType`: image, puzzle and icon-order. What a PoW solve can
+    escalate into.
+  
+  Each has a constant array, a schema and an `is…` guard.
+  `DecisionMachineCaptchaTypeSchema` and `DecisionMachineCaptchaType` stay as
+  aliases.
+  
+  The provider serves a chosen type through one `sendChallenge` table, used by
+  the configured-type short-circuit and the access-policy handler. The server
+  verifies through one table keyed on `ChallengeCaptchaType`. A new type that is
+  missing from either table is a compile error.
+  
+  Behaviour changes:
+  
+  - An access rule that pins icon-order now serves icon-order. Before, the
+    access-policy handler only knew image, pow and puzzle, so the rule was
+    ignored and the request fell through to the decision machine.
+  - A blocked session is recorded against the type the request would have been
+    served instead of always `image`. Per-type session counts already exclude
+    blocked sessions, so traffic figures do not move.
+  
+  Sessions also store `challengeParams`, the type-specific knobs grouped under
+  the type the session was minted as. It is written alongside the existing flat
+  fields, which stay the source of truth, so no reader or backfill changes are
+  needed.
+- Updated dependencies [e1cb7f4]
+- Updated dependencies [7caad4c]
+- Updated dependencies [6b96e77]
+- Updated dependencies [a191c21]
+  - @prosopo/types@5.27.0
+  - @prosopo/util@3.6.1
+  - @prosopo/api@4.9.2
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.23
+  - @prosopo/load-balancer@2.11.27
+  - @prosopo/locale@3.14.2
+  - @prosopo/logger@2.1.10
+
+## 2.14.11
+### Patch Changes
+
+- Updated dependencies [d9520ea]
+- Updated dependencies [1ba238e]
+  - @prosopo/types@5.26.0
+  - @prosopo/util@3.6.0
+  - @prosopo/api@4.9.1
+  - @prosopo/load-balancer@2.11.26
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.22
+  - @prosopo/locale@3.14.1
+  - @prosopo/logger@2.1.9
+
+## 2.14.10
+### Patch Changes
+
+- Updated dependencies [b80b627]
+- Updated dependencies [007f43c]
+  - @prosopo/types@5.25.0
+  - @prosopo/api@4.9.0
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.21
+  - @prosopo/load-balancer@2.11.25
+
+## 2.14.9
+### Patch Changes
+
+- cdea91f: Stop malformed input from turning into silent wrong values or unhandled throws. Numbers from env vars, headers, request fields and CLI flags are now parsed strictly: "12abc" is no longer read as 12, and an empty string is no longer read as 0. A bad request timestamp now gets a 400 response instead of a 500 or NaN. JSON reads name the file or source that was bad, and JSON writes no longer throw on bigints. Composite IP addresses and dates that cannot be read are now rejected instead of crashing or slipping through as an Invalid Date.
+- Updated dependencies [91ef450]
+- Updated dependencies [7c58be4]
+- Updated dependencies [cdea91f]
+- Updated dependencies [f679760]
+- Updated dependencies [cf9a1bb]
+- Updated dependencies [cdea91f]
+- Updated dependencies [ec4ed10]
+  - @prosopo/types@5.24.0
+  - @prosopo/api@4.8.7
+  - @prosopo/locale@3.14.0
+  - @prosopo/logger@2.1.8
+  - @prosopo/util@3.5.0
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.20
+  - @prosopo/load-balancer@2.11.24
+
+## 2.14.8
+### Patch Changes
+
+- Updated dependencies [bea67d6]
+  - @prosopo/types@5.23.1
+  - @prosopo/api@4.8.6
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.19
+  - @prosopo/load-balancer@2.11.23
+
+## 2.14.7
+### Patch Changes
+
+- Updated dependencies [ae0fc8d]
+- Updated dependencies [77fdb57]
+  - @prosopo/types@5.23.0
+  - @prosopo/api@4.8.5
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.18
+  - @prosopo/load-balancer@2.11.22
+
+## 2.14.6
+### Patch Changes
+
+- Updated dependencies [8bf0957]
+  - @prosopo/types@5.22.0
+  - @prosopo/api@4.8.4
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.17
+  - @prosopo/load-balancer@2.11.21
+
+## 2.14.5
+### Patch Changes
+
+- Updated dependencies [b18a733]
+- Updated dependencies [fb7e3ec]
+- Updated dependencies [25a151e]
+  - @prosopo/types@5.21.0
+  - @prosopo/api@4.8.3
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.16
+  - @prosopo/load-balancer@2.11.20
+
+## 2.14.4
+### Patch Changes
+
+- Updated dependencies [23ef59a]
+- Updated dependencies [b52263f]
+  - @prosopo/types@5.20.2
+  - @prosopo/api@4.8.2
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.15
+  - @prosopo/load-balancer@2.11.19
+  - @prosopo/locale@3.13.2
+  - @prosopo/logger@2.1.7
+  - @prosopo/util@3.4.0
+
+## 2.14.3
+### Patch Changes
+
+- Updated dependencies [f019ec4]
+  - @prosopo/types@5.20.1
+  - @prosopo/api@4.8.1
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.14
+  - @prosopo/load-balancer@2.11.18
+
+## 2.14.2
+### Patch Changes
+
+- 1966fc1: Bump the npm-minor-and-patch group across 1 directory with 15 updates
+- Updated dependencies [1966fc1]
+- Updated dependencies [c69b636]
+- Updated dependencies [78107d9]
+- Updated dependencies [d6cc6fe]
+- Updated dependencies [f13677e]
+- Updated dependencies [77bd891]
+- Updated dependencies [76b6edd]
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.13
+  - @prosopo/load-balancer@2.11.17
+  - @prosopo/locale@3.13.2
+  - @prosopo/logger@2.1.7
+  - @prosopo/types@5.20.0
+  - @prosopo/util@3.4.0
+  - @prosopo/api@4.8.0
+
+## 2.14.1
+### Patch Changes
+
+- 2086040: Each kind of build now writes to its own folder under dist: dist/esm (vite ESM), dist/cjs (vite CommonJS), dist/types (declarations), dist/tsc (plain tsc), dist/bundle and dist/bundle-webpack (bundles) and dist/native (the Rust addons). Turbo caches each folder separately, so building one variant no longer overwrites or invalidates another. Package exports point at the new folders; anything importing a file from dist by path has to add the variant folder.
+  
+  The Rust addons are no longer committed. They are built into dist/native, in debug for development and tests and fully optimised when NODE_ENV=production, so building them now needs a Rust toolchain.
+  
+  Code that found the repo root or its certificates by climbing a fixed number of folders up from its own file now starts from its package's folder instead (new `packageDir` in @prosopo/util/node). The fixed count stopped working once the build output moved one folder deeper.
+- Updated dependencies [2086040]
+- Updated dependencies [915f30b]
+  - @prosopo/api@4.7.7
+  - @prosopo/common@3.3.1
+  - @prosopo/keyring@2.10.12
+  - @prosopo/load-balancer@2.11.16
+  - @prosopo/locale@3.13.1
+  - @prosopo/logger@2.1.6
+  - @prosopo/types@5.19.0
+  - @prosopo/util@3.3.17
+
+## 2.14.0
+### Minor Changes
+
+- f695b3a: `ProsopoServer.isVerified` now resolves `{ verified: false }` when verification cannot be completed — a malformed token, an unreachable provider list or provider, a provider request that times out, or a signing failure — instead of throwing. A timed-out provider request used to reject with a 504 error; it now answers "not verified" too. The outcome is still fail-closed, but site owners who did not wrap the call in `try`/`catch` no longer return a 500 from their own endpoint. The underlying error, with its 504 or 500 status, is still logged.
+
+### Patch Changes
+
+- Updated dependencies [b460b0b]
+- Updated dependencies [159766a]
+  - @prosopo/locale@3.13.0
+  - @prosopo/types@5.18.0
+  - @prosopo/api@4.7.6
+  - @prosopo/common@3.3.0
+  - @prosopo/keyring@2.10.11
+  - @prosopo/load-balancer@2.11.15
+
+## 2.13.8
+### Patch Changes
+
+- Updated dependencies [49892fc]
+  - @prosopo/locale@3.12.1
+  - @prosopo/types@5.17.1
+  - @prosopo/api@4.7.5
+  - @prosopo/common@3.3.0
+  - @prosopo/keyring@2.10.10
+  - @prosopo/load-balancer@2.11.14
+
+## 2.13.7
+### Patch Changes
+
+- 46b97b7: Roll up the open Dependabot updates: express 5 (with `@types/express` 5), dotenv 18, undici 8, geolib 4, vitest 5, vite 8.1.6 everywhere, 17 minor and patch bumps (Babel, mongoose, i18next, ip-address, turbo and others), `@angular/router` in the Angular demo, and a GitHub Actions bump.
+  
+  The whole vitest family moves to 5.0.4, including `@vitest/coverage-v8`, because `@vitest/browser-playwright` 5 only works with vitest 5. The `@types/express-serve-static-core` override moves to 5.1.3 to match `@types/express` 5.
+  
+  `@prosopo/dotenv` now loads env files with `quiet: true`. Since dotenv 17, every load prints an "injected env" line to stderr unless told not to.
+- d2148c8: Errors now carry a fixed code and a site instead of a translation key.
+  
+  Every error is a `ProsopoError` with a `code` from one list in
+  `@prosopo/common` (`ERROR_CODES`) and an `errorSite` such as `PROV-12`, which
+  names the one place it was thrown. Together they make the `errorId`, e.g.
+  `SITE_KEY_INVALID:PROV-31`, which the widget shows after the message so a
+  screenshot is enough to find the throw.
+  
+  What a client sees:
+  
+  - A public error (bad site key, blocked network, and so on) sends its code,
+    English message, data and errorId.
+  - Anything else sends only `BACKEND_ERROR:<site>` (or `FRONTEND_ERROR:<site>`
+    from the widget) and a status. Internal details never leave the server.
+  
+  The provider no longer translates errors. The widget looks up
+  `ERRORS.<CODE>` in its catalogue and falls back to the English message. The
+  old error classes (`ProsopoApiError`, `ProsopoEnvError` and the rest), the
+  `key`/`messageEn` fields and `localiseErrorMessage` are gone.
+  
+  Other changes in behaviour:
+  
+  - An error with no specific code is a hidden 500.
+  - Errors no longer log themselves when they are created. The server logs each
+    unhandled one once: 5xx as errors, 4xx at debug.
+  - An invalid PoW signature is a 401 instead of a 500.
+  - `stringifyBigInts` returns a copy instead of changing its input, so frozen
+    error context can be logged.
+  - The provider's last hand-written error replies now use the same error body.
+    These were the missing-header 401s, the access-policy block, autoBan, the
+    metrics 401/403 and the rate limiter. The rate limiter answers with a new
+    public `RATE_LIMITED` (429) code.
+- Updated dependencies [46b97b7]
+- Updated dependencies [d2148c8]
+- Updated dependencies [2bcf2fe]
+  - @prosopo/api@4.7.4
+  - @prosopo/common@3.3.0
+  - @prosopo/keyring@2.10.9
+  - @prosopo/load-balancer@2.11.13
+  - @prosopo/locale@3.12.0
+  - @prosopo/logger@2.1.5
+  - @prosopo/types@5.17.0
+  - @prosopo/util@3.3.16
+
 ## 2.13.6
 ### Patch Changes
 

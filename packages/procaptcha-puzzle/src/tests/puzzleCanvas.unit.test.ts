@@ -217,6 +217,17 @@ afterEach(() => {
 });
 
 describe("what it puts on screen", () => {
+	test("stamps the page's CSP nonce on its stylesheet", () => {
+		render(props({ nonce: "page-nonce" }));
+		const styles: HTMLStyleElement[] = Array.from(
+			document.querySelectorAll("style"),
+		);
+		expect(styles.length).toBeGreaterThan(0);
+		for (const style of styles) {
+			expect(style.getAttribute("nonce")).toBe("page-nonce");
+		}
+	});
+
 	test("the piece starts at the origin the challenge named", () => {
 		render(props());
 		expect(piecePosition()).toEqual({ x: 20, y: 100 });
@@ -525,6 +536,20 @@ describe("dragging with a mouse", () => {
 		const events = onComplete.mock.calls[0]?.[2] ?? [];
 		expect(events).toHaveLength(2);
 		expect(events[1]?.t).toBeGreaterThanOrEqual(events[0]?.t ?? 0);
+	});
+
+	test("the trail is timestamped in epoch milliseconds", () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(1_765_700_000_000);
+		render(props());
+		mouseDown(20, 100);
+		vi.advanceTimersByTime(40);
+		mouseMove(100, 95);
+		mouseUp();
+		const events = onComplete.mock.calls[0]?.[2] ?? [];
+		expect(events.map((event: PuzzleEvent) => event.t)).toEqual([
+			1_765_700_000_040,
+		]);
 	});
 
 	test("the trail handed over is a copy, safe from the next drag", () => {

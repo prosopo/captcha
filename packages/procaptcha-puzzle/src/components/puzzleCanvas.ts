@@ -17,8 +17,8 @@ import {
 	type AudioAlternativeFooterProps,
 	type AudioAlternativeOffer,
 	type ChallengeSurfaceComponent,
+	type ChallengeSwitchButtonProps,
 	type Component,
-	type ImageSwitchButtonProps,
 	type StyleMap,
 	Teardown,
 	applyAttributes,
@@ -27,11 +27,11 @@ import {
 	isEventTrusted,
 	mountAudioAlternativeFooter,
 	mountChallengeSurface,
-	mountImageSwitchButton,
+	mountChallengeSwitchButton,
 	mountReloadButton,
 } from "@prosopo/procaptcha-common";
 import type { PlacementType, PuzzleEvent } from "@prosopo/types";
-import { type Theme, lightTheme } from "@prosopo/widget-skeleton";
+import type { Theme } from "@prosopo/widget-skeleton";
 
 export interface PuzzleCanvasProps {
 	originX: number;
@@ -63,6 +63,8 @@ export interface PuzzleCanvasProps {
 	// Shows the switch's tooltip without a hover, for a user who looks to be
 	// struggling: a touch screen has no hover to reveal it.
 	imageSwitchHighlighted?: boolean;
+	/** The page's CSP nonce, for the component's stylesheet. */
+	nonce?: string;
 }
 
 const CONTAINER_WIDTH = 300;
@@ -157,6 +159,7 @@ export const mountPuzzleCanvas = (
 
 	const style = createElement("style", {
 		text: stylesheet(props.theme.palette.primary.main),
+		attributes: { nonce: props.nonce },
 	});
 
 	// Progress the piece cannot show a screen reader: where it has got to, that
@@ -257,7 +260,7 @@ export const mountPuzzleCanvas = (
 			position: "relative",
 			width: `${CONTAINER_WIDTH}px`,
 			height: `${CONTAINER_HEIGHT}px`,
-			borderRadius: "0 0 20px 20px",
+			borderRadius: `0 0 ${props.theme.shape.panel} ${props.theme.shape.panel}`,
 			overflow: "hidden",
 			userSelect: "none",
 			transition: "opacity 0.2s ease",
@@ -292,7 +295,7 @@ export const mountPuzzleCanvas = (
 	const instruction = createElement("div", {
 		style: {
 			position: "relative",
-			borderRadius: "20px 20px 0 0",
+			borderRadius: `${props.theme.shape.panel} ${props.theme.shape.panel} 0 0`,
 			// Wide enough either side for the refresh control to sit in without
 			// pushing the centred text off-centre.
 			padding: "12px 48px",
@@ -320,8 +323,7 @@ export const mountPuzzleCanvas = (
 	});
 
 	const refreshButtonProps = () => ({
-		themeColor:
-			lightTheme === props.theme ? ("light" as const) : ("dark" as const),
+		theme: props.theme,
 		label: t("WIDGET.PUZZLE.REFRESH", {
 			defaultValue: "Show a different puzzle",
 		}),
@@ -336,9 +338,9 @@ export const mountPuzzleCanvas = (
 		? mountReloadButton(refreshSlot, refreshButtonProps())
 		: undefined;
 
-	const imageSwitchButtonProps = (): ImageSwitchButtonProps => ({
-		themeColor:
-			lightTheme === props.theme ? ("light" as const) : ("dark" as const),
+	const imageSwitchButtonProps = (): ChallengeSwitchButtonProps => ({
+		target: "image",
+		theme: props.theme,
 		label: t("WIDGET.PUZZLE.SWITCH_TO_IMAGE", {
 			defaultValue: "Switch to an image challenge",
 		}),
@@ -350,7 +352,7 @@ export const mountPuzzleCanvas = (
 			}
 		},
 	});
-	let imageSwitchButton: Component<ImageSwitchButtonProps> | undefined;
+	let imageSwitchButton: Component<ChallengeSwitchButtonProps> | undefined;
 	const hidePinnedSwitchTooltip = () => {
 		if (hasMovedPiece) {
 			return;
@@ -367,7 +369,7 @@ export const mountPuzzleCanvas = (
 		if (imageSwitchButton) {
 			imageSwitchButton.update(imageSwitchButtonProps());
 		} else {
-			imageSwitchButton = mountImageSwitchButton(
+			imageSwitchButton = mountChallengeSwitchButton(
 				switchSlot,
 				imageSwitchButtonProps(),
 			);
@@ -521,7 +523,9 @@ export const mountPuzzleCanvas = (
 			background: `linear-gradient(135deg, ${theme.palette.surface} 0%, ${theme.palette.primaryContainer.main} 50%, ${theme.palette.surface} 100%)`,
 			opacity: props.submitting ? 0.6 : 1,
 			pointerEvents: props.submitting ? "none" : "auto",
-			borderRadius: props.audioAlternative ? "0" : "0 0 20px 20px",
+			borderRadius: props.audioAlternative
+				? "0"
+				: `0 0 ${theme.shape.panel} ${theme.shape.panel}`,
 		});
 		audioAlternativeFooter.update(audioAlternativeFooterProps());
 		for (const tile of backgroundTiles) {

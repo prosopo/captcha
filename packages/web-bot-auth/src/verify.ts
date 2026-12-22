@@ -52,10 +52,11 @@ export type VerifyFailReason =
 	| "jwks-fetch-failed"
 	| "no-matching-key"
 	| "malformed-key"
+	| "unsupported-component"
 	| "bad-signature";
 
 const WEB_BOT_AUTH_TAG = "web-bot-auth";
-const CLOCK_SKEW_SECONDS = 5;
+const CLOCK_SKEW_LEEWAY_SECONDS = 5;
 // The draft recommends signers keep expiry within 24 hours.
 const MAX_VALIDITY_SECONDS = 24 * 60 * 60;
 
@@ -136,7 +137,7 @@ export const verifyWebBotAuth = async (
 	if (expires < nowSeconds) {
 		return { verified: false, reason: "expired" };
 	}
-	if (created > nowSeconds + CLOCK_SKEW_SECONDS) {
+	if (created > nowSeconds + CLOCK_SKEW_LEEWAY_SECONDS) {
 		return { verified: false, reason: "not-yet-valid" };
 	}
 	if (expires - created > MAX_VALIDITY_SECONDS) {
@@ -170,9 +171,9 @@ export const verifyWebBotAuth = async (
 		return { verified: false, reason: "malformed-key" };
 	}
 
-	let authority: string;
+	let url: URL;
 	try {
-		authority = new URL(request.url).host.toLowerCase();
+		url = new URL(request.url);
 	} catch {
 		return { verified: false, reason: "bad-signature" };
 	}
@@ -181,11 +182,17 @@ export const verifyWebBotAuth = async (
 	try {
 		signatureBase = buildSignatureBase(
 			inputEntry.coveredComponents,
-			{ authority, signatureAgent: signatureAgentRaw },
+			{
+				authority: url.host.toLowerCase(),
+				method: request.method,
+				targetUri: request.url,
+				path: url.pathname,
+				signatureAgent: signatureAgentRaw,
+			},
 			inputEntry.serialisedValue,
 		);
 	} catch {
-		return { verified: false, reason: "bad-signature" };
+		return { verified: false, reason: "unsupported-component" };
 	}
 
 	const message = new TextEncoder().encode(signatureBase);

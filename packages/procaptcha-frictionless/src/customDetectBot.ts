@@ -13,20 +13,34 @@
 // limitations under the License.
 
 import { ProviderApi } from "@prosopo/api";
-import { ProsopoEnvError } from "@prosopo/common";
-import { widgetLanguageHeaders } from "@prosopo/locale";
+import { ProsopoError } from "@prosopo/common";
+import {
+	FINGERPRINT_DISCLOSURE_KEYS,
+	encodeFingerprintProof,
+	getFingerprintProof,
+} from "@prosopo/fingerprint";
 import {
 	ExtensionLoader,
+	PAGE_BEHAVIOUR_LIMITS,
+	encryptBehavioralDataForSubmit,
+	getPageBehaviour,
 	getProcaptchaRandomActiveProvider,
+	mergeBehaviourPoints,
 	pickIpMode,
+	pickRegion,
 	resolveClientSessionId,
+	widgetRequestHeaders,
 } from "@prosopo/procaptcha-common";
 import type {
 	BotDetectionFunction,
+	GetFrictionlessCaptchaResponse,
 	ProcaptchaClientConfigOutput,
 	ProviderSelectRetryContext,
+	RefreshSwitchTarget,
+	WebRtcProbeReport,
 } from "@prosopo/types";
 import type { BotDetectionFunctionResult } from "@prosopo/types";
+import { readBypassKeyCookie } from "./bypassKeyCookie.js";
 import {
 	DetectorLoaderFromScript,
 	type DetectorOptions,
@@ -36,6 +50,7 @@ import {
 	type PrefetchedDetector,
 	takePrefetchedDetector,
 } from "./detectorPrefetch.js";
+import { gatherWebRtcCandidates } from "./webRtcProbe.js";
 
 // Upper bound on the assign POST, which serves the detector bundle inline
 // (~215 KB gzipped). The hop is always cold — /healthz pins a different
@@ -115,6 +130,30 @@ const getCurrentPageUrls = (): PageUrls => {
 	return { currentUrl: local, iframeUrl: local };
 };
 
+// Fire-and-forget DNS observation beacons. Failures swallowed — observation
+// must never break the captcha flow.
+export const sendDnsBeacons = ({
+	dns_url,
+	dns_asset_url,
+}: Pick<GetFrictionlessCaptchaResponse, "dns_url" | "dns_asset_url">): void => {
+	try {
+		if (dns_url) {
+			void fetch(dns_url, {
+				method: "GET",
+				mode: "no-cors",
+				credentials: "omit",
+				keepalive: true,
+				cache: "no-store",
+			}).catch(() => undefined);
+		}
+		if (dns_asset_url && typeof Image === "function") {
+			new Image().src = dns_asset_url;
+		}
+	} catch {
+		/* swallow */
+	}
+};
+
 export const withTimeout = async <T>(
 	promise: Promise<T>,
 	ms: number,
@@ -122,7 +161,13 @@ export const withTimeout = async <T>(
 	let timeoutId: NodeJS.Timeout | undefined;
 	const timeoutPromise = new Promise<never>((_, reject) => {
 		timeoutId = setTimeout(() => {
-			reject(new ProsopoEnvError("API.UNKNOWN"));
+			reject(
+				new ProsopoError({
+					code: "UNEXPECTED",
+					errorSite: "FRIC-1",
+					message: "Unknown API error",
+				}),
+			);
 		}, ms);
 	});
 
@@ -140,19 +185,65 @@ export const withTimeout = async <T>(
 	}
 };
 
+// Sent with the frictionless request so the provider can record the device
+// bucket for every session, whichever captcha type it is then served.
+// Best-effort and capped: a proof that is slow or fails to build is left off
+// rather than delaying the captcha.
+const FINGERPRINT_PROOF_TIMEOUT_MS = 1000;
+
+const fingerprintProofIfReady = async (): Promise<string | undefined> => {
+	try {
+		const proof = await withTimeout(
+			getFingerprintProof(FINGERPRINT_DISCLOSURE_KEYS),
+			FINGERPRINT_PROOF_TIMEOUT_MS,
+		);
+		return encodeFingerprintProof(proof);
+	} catch {
+		return undefined;
+	}
+};
+
+type BehaviourCollector<T> = {
+	start: () => void;
+	stop: () => void;
+	getData: () => T[];
+	clear: () => void;
+};
+
+const withPageBehaviour = <
+	T extends { x: number; y: number; timestamp: number; eventType?: string },
+>(
+	collector: BehaviourCollector<T> | undefined,
+	page: readonly T[],
+	trackedFrom: number,
+	limit: number,
+): BehaviourCollector<T> | undefined =>
+	collector && {
+		...collector,
+		getData: () =>
+			mergeBehaviourPoints(
+				page.filter((point) => point.timestamp <= trackedFrom),
+				collector.getData(),
+				limit,
+			),
+	};
+
 const customDetectBot: BotDetectionFunction = async (
 	config: ProcaptchaClientConfigOutput,
 	container: HTMLElement | undefined,
 	restartFn: () => void,
 	retryContext?: ProviderSelectRetryContext,
 	refreshOf?: string,
-	switchToImage?: boolean,
+	switchTo?: RefreshSwitchTarget,
+	widgetSlot?: number,
+	retryOf?: string,
 ): Promise<BotDetectionFunctionResult> => {
 	if (!config.account.address) {
-		throw new ProsopoEnvError("GENERAL.SITE_KEY_MISSING");
+		throw new ProsopoError({ code: "SITE_KEY_MISSING", errorSite: "FRIC-2" });
 	}
 
 	const ipMode = pickIpMode(config);
+	const region = pickRegion(config);
 
 	// Start the extension/account module load now rather than after the bundle
 	// assignment. It depends on nothing above, so it overlaps the provider-pin
@@ -189,6 +280,7 @@ const customDetectBot: BotDetectionFunction = async (
 				config.defaultEnvironment,
 				ipMode,
 				config.account.address,
+				region,
 			)
 		: undefined;
 
@@ -210,13 +302,14 @@ const customDetectBot: BotDetectionFunction = async (
 			config.defaultEnvironment,
 			ipMode,
 			retryContext,
+			region,
 		));
 
 	const providerApi = new ProviderApi(
 		provider.provider.url,
 		config.account.address,
 		undefined,
-		widgetLanguageHeaders(config.language),
+		widgetRequestHeaders(config.language, config.integration),
 	);
 
 	// Ask the provider for a per-session detector bundle. The detector lives ONLY
@@ -227,6 +320,7 @@ const customDetectBot: BotDetectionFunction = async (
 	let detectorSessionId: string | undefined;
 	let providerDetect: DetectorType | undefined;
 	let detectorOptions: DetectorOptions | undefined;
+	let webrtcReport: Promise<WebRtcProbeReport> | undefined;
 	try {
 		// Reuse the prefetched assignment when the entry already fetched one for
 		// this provider; otherwise issue it now.
@@ -236,6 +330,9 @@ const customDetectBot: BotDetectionFunction = async (
 				providerApi.assignDetectorBundle(config.account.address),
 				ASSIGN_TIMEOUT_MS,
 			));
+		if (assigned.stunUrl) {
+			webrtcReport = gatherWebRtcCandidates(assigned.stunUrl);
+		}
 		if (assigned.useProviderBundle && assigned.detectorScript) {
 			// Deliberately untimed: this is a local parse + evaluate, so a timer
 			// cannot rescue a stalled main thread — it can only throw away a bundle
@@ -280,6 +377,7 @@ const customDetectBot: BotDetectionFunction = async (
 		const userAccount = await ext.getAccount(config);
 		const { currentUrl: fallbackUrl, iframeUrl: fallbackIframeUrl } =
 			getCurrentPageUrls();
+		const fallbackFingerprintProof = await fingerprintProofIfReady();
 		const captcha = await withTimeout(
 			providerApi.getFrictionlessCaptcha(
 				undefined,
@@ -293,23 +391,17 @@ const customDetectBot: BotDetectionFunction = async (
 				fallbackIframeUrl,
 				clientSessionId,
 				refreshOf,
-				switchToImage,
+				switchTo,
+				fallbackFingerprintProof,
+				widgetSlot,
+				retryOf,
+				readBypassKeyCookie(),
+				undefined,
+				await webrtcReport,
 			),
 			10000,
 		);
-		if (captcha.dns_url) {
-			try {
-				void fetch(captcha.dns_url, {
-					method: "GET",
-					mode: "no-cors",
-					credentials: "omit",
-					keepalive: true,
-					cache: "no-store",
-				}).catch(() => undefined);
-			} catch {
-				/* swallow */
-			}
-		}
+		sendDnsBeacons(captcha);
 		return {
 			captchaType: captcha.captchaType,
 			sessionId: captcha.sessionId,
@@ -318,6 +410,7 @@ const customDetectBot: BotDetectionFunction = async (
 			userAccount: userAccount,
 			error: captcha.error,
 			hp: captcha.hp,
+			puzzleKey: captcha.puzzleKey,
 			agent: captcha.agent,
 			audioAlternativeAvailable: captcha.audioAlternativeAvailable,
 		};
@@ -333,6 +426,44 @@ const customDetectBot: BotDetectionFunction = async (
 	);
 
 	const userAccount = detectionResult.userAccount;
+	// Each start loads a fresh detector whose trackers begin empty, so the
+	// page capture keeps recording for the page's life and fills in
+	// everything before this detector's trackers took over.
+	const trackedFrom = Date.now();
+	const pageBehaviour = getPageBehaviour();
+
+	const behaviour = {
+		behaviorCollector1: withPageBehaviour(
+			detectionResult.mouseTracker,
+			pageBehaviour?.mouse ?? [],
+			trackedFrom,
+			PAGE_BEHAVIOUR_LIMITS.mouse,
+		),
+		behaviorCollector2: withPageBehaviour(
+			detectionResult.touchTracker,
+			pageBehaviour?.touch ?? [],
+			trackedFrom,
+			PAGE_BEHAVIOUR_LIMITS.touch,
+		),
+		behaviorCollector3: withPageBehaviour(
+			detectionResult.clickTracker,
+			pageBehaviour?.press ?? [],
+			trackedFrom,
+			PAGE_BEHAVIOUR_LIMITS.press,
+		),
+		behaviorCollector4: withPageBehaviour(
+			detectionResult.scrollTracker,
+			pageBehaviour?.scroll ?? [],
+			trackedFrom,
+			PAGE_BEHAVIOUR_LIMITS.scroll,
+		),
+		deviceCapability: detectionResult.hasTouchSupport,
+		encryptBehavioralData: detectionResult.encryptBehavioralData,
+		packBehavioralData: detectionResult.packBehavioralData,
+	};
+	// Sent now as well as with the solution, so the first challenge can be
+	// sized for a touch screen rather than waiting for the first solve.
+	const behavioralData = await encryptBehavioralDataForSubmit(behaviour);
 
 	// SIMD readings deliberately omitted from the frictionless hop. The WASM
 	// benchmark is a CPU-bound loop that contends with BotScoreWorker if it
@@ -341,6 +472,7 @@ const customDetectBot: BotDetectionFunction = async (
 	// burns. Readings still attach on the challenge GET and on solution
 	// submit (first-hop-wins server-side).
 	const { currentUrl, iframeUrl } = getCurrentPageUrls();
+	const fingerprintProof = await fingerprintProofIfReady();
 	const captchaPromise = providerApi.getFrictionlessCaptcha(
 		detectionResult.token,
 		detectionResult.encryptHeadHash,
@@ -353,7 +485,13 @@ const customDetectBot: BotDetectionFunction = async (
 		iframeUrl,
 		clientSessionId,
 		refreshOf,
-		switchToImage,
+		switchTo,
+		fingerprintProof,
+		widgetSlot,
+		retryOf,
+		readBypassKeyCookie(),
+		behavioralData,
+		await webrtcReport,
 	);
 	if (detectionResult.getSimdReadings) {
 		// Fire-and-forget: triggers the memoised prefetch inside the catcher
@@ -362,21 +500,7 @@ const customDetectBot: BotDetectionFunction = async (
 	}
 	const captcha = await withTimeout(captchaPromise, 10000);
 
-	// Fire-and-forget DNS observation beacon. Failures swallowed —
-	// observation must never break the captcha flow.
-	if (captcha.dns_url) {
-		try {
-			void fetch(captcha.dns_url, {
-				method: "GET",
-				mode: "no-cors",
-				credentials: "omit",
-				keepalive: true,
-				cache: "no-store",
-			}).catch(() => undefined);
-		} catch {
-			/* swallow */
-		}
-	}
+	sendDnsBeacons(captcha);
 
 	return {
 		captchaType: captcha.captchaType,
@@ -386,16 +510,10 @@ const customDetectBot: BotDetectionFunction = async (
 		userAccount: userAccount,
 		error: captcha.error,
 		hp: captcha.hp,
+		puzzleKey: captcha.puzzleKey,
 		agent: captcha.agent,
 		audioAlternativeAvailable: captcha.audioAlternativeAvailable,
-		// Map specific trackers to generic behavioral collectors
-		behaviorCollector1: detectionResult.mouseTracker,
-		behaviorCollector2: detectionResult.touchTracker,
-		behaviorCollector3: detectionResult.clickTracker,
-		behaviorCollector4: detectionResult.scrollTracker,
-		deviceCapability: detectionResult.hasTouchSupport,
-		encryptBehavioralData: detectionResult.encryptBehavioralData,
-		packBehavioralData: detectionResult.packBehavioralData,
+		...behaviour,
 		getSimdReadings: detectionResult.getSimdReadings,
 	};
 };

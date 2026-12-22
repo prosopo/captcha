@@ -20,6 +20,7 @@ import {
 	TOUCH_MIN_PIECE_SCALE,
 	TOUCH_MIN_TOLERANCE_PX,
 	clampDifficultyLevel,
+	clampToleranceToLadder,
 	easePieceScaleForTouch,
 	easeToleranceForTouch,
 	puzzleDifficultyToSeverity,
@@ -42,6 +43,9 @@ describe("PUZZLE_DIFFICULTY_LEVELS table", () => {
 				prev.decoyEdgeDarkness.max,
 			);
 			expect(cur.pieceScale.max).toBeLessThan(prev.pieceScale.max);
+			expect(cur.lookalikeDecoys.min).toBeGreaterThanOrEqual(
+				prev.lookalikeDecoys.min,
+			);
 		}
 	});
 
@@ -54,6 +58,16 @@ describe("PUZZLE_DIFFICULTY_LEVELS table", () => {
 			if (!prev || !cur) throw new Error("missing level");
 			expect(cur.decoyCount.min).toBeLessThanOrEqual(prev.decoyCount.max);
 			expect(cur.tolerance.max).toBeGreaterThanOrEqual(prev.tolerance.min);
+		}
+	});
+
+	it("gives decoys their own outlines until only suspected sessions are served", () => {
+		const [l0, l1] = PUZZLE_DIFFICULTY_LEVELS;
+		expect(l0?.lookalikeDecoys.max).toBe(0);
+		expect(l1?.lookalikeDecoys.max).toBe(0);
+		for (const band of PUZZLE_DIFFICULTY_LEVELS.slice(2)) {
+			expect(band.lookalikeDecoys.min).toBeGreaterThan(0);
+			expect(band.lookalikeDecoys.max).toBeLessThanOrEqual(band.decoyCount.min);
 		}
 	});
 
@@ -280,6 +294,31 @@ describe("touch easing", () => {
 		);
 		expect(easePieceScaleForTouch(band.pieceScale).min).toBeGreaterThan(
 			band.pieceScale.min,
+		);
+	});
+});
+
+describe("clampToleranceToLadder", () => {
+	const floorAt = (level: number): number =>
+		PUZZLE_DIFFICULTY_LEVELS[level]?.tolerance.min ?? Number.NaN;
+
+	it("raises a tolerance tighter than the ceiling's band", () => {
+		expect(clampToleranceToLadder(5, MAX_AUTO_ESCALATION_LEVEL)).toBe(
+			floorAt(MAX_AUTO_ESCALATION_LEVEL),
+		);
+		expect(clampToleranceToLadder(5, MAX_AUTO_ESCALATION_LEVEL_TOUCH)).toBe(
+			floorAt(MAX_AUTO_ESCALATION_LEVEL_TOUCH),
+		);
+		expect(clampToleranceToLadder(5, 0)).toBe(floorAt(0));
+	});
+
+	it("leaves a looser tolerance alone", () => {
+		expect(clampToleranceToLadder(40, MAX_AUTO_ESCALATION_LEVEL)).toBe(40);
+	});
+
+	it("never goes past the top of the ladder", () => {
+		expect(clampToleranceToLadder(1, 99)).toBe(
+			floorAt(PUZZLE_DIFFICULTY_LEVELS.length - 1),
 		);
 	});
 });

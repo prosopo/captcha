@@ -33,20 +33,25 @@ export function getParentForm(widgetElement: Element): ParentForm {
 	return null;
 }
 
+// A widget outside any form, as is usual in single-page apps that read the
+// token from a callback, keeps the input in its own element so it can still be
+// found and cleared.
+export const getResponseInputHost = (widgetElement: Element): ParentNode =>
+	getParentForm(widgetElement) ?? widgetElement;
+
 /**
- * Removes the token input a widget added to its form. Given the widget's
- * element, only that widget's form is touched: clearing the whole document let
- * one widget solving, expiring or erroring delete the token another widget on
- * the page had already put in a different form. Without an element (a caller
- * that never added an input of its own) every response input is removed, as
- * before.
+ * Removes the token input a widget added. Given the widget's element, only
+ * that widget's form (or the element itself, outside a form) is touched:
+ * clearing the whole document let one widget solving, expiring or erroring
+ * delete the token another widget on the page had already stored. Without an
+ * element (a caller that never added an input of its own) every response input
+ * is removed, as before.
  */
 export const removeProcaptchaResponse = (widgetElement?: Element): void => {
-	const scope: ParentNode | null =
-		undefined === widgetElement ? document : getParentForm(widgetElement);
-	if (null === scope) {
-		return;
-	}
+	const scope: ParentNode =
+		undefined === widgetElement
+			? document
+			: getResponseInputHost(widgetElement);
 	for (const input of Array.from(
 		scope.querySelectorAll(`[name="${ApiParams.procaptchaResponse}"]`),
 	)) {

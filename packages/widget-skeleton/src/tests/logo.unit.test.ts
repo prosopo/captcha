@@ -13,8 +13,8 @@
 // limitations under the License.
 // @vitest-environment jsdom
 
-import { describe, expect, test } from "vitest";
-import { WIDGET_URL } from "../constants.js";
+import { describe, expect, test, vi } from "vitest";
+import { WIDGET_LINK_PATH, WIDGET_URL } from "../constants.js";
 import { createLogoElement } from "../elements/logo.js";
 import { type Theme, darkTheme, lightTheme } from "../theme.js";
 
@@ -35,13 +35,48 @@ describe("createLogoElement", () => {
 		expect(logo.isConnected).toBe(false);
 	});
 
-	test("links to the marketing site in a new tab without leaking the opener", () => {
+	test("opens in a new tab without leaking the opener", () => {
 		const anchor: HTMLAnchorElement = logoAnchor(lightTheme);
 		// rel=noopener matters: the widget is embedded in third party pages, and
 		// without it the opened tab can navigate the embedder.
 		expect(anchor.getAttribute("rel")).toBe("noopener");
 		expect(anchor.getAttribute("target")).toBe("_blank");
-		expect(anchor.getAttribute("href")).toBe(`${WIDGET_URL}/`);
+	});
+
+	test("links to the explainer page, not the homepage", () => {
+		expect(new URL(logoAnchor(lightTheme).href).pathname).toBe(
+			WIDGET_LINK_PATH,
+		);
+	});
+
+	test("names the site the widget is on", () => {
+		expect(new URL(logoAnchor(lightTheme).href).searchParams.get("ref")).toBe(
+			window.location.hostname,
+		);
+	});
+
+	test("passes on the site's chosen language", () => {
+		const anchor = createLogoElement(lightTheme, {
+			language: "pt-BR",
+		}).querySelector("a");
+		expect(new URL(anchor?.href ?? "").searchParams.get("hl")).toBe("pt-BR");
+	});
+
+	test("carries the site key as the campaign and says the logo was clicked", () => {
+		const anchor = createLogoElement(lightTheme, {
+			siteKey: "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+		}).querySelector("a");
+		const params: URLSearchParams = new URL(anchor?.href ?? "").searchParams;
+		expect(params.get("utm_campaign")).toBe(
+			"5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+		);
+		expect(params.get("utm_medium")).toBe("logo");
+	});
+
+	test("falls back to the browser's language", () => {
+		expect(new URL(logoAnchor(lightTheme).href).searchParams.get("hl")).toBe(
+			navigator.language,
+		);
 	});
 
 	test("the resolved href stays on the prosopo origin", () => {
@@ -91,12 +126,41 @@ describe("createLogoElement", () => {
 		expect(second.querySelector("a")).not.toBeNull();
 	});
 
-	test("light and dark differ only in the interpolated fill", () => {
-		const light: string = createLogoElement(lightTheme).innerHTML;
-		const dark: string = createLogoElement(darkTheme).innerHTML;
-		expect(light).not.toBe(dark);
-		expect(light.split(lightTheme.palette.logoFill).join("X")).toBe(
-			dark.split(darkTheme.palette.logoFill).join("X"),
+	test("light and dark differ only in the logo fill", () => {
+		const unstyled = (logo: HTMLElement): string => {
+			for (const node of logo.querySelectorAll("[style]")) {
+				node.removeAttribute("style");
+			}
+			return logo.innerHTML;
+		};
+		const light: HTMLElement = createLogoElement(lightTheme);
+		const dark: HTMLElement = createLogoElement(darkTheme);
+		expect(light.querySelector("a")?.style.color).not.toBe(
+			dark.querySelector("a")?.style.color,
 		);
+		expect(unstyled(light)).toBe(unstyled(dark));
+	});
+
+	test("sets its colours from script, which a strict style-src allows", () => {
+		const assigned: string[] = [];
+		const descriptor = Object.getOwnPropertyDescriptor(
+			Element.prototype,
+			"innerHTML",
+		);
+		const spy = vi
+			.spyOn(Element.prototype, "innerHTML", "set")
+			.mockImplementation(function (this: Element, html: string) {
+				assigned.push(html);
+				descriptor?.set?.call(this, html);
+			});
+		try {
+			createLogoElement(lightTheme);
+		} finally {
+			spy.mockRestore();
+		}
+		expect(assigned.length).toBeGreaterThan(0);
+		for (const html of assigned) {
+			expect(html).not.toContain("style=");
+		}
 	});
 });

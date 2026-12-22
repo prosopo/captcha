@@ -11,28 +11,31 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-import { SubmitAudioCaptchaSolutionBody } from "@prosopo/types";
+import { CaptchaType, SubmitAudioCaptchaSolutionBody } from "@prosopo/types";
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import { getIPAddress } from "@prosopo/util";
+import { postSolveRequest } from "./escalation.js";
 import { interactiveSolutionHandler } from "./interactiveCaptchaSolution.js";
 
 export default (env: ProviderEnvironment) =>
 	interactiveSolutionHandler(env, {
 		label: "audio",
+		captchaType: CaptchaType.audio,
 		parse: (body) => SubmitAudioCaptchaSolutionBody.parse(body),
-		verify: (tasks, body, submitWindowMs, req) =>
-			tasks.audioCaptchaManager.verifyAudioCaptchaSolution(
-				body.challenge,
-				body.signature.provider.challenge,
-				body.answer,
-				body.replays ?? 0,
-				body.audioEvents ?? [],
-				submitWindowMs,
-				body.signature.user.timestamp,
-				getIPAddress(req.ip || ""),
-				body.behavioralData,
-				body.salt,
-				body.simdReadings,
-				body.clientMetaData,
-			),
+		verify: (tasks, body, submitWindowMs, req, clientRecord) =>
+			tasks.audioCaptchaManager.verifyAudioCaptchaSolution({
+				challenge: body.challenge,
+				providerChallengeSignature: body.signature.provider.challenge,
+				submittedAnswer: body.answer,
+				replays: body.replays ?? 0,
+				audioEvents: body.audioEvents ?? [],
+				timeout: submitWindowMs,
+				userTimestampSignature: body.signature.user.timestamp,
+				ipAddress: getIPAddress(req.ip || ""),
+				behavioralData: body.behavioralData,
+				salt: body.salt,
+				simdReadings: body.simdReadings,
+				clientMetaData: body.clientMetaData,
+				postSolve: postSolveRequest(tasks, req, clientRecord),
+			}),
 	});

@@ -23,12 +23,19 @@ import {
 	TOUCH_MIN_TOLERANCE_PX,
 } from "@prosopo/captcha-severity";
 import { DEFAULT_GEOMETRY } from "@prosopo/puzzle-assets";
-import type { IPuzzleSettings } from "@prosopo/types";
+import type {
+	FingerprintSummaryStored,
+	IPuzzleSettings,
+	SolveDeviceSignals,
+} from "@prosopo/types";
 import type { ClientRecord, ProjectedSession } from "@prosopo/types-database";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { renderPuzzleImagesMock } = vi.hoisted(() => ({
-	renderPuzzleImagesMock: vi.fn(),
+const { renderPuzzleBoardImagesMock } = vi.hoisted(() => ({
+	renderPuzzleBoardImagesMock:
+		vi.fn<
+			typeof import("../../../../tasks/puzzle/puzzleRenderer.js").renderPuzzleBoardImages
+		>(),
 }));
 
 vi.mock(
@@ -38,7 +45,10 @@ vi.mock(
 			await importOriginal<
 				typeof import("../../../../tasks/puzzle/puzzleRenderer.js")
 			>();
-		return { ...actual, renderPuzzleImages: renderPuzzleImagesMock };
+		return {
+			...actual,
+			renderPuzzleBoardImages: renderPuzzleBoardImagesMock,
+		};
 	},
 );
 
@@ -48,6 +58,7 @@ import type {
 	IssuedChallenge,
 } from "../../../../api/captcha/interactiveCaptchaChallenge.js";
 import type { RequestTimeTrafficVerdict } from "../../../../api/captcha/trafficFilterRequestTime.js";
+import { getCompositeIpAddress } from "../../../../compositeIpAddress.js";
 import type { Tasks } from "../../../../tasks/index.js";
 
 const IPHONE_UA =
@@ -67,6 +78,7 @@ const buildTasks = (): Tasks =>
 			updatePuzzleCaptchaRecord: vi.fn().mockResolvedValue(undefined),
 		},
 		logger: { warn: vi.fn() },
+		pair: { encodePkcs8: (): Uint8Array => new Uint8Array(32) },
 	}) as unknown as Tasks;
 
 const buildContext = (overrides: {
@@ -77,6 +89,8 @@ const buildContext = (overrides: {
 	sessionPuzzleTolerance?: number;
 	trafficVerdict?: RequestTimeTrafficVerdict;
 	carrierNetwork?: boolean;
+	sessionFingerprintSummary?: FingerprintSummaryStored;
+	sessionSolveDevice?: SolveDeviceSignals;
 }): ChallengeIssueContext => ({
 	tasks: buildTasks(),
 	user: "user",
@@ -95,11 +109,20 @@ const buildContext = (overrides: {
 			puzzleTolerance: overrides.sessionPuzzleTolerance,
 		}),
 		...(overrides.sessionPuzzle && { puzzle: overrides.sessionPuzzle }),
+		...(overrides.sessionFingerprintSummary && {
+			fingerprintSummary: overrides.sessionFingerprintSummary,
+		}),
+		...(overrides.sessionSolveDevice && {
+			solveDevice: overrides.sessionSolveDevice,
+		}),
 	} as unknown as ProjectedSession,
 	trafficVerdict: overrides.trafficVerdict ?? { kind: "pass" },
 	provenance: {
-		ipAddress: { type: "v4", v4: 0 } as never,
-		headers: { "user-agent": overrides.userAgent },
+		ipAddress: getCompositeIpAddress("203.0.113.5"),
+		headers: {
+			"user-agent": overrides.userAgent,
+			"x-prosopo-bundle-version": "3.10.12",
+		},
 		ja4: "ja4",
 		sessionId: "session",
 		// The floors need a device signal; the carrier bit is the one
@@ -125,9 +148,11 @@ const servedTolerance = (): number | undefined => {
 
 /** The piece size in px handed to the renderer. */
 const servedPieceSize = (): number => {
-	const call = renderPuzzleImagesMock.mock.calls[0];
+	const call = renderPuzzleBoardImagesMock.mock.calls[0];
 	if (!call) throw new Error("nothing was rendered");
-	return call[2] as number;
+	const { pieceSize } = call[0];
+	if (pieceSize === undefined) throw new Error("no piece size was served");
+	return pieceSize;
 };
 
 const TOUCH_MIN_PIECE_PX = Math.round(
@@ -147,12 +172,13 @@ describe("per-device puzzle floors at issuance", () => {
 			tolerance: 12,
 			providerSignature: "sig",
 		});
-		renderPuzzleImagesMock.mockResolvedValue({
+		renderPuzzleBoardImagesMock.mockResolvedValue({
 			background: "bg",
-			piece: "piece",
+			mask: Buffer.alloc(4),
 			pieceSize: 60,
 			backgroundSeed: "seed",
 			renderSeed: "seed",
+			rendererVersion: 2,
 		});
 	});
 
@@ -258,12 +284,13 @@ describe("the floors need corroboration", () => {
 			tolerance: 5,
 			providerSignature: "sig",
 		});
-		renderPuzzleImagesMock.mockResolvedValue({
+		renderPuzzleBoardImagesMock.mockResolvedValue({
 			background: "bg",
-			piece: "piece",
+			mask: Buffer.alloc(4),
 			pieceSize: 30,
 			backgroundSeed: "seed",
 			renderSeed: "seed",
+			rendererVersion: 2,
 		});
 	});
 
@@ -278,6 +305,18 @@ describe("the floors need corroboration", () => {
 		expect(servedPieceSize()).toBe(Math.round(DEFAULT_GEOMETRY.width * 0.1));
 	});
 
+	it("eases an escalation on the touch readings of the solve before it", async () => {
+		await issue({
+			userAgent: IPHONE_UA,
+			carrierNetwork: false,
+			sitePuzzleTolerance: 5,
+			sitePuzzle: { pieceScale: { min: 0.1, max: 0.1 } },
+			sessionSolveDevice: { deviceCapability: "mobile", touchEventCount: 2 },
+		});
+		expect(servedTolerance()).toBe(TOUCH_MIN_TOLERANCE_PX);
+		expect(servedPieceSize()).toBe(TOUCH_MIN_PIECE_PX);
+	});
+
 	it("eases the same request once the network corroborates it", async () => {
 		await issue({
 			userAgent: IPHONE_UA,
@@ -287,5 +326,58 @@ describe("the floors need corroboration", () => {
 		});
 		expect(servedTolerance()).toBe(TOUCH_MIN_TOLERANCE_PX);
 		expect(servedPieceSize()).toBe(TOUCH_MIN_PIECE_PX);
+	});
+});
+
+describe("the session's fingerprint summary at issuance", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		getPuzzleCaptchaChallenge = vi.fn().mockResolvedValue({
+			challenge: "challenge",
+			requestedAtTimestamp: 0,
+			targetX: 10,
+			targetY: 10,
+			originX: 0,
+			originY: 0,
+			tolerance: 12,
+			providerSignature: "sig",
+		});
+		renderPuzzleBoardImagesMock.mockResolvedValue({
+			background: "bg",
+			mask: Buffer.alloc(4),
+			pieceSize: 60,
+			backgroundSeed: "seed",
+			renderSeed: "seed",
+			rendererVersion: 2,
+		});
+	});
+
+	/** The summary argument storePuzzleCaptchaRecord was given. */
+	const storedSummary = (ctx: ChallengeIssueContext): unknown =>
+		vi.mocked(ctx.tasks.db.storePuzzleCaptchaRecord).mock.calls[0]?.[0]
+			?.fingerprintSummary;
+
+	it("is stored on the puzzle record", async () => {
+		const fingerprintSummary = {
+			root: "0xroot",
+			groupHash: "0xgroup",
+			bucketId: "9f1c3a0e7b2d4c6a8e0f1a2b3c4d5e6f",
+		};
+		const ctx = buildContext({
+			userAgent: WINDOWS_CHROME_UA,
+			sessionFingerprintSummary: fingerprintSummary,
+		});
+
+		await issuePuzzleChallenge(ctx);
+
+		expect(storedSummary(ctx)).toStrictEqual(fingerprintSummary);
+	});
+
+	it("is left off when the session has none", async () => {
+		const ctx = buildContext({ userAgent: WINDOWS_CHROME_UA });
+
+		await issuePuzzleChallenge(ctx);
+
+		expect(storedSummary(ctx)).toBeUndefined();
 	});
 });

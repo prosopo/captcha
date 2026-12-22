@@ -13,7 +13,11 @@
 // limitations under the License.
 
 export * from "./tasks/index.js";
-export { updateSpamEmailDomains } from "./tasks/spam/updateSpamEmailDomains.js";
+export {
+	syncSpamEmailDomains,
+	type UpdateSpamEmailDomainsOptions,
+	updateSpamEmailDomains,
+} from "./tasks/spam/updateSpamEmailDomains.js";
 export * from "./util.js";
 export * from "./api/block.js";
 export * from "./api/captcha.js";
@@ -36,3 +40,10 @@ export * from "./compositeIpAddress.js";
 export * from "./services/ipComparison.js";
 export * from "./api/blacklistRequestInspector.js";
 export { FrictionlessReason } from "./tasks/frictionless/frictionlessTasks.js";
+export {
+	DEFAULT_DETECTOR_POOL_DIR,
+	filterPoolBundles,
+	persistDetectorBundlePool,
+} from "./tasks/detection/bundlePool.js";
+export { decodeOpenPayload } from "./tasks/detection/openPayload.js";
+export * from "./decisionMachine.js";

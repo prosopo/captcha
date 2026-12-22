@@ -1,0 +1,61 @@
+# @prosopo/widget-appearance
+
+## 0.2.4
+### Patch Changes
+
+- Updated dependencies [8ca5d33]
+  - @prosopo/procaptcha-common@2.24.3
+
+## 0.2.3
+### Patch Changes
+
+- Updated dependencies [7737f83]
+  - @prosopo/types@5.40.0
+  - @prosopo/procaptcha-common@2.24.2
+  - @prosopo/widget-skeleton@2.11.7
+
+## 0.2.2
+### Patch Changes
+
+- Updated dependencies [a7b2c42]
+- Updated dependencies [f5d1c3d]
+- Updated dependencies [9aca715]
+  - @prosopo/types@5.39.0
+  - @prosopo/procaptcha-common@2.24.1
+  - @prosopo/widget-skeleton@2.11.6
+
+## 0.2.1
+### Patch Changes
+
+- Updated dependencies [cd7675f]
+- Updated dependencies [dab9014]
+- Updated dependencies [0d590bc]
+- Updated dependencies [555198b]
+- Updated dependencies [7c8754d]
+  - @prosopo/types@5.38.0
+  - @prosopo/procaptcha-common@2.24.0
+  - @prosopo/widget-skeleton@2.11.5
+
+## 0.2.0
+### Minor Changes
+
+- 61047b8: The appearance editor now has a **Start from** row offering the docs' example looks: Default, Green and square, Dark with orange, Pink and Dark navy. Picking one fills in its theme, colours, corners and font, which can then be changed further. Each button shows a small swatch of the look, and the button matching the current form is marked as chosen. The list is exported as `APPEARANCE_PRESETS`, with `isPreset` to check a form against one.
+
+### Patch Changes
+
+  - @prosopo/procaptcha-common@2.23.28
+
+## 0.1.0
+### Minor Changes
+
+- 7735f1b: New package: the widget appearance editor. It has controls for theme, colours, corners and font, a live preview drawn with the real widget skeleton and checkbox, and the matching HTML or JavaScript embed code. `mountAppearanceEditor` works without any framework, so the portal and the docs can both use it. Every colour, radius and font in the editor comes from a CSS custom property (`--pa-accent`, `--pa-border` and so on), so each host page can match the editor to its own look. The form helpers (`appearanceOf`, `siteAppearanceOf`, `appearanceToForm`, `htmlSnippet`, `jsSnippet`) are exported too.
+
+### Patch Changes
+
+- Updated dependencies [7735f1b]
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [4e10911]
+  - @prosopo/procaptcha-common@2.23.27
+  - @prosopo/types@5.37.0
+  - @prosopo/widget-skeleton@2.11.4

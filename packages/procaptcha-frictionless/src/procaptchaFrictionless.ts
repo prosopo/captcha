@@ -12,8 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { loadI18next, localiseErrorMessage } from "@prosopo/locale";
+import { ProsopoError, toPublicError } from "@prosopo/common";
+import { loadI18next, localiseError, toCallbackError } from "@prosopo/locale";
 import {
+	type Activation,
 	type CheckboxProps,
 	type Component,
 	type StaticComponent,
@@ -26,11 +28,13 @@ import {
 	getRestartDelayMs,
 	isEventTrusted,
 	isSecureBrowserContext,
-	mountCheckbox,
 	mountTestModeBanner,
+	mountWidgetCheckbox,
 	providerRetry,
+	widgetLinkContext,
 } from "@prosopo/procaptcha-common";
 import {
+	type BotDetectionFunctionResult,
 	CaptchaType,
 	type FrictionlessState,
 	ModeEnum,
@@ -41,10 +45,12 @@ import {
 	type ProcaptchaFrictionlessProps,
 	type ProcaptchaProps,
 	type ProcaptchaStartEventDetail,
+	type RefreshSwitchTarget,
 	type ReloadOptions,
 	StartModeEnum,
+	type WidgetError,
 } from "@prosopo/types";
-import { darkTheme, lightTheme } from "@prosopo/widget-skeleton";
+import { createTheme } from "@prosopo/widget-skeleton";
 import { mountAuthenticatedBadge } from "./authenticatedBadge.js";
 import customDetectBot from "./customDetectBot.js";
 import { evaluateFrictionlessResult } from "./frictionlessResultGuard.js";
@@ -55,8 +61,10 @@ import {
 	handleSessionInvalidated,
 	normaliseRetryCoords,
 } from "./sessionInvalidatedRecovery.js";
+import { claimWidgetSlot, releaseWidgetSlot } from "./widgetSlot.js";
 
-const NO_SESSION_FOUND_KEY = "CAPTCHA.NO_SESSION_FOUND";
+const frontendError = (error: ProsopoError): WidgetError =>
+	toPublicError(error, "FRONTEND_ERROR");
 
 const MAX_PRESS_HOLD_MS = 1000;
 
@@ -84,6 +92,15 @@ const reloadableSolverLoaders: ReadonlyMap<
 	[CaptchaType.puzzle, ProcaptchaPuzzleLoader],
 	[CaptchaType.iconOrder, ProcaptchaIconOrderLoader],
 ]);
+
+const refreshSwitchTarget = (
+	options: ReloadOptions | undefined,
+): RefreshSwitchTarget | undefined => {
+	if (true !== options?.refresh) return undefined;
+	if (true === options.switchToImage) return CaptchaType.image;
+	if (true === options.switchToPuzzle) return CaptchaType.puzzle;
+	return undefined;
+};
 
 /** Mirrors the provider's `isAudioAlternativeSessionType`. */
 const offersAudioAlternative = (captchaType: string): boolean =>
@@ -162,8 +179,12 @@ export const mountProcaptchaFrictionless = (
 	// Survives provider retries for the same reason as `nextMountAutoStart`,
 	// and is cleared once a replacement session has been minted.
 	let nextRefreshOf: string | undefined;
-	// Whether that replacement should be an image challenge, as the user asked.
-	let nextSwitchToImage = false;
+	// The challenge type the user asked that replacement to switch to.
+	let nextSwitchTo: RefreshSwitchTarget | undefined;
+	// The puzzle challenge the user answered wrongly, sent with the next
+	// /frictionless request so the provider can judge the replacement on that
+	// solve's device. Kept and cleared alongside `nextRefreshOf`.
+	let nextRetryOf: string | undefined;
 	// Challenges in a row replaced by a wrong answer or a refresh. Lets the
 	// puzzle draw its switch to an image challenge more prominently for a user
 	// who looks to be struggling.
@@ -180,9 +201,10 @@ export const mountProcaptchaFrictionless = (
 	// that window (e.g. a fast form submit) would otherwise be dropped and the
 	// challenge never open, so it is held here and replayed on mount.
 	let pendingExecute = false;
-	const banner: StaticComponent = mountTestModeBanner(container, {
-		siteKey: config.account?.address ?? "",
-	});
+	const siteKey = config.account?.address ?? "";
+	const banner: StaticComponent = mountTestModeBanner(container, { siteKey });
+	const widgetSlot = claimWidgetSlot(siteKey);
+	teardown.add(() => releaseWidgetSlot(siteKey, widgetSlot));
 
 	// The solver (or the placeholder checkbox) renders here. Swapping the slot's
 	// contents replaces what the React version did by putting an element in
@@ -228,21 +250,32 @@ export const mountProcaptchaFrictionless = (
 		loading: boolean,
 		onChange?: CheckboxProps["onChange"],
 	) => {
-		clearSlot();
-
-		if ("invisible" === mode) {
-			return;
-		}
-
-		placeholder = mountCheckbox(slot, {
-			theme: "light" === config.theme ? lightTheme : darkTheme,
+		const props: CheckboxProps = {
+			nonce: config.nonce,
+			theme: createTheme(config.theme, config),
 			onChange: onChange ?? (() => undefined),
 			checked: false,
 			labelText: i18n.isInitialized ? i18n.t("WIDGET.I_AM_HUMAN") : "",
 			error: errorMessage,
 			loadingText: i18n.isInitialized ? i18n.t("WIDGET.CHECKING") : undefined,
 			loading,
-		});
+			link: widgetLinkContext(siteKey, config.language),
+		};
+
+		// A checkbox drawn in a frame reloads the frame when it is remounted,
+		// so one already in the slot is updated instead.
+		if (placeholder && !solver && "invisible" !== mode) {
+			placeholder.update(props);
+			return;
+		}
+
+		clearSlot();
+
+		if ("invisible" === mode) {
+			return;
+		}
+
+		placeholder = mountWidgetCheckbox(slot, props);
 	};
 
 	// `??`, not `||`: every caller that wants the counter back at zero passes
@@ -250,6 +283,23 @@ export const mountProcaptchaFrictionless = (
 	// tripped its own `attemptCount >= 5` fall-over after five *cumulative*
 	// runs in a widget lifetime — five reload presses were enough to strand the
 	// user on the error placeholder even though every one of them succeeded.
+	// Every detection loads a fresh detector with its own page listeners. The
+	// previous one's are stopped once its session is replaced, so a page that
+	// keeps resetting the widget does not pile them up.
+	let liveTrackerStops: (() => void)[] = [];
+	const adoptTrackers = (result: BotDetectionFunctionResult): void => {
+		const stops = [
+			result.behaviorCollector1,
+			result.behaviorCollector2,
+			result.behaviorCollector3,
+			result.behaviorCollector4,
+		].flatMap((collector) => (collector ? [collector.stop] : []));
+		for (const stop of liveTrackerStops) {
+			if (!stops.includes(stop)) stop();
+		}
+		liveTrackerStops = stops;
+	};
+
 	const resetState = (attemptCount?: number) => {
 		state = defaultLoadingState(attemptCount ?? state.attemptCount);
 	};
@@ -260,6 +310,7 @@ export const mountProcaptchaFrictionless = (
 	let restartCount = 0;
 
 	const restartComponentTimeout = () => {
+		if (destroyed) return;
 		const delay = getRestartDelayMs(restartCount);
 		restartCount += 1;
 		const timer = setTimeout(() => {
@@ -273,7 +324,7 @@ export const mountProcaptchaFrictionless = (
 	const cannotLoadText = (): string =>
 		i18n.isInitialized ? i18n.t("WIDGET.CANNOT_LOAD") : "Cannot load CAPTCHA";
 
-	const fallOverWithStyle = (errorMessage?: string, errorKey?: string) => {
+	const fallOverWithStyle = (error?: WidgetError) => {
 		// We could always re-render here after a period but this will result in
 		// never-ending requests to Providers when settings are incorrect, or the
 		// user is not human. We need to selectively re-render for events like
@@ -284,16 +335,14 @@ export const mountProcaptchaFrictionless = (
 		// one, and we are already minting it. Leave the checkbox in its loading
 		// state and re-mint behind it, rather than parking a support code on a
 		// widget that is about to start working again.
-		if ("CAPTCHA.NO_SESSION_FOUND" === errorKey) {
+		if (error?.code === "NO_SESSION_FOUND") {
 			restartComponentTimeout();
 			renderPlaceholder(config.mode, undefined, true);
 			return;
 		}
 		renderPlaceholder(
 			config.mode,
-			errorMessage
-				? localiseErrorMessage(i18n, { message: errorMessage, key: errorKey })
-				: cannotLoadText(),
+			error ? localiseError(i18n, error) : cannotLoadText(),
 			false,
 		);
 	};
@@ -321,6 +370,7 @@ export const mountProcaptchaFrictionless = (
 		autoStart = false,
 		escalationCoords?: RetryCoords,
 	): Promise<void> => {
+		if (destroyed) return;
 		// Audio is mounted against the visual session /frictionless just minted.
 		audioChosen = audioChosen && offersAudioAlternative(captchaType);
 
@@ -332,7 +382,7 @@ export const mountProcaptchaFrictionless = (
 			// Idempotent per escalation session — see `escalatedSessionIds`.
 			// Without this a re-run of the PoW widget's `submit()` mounts a
 			// second widget against the session the first one already spent,
-			// which the provider answers with 400 CAPTCHA.NO_SESSION_FOUND.
+			// which the provider answers with 400 NO_SESSION_FOUND.
 			if (escalatedSessionIds.has(newSessionId)) return;
 			escalatedSessionIds.add(newSessionId);
 			void renderForCaptchaType(
@@ -375,11 +425,11 @@ export const mountProcaptchaFrictionless = (
 			// Budget spent. Surface the error on the checkbox and let
 			// `fallOverWithStyle`'s NO_SESSION_FOUND branch schedule the
 			// 10-second full restart, so the user always has a way back.
-			const message = i18n.isInitialized
-				? i18n.t(NO_SESSION_FOUND_KEY)
-				: "No session found";
-			events.onError(new Error(message));
-			fallOverWithStyle(message, NO_SESSION_FOUND_KEY);
+			const error = frontendError(
+				new ProsopoError({ code: "NO_SESSION_FOUND", errorSite: "FRIC-3" }),
+			);
+			events.onError(toCallbackError(i18n, error));
+			fallOverWithStyle(error);
 		};
 
 		// The widget wants a replacement challenge — the user pressed reload, or
@@ -396,9 +446,9 @@ export const mountProcaptchaFrictionless = (
 			nextMountShowRetry = true === options?.showRetry;
 			nextRefreshOf =
 				true === options?.refresh ? frictionlessState.sessionId : undefined;
-			nextSwitchToImage =
-				true === options?.refresh && true === options?.switchToImage;
-			replacementCount = nextSwitchToImage ? 0 : replacementCount + 1;
+			nextRetryOf = true === options?.refresh ? undefined : options?.retryOf;
+			nextSwitchTo = refreshSwitchTarget(options);
+			replacementCount = nextSwitchTo ? 0 : replacementCount + 1;
 			// A reload mints a genuinely new session, so the invalidation
 			// budget for the *previous* one shouldn't count against it.
 			sessionInvalidatedAttempts.current = 0;
@@ -455,8 +505,17 @@ export const mountProcaptchaFrictionless = (
 			// because there is no captcha module to lazy-import here.
 			if (!frictionlessState.sessionId) {
 				events.onError(
-					new Error(
-						"authenticated captcha response missing sessionId — provider is misbehaving",
+					toCallbackError(
+						i18n,
+						frontendError(
+							new ProsopoError({
+								code: "UNEXPECTED",
+								errorSite: "FRIC-5",
+								message:
+									"authenticated captcha response missing sessionId — provider is misbehaving",
+								public: true,
+							}),
+						),
 					),
 				);
 				fallOverWithStyle();
@@ -470,7 +529,7 @@ export const mountProcaptchaFrictionless = (
 				userAccount: frictionlessState.userAccount,
 				provider: frictionlessState.provider,
 				callbacks,
-				theme: "light" === config.theme ? lightTheme : darkTheme,
+				theme: createTheme(config.theme, config),
 				labels: i18n.isInitialized
 					? {
 							verifiedAgent: i18n.t("WIDGET.VERIFIED_AGENT"),
@@ -499,6 +558,7 @@ export const mountProcaptchaFrictionless = (
 			solver = mount(slot, {
 				...takeWidgetProps(),
 				onReload,
+				onEscalate,
 				...(offerAudio && {
 					audioAlternativeAvailable: true,
 					onRequestAudioAlternative,
@@ -517,15 +577,16 @@ export const mountProcaptchaFrictionless = (
 	};
 
 	const start = async (): Promise<void> => {
+		if (destroyed) return;
 		// Procaptcha cannot run over plain HTTP (no SubtleCrypto etc.), which
 		// would otherwise fail later with a cryptic provider-selection error.
 		// Surface a clear, non-retrying message instead.
 		if (!isSecureBrowserContext()) {
-			const errorMessage = i18n.isInitialized
-				? i18n.t("WIDGET.INSECURE_CONTEXT")
-				: "Procaptcha requires a secure (HTTPS) connection";
-			events.onError(new Error(errorMessage));
-			fallOverWithStyle(errorMessage, "WIDGET.INSECURE_CONTEXT");
+			const error = frontendError(
+				new ProsopoError({ code: "INSECURE_CONTEXT", errorSite: "FRIC-4" }),
+			);
+			events.onError(toCallbackError(i18n, error));
+			fallOverWithStyle(error);
 			return;
 		}
 
@@ -543,8 +604,11 @@ export const mountProcaptchaFrictionless = (
 					restart,
 					{ attempt: state.attemptCount },
 					nextRefreshOf,
-					nextSwitchToImage,
+					nextSwitchTo,
+					widgetSlot,
+					nextRetryOf,
 				);
+				if (destroyed) return;
 
 				const guard = evaluateFrictionlessResult(result);
 				if ("error" === guard.kind) {
@@ -561,13 +625,28 @@ export const mountProcaptchaFrictionless = (
 						loading: false,
 						errorMessage: guard.message,
 					};
-					events.onError(new Error(guard.message));
-					fallOverWithStyle(guard.message, guard.key);
+					events.onError(
+						toCallbackError(
+							i18n,
+							guard.error ??
+								frontendError(
+									new ProsopoError({
+										code: "UNEXPECTED",
+										errorSite: "FRIC-6",
+										message: guard.message,
+										public: true,
+									}),
+								),
+						),
+					);
+					fallOverWithStyle(guard.error);
 					return;
 				}
 
 				nextRefreshOf = undefined;
-				nextSwitchToImage = false;
+				nextSwitchTo = undefined;
+				nextRetryOf = undefined;
+				adoptTrackers(result);
 
 				const frictionlessState: FrictionlessState = {
 					provider: result.provider,
@@ -582,6 +661,7 @@ export const mountProcaptchaFrictionless = (
 					encryptBehavioralData: result.encryptBehavioralData,
 					getSimdReadings: result.getSimdReadings,
 					hp: result.hp,
+					puzzleKey: result.puzzleKey,
 					agent: result.agent,
 				};
 
@@ -599,11 +679,24 @@ export const mountProcaptchaFrictionless = (
 			state.attemptCount,
 			5,
 		).finally(() => {
+			if (destroyed) return;
 			if (state.attemptCount >= 5) {
 				// Retries swallow the underlying error, so without this a site's
 				// error callback never fires for a failure that retried — it would
 				// have fired immediately before retrying was introduced.
-				events.onError(new Error("Cannot load CAPTCHA"));
+				events.onError(
+					toCallbackError(
+						i18n,
+						frontendError(
+							new ProsopoError({
+								code: "UNEXPECTED",
+								errorSite: "FRIC-7",
+								message: "Cannot load CAPTCHA",
+								public: true,
+							}),
+						),
+					),
+				);
 				fallOverWithStyle();
 				restartComponentTimeout();
 			}
@@ -641,26 +734,22 @@ export const mountProcaptchaFrictionless = (
 		}
 	}
 
-	const clickCoords = (
-		event: MouseEvent | KeyboardEvent | TouchEvent,
-	): RetryCoords | null =>
-		"clientX" in event && "clientY" in event
-			? normaliseRetryCoords(event.clientX, event.clientY)
-			: null;
+	const clickCoords = (activation: Activation): RetryCoords | null =>
+		normaliseRetryCoords(activation.x, activation.y);
 
 	const manualCheckboxHandler: CheckboxProps["onChange"] = async (
-		event: MouseEvent | KeyboardEvent | TouchEvent,
+		activation: Activation,
 	): Promise<void> => {
-		await startManually(true, clickCoords(event) ?? undefined);
+		await startManually(true, clickCoords(activation) ?? undefined);
 	};
 
 	// Detection takes seconds, and the user should not have to wait it out
 	// before the checkbox responds. A click while it runs is held and replayed
 	// on the solver detection picks, so no token is issued any sooner.
 	const holdClickUntilDetected: CheckboxProps["onChange"] = (
-		event: MouseEvent | KeyboardEvent | TouchEvent,
+		activation: Activation,
 	): void => {
-		pendingRetryCoords.current = clickCoords(event);
+		pendingRetryCoords.current = clickCoords(activation);
 		nextMountAutoStart = true;
 		renderPlaceholder(config.mode, undefined, true);
 	};

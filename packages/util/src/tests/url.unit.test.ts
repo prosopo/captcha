@@ -15,10 +15,62 @@ import { describe, expect, it } from "vitest";
 import {
 	buildDomainSuffixCandidates,
 	decodeGoogleTranslateHost,
+	hostnameOfUrl,
 	isProtectDeployment,
+	joinUrl,
+	parseUrl,
+	prependProtocolToUrl,
 	sanitisePageUrl,
+	stripTrailingSlashes,
+	stripUrlParamValues,
 	validateDomain,
 } from "../url.js";
+
+describe("prependProtocolToUrl", () => {
+	it.each([
+		["domain.com", "https://domain.com"],
+		["www.domain.com", "https://www.domain.com"],
+		["https://domain.com", "https://domain.com"],
+		["http://www.domain.com/", "http://www.domain.com/"],
+		["HTTPS://WWW.Domain.COM", "HTTPS://WWW.Domain.COM"],
+		["  domain.com  ", "https://domain.com"],
+		["httpbin.org", "https://httpbin.org"],
+		["", ""],
+		["   ", ""],
+	])("turns %j into %j", (input: string, expected: string) => {
+		expect(prependProtocolToUrl(input)).toBe(expected);
+	});
+});
+
+describe("parseUrl", () => {
+	it.each([
+		"domain.com",
+		"www.domain.com",
+		"https://domain.com",
+		"http://www.domain.com/",
+		"https://domain.com/some/path",
+		"Domain.COM",
+		"HTTPS://WWW.Domain.COM",
+		"  domain.com  ",
+		"\thttps://www.domain.com/\n",
+	])("reads %j as domain.com", (input: string) => {
+		expect(parseUrl(input).hostname).toBe("domain.com");
+	});
+
+	it("keeps a subdomain other than www", () => {
+		expect(parseUrl("https://App.Domain.com/login").hostname).toBe(
+			"app.domain.com",
+		);
+	});
+
+	it("reads a host that begins with http", () => {
+		expect(parseUrl("httpbin.org").hostname).toBe("httpbin.org");
+	});
+
+	it("rejects an email address", () => {
+		expect(() => parseUrl("someone@domain.com")).toThrow();
+	});
+});
 
 describe("url", () => {
 	it("validates valid domains", () => {
@@ -186,6 +238,23 @@ describe("decodeGoogleTranslateHost", () => {
 	});
 });
 
+describe("hostnameOfUrl", () => {
+	it("returns the lower-cased host without port or path", () => {
+		expect(hostnameOfUrl("https://Shop.Example.com:8443/checkout")).toBe(
+			"shop.example.com",
+		);
+	});
+
+	it.each<[string, string | undefined | null]>([
+		["undefined", undefined],
+		["null", null],
+		["empty", ""],
+		["not a URL", "not a url"],
+	])("returns undefined for %s", (_name: string, url) => {
+		expect(hostnameOfUrl(url)).toBeUndefined();
+	});
+});
+
 describe("sanitisePageUrl", () => {
 	it("keeps scheme, host, port and path", () => {
 		expect(sanitisePageUrl("https://example.com/checkout/step-2")).toBe(
@@ -300,5 +369,98 @@ describe("isProtectDeployment", () => {
 		expect(
 			isProtectDeployment("not a url", "https://protect.client.com/"),
 		).toBe(false);
+	});
+});
+
+describe("stripTrailingSlashes", () => {
+	it.each([
+		["https://a.io/", "https://a.io"],
+		["https://a.io///", "https://a.io"],
+		["https://a.io/x", "https://a.io/x"],
+		["https://", "https://"],
+		["", ""],
+	])("%s -> %s", (input: string, expected: string) => {
+		expect(stripTrailingSlashes(input)).toBe(expected);
+	});
+
+	it("handles a long run of slashes in linear time", () => {
+		const input = `a${"/".repeat(100_000)}b${"/".repeat(100_000)}`;
+		const start = performance.now();
+		expect(stripTrailingSlashes(input)).toBe(`a${"/".repeat(100_000)}b`);
+		expect(performance.now() - start).toBeLessThan(100);
+	});
+});
+
+describe("joinUrl", () => {
+	it.each([
+		["https://a.io", "x", "https://a.io/x"],
+		["https://a.io/", "/x", "https://a.io/x"],
+		["https://a.io//", "//x", "https://a.io/x"],
+		["https://a.io/dev/", "/x/y/", "https://a.io/dev/x/y/"],
+		["https://a.io/dev", "x?q=1", "https://a.io/dev/x?q=1"],
+		["https://a.io", "", "https://a.io/"],
+	])("%s + %s", (base: string, path: string, expected: string) => {
+		expect(joinUrl(base, path)).toBe(expected);
+	});
+
+	it("throws on a base that is not absolute", () => {
+		expect(() => joinUrl("a.io", "x")).toThrow();
+	});
+});
+
+describe("stripUrlParamValues", () => {
+	const names: string[] = ["accountId", "email"];
+
+	it.each<[string, string]>([
+		[
+			"https://example.com/a?accountId=123&page=2",
+			"https://example.com/a?accountId=&page=2",
+		],
+		[
+			"https://example.com/a?ACCOUNTID=123&Email=x%40y.com",
+			"https://example.com/a?ACCOUNTID=&Email=",
+		],
+		[
+			"https://example.com/a?accountId=1&accountId=2&q=a+b",
+			"https://example.com/a?accountId=&accountId=&q=a+b",
+		],
+		[
+			"https://example.com/a?account%49d=123&e%6Dail=z",
+			"https://example.com/a?account%49d=&e%6Dail=",
+		],
+		[
+			"https://example.com/a?page=1#/route?email=x%40y.com&tab=2",
+			"https://example.com/a?page=1#/route?email=&tab=2",
+		],
+		[
+			"https://example.com/a#accountId=123&tab=2",
+			"https://example.com/a#accountId=&tab=2",
+		],
+		["https://example.com/a#section", "https://example.com/a#section"],
+		[
+			"https://example.com/a?accountIdx=1&xaccountId=2&accountId",
+			"https://example.com/a?accountIdx=1&xaccountId=2&accountId",
+		],
+		[
+			"https://example.com/a?bad=%E0%A4%A&accountId=%E0%A4%A",
+			"https://example.com/a?bad=%E0%A4%A&accountId=",
+		],
+		["https://example.com/a", "https://example.com/a"],
+	])("strips %s", (input: string, expected: string) => {
+		expect(stripUrlParamValues(input, names)).toBe(expected);
+	});
+
+	it.each<[string[] | undefined]>([[[]], [undefined]])(
+		"leaves the URL alone when no names are given (%j)",
+		(none: string[] | undefined) => {
+			const url = "https://example.com/a?accountId=123#email=x";
+			expect(stripUrlParamValues(url, none)).toBe(url);
+		},
+	);
+
+	it("matches configured names case-insensitively", () => {
+		expect(
+			stripUrlParamValues("https://example.com/?accountid=1", ["AccountID"]),
+		).toBe("https://example.com/?accountid=");
 	});
 });

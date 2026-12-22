@@ -16,19 +16,36 @@ import { getLanguageDirection, loadI18next } from "@prosopo/locale";
 import type { Ti18n } from "@prosopo/locale";
 import {
 	getDefaultCallbacks,
+	sendUsageBeacon,
 	setUserCallbacks,
 } from "@prosopo/procaptcha-common";
-import type { Callbacks, ProcaptchaRenderOptions } from "@prosopo/types";
-import {
-	createWidgetSkeleton,
-	darkTheme,
-	lightTheme,
-} from "@prosopo/widget-skeleton";
+import type {
+	Callbacks,
+	ProcaptchaRenderOptions,
+	ProcaptchaSiteAppearance,
+} from "@prosopo/types";
+import { createTheme, createWidgetSkeleton } from "@prosopo/widget-skeleton";
 import type { CaptchaRenderer } from "./captcha/captchaRenderer.js";
 import type { BundleCaptchaHandle } from "./captcha/components/bundleCaptcha.js";
 import { EXPIRED_NOTICE_KEY, FAILED_NOTICE_KEY } from "./failedNoticeKey.js";
 import { resolveLanguage } from "./language.js";
+import { resolveNonce } from "./nonce.js";
+import { SiteAppearanceSource } from "./siteAppearance.js";
 import type { WidgetThemeResolver } from "./widgetThemeResolver.js";
+
+// Long enough for the file to come from a nearby CDN edge over the connection
+// the bundle has just used; any longer and the empty space is noticeable.
+const SITE_APPEARANCE_WAIT_MS = 150;
+
+function settledWithin<T>(
+	promise: Promise<T>,
+	ms: number,
+): Promise<T | undefined> {
+	return Promise.race([
+		promise,
+		new Promise<undefined>((resolve) => setTimeout(resolve, ms)),
+	]);
+}
 
 /** A mounted widget and the element it listens on for `procaptcha:execute`. */
 interface CreatedWidget {
@@ -42,6 +59,7 @@ class WidgetFactory {
 
 	public constructor(
 		private readonly widgetThemeResolver: WidgetThemeResolver,
+		private readonly siteAppearances: SiteAppearanceSource = new SiteAppearanceSource(),
 	) {}
 
 	get i18n(): Ti18n {
@@ -83,13 +101,32 @@ class WidgetFactory {
 		isWeb2 = true,
 		invisible = false,
 	): Promise<CreatedWidget> {
-		renderOptions.theme = this.widgetThemeResolver.resolveWidgetTheme(
-			container,
-			renderOptions,
-		);
-
-		const widgetTheme =
-			"light" === renderOptions.theme ? lightTheme : darkTheme;
+		const site = this.siteAppearances.lookup(renderOptions.siteKey);
+		// A copy, not a write-back: one options object is shared by every
+		// element of an implicit render, and each element has its own attributes.
+		const optionsWith = (
+			siteAppearance: ProcaptchaSiteAppearance,
+		): ProcaptchaRenderOptions => ({
+			...renderOptions,
+			theme: this.widgetThemeResolver.resolveWidgetTheme(
+				container,
+				renderOptions,
+				siteAppearance,
+			),
+			...this.widgetThemeResolver.resolveWidgetAppearance(
+				container,
+				renderOptions,
+				siteAppearance,
+			),
+		});
+		let options = optionsWith(site?.remembered ?? {});
+		// A browser that has read the site's file before draws with that copy
+		// at once; one that has not waits briefly for the file.
+		let awaitingSite = site !== null && site.remembered === undefined;
+		let arrived: ProcaptchaSiteAppearance | undefined;
+		void site?.latest.then((appearance) => {
+			arrived = appearance;
+		});
 
 		// Resolve the site-owner language BEFORE lazy-loading the renderer so
 		// i18n can boot (or reconcile) with the correct language on first init,
@@ -98,8 +135,35 @@ class WidgetFactory {
 		// language flashes visible to end users).
 		const language = resolveLanguage(renderOptions, container);
 
+		let drawnTheme = createTheme(options.theme, options);
+		const drawSkeleton = (): {
+			widgetInteractiveArea: HTMLElement;
+			webComponent: HTMLElement;
+		} =>
+			createWidgetSkeleton(
+				container,
+				drawnTheme,
+				"prosopo-procaptcha",
+				this.loadingLabel(language),
+				{ language, siteKey: renderOptions.siteKey },
+				resolveNonce(renderOptions, container),
+			);
+
 		let widgetInteractiveArea: HTMLElement;
 		let widgetContainer: HTMLElement;
+
+		// The skeleton is only redrawn when the file changes how it looks.
+		const applySite = (siteAppearance: ProcaptchaSiteAppearance): void => {
+			awaitingSite = false;
+			options = optionsWith(siteAppearance);
+			const theme = createTheme(options.theme, options);
+			if (theme !== drawnTheme && !invisible) {
+				drawnTheme = theme;
+				const redrawn = drawSkeleton();
+				widgetInteractiveArea = redrawn.widgetInteractiveArea;
+				widgetContainer = redrawn.webComponent;
+			}
+		};
 
 		// Don't create the widget skeleton if the mode is invisible
 		if (invisible) {
@@ -109,20 +173,33 @@ class WidgetFactory {
 			widgetInteractiveArea = newDiv as HTMLElement;
 			widgetContainer = newDiv;
 		} else {
-			const widgetResult = createWidgetSkeleton(
-				container,
-				widgetTheme,
-				"prosopo-procaptcha",
-				this.loadingLabel(language),
-			);
-			widgetInteractiveArea = widgetResult.widgetInteractiveArea;
-			widgetContainer = widgetResult.webComponent;
+			const drawn = drawSkeleton();
+			widgetInteractiveArea = drawn.widgetInteractiveArea;
+			widgetContainer = drawn.webComponent;
+			if (site && awaitingSite) {
+				// Hidden rather than absent, so the page keeps the widget's space.
+				drawn.webComponent.style.visibility = "hidden";
+				const appearance = await settledWithin(
+					site.latest,
+					SITE_APPEARANCE_WAIT_MS,
+				);
+				if (appearance) {
+					applySite(appearance);
+				}
+				widgetContainer.style.visibility = "";
+			}
 		}
 
 		// all the captcha-rendering logic is lazy-loaded, so zod and the provider
 		// API don't delay the initial widget creation.
 
 		const captchaRenderer = await this.getCaptchaRenderer(language);
+
+		// A file that missed the wait but beat the renderer still applies;
+		// later than that it is only remembered for the next page.
+		if (awaitingSite && arrived) {
+			applySite(arrived);
+		}
 
 		const i18n = this.i18n;
 		const host = widgetContainer;
@@ -137,7 +214,7 @@ class WidgetFactory {
 
 		const captchaRoot = captchaRenderer.renderCaptcha(
 			widgetInteractiveArea,
-			renderOptions,
+			options,
 			callbacks,
 			isWeb2,
 			this.i18n,
@@ -145,6 +222,8 @@ class WidgetFactory {
 			widgetContainer,
 			container,
 		);
+
+		sendUsageBeacon(options.siteKey);
 
 		const handle: BundleCaptchaHandle = {
 			destroy: () => {

@@ -13,9 +13,10 @@
 // limitations under the License.
 
 import { handleErrors } from "@prosopo/api-express-router";
-import { ProsopoApiError } from "@prosopo/common";
+import { ProsopoError } from "@prosopo/common";
 import type { ProviderEnvironment } from "@prosopo/env";
 import {
+	DecisionMachineRuntime,
 	type IPInfoResponse,
 	PublicApiPaths,
 	providerDetailsSchema,
@@ -42,8 +43,11 @@ import { resetHealthzGeoRouter } from "../../../api/healthzGeo.js";
 import { metricsHandler } from "../../../api/metrics.js";
 import { publicRouter } from "../../../api/public.js";
 
-vi.mock("@prosopo/api-express-router", () => ({
+vi.mock("@prosopo/api-express-router", async (importActual) => ({
 	handleErrors: vi.fn(),
+	sendProsopoError: (
+		await importActual<typeof import("@prosopo/api-express-router")>()
+	).sendProsopoError,
 }));
 
 vi.mock("@prosopo/util", async (importActual) => {
@@ -188,8 +192,10 @@ describe("publicRouter", () => {
 					msg: "Error getting provider details",
 				}));
 				return next(
-					new ProsopoApiError("API.BAD_REQUEST", {
-						context: { code: 500 },
+					new ProsopoError({
+						code: "UNEXPECTED",
+						errorSite: "PROV-1",
+						message: "BadRequest",
 					}),
 				);
 			}
@@ -238,8 +244,10 @@ describe("publicRouter", () => {
 					msg: "Error getting provider details",
 				}));
 				return next(
-					new ProsopoApiError("API.BAD_REQUEST", {
-						context: { code: 500 },
+					new ProsopoError({
+						code: "UNEXPECTED",
+						errorSite: "PROV-1",
+						message: "BadRequest",
 					}),
 				);
 			}
@@ -252,12 +260,12 @@ describe("publicRouter", () => {
 			expect.any(Function), // Logger function
 		);
 
-		// Verify next was called with ProsopoApiError
-		expect(mockNext).toHaveBeenCalledWith(expect.any(ProsopoApiError));
+		// Verify next was called with ProsopoError
+		expect(mockNext).toHaveBeenCalledWith(expect.any(ProsopoError));
 
 		// @ts-ignore
-		const error = mockNext.mock.calls[0][0] as ProsopoApiError;
-		expect(error).toBeInstanceOf(ProsopoApiError);
+		const error = mockNext.mock.calls[0][0] as ProsopoError;
+		expect(error).toBeInstanceOf(ProsopoError);
 	});
 
 	it("should register error handler middleware", () => {
@@ -350,10 +358,10 @@ describe("publicRouter", () => {
 		process.env.PROSOPO_METRICS_TOKEN = "secret";
 		try {
 			const statusMock = vi.fn().mockReturnThis();
-			const sendMock = vi.fn();
+			const jsonMock = vi.fn();
 			const metricsRes = {
 				status: statusMock,
-				send: sendMock,
+				json: jsonMock,
 				set: vi.fn(),
 				end: vi.fn(),
 			} as unknown as Response;
@@ -362,8 +370,44 @@ describe("publicRouter", () => {
 			await metricsHandler(mockEnv)(metricsReq, metricsRes, mockNext);
 
 			expect(statusMock).toHaveBeenCalledWith(401);
+			expect(jsonMock).toHaveBeenCalledWith({
+				error: expect.objectContaining({
+					errorId: "UNAUTHORIZED:PROV-91",
+				}),
+			});
 		} finally {
 			restoreEnv("PROSOPO_METRICS_TOKEN", previous);
+		}
+	});
+
+	it("should forbid a proxied scrape when no metrics token is set", async () => {
+		vi.stubEnv("PROSOPO_METRICS_TOKEN", undefined);
+		vi.stubEnv("PROSOPO_METRICS_PUBLIC", undefined);
+		try {
+			const statusMock = vi.fn().mockReturnThis();
+			const jsonMock = vi.fn();
+			const metricsRes: Pick<Response, "status" | "json" | "set" | "end"> = {
+				status: statusMock,
+				json: jsonMock,
+				set: vi.fn(),
+				end: vi.fn(),
+			};
+			const metricsReq: Pick<Request, "headers"> = {
+				headers: { "x-forwarded-for": "203.0.113.1" },
+			};
+
+			await metricsHandler(mockEnv)(
+				metricsReq as Request,
+				metricsRes as Response,
+				mockNext,
+			);
+
+			expect(statusMock).toHaveBeenCalledWith(403);
+			expect(jsonMock).toHaveBeenCalledWith({
+				error: expect.objectContaining({ errorId: "FORBIDDEN:PROV-92" }),
+			});
+		} finally {
+			vi.unstubAllEnvs();
 		}
 	});
 
@@ -464,6 +508,52 @@ describe("publicRouter", () => {
 			);
 		});
 
+		it("reports when the node last sent its records to the central database", async () => {
+			const env = {
+				getDb: vi.fn().mockReturnValue({
+					...mockDb,
+					getLastScheduledTaskStatus: vi.fn(async () => ({
+						datetime: new Date("2026-01-01T10:00:00Z"),
+						updated: new Date("2026-01-01T10:00:20Z"),
+					})),
+				}),
+				logger: mockLogger,
+				config: {
+					host: "provider.example.com",
+					mongoCaptchaUri: "mongodb://central.example.com/captchas",
+				},
+			} as unknown as ProviderEnvironment;
+
+			const body = await callDetails(env, "proxied.example.com");
+
+			expect(body).toEqual(
+				expect.objectContaining({
+					externalStoreCompletedAt: "2026-01-01T10:00:20.000Z",
+				}),
+			);
+			expect(providerDetailsSchema.safeParse(body).success).toBe(true);
+		});
+
+		it("leaves the field out when the node sends no records centrally", async () => {
+			const body = await callDetails(
+				envWithConfiguredHost("provider.example.com"),
+				"proxied.example.com",
+			);
+
+			expect(body).not.toHaveProperty("externalStoreCompletedAt");
+		});
+
+		it("reports the decision machine runtimes it can run", async () => {
+			const body = await callDetails(
+				envWithConfiguredHost("provider.example.com"),
+				"proxied.example.com",
+			);
+
+			expect(providerDetailsSchema.parse(body).decisionMachineRuntimes).toEqual(
+				[DecisionMachineRuntime.Node, DecisionMachineRuntime.Wasm],
+			);
+		});
+
 		it("returns a body the shared schema still accepts", async () => {
 			const body = await callDetails(
 				envWithConfiguredHost("provider.example.com"),
@@ -494,6 +584,9 @@ describe("publicRouter /healthz", () => {
 
 	const ipInfoService: IIpInfoService = {
 		initialize: vi.fn<() => Promise<void>>(async () => {}),
+		accountSighting: vi
+			.fn<IIpInfoService["accountSighting"]>()
+			.mockResolvedValue(undefined),
 		lookup: vi.fn<(ip: string) => Promise<IPInfoResponse>>(async () => {
 			throw new Error("lookup() must not be called by healthz");
 		}),

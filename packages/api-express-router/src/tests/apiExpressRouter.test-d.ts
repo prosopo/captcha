@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import type { ApiEndpoint, ApiRoutesProvider } from "@prosopo/api-route";
+import type { ProsopoError } from "@prosopo/common";
 import type { LogLevel } from "@prosopo/logger";
 import type { KeyringPair } from "@prosopo/types";
 import type {
@@ -34,6 +35,7 @@ import {
 	createApiExpressDefaultEndpointAdapter,
 	handleErrors,
 	requestLoggerMiddleware,
+	sendProsopoError,
 	verifySignature,
 } from "../index.js";
 
@@ -53,6 +55,7 @@ describe("the barrel's shape", () => {
 			| "createMemoryJwtReplayGuard"
 			| "verifySignature"
 			| "requestLoggerMiddleware"
+			| "sendProsopoError"
 		>();
 	});
 });
@@ -126,12 +129,14 @@ describe("the endpoint adapter interface", () => {
 });
 
 describe("the middleware", () => {
-	test("authMiddleware takes an optional pair, auth account and options", () => {
+	test("authMiddleware takes a pair, an optional auth account and options", () => {
 		expectTypeOf(authMiddleware).parameters.toEqualTypeOf<
 			[
-				pair: KeyringPair | undefined,
-				authAccount?: KeyringPair | undefined,
-				options?: AuthMiddlewareOptions,
+				{
+					pair: KeyringPair | undefined;
+					authAccount?: KeyringPair;
+					options?: AuthMiddlewareOptions;
+				},
 			]
 		>();
 	});
@@ -142,11 +147,11 @@ describe("the middleware", () => {
 		>();
 	});
 
-	test("authMiddleware still requires the first argument to be passed", () => {
+	test("authMiddleware still requires the pair to be passed", () => {
 		// It is `KeyringPair | undefined` rather than optional, so a provider
 		// with no key has to say so explicitly instead of forgetting to wire it.
-		// @ts-expect-error - the first parameter is required
-		authMiddleware();
+		// @ts-expect-error - the pair is required
+		authMiddleware({});
 	});
 
 	test("requestLoggerMiddleware returns a synchronous express handler", () => {
@@ -163,7 +168,7 @@ describe("the middleware", () => {
 				{} as Parameters<typeof requestLoggerMiddleware>[0],
 			),
 		);
-		assertType<RequestHandler>(authMiddleware(undefined));
+		assertType<RequestHandler>(authMiddleware({ pair: undefined }));
 	});
 
 	test("verifySignature takes a signature, a message and a pair, and returns void", () => {
@@ -194,5 +199,19 @@ describe("the error handler", () => {
 	test("rejects being mounted as an ordinary handler", () => {
 		// @ts-expect-error - the first parameter is an error, not a request
 		assertType<RequestHandler>(handleErrors);
+	});
+});
+
+describe("sendProsopoError", () => {
+	test("hands back the express response it was given, so a handler can return it", () => {
+		expectTypeOf(sendProsopoError<Response>).returns.toEqualTypeOf<Response>();
+		expectTypeOf(sendProsopoError<Response>)
+			.parameter(1)
+			.toEqualTypeOf<ProsopoError>();
+	});
+
+	test("rejects a raw Error, which has no code or site to report", () => {
+		// @ts-expect-error - only a ProsopoError carries a code and site
+		sendProsopoError({} as Response, new Error("boom"));
 	});
 });

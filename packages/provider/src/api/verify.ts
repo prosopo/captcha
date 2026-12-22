@@ -14,7 +14,7 @@
 
 import { VERIFY_FORWARDED_HEADER } from "@prosopo/api";
 import { handleErrors, verifySignature } from "@prosopo/api-express-router";
-import { ProsopoApiError } from "@prosopo/common";
+import { ProsopoError } from "@prosopo/common";
 import type { I18nLookup } from "@prosopo/locale";
 import type { Logger } from "@prosopo/logger";
 import {
@@ -31,6 +31,7 @@ import {
 	VerifySolutionBody,
 	type VerifySolutionBodyTypeOutput,
 	decodeProcaptchaOutput,
+	resolveSiteverifyPolicy,
 } from "@prosopo/types";
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import type { AccessRulesStorage } from "@prosopo/user-access-policy";
@@ -49,22 +50,35 @@ import {
 	getMaintenanceMode,
 	isSiteKeyInMaintenanceMode,
 } from "./admin/apiToggleMaintenanceModeEndpoint.js";
+import { forceAlwaysPass, markAlwaysPassVerify } from "./alwaysPass.js";
+import { asyncHandler } from "./captcha.js";
+import checkSpamEmail from "./captcha/checkSpamEmail.js";
 import { buildMaintenanceVerificationResponse } from "./captcha/maintenanceModeResponses.js";
 import { forwardVerifyIfNotIssuer } from "./forwardVerify.js";
-import { metricsEnabled, recordCaptchaVerify } from "./metrics.js";
+import {
+	type VerifySource,
+	metricsEnabled,
+	recordCaptchaVerify,
+} from "./metrics.js";
 import { summariseRequestBody } from "./requestBodySummary.js";
+import {
+	SITEVERIFY_PATH,
+	isSiteverifyEnabled,
+	siteverifyHandlers,
+} from "./siteverify.js";
 import {
 	isReservedTestSiteKey,
 	resolveTestSiteKeyVerdict,
+	testSiteKeyVerificationResponse,
 } from "./testSiteKey.js";
 
-// Derives the metrics `source` label for a verify request: maintenance mode and
-// reserved CI test site keys return a verdict without a real verification, so
-// they are labelled separately to keep the real human solve-rate clean.
-const deriveVerifySource = (
-	body: unknown,
-): "real" | "test_key" | "maintenance" => {
+// Derives the metrics `source` label for a verify request: maintenance mode,
+// reserved CI test site keys and alwaysPass keys return a verdict that is not
+// the real one, so they are labelled separately to keep the real human
+// solve-rate clean.
+const deriveVerifySource = (body: unknown, res: Response): VerifySource => {
 	if (getMaintenanceMode()) return "maintenance";
+	if (res.locals.verifySource === "always_pass") return "always_pass";
 	try {
 		const token = (body as { token?: string })?.token;
 		if (token) {
@@ -87,7 +101,7 @@ const VERIFY_PATH_TYPE: Partial<Record<ClientApiPaths, CaptchaType>> = {
 };
 
 // Decodes a hex-encoded ProcaptchaToken, mapping an undecodable token to a
-// client 400 (CAPTCHA.PARSE_ERROR) instead of letting the failure fall through
+// client 400 (INVALID_REQUEST) instead of letting the failure fall through
 // to the endpoint's generic 500 handler. A token that is well-formed hex but
 // not a decodable ProcaptchaToken struct is bad client input, not a server
 // fault: the verify endpoints are unauthenticated, so any caller can trigger
@@ -104,10 +118,11 @@ const decodeTokenOr400 = (
 		return decodeProcaptchaOutput(token);
 	} catch (error) {
 		next(
-			new ProsopoApiError("CAPTCHA.PARSE_ERROR", {
-				context: { code: 400, error },
-				i18n,
-				logger,
+			new ProsopoError({
+				code: "INVALID_REQUEST",
+				errorSite: "PROV-37",
+				message: "Error parsing captcha",
+				cause: error,
 			}),
 		);
 		return null;
@@ -122,15 +137,17 @@ const dappSignatureError = (
 	message: string,
 	pair: KeyringPair,
 	req: Request,
-): ProsopoApiError | undefined => {
+): ProsopoError | undefined => {
 	try {
 		verifySignature(signature, message, pair);
 		return undefined;
 	} catch {
-		return new ProsopoApiError("GENERAL.INVALID_SIGNATURE", {
-			context: { code: 400, siteKey: pair.address },
-			i18n: req.i18n,
-			logger: req.logger,
+		return new ProsopoError({
+			code: "UNAUTHORIZED",
+			errorSite: "PROV-38",
+			message: "Invalid signature",
+			status: 400,
+			context: { siteKey: pair.address },
 		});
 	}
 };
@@ -145,6 +162,7 @@ const interactiveVerifyHandler =
 		env,
 		userAccessRulesStorage,
 		path,
+		captchaType,
 		label,
 		handlerName,
 		manager,
@@ -155,6 +173,7 @@ const interactiveVerifyHandler =
 			| ClientApiPaths.VerifyPuzzleCaptchaSolution
 			| ClientApiPaths.VerifyIconOrderCaptchaSolution
 			| ClientApiPaths.VerifyAudioCaptchaSolution;
+		captchaType: CaptchaType;
 		label: string;
 		handlerName: string;
 		manager: (
@@ -181,10 +200,12 @@ const interactiveVerifyHandler =
 			parsed = ServerPuzzleCaptchaVerifyRequestBody.parse(req.body);
 		} catch (err) {
 			return next(
-				new ProsopoApiError("CAPTCHA.PARSE_ERROR", {
-					context: { code: 400, error: err, body: summariseRequestBody(req) },
-					i18n: req.i18n,
-					logger: req.logger,
+				new ProsopoError({
+					code: "INVALID_REQUEST",
+					errorSite: "PROV-39",
+					message: "Error parsing captcha",
+					cause: err,
+					context: { body: summariseRequestBody(req) },
 				}),
 			);
 		}
@@ -204,11 +225,7 @@ const interactiveVerifyHandler =
 			// no real secret and the key works in every environment.
 			const testVerdict = resolveTestSiteKeyVerdict(dapp, req.logger);
 			if (testVerdict !== null) {
-				const verificationResponse: VerificationResponse = {
-					status: "ok",
-					verified: testVerdict,
-				};
-				return res.json(verificationResponse);
+				return res.json(testSiteKeyVerificationResponse(testVerdict));
 			}
 
 			// A client can verify against any pronode: if this node did not
@@ -242,10 +259,10 @@ const interactiveVerifyHandler =
 			const clientRecord = await tasks.db.getClientRecord(dapp);
 			if (!clientRecord) {
 				return next(
-					new ProsopoApiError("API.SITE_KEY_NOT_REGISTERED", {
-						context: { code: 400, siteKey: dapp },
-						i18n: req.i18n,
-						logger: req.logger,
+					new ProsopoError({
+						code: "SITE_KEY_NOT_REGISTERED",
+						errorSite: "PROV-40",
+						context: { siteKey: dapp },
 					}),
 				);
 			}
@@ -286,31 +303,35 @@ const interactiveVerifyHandler =
 			}
 
 			const captchaManager = manager(tasks);
-			const { verified, score, sessionId } =
-				await captchaManager.serverVerifyInteractiveCaptchaSolution(
-					dapp,
+			const { verified, score, sessionId, hostname } =
+				await captchaManager.serverVerifyInteractiveCaptchaSolution({
+					dappAccount: dapp,
 					challenge,
-					clientRecord.settings.verifiedTimeout,
 					env,
+					settings: clientRecord.settings,
 					ip,
-					userAccessRulesStorage,
 					email,
-					clientRecord.settings.spamEmailDomainCheckEnabled,
-					clientRecord.settings.spamFilter,
-					clientRecord.settings.trafficFilter,
-					clientRecord.settings.storeMetadata,
 					clientSessionId,
-				);
+					userAccessRulesStorage,
+				});
 
+			const alwaysPass = forceAlwaysPass({
+				clientRecord,
+				logger: req.logger,
+				stage: "verify",
+				captchaType,
+				realVerdict: verified,
+			});
+			if (alwaysPass) markAlwaysPassVerify(res);
 			const verificationResponse: VerificationResponse =
-				captchaManager.getVerificationResponse(
-					verified,
+				captchaManager.getVerificationResponse({
+					verified: alwaysPass || verified,
 					clientRecord,
-					req.i18n.t,
-					score,
-					undefined,
+					translateFn: req.i18n.t,
+					...(!alwaysPass && { score }),
 					sessionId,
-				);
+					hostname,
+				});
 
 			return res.json(verificationResponse);
 		} catch (err) {
@@ -320,10 +341,11 @@ const interactiveVerifyHandler =
 				data: { body: summariseRequestBody(req) },
 			}));
 			return next(
-				new ProsopoApiError("API.BAD_REQUEST", {
-					context: { code: 500, error: err },
-					i18n: req.i18n,
-					logger: req.logger,
+				new ProsopoError({
+					code: "UNEXPECTED",
+					errorSite: "PROV-41",
+					message: "BadRequest",
+					cause: err,
 				}),
 			);
 		}
@@ -350,6 +372,12 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 		userAccessRulesStorage = undefined as never;
 	}
 
+	if (isSiteverifyEnabled()) {
+		router.post(SITEVERIFY_PATH, ...siteverifyHandlers());
+	}
+
+	router.post(ClientApiPaths.CheckSpamEmail, asyncHandler(checkSpamEmail(env)));
+
 	// Records the outcome of every verify response (type + verified/failed +
 	// source) in one place by observing the JSON body, rather than threading a
 	// metric call through each of the maintenance/test-key/no-challenge/real
@@ -371,7 +399,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				recordCaptchaVerify({
 					type,
 					verified,
-					source: deriveVerifySource(req.body),
+					source: deriveVerifySource(req.body, res),
 				});
 			}
 			return originalJson(body);
@@ -410,10 +438,12 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				parsed = VerifySolutionBody.parse(req.body);
 			} catch (err) {
 				return next(
-					new ProsopoApiError("CAPTCHA.PARSE_ERROR", {
-						context: { code: 400, error: err, body: summariseRequestBody(req) },
-						i18n: req.i18n,
-						logger: req.logger,
+					new ProsopoError({
+						code: "INVALID_REQUEST",
+						errorSite: "PROV-42",
+						message: "Error parsing captcha",
+						cause: err,
+						context: { body: summariseRequestBody(req) },
 					}),
 				);
 			}
@@ -439,11 +469,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				// no real secret and the key works in every environment.
 				const testVerdict = resolveTestSiteKeyVerdict(dapp, req.logger);
 				if (testVerdict !== null) {
-					const verificationResponse: ImageVerificationResponse = {
-						status: "ok",
-						verified: testVerdict,
-					};
-					return res.json(verificationResponse);
+					return res.json(testSiteKeyVerificationResponse(testVerdict));
 				}
 
 				// A client can verify against any pronode: if this node did not
@@ -477,10 +503,10 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				const clientRecord = await tasks.db.getClientRecord(dapp);
 				if (!clientRecord) {
 					return next(
-						new ProsopoApiError("API.SITE_KEY_NOT_REGISTERED", {
-							context: { code: 400, siteKey: dapp, user },
-							i18n: req.i18n,
-							logger: req.logger,
+						new ProsopoError({
+							code: "SITE_KEY_NOT_REGISTERED",
+							errorSite: "PROV-43",
+							context: { siteKey: dapp, user },
 						}),
 					);
 				}
@@ -513,34 +539,41 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				}
 
 				const response =
-					await tasks.imgCaptchaManager.verifyImageCaptchaSolution(
+					await tasks.imgCaptchaManager.verifyImageCaptchaSolution({
 						user,
-						dapp,
+						dappAccount: dapp,
 						commitmentId,
+						settings: clientRecord.settings,
 						env,
 						maxVerifiedTime,
 						ip,
-						clientRecord.settings.disallowWebView,
 						userAccessRulesStorage,
 						email,
-						clientRecord.settings.spamEmailDomainCheckEnabled,
-						clientRecord.settings.spamFilter,
-						clientRecord.settings.trafficFilter,
-						clientRecord.settings.storeMetadata,
 						clientSessionId,
-					);
+					});
 
 				req.logger.debug(() => ({ data: { response } }));
+				const alwaysPass = forceAlwaysPass({
+					clientRecord,
+					logger: req.logger,
+					stage: "verify",
+					captchaType: CaptchaType.image,
+					realVerdict: response[ApiParams.verified],
+				});
+				if (alwaysPass) markAlwaysPassVerify(res);
 				const verificationResponse: ImageVerificationResponse =
-					tasks.imgCaptchaManager.getVerificationResponse(
-						response[ApiParams.verified],
+					tasks.imgCaptchaManager.getVerificationResponse({
+						verified: alwaysPass || response[ApiParams.verified],
 						clientRecord,
-						req.i18n.t,
-						response[ApiParams.score],
-						response[ApiParams.commitmentId],
-						response[ApiParams.status],
-						response[ApiParams.sessionId],
-					);
+						translateFn: req.i18n.t,
+						commitmentId: response[ApiParams.commitmentId],
+						sessionId: response[ApiParams.sessionId],
+						hostname: response[ApiParams.hostname],
+						...(!alwaysPass && {
+							score: response[ApiParams.score],
+							reason: response[ApiParams.status],
+						}),
+					});
 				res.json(verificationResponse);
 			} catch (err) {
 				req.logger.error(() => ({
@@ -549,10 +582,11 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 					data: { body: summariseRequestBody(req) },
 				}));
 				return next(
-					new ProsopoApiError("API.BAD_REQUEST", {
-						context: { code: 500, siteKey: req.body.dapp, user: req.body.user },
-						i18n: req.i18n,
-						logger: req.logger,
+					new ProsopoError({
+						code: "UNEXPECTED",
+						errorSite: "PROV-44",
+						message: "BadRequest",
+						context: { siteKey: req.body.dapp, user: req.body.user },
 					}),
 				);
 			}
@@ -588,10 +622,12 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				parsed = ServerPowCaptchaVerifyRequestBody.parse(req.body);
 			} catch (err) {
 				return next(
-					new ProsopoApiError("CAPTCHA.PARSE_ERROR", {
-						context: { code: 400, error: err, body: summariseRequestBody(req) },
-						i18n: req.i18n,
-						logger: req.logger,
+					new ProsopoError({
+						code: "INVALID_REQUEST",
+						errorSite: "PROV-45",
+						message: "Error parsing captcha",
+						cause: err,
+						context: { body: summariseRequestBody(req) },
 					}),
 				);
 			}
@@ -611,11 +647,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				// no real secret and the key works in every environment.
 				const testVerdict = resolveTestSiteKeyVerdict(dapp, req.logger);
 				if (testVerdict !== null) {
-					const verificationResponse: VerificationResponse = {
-						status: "ok",
-						verified: testVerdict,
-					};
-					return res.json(verificationResponse);
+					return res.json(testSiteKeyVerificationResponse(testVerdict));
 				}
 
 				// A client can verify against any pronode: if this node did not
@@ -649,10 +681,10 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				const clientRecord = await tasks.db.getClientRecord(dapp);
 				if (!clientRecord) {
 					return next(
-						new ProsopoApiError("API.SITE_KEY_NOT_REGISTERED", {
-							context: { code: 400, siteKey: dapp },
-							i18n: req.i18n,
-							logger: req.logger,
+						new ProsopoError({
+							code: "SITE_KEY_NOT_REGISTERED",
+							errorSite: "PROV-46",
+							context: { siteKey: dapp },
 						}),
 					);
 				}
@@ -692,31 +724,35 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 					return res.json(maintenanceResponse);
 				}
 
-				const { verified, score, reason, sessionId } =
-					await tasks.powCaptchaManager.serverVerifyPowCaptchaSolution(
-						dapp,
+				const { verified, score, reason, sessionId, hostname } =
+					await tasks.powCaptchaManager.serverVerifyPowCaptchaSolution({
+						dappAccount: dapp,
 						challenge,
-						clientRecord.settings.verifiedTimeout,
 						env,
+						settings: clientRecord.settings,
 						ip,
-						userAccessRulesStorage,
 						email,
-						clientRecord.settings.spamEmailDomainCheckEnabled,
-						clientRecord.settings.spamFilter,
-						clientRecord.settings.trafficFilter,
-						clientRecord.settings.storeMetadata,
 						clientSessionId,
-					);
+						userAccessRulesStorage,
+					});
 
+				const alwaysPass = forceAlwaysPass({
+					clientRecord,
+					logger: req.logger,
+					stage: "verify",
+					captchaType: CaptchaType.pow,
+					realVerdict: verified,
+				});
+				if (alwaysPass) markAlwaysPassVerify(res);
 				const verificationResponse: VerificationResponse =
-					tasks.powCaptchaManager.getVerificationResponse(
-						verified,
+					tasks.powCaptchaManager.getVerificationResponse({
+						verified: alwaysPass || verified,
 						clientRecord,
-						req.i18n.t,
-						score,
-						reason,
+						translateFn: req.i18n.t,
 						sessionId,
-					);
+						hostname,
+						...(!alwaysPass && { score, reason }),
+					});
 
 				return res.json(verificationResponse);
 			} catch (err) {
@@ -726,10 +762,11 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 					data: { body: summariseRequestBody(req) },
 				}));
 				return next(
-					new ProsopoApiError("API.BAD_REQUEST", {
-						context: { code: 500, error: err },
-						i18n: req.i18n,
-						logger: req.logger,
+					new ProsopoError({
+						code: "UNEXPECTED",
+						errorSite: "PROV-47",
+						message: "BadRequest",
+						cause: err,
 					}),
 				);
 			}
@@ -742,6 +779,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 			env,
 			userAccessRulesStorage,
 			path: ClientApiPaths.VerifyPuzzleCaptchaSolution,
+			captchaType: CaptchaType.puzzle,
 			label: "puzzle",
 			handlerName: "verifyPuzzleCaptchaSolution",
 			manager: (tasks) => tasks.puzzleCaptchaManager,
@@ -754,6 +792,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 			env,
 			userAccessRulesStorage,
 			path: ClientApiPaths.VerifyAudioCaptchaSolution,
+			captchaType: CaptchaType.audio,
 			label: "audio",
 			handlerName: "verifyAudioCaptchaSolution",
 			manager: (tasks) => tasks.audioCaptchaManager,
@@ -766,6 +805,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 			env,
 			userAccessRulesStorage,
 			path: ClientApiPaths.VerifyIconOrderCaptchaSolution,
+			captchaType: CaptchaType.iconOrder,
 			label: "icon-order",
 			handlerName: "verifyIconOrderCaptchaSolution",
 			manager: (tasks) => tasks.iconOrderCaptchaManager,
@@ -773,11 +813,11 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 	);
 
 	/**
-	 * Verify a Web Bot Auth authenticated session token. Enforces IP binding:
-	 * the operator MUST forward `ip` in the request body, and it must equal
-	 * the client IP captured on the session at frictionless issuance. Only
-	 * tokens minted with captchaType=authenticated are accepted here; a
-	 * regular image/pow/puzzle token routed to this endpoint fails with
+	 * Verify an authenticated session token, minted when an Allow rule matched
+	 * at frictionless entry. A forwarded `ip` is checked against the site's IP
+	 * validation rules, the same as for pow / image / puzzle. Only tokens
+	 * minted with captchaType=authenticated are accepted here; a regular
+	 * image/pow/puzzle token routed to this endpoint fails with
 	 * INCORRECT_CAPTCHA_TYPE.
 	 */
 	router.post(
@@ -794,10 +834,12 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				parsed = VerifySolutionBody.parse(req.body);
 			} catch (err) {
 				return next(
-					new ProsopoApiError("CAPTCHA.PARSE_ERROR", {
-						context: { code: 400, error: err, body: summariseRequestBody(req) },
-						i18n: req.i18n,
-						logger: req.logger,
+					new ProsopoError({
+						code: "INVALID_REQUEST",
+						errorSite: "PROV-48",
+						message: "Error parsing captcha",
+						cause: err,
+						context: { body: summariseRequestBody(req) },
 					}),
 				);
 			}
@@ -822,7 +864,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 
 				const testVerdict = resolveTestSiteKeyVerdict(dapp, req.logger);
 				if (testVerdict !== null) {
-					return res.json({ status: "ok", verified: testVerdict });
+					return res.json(testSiteKeyVerificationResponse(testVerdict));
 				}
 
 				const forwarded = await forwardVerifyIfNotIssuer({
@@ -844,10 +886,10 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				const clientRecord = await tasks.db.getClientRecord(dapp);
 				if (!clientRecord) {
 					return next(
-						new ProsopoApiError("API.SITE_KEY_NOT_REGISTERED", {
-							context: { code: 400, siteKey: dapp, user },
-							i18n: req.i18n,
-							logger: req.logger,
+						new ProsopoError({
+							code: "SITE_KEY_NOT_REGISTERED",
+							errorSite: "PROV-49",
+							context: { siteKey: dapp, user },
 						}),
 					);
 				}
@@ -885,12 +927,26 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				}
 
 				const outcome =
-					await tasks.frictionlessManager.verifyAuthenticatedSession(
+					await tasks.frictionlessManager.verifyAuthenticatedSession({
 						sessionId,
 						ip,
 						clientSessionId,
-					);
-				res.json(outcome);
+						ipValidationRules: clientRecord.settings?.ipValidationRules,
+						ipInfoService: env.ipInfoService,
+					});
+				if (!outcome.verified) {
+					req.logger.info(() => ({
+						msg: "Authenticated session not verified",
+						data: { sessionId, siteKey: dapp, status: outcome.status },
+					}));
+				}
+				const response: VerificationResponse = {
+					...outcome,
+					[ApiParams.siteverifyPolicy]: resolveSiteverifyPolicy(
+						clientRecord.settings?.siteverify,
+					),
+				};
+				res.json(response);
 			} catch (err) {
 				req.logger.error(() => ({
 					err,
@@ -898,10 +954,11 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 					data: { body: summariseRequestBody(req) },
 				}));
 				return next(
-					new ProsopoApiError("API.BAD_REQUEST", {
-						context: { code: 500, siteKey: req.body.dapp, user: req.body.user },
-						i18n: req.i18n,
-						logger: req.logger,
+					new ProsopoError({
+						code: "UNEXPECTED",
+						errorSite: "PROV-50",
+						message: "BadRequest",
+						context: { siteKey: req.body.dapp, user: req.body.user },
 					}),
 				);
 			}

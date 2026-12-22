@@ -17,10 +17,9 @@ import {
 	type AudioEvent,
 	type CaptchaResult,
 	CaptchaType,
-	type ClientMetaData,
 	type DecisionMachineInput,
-	type IPAddress,
 	type PoWChallengeId,
+	isConcreteCaptchaType,
 } from "@prosopo/types";
 import type { AudioCaptchaRecord } from "@prosopo/types-database";
 import {
@@ -30,8 +29,11 @@ import {
 import {
 	InteractiveCaptchaManager,
 	type InteractiveCaptchaRecordUpdate,
+	type InteractiveSolutionSubmission,
+	type InteractiveSubmissionOutcome,
 	type MintedChallenge,
 } from "../interactiveCaptcha/interactiveCaptchaManager.js";
+import type { PostSolveRequest } from "../postSolveRouting.js";
 import {
 	normaliseAudioAnswer,
 	validateAudioSolution,
@@ -62,14 +64,14 @@ export class AudioCaptchaManager extends InteractiveCaptchaManager<AudioCaptchaR
 		userSignature: string,
 		coords: [number, number][][] | undefined,
 	): Promise<void> {
-		return this.db.updateAudioCaptchaRecordResult(
+		return this.db.updateAudioCaptchaRecordResult({
 			challenge,
 			result,
-			false,
-			true,
+			serverChecked: false,
+			userSubmitted: true,
 			userSignature,
 			coords,
-		);
+		});
 	}
 
 	/** Atomic, so concurrent submissions cannot each be graded. */
@@ -102,40 +104,41 @@ export class AudioCaptchaManager extends InteractiveCaptchaManager<AudioCaptchaR
 		};
 	}
 
-	async verifyAudioCaptchaSolution(
-		challenge: PoWChallengeId,
-		providerChallengeSignature: string,
-		submittedAnswer: string,
-		replays: number,
-		audioEvents: AudioEvent[],
-		timeout: number,
-		userTimestampSignature: string,
-		ipAddress: IPAddress,
-		behavioralData?: string,
-		salt?: string,
-		simdReadings?: string,
-		clientMetaData?: ClientMetaData,
-	): Promise<boolean> {
+	async verifyAudioCaptchaSolution({
+		submittedAnswer,
+		replays,
+		audioEvents,
+		postSolve,
+		...submission
+	}: InteractiveSolutionSubmission & {
+		submittedAnswer: string;
+		replays: number;
+		audioEvents: AudioEvent[];
+		postSolve?: PostSolveRequest;
+	}): Promise<InteractiveSubmissionOutcome> {
 		return this.submitInteractiveCaptchaSolution({
-			challenge,
-			providerChallengeSignature,
-			timeout,
-			userTimestampSignature,
-			ipAddress,
-			behavioralData,
-			salt,
-			simdReadings,
-			clientMetaData,
+			...submission,
 			isCorrect: (record) =>
 				validateAudioSolution(submittedAnswer, record.answer),
 			// Wrong answers are kept too: systematic mishearings are only
 			// visible from the answers people actually typed.
 			persistInteraction: () =>
-				this.db.updateAudioCaptchaRecord(challenge, {
+				this.db.updateAudioCaptchaRecord(submission.challenge, {
 					audioEvents,
 					replays,
 					submittedAnswer: normaliseAudioAnswer(submittedAnswer),
 				}),
+			...(postSolve && {
+				postSolve: {
+					...postSolve,
+					phase: "postAudio",
+					baselineFor: (session) =>
+						isConcreteCaptchaType(session.captchaType)
+							? { captchaType: session.captchaType }
+							: undefined,
+					rawFor: () => ({ audioEvents, audioReplays: replays }),
+				},
+			}),
 		});
 	}
 }

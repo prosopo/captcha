@@ -14,13 +14,12 @@
 
 import { stringToHex } from "@polkadot/util/string";
 import { ProviderApi } from "@prosopo/api";
-import { ProsopoEnvError } from "@prosopo/common";
+import { ProsopoError } from "@prosopo/common";
 import {
 	FINGERPRINT_DISCLOSURE_KEYS,
 	encodeFingerprintProof,
 	getFingerprintProof,
 } from "@prosopo/fingerprint";
-import { widgetLanguageHeaders } from "@prosopo/locale";
 import {
 	ExtensionLoader,
 	buildClientMetaData,
@@ -29,7 +28,9 @@ import {
 	getProcaptchaRandomActiveProvider,
 	getSimdReadingsForSubmit,
 	pickIpMode,
+	pickRegion,
 	providerRetry,
+	widgetRequestHeaders,
 } from "@prosopo/procaptcha-common";
 import {
 	type Account,
@@ -46,8 +47,8 @@ import {
 	encodeProcaptchaOutput,
 } from "@prosopo/types";
 import { embedData, sleep } from "@prosopo/util";
-import { solvePoW } from "@prosopo/util";
 import { randomAsHex } from "@prosopo/util-crypto";
+import { solvePoWParallel } from "./multiThreadedSolver.js";
 
 export const Manager = (
 	configInput: ProcaptchaClientConfigInput,
@@ -135,7 +136,9 @@ export const Manager = (
 
 	const getAccount = () => {
 		if (!state.account) {
-			throw new ProsopoEnvError("GENERAL.ACCOUNT_NOT_FOUND", {
+			throw new ProsopoError({
+				code: "ACCOUNT_NOT_FOUND",
+				errorSite: "POW-1",
 				context: { error: "Account not loaded" },
 			});
 		}
@@ -145,7 +148,7 @@ export const Manager = (
 
 	const getDappAccount = () => {
 		if (!state.dappAccount) {
-			throw new ProsopoEnvError("GENERAL.SITE_KEY_MISSING");
+			throw new ProsopoError({ code: "SITE_KEY_MISSING", errorSite: "POW-2" });
 		}
 
 		const dappAccount: string = state.dappAccount;
@@ -238,7 +241,9 @@ export const Manager = (
 
 				// check if account has been provided in config (doesn't matter in web2 mode)
 				if (!config.web2 && !config.userAccountAddress) {
-					throw new ProsopoEnvError("GENERAL.ACCOUNT_NOT_FOUND", {
+					throw new ProsopoError({
+						code: "ACCOUNT_NOT_FOUND",
+						errorSite: "POW-3",
 						context: {
 							error: "Account address has not been set for web3 mode",
 						},
@@ -255,6 +260,7 @@ export const Manager = (
 						currentConfig.defaultEnvironment,
 						pickIpMode(currentConfig),
 						{ attempt: state.attemptCount, excludeUrl: previousProviderUrl },
+						pickRegion(currentConfig),
 					);
 				}
 
@@ -265,7 +271,7 @@ export const Manager = (
 					providerUrl,
 					getDappAccount(),
 					undefined,
-					widgetLanguageHeaders(getConfig().language),
+					widgetRequestHeaders(getConfig().language, getConfig().integration),
 				);
 
 				// Non-blocking check (timeoutMs=0): only attach SIMD readings if
@@ -286,13 +292,10 @@ export const Manager = (
 				if (challenge.error) {
 					updateState({
 						loading: false,
-						error: {
-							message: challenge.error.message,
-							key: challenge.error.key || "API.UNKNOWN_ERROR",
-						},
+						error: challenge.error,
 					});
 				} else {
-					const solution = await solvePoW(
+					const solution = await solvePoWParallel(
 						challenge.challenge,
 						challenge.difficulty,
 					);
@@ -312,7 +315,10 @@ export const Manager = (
 					const signer = user.extension?.signer;
 
 					if (!signer || !signer.signRaw) {
-						throw new ProsopoEnvError("GENERAL.CANT_FIND_KEYRINGPAIR", {
+						throw new ProsopoError({
+							code: "CONFIG_INVALID",
+							errorSite: "POW-4",
+							message: "Can't find the keyringpair for {{address}}",
 							context: {
 								error:
 									"Signer is not defined, cannot sign message to prove account ownership",
@@ -412,10 +418,11 @@ export const Manager = (
 					if (
 						escalation &&
 						(escalation[ApiParams.captchaType] === CaptchaType.image ||
-							escalation[ApiParams.captchaType] === CaptchaType.puzzle)
+							escalation[ApiParams.captchaType] === CaptchaType.puzzle ||
+							escalation[ApiParams.captchaType] === CaptchaType.iconOrder)
 					) {
 						// Provider accepted the PoW but wants the user to complete a
-						// follow-up image/puzzle challenge. Hand off to the wrapper —
+						// follow-up interactive challenge. Hand off to the wrapper —
 						// don't fire onHuman or onFailed; the wrapper mounts the next
 						// widget and the standard success/failure path resumes there.
 						//

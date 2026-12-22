@@ -1,5 +1,53 @@
 # @prosopo/client-bundle-example
 
+## 2.11.12
+### Patch Changes
+
+- 0ca4013: Demo pages now carry weighted intent tags and report a solved captcha and a switch of captcha type, so demo use counts as buying intent like the website, docs and portal.
+- 9b6f3bd: Every demo page now loads Prosopo Protect in passive mode from the website's shared script, so a demo visitor's session id follows them to the other prosopo.io sites. Local development loads nothing.
+
+## 2.11.11
+### Patch Changes
+
+- f0d9aa6: The demo sends analytics events to `prosopo.io/k/nawwIDqpWXow`.
+
+## 2.11.10
+### Patch Changes
+
+- 769a882: The icon-order demo pages get a production and staging site key, so demo.prosopo.io can serve them. Production and staging demo builds now also refuse to run without `PROSOPO_SITE_KEY_ICONORDER`, like the other four demo keys, so those pages can't ship with `data-sitekey="undefined"`.
+- a191c21: Move TODO and FIXME comments into GitHub issues. Comments that still help a reader now state the fact plainly and link the issue; lint suppressions give a real reason. No behaviour changes.
+
+## 2.11.9
+### Patch Changes
+
+- d71fdc6: The production and staging demo sites now send their form to `https://client-example-server.prosopo.io` instead of `https://localhost:9228`. Since the 6 October redeploy, every demo submit failed with "Failed to fetch", and Chrome asked visitors for permission to reach devices on their local network. A production or staging build of the demos now fails if `PROSOPO_SERVER_URL` is missing or points at localhost.
+
+## 2.11.8
+### Patch Changes
+
+- 1966fc1: Bump the npm-minor-and-patch group across 1 directory with 15 updates
+
+## 2.11.7
+### Patch Changes
+
+- 2086040: Each kind of build now writes to its own folder under dist: dist/esm (vite ESM), dist/cjs (vite CommonJS), dist/types (declarations), dist/tsc (plain tsc), dist/bundle and dist/bundle-webpack (bundles) and dist/native (the Rust addons). Turbo caches each folder separately, so building one variant no longer overwrites or invalidates another. Package exports point at the new folders; anything importing a file from dist by path has to add the variant folder.
+  
+  The Rust addons are no longer committed. They are built into dist/native, in debug for development and tests and fully optimised when NODE_ENV=production, so building them now needs a Rust toolchain.
+  
+  Code that found the repo root or its certificates by climbing a fixed number of folders up from its own file now starts from its package's folder instead (new `packageDir` in @prosopo/util/node). The fixed count stopped working once the build output moved one folder deeper.
+
+## 2.11.6
+### Patch Changes
+
+- fdfa732: The demo's "Fill form" button now fills only the form's own fields. Before,
+  it also changed the "Widget language" picker away from "Browser default" to its
+  second option. That reloaded the page with the widget in Arabic.
+- 46b97b7: Roll up the open Dependabot updates: express 5 (with `@types/express` 5), dotenv 18, undici 8, geolib 4, vitest 5, vite 8.1.6 everywhere, 17 minor and patch bumps (Babel, mongoose, i18next, ip-address, turbo and others), `@angular/router` in the Angular demo, and a GitHub Actions bump.
+  
+  The whole vitest family moves to 5.0.4, including `@vitest/coverage-v8`, because `@vitest/browser-playwright` 5 only works with vitest 5. The `@types/express-serve-static-core` override moves to 5.1.3 to match `@types/express` 5.
+  
+  `@prosopo/dotenv` now loads env files with `quiet: true`. Since dotenv 17, every load prints an "injected env" line to stderr unless told not to.
+
 ## 2.11.5
 ### Patch Changes
 

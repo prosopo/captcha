@@ -146,7 +146,7 @@ afterEach(() => {
 });
 
 describe("ProsopoServer.verifyProvider — signer failures", () => {
-	it("throws when the signer cannot produce a signature", async () => {
+	it("answers not verified when the signer cannot produce a signature", async () => {
 		const server = new ProsopoServer(
 			buildConfig(60_000),
 			stubPair(() => undefined),
@@ -154,7 +154,7 @@ describe("ProsopoServer.verifyProvider — signer failures", () => {
 
 		await expect(
 			server.isVerified(buildLegacyToken(Date.now(), true)),
-		).rejects.toThrow();
+		).resolves.toMatchObject({ verified: false });
 		expect(spies.pow).not.toHaveBeenCalled();
 	});
 });
@@ -189,6 +189,33 @@ describe("ProsopoServer.verifyProvider — legacy token recency", () => {
 
 		expect(result.verified).toBe(false);
 		expect(spies.image).not.toHaveBeenCalled();
+	});
+
+	it("accepts a token stamped just inside the future skew", async () => {
+		const server = new ProsopoServer(buildConfig(60_000), stubPair());
+
+		const result = await server.isVerified(
+			buildLegacyToken(
+				Date.now() + ProsopoServer.CAPTCHA_TOKEN_FUTURE_SKEW_MS - 5_000,
+				true,
+			),
+		);
+
+		expect(result.verified).toBe(true);
+	});
+
+	it("rejects a token stamped just outside the future skew", async () => {
+		const server = new ProsopoServer(buildConfig(60_000), stubPair());
+
+		const result = await server.isVerified(
+			buildLegacyToken(
+				Date.now() + ProsopoServer.CAPTCHA_TOKEN_FUTURE_SKEW_MS + 5_000,
+				true,
+			),
+		);
+
+		expect(result.verified).toBe(false);
+		expect(spies.pow).not.toHaveBeenCalled();
 	});
 
 	it("verifies a fresh legacy image token via verifyDappUser", async () => {

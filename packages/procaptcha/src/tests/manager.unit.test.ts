@@ -13,7 +13,7 @@
 // limitations under the License.
 
 import type { IpMode } from "@prosopo/load-balancer";
-import type { ScrollEventPoint } from "@prosopo/types";
+import { BUNDLE_VERSION_HEADER, type ScrollEventPoint } from "@prosopo/types";
 import {
 	ApiParams,
 	type BehavioralData,
@@ -32,6 +32,7 @@ import {
 	type ProcaptchaCallbacks,
 	type ProcaptchaClientConfigOutput,
 	type ProcaptchaState,
+	type ProviderRegion,
 	type ProviderSelectRetryContext,
 	type RandomProvider,
 	type TouchEventPoint,
@@ -99,6 +100,7 @@ const mocks = vi.hoisted(() => {
 				defaultEnvironment: EnvironmentTypes,
 				ipMode?: IpMode,
 				retryContext?: ProviderSelectRetryContext,
+				region?: ProviderRegion,
 			) => Promise<RandomProvider>
 		>();
 	const sleep = vi.fn<(ms: number) => Promise<void>>();
@@ -381,7 +383,9 @@ describe("start", () => {
 		const harness = build({ configInput: config({ language: "tr" }) });
 		await harness.manager.start();
 		vi.unstubAllGlobals();
-		expect(mocks.providerApiHeaders).toEqual([{ "Prosopo-Lang": "tr" }]);
+		expect(mocks.providerApiHeaders).toEqual([
+			{ "Prosopo-Lang": "tr", [BUNDLE_VERSION_HEADER]: expect.any(String) },
+		]);
 	});
 
 	test("sends the browser's languages when the site set none", async () => {
@@ -389,7 +393,12 @@ describe("start", () => {
 		const harness = build();
 		await harness.manager.start();
 		vi.unstubAllGlobals();
-		expect(mocks.providerApiHeaders).toEqual([{ "Prosopo-Lang": "tr-TR,en" }]);
+		expect(mocks.providerApiHeaders).toEqual([
+			{
+				"Prosopo-Lang": "tr-TR,en",
+				[BUNDLE_VERSION_HEADER]: expect.any(String),
+			},
+		]);
 	});
 
 	test("carries the frictionless provider through instead of picking one", async () => {
@@ -412,10 +421,25 @@ describe("start", () => {
 			"production",
 			undefined,
 			{ attempt: 1, excludeUrl: undefined },
+			undefined,
 		);
 		expect(mocks.providerApiConstructions).toEqual([
 			{ url: PROVIDER_URL, siteKey: SITE_KEY },
 		]);
+	});
+
+	test("passes the region through to selection", async () => {
+		const harness = build({
+			withFrictionless: false,
+			configInput: config({ region: "eu" }),
+		});
+		await harness.manager.start();
+		expect(mocks.getProcaptchaRandomActiveProvider).toHaveBeenCalledWith(
+			"production",
+			undefined,
+			expect.anything(),
+			"eu",
+		);
 	});
 
 	test("excludes the previous provider on a retry", async () => {
@@ -505,7 +529,7 @@ describe("start", () => {
 
 	// The provider consumes a session the moment it issues a challenge for it,
 	// so a second challenge fetch on the same id is a guaranteed 400
-	// CAPTCHA.NO_SESSION_FOUND. Production saw the widget do exactly that —
+	// NO_SESSION_FOUND. Production saw the widget do exactly that —
 	// /captcha/image 200 followed 2-6s later by /captcha/image 400 on the same
 	// sessionId — and the user was left on a dead "No session found" checkbox.
 	test("does not ask for a second challenge on a session it already spent", async () => {
@@ -529,9 +553,10 @@ describe("start", () => {
 
 		await harness.manager.start();
 
-		expect(lastUpdate(harness, "error")).toEqual({
+		expect(lastUpdate(harness, "error")).toMatchObject({
+			code: "NO_SESSION_FOUND",
+			errorId: "NO_SESSION_FOUND:PCAP-18",
 			message: "No session found",
-			key: "CAPTCHA.NO_SESSION_FOUND",
 		});
 		expect(harness.events.onError).toHaveBeenCalledTimes(1);
 	});
@@ -567,28 +592,42 @@ describe("start", () => {
 		const harness = build();
 		mocks.getCaptchaChallenge.mockResolvedValue(
 			challengeResponse({
-				error: { message: "no dataset", key: "API.BAD_REQUEST", code: 400 },
+				error: {
+					code: "INVALID_REQUEST",
+					errorId: "INVALID_REQUEST:PROV-1",
+					status: 400,
+					message: "no dataset",
+				},
 			}),
 		);
 		await harness.manager.start();
-		expect(lastUpdate(harness, "error")).toEqual({
+		expect(lastUpdate(harness, "error")).toMatchObject({
+			code: "INVALID_REQUEST",
+			errorId: "INVALID_REQUEST:PROV-1",
 			message: "no dataset",
-			key: "API.BAD_REQUEST",
 		});
 		expect(lastUpdate(harness, "loading")).toBe(false);
 		expect(wasUpdated(harness, "showModal")).toBe(false);
 		expect(harness.events.onError).toHaveBeenCalledTimes(1);
 	});
 
-	test("falls back to a generic key when the error carries none", async () => {
+	test("passes a hidden provider error through with its errorId", async () => {
 		const harness = build();
 		mocks.getCaptchaChallenge.mockResolvedValue(
-			challengeResponse({ error: { message: "boom", code: 500 } }),
+			challengeResponse({
+				error: {
+					code: "BACKEND_ERROR",
+					errorId: "BACKEND_ERROR:PROV-1",
+					status: 500,
+					message: "boom",
+				},
+			}),
 		);
 		await harness.manager.start();
-		expect(lastUpdate(harness, "error")).toEqual({
+		expect(lastUpdate(harness, "error")).toMatchObject({
+			code: "BACKEND_ERROR",
+			errorId: "BACKEND_ERROR:PROV-1",
 			message: "boom",
-			key: "API.UNKNOWN_ERROR",
 		});
 	});
 
@@ -1412,7 +1451,16 @@ describe("reload", () => {
 		await harness.manager.start(120, 340);
 		await harness.manager.reload();
 		expect(harness.events.onReload).toHaveBeenCalledTimes(1);
-		expect(harness.onReloadRequest).toHaveBeenCalledWith(120, 340);
+		expect(harness.onReloadRequest).toHaveBeenCalledWith(120, 340, undefined);
+	});
+
+	test("passes a switch back to the puzzle on to the caller", async () => {
+		const harness = build({ delegateReload: true });
+		await harness.manager.start(120, 340);
+		await harness.manager.reload({ switchToPuzzle: true });
+		expect(harness.onReloadRequest).toHaveBeenCalledWith(120, 340, {
+			switchToPuzzle: true,
+		});
 	});
 
 	test("does not restart frictionless when the caller owns reload", async () => {

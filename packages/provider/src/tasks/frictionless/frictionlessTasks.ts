@@ -17,21 +17,22 @@ import {
 	resolveMaxEscalationLevel,
 	severityToPuzzleDifficulty,
 } from "@prosopo/captcha-severity";
-import type { Logger } from "@prosopo/logger";
 import { DEFAULT_RENDER_SETTINGS } from "@prosopo/puzzle-assets";
 import {
 	ApiParams,
 	CaptchaType,
 	type CompositeIpAddress,
+	type ConcreteCaptchaType,
 	DEFAULT_MAX_TIMESTAMP_AGE,
 	FrictionlessReason,
 	type GetFrictionlessCaptchaResponse,
 	type IFrictionlessTypes,
+	type IIPValidationRules,
 	type IPInfoResponse,
 	type ImageRoundsBounds,
-	type KeyringPair,
 	NO_MEASUREMENT_REASONS,
-	type ProsopoConfigOutput,
+	OPEN_DETECTOR_FORMAT,
+	type OpenDetectorFormat,
 	type RequestHeaders,
 	type RoutingMachineBaseline,
 	type RoutingMachineOutput,
@@ -39,21 +40,26 @@ import {
 	type Session,
 	SimdReadingsStage,
 	clampImageRounds,
+	deriveChallengeParams,
+	isConcreteCaptchaType,
 	puzzleMaxDifficultyDefault,
 } from "@prosopo/types";
-import type { IProviderDatabase } from "@prosopo/types-database";
+import type { IIpInfoService } from "@prosopo/types-env";
 import type { AccessPolicy } from "@prosopo/user-access-policy";
 import { v4 as uuidv4 } from "uuid";
-import { buildDnsEventUrl } from "../../api/dnsEventUrl.js";
+import { dnsBeaconUrls } from "../../api/dnsEventUrl.js";
+import { recordOutOfRangeDetectorIds } from "../../api/metrics.js";
 import { rawTlsSignalsFromRecord } from "../../api/rawTlsSignalsMiddleware.js";
+import { getIpAddressFromComposite } from "../../compositeIpAddress.js";
 import { checkLangRules } from "../../rules/lang.js";
+import { deepValidateIpAddress } from "../../util.js";
 import {
 	type UsageCounters,
 	buildAllWindowIncrements,
 } from "../../util/usageCounters.js";
 import { isClientSessionMismatch } from "../../utils/clientMetaData.js";
 import { offersAudioAlternative } from "../audioAlternative.js";
-import { CaptchaManager } from "../captchaManager.js";
+import { CaptchaManager, type CaptchaManagerDeps } from "../captchaManager.js";
 import {
 	coerceToEnabledCaptchaType,
 	switchTypeAfterRefreshes,
@@ -64,8 +70,9 @@ import {
 	type DecodedDetectorPayload,
 	getBotScore,
 } from "../detection/getBotScore.js";
+import { decodeOpenPayload } from "../detection/openPayload.js";
 import { samplePuzzleDifficulty } from "../puzzle/puzzleDifficulty.js";
-import { ipMatchesSession } from "./ipMatch.js";
+import { solvedOnHostname } from "../solvedOnHostname.js";
 import { type RoutingContext, applyRouter } from "./routingMachine.js";
 
 const getSessionIDPrefix = (host?: string): string => {
@@ -109,19 +116,20 @@ export class FrictionlessManager extends CaptchaManager {
 	private audioAlternativeEnabled = false;
 	private allowedCaptchaTypes?: IFrictionlessTypes;
 	private imageSwitchRequested = false;
+	private refreshLimitSwitchEnabled = true;
 	private readonly decisionMachineRunner: DecisionMachineRunner;
 	private readonly usageCounters: UsageCounters | null;
 
-	constructor(
-		db: IProviderDatabase,
-		pair: KeyringPair,
-		config: ProsopoConfigOutput,
-		logger?: Logger,
-		writeQueue?: import("@prosopo/database").RedisWriteQueue | null,
-		decisionMachineRunner?: DecisionMachineRunner,
-		usageCounters?: UsageCounters | null,
-	) {
-		super(db, pair, config, logger, writeQueue);
+	constructor({
+		decisionMachineRunner,
+		usageCounters,
+		...deps
+	}: CaptchaManagerDeps & {
+		decisionMachineRunner?: DecisionMachineRunner;
+		usageCounters?: UsageCounters | null;
+	}) {
+		super(deps);
+		const { db, config } = deps;
 		this.config = config;
 		this.decisionMachineRunner =
 			decisionMachineRunner ?? new DecisionMachineRunner(db);
@@ -153,12 +161,17 @@ export class FrictionlessManager extends CaptchaManager {
 	}
 
 	/**
-	 * Record that the user asked to swap their puzzle for an image challenge.
-	 * Only call this once the request has been checked as a refresh of a
-	 * puzzle on a site with the switch enabled.
+	 * Record that the user chose an image challenge over their puzzle. Only
+	 * call this once `isUserImageChoiceActive` has checked the request against
+	 * the refresh chain and the site's switch.
 	 */
 	setImageSwitchRequested(requested: boolean): void {
 		this.imageSwitchRequested = requested;
+	}
+
+	/** Whether the refresh limit may turn a puzzle into an image challenge. */
+	setRefreshLimitSwitchEnabled(enabled: boolean): void {
+		this.refreshLimitSwitchEnabled = enabled;
 	}
 
 	/**
@@ -170,13 +183,13 @@ export class FrictionlessManager extends CaptchaManager {
 		baseline: RoutingMachineBaseline,
 		ctx: RoutingContext,
 	): Promise<RoutingMachineOutput> {
-		return applyRouter(
-			this.decisionMachineRunner,
-			this.usageCounters,
+		return applyRouter({
+			runner: this.decisionMachineRunner,
+			counters: this.usageCounters,
 			baseline,
 			ctx,
-			this.logger,
-		);
+			logger: this.logger,
+		});
 	}
 
 	setSessionParams(
@@ -208,6 +221,11 @@ export class FrictionlessManager extends CaptchaManager {
 			refreshOf: params.refreshOf,
 			refreshCount: params.refreshCount,
 			refreshedAfterMs: params.refreshedAfterMs,
+			retryOf: params.retryOf,
+			solveDevice: params.solveDevice,
+			fingerprintSummary: params.fingerprintSummary,
+			webrtc: params.webrtc,
+			webBotAuthAgent: params.webBotAuthAgent,
 		};
 	}
 
@@ -218,6 +236,15 @@ export class FrictionlessManager extends CaptchaManager {
 	setMatchedRule(matchedRule: Session["matchedRule"]): void {
 		if (this.sessionParams) {
 			this.sessionParams.matchedRule = matchedRule;
+		}
+	}
+
+	addShadowRule(ruleId: string): void {
+		if (this.sessionParams) {
+			this.sessionParams.shadowRules = [
+				...(this.sessionParams.shadowRules ?? []),
+				ruleId,
+			];
 		}
 	}
 
@@ -267,16 +294,32 @@ export class FrictionlessManager extends CaptchaManager {
 			iconOrder,
 			isEscalation,
 			originSessionId,
+			escalationDepth,
 			refreshOf,
 			refreshCount,
 			refreshedAfterMs,
+			retryOf,
+			solveDevice,
 			isProtect,
 			matchedRule,
+			shadowRules,
 			clientMetaData,
+			fingerprintSummary,
+			webrtc,
+			webBotAuthAgent,
 			webView = false,
 			iFrame = false,
 			decryptedHeadHash = "",
 		} = input;
+
+		const challengeParams = isConcreteCaptchaType(captchaType)
+			? deriveChallengeParams(captchaType, {
+					solvedImagesCount,
+					powDifficulty,
+					puzzleTolerance,
+					iconOrderTolerance,
+				})
+			: undefined;
 
 		const sessionRecord: Session = {
 			sessionId: `${getSessionIDPrefix(this.config.host)}-${uuidv4()}`,
@@ -290,6 +333,7 @@ export class FrictionlessManager extends CaptchaManager {
 			mode,
 			solvedImagesCount,
 			powDifficulty,
+			...(challengeParams && { challengeParams }),
 			...(puzzleTolerance !== undefined && { puzzleTolerance }),
 			...(puzzle && { puzzle }),
 			...(puzzleLevel !== undefined && { puzzleLevel }),
@@ -300,9 +344,14 @@ export class FrictionlessManager extends CaptchaManager {
 			iFrame,
 			...(isEscalation && { isEscalation: true }),
 			...(originSessionId && { originSessionId }),
+			...(escalationDepth !== undefined && { escalationDepth }),
 			...(refreshOf && { refreshOf }),
 			...(refreshCount !== undefined && { refreshCount }),
 			...(refreshedAfterMs !== undefined && { refreshedAfterMs }),
+			...(retryOf && { retryOf }),
+			// Not in this list before, so the escalation's solve readings were
+			// dropped here and its challenge was never sized for touch.
+			...(solveDevice && { solveDevice }),
 			decryptedHeadHash,
 			bundleId,
 			reason,
@@ -325,9 +374,13 @@ export class FrictionlessManager extends CaptchaManager {
 			chelloToHandshakeUs,
 			...rawTlsSignalsFromRecord(input),
 			...(matchedRule && { matchedRule }),
+			...(shadowRules && { shadowRules }),
 			// Stamped at issuance, not only mirrored up at solve time, so a
 			// session that is never solved still correlates back to the render.
 			...(clientMetaData && { clientMetaData }),
+			...(fingerprintSummary && { fingerprintSummary }),
+			...(webrtc && { webrtc }),
+			...(webBotAuthAgent && { webBotAuthAgent }),
 		};
 
 		await this.db.storeSessionRecord(sessionRecord);
@@ -361,16 +414,26 @@ export class FrictionlessManager extends CaptchaManager {
 	 * to solve, no bot score to compute and no routing to run. Consumed only by
 	 * `/client/authenticated/verify`.
 	 */
-	async createAuthenticatedSession(
-		token: string,
-		ipAddress: CompositeIpAddress,
-		webBotAuthAgent: string | undefined,
-		siteKey: string,
-		userSitekeyIpHash?: string,
-		headers?: RequestHeaders,
-		ipInfo?: IPInfoResponse,
-		clientSessionId?: string,
-	): Promise<Session> {
+	async createAuthenticatedSession({
+		token,
+		ipAddress,
+		webBotAuthAgent,
+		siteKey,
+		userSitekeyIpHash,
+		headers,
+		ipInfo,
+		clientSessionId,
+	}: {
+		token: string;
+		ipAddress: CompositeIpAddress;
+		siteKey: string;
+		/** Unset when the allow rule matched on something other than a verified signer. */
+		webBotAuthAgent?: string;
+		userSitekeyIpHash?: string;
+		headers?: RequestHeaders;
+		ipInfo?: IPInfoResponse;
+		clientSessionId?: string;
+	}): Promise<Session> {
 		const sessionRecord: Session = {
 			sessionId: `${getSessionIDPrefix(this.config.host)}-${uuidv4()}`,
 			createdAt: new Date(),
@@ -419,22 +482,30 @@ export class FrictionlessManager extends CaptchaManager {
 	}
 
 	/**
-	 * Verify an authenticated (Web Bot Auth) session, called from
+	 * Verify an authenticated session, called from
 	 * `/client/authenticated/verify` after the operator forwards their
 	 * dApp-signed token. Marks serverChecked=true on success so subsequent
 	 * verifies fail loudly.
+	 *
+	 * The forwarded IP is treated exactly as it is for pow / image / puzzle:
+	 * optional, and only compared against the issuing IP when the site has
+	 * IP validation enabled, using that site's rules. Any Allow rule can mint
+	 * one of these sessions, so a stricter contract here would break an
+	 * integration that verifies every other token type fine.
 	 */
-	async verifyAuthenticatedSession(
-		sessionId: string,
-		ip: string | undefined,
-		clientSessionId: string | undefined,
-	): Promise<{ verified: boolean; status: string }> {
-		if (!ip) {
-			return {
-				verified: false,
-				status: "API.AUTHENTICATED_IP_REQUIRED",
-			};
-		}
+	async verifyAuthenticatedSession({
+		sessionId,
+		ip,
+		clientSessionId,
+		ipValidationRules,
+		ipInfoService,
+	}: {
+		sessionId: string;
+		ip: string | undefined;
+		clientSessionId: string | undefined;
+		ipValidationRules: IIPValidationRules | undefined;
+		ipInfoService: IIpInfoService;
+	}): Promise<{ verified: boolean; status: string; hostname?: string }> {
 		const session = await this.db.getSessionRecordBySessionId(sessionId);
 		if (!session) {
 			return {
@@ -454,11 +525,24 @@ export class FrictionlessManager extends CaptchaManager {
 				status: "API.USER_ALREADY_VERIFIED",
 			};
 		}
-		if (!ipMatchesSession(ip, session.ipAddress)) {
-			return {
-				verified: false,
-				status: "API.AUTHENTICATED_IP_MISMATCH",
-			};
+		if (ip && ipValidationRules?.enabled === true) {
+			const ipValidation = await deepValidateIpAddress({
+				ip,
+				challengeIpAddress: getIpAddressFromComposite(session.ipAddress),
+				logger: this.logger,
+				ipInfoService,
+				ipValidationRules,
+			});
+			if (!ipValidation.isValid) {
+				this.logger.info(() => ({
+					msg: "IP validation failed for authenticated session",
+					data: { sessionId, ip, error: ipValidation.errorMessage },
+				}));
+				return {
+					verified: false,
+					status: "API.FAILED_IP_VALIDATION",
+				};
+			}
 		}
 		// Shared helper so the authenticated flow can't drift from the other
 		// captcha types: a site that doesn't opt in to correlation is a no-op,
@@ -481,7 +565,12 @@ export class FrictionlessManager extends CaptchaManager {
 				status: "API.USER_ALREADY_VERIFIED",
 			};
 		}
-		return { verified: true, status: "API.USER_VERIFIED" };
+		const hostname = solvedOnHostname(session.currentUrl, session.headers);
+		return {
+			verified: true,
+			status: "API.USER_VERIFIED",
+			...(hostname && { hostname }),
+		};
 	}
 
 	async sendImageCaptcha(
@@ -508,13 +597,22 @@ export class FrictionlessManager extends CaptchaManager {
 		return this.sendCaptcha(CaptchaType.iconOrder, params);
 	}
 
-	private async sendCaptcha(
-		captchaType:
-			| CaptchaType.image
-			| CaptchaType.pow
-			| CaptchaType.puzzle
-			| CaptchaType.iconOrder,
+	/**
+	 * Serve the type an access rule named. The routing machine is skipped so it
+	 * cannot overrule the operator, but the enabled-type coercion and the
+	 * user's own switches still apply.
+	 */
+	async sendAccessRuleCaptcha(
+		captchaType: ConcreteCaptchaType,
 		params?: Partial<Session>,
+	): Promise<GetFrictionlessCaptchaResponse> {
+		return this.sendCaptcha(captchaType, params, { route: false });
+	}
+
+	private async sendCaptcha(
+		captchaType: ConcreteCaptchaType,
+		params?: Partial<Session>,
+		{ route = true }: { route?: boolean } = {},
 	): Promise<GetFrictionlessCaptchaResponse> {
 		const effectiveParams = { ...this.sessionParams, ...params };
 		if (
@@ -541,15 +639,16 @@ export class FrictionlessManager extends CaptchaManager {
 					? effectiveParams.powDifficulty
 					: undefined,
 		};
-		const routed: RoutingMachineOutput = this.routingContext
-			? await applyRouter(
-					this.decisionMachineRunner,
-					this.usageCounters,
-					baseline,
-					this.routingContext,
-					this.logger,
-				)
-			: baseline;
+		const routed: RoutingMachineOutput =
+			route && this.routingContext
+				? await applyRouter({
+						runner: this.decisionMachineRunner,
+						counters: this.usageCounters,
+						baseline,
+						ctx: this.routingContext,
+						logger: this.logger,
+					})
+				: baseline;
 
 		// Resolved before the session is written, and after the router, so it is
 		// the last word on captchaType. A session minted as a type we cannot
@@ -566,11 +665,13 @@ export class FrictionlessManager extends CaptchaManager {
 			this.allowedCaptchaTypes,
 		);
 		const switchedByUser = userSwitchedCaptchaType !== enabledCaptchaType;
-		const finalCaptchaType = switchTypeAfterRefreshes(
-			userSwitchedCaptchaType,
-			effectiveParams.refreshCount,
-			this.allowedCaptchaTypes,
-		);
+		const finalCaptchaType = this.refreshLimitSwitchEnabled
+			? switchTypeAfterRefreshes(
+					userSwitchedCaptchaType,
+					effectiveParams.refreshCount,
+					this.allowedCaptchaTypes,
+				)
+			: userSwitchedCaptchaType;
 		const switchedByRefreshes = finalCaptchaType !== userSwitchedCaptchaType;
 		// The routing-machine output schema only bounds the count as a positive
 		// int, so clamp it to the sitekey's rounds here as every other sizing
@@ -704,6 +805,7 @@ export class FrictionlessManager extends CaptchaManager {
 			deleted: undefined,
 			isEscalation: undefined,
 			originSessionId: undefined,
+			escalationDepth: undefined,
 		});
 
 		// Fire-and-forget served-counter writes, only useful when a router is in
@@ -711,12 +813,12 @@ export class FrictionlessManager extends CaptchaManager {
 		if (this.routingContext && this.usageCounters) {
 			this.usageCounters.incrManyAsync(
 				this.routingContext.dappAccount,
-				buildAllWindowIncrements(
-					"served",
-					finalCaptchaType,
-					this.routingContext.ip,
-					this.routingContext.userAccount,
-				),
+				buildAllWindowIncrements({
+					kind: "served",
+					captchaType: finalCaptchaType,
+					ip: this.routingContext.ip,
+					userAccount: this.routingContext.userAccount,
+				}),
 			);
 		}
 
@@ -724,7 +826,7 @@ export class FrictionlessManager extends CaptchaManager {
 			[ApiParams.captchaType]: finalCaptchaType,
 			[ApiParams.sessionId]: sessionRecord.sessionId,
 			[ApiParams.status]: "ok",
-			dns_url: buildDnsEventUrl(sessionRecord.sessionId),
+			...dnsBeaconUrls(sessionRecord.sessionId),
 			...(offersAudioAlternative(
 				finalCaptchaType,
 				this.audioAlternativeEnabled,
@@ -732,8 +834,13 @@ export class FrictionlessManager extends CaptchaManager {
 		};
 	}
 
+	/**
+	 * `captchaType` is the challenge the request would have been served, so the
+	 * recorded session agrees with the decision that was logged for it.
+	 */
 	async registerBlockedSession(
-		params?: Partial<ImageCaptchaSessionParams>,
+		captchaType: ConcreteCaptchaType,
+		params?: Partial<Session>,
 	): Promise<void> {
 		const effectiveParams = { ...this.sessionParams, ...params };
 		if (
@@ -757,7 +864,7 @@ export class FrictionlessManager extends CaptchaManager {
 			scoreComponents: effectiveParams.scoreComponents,
 			ipAddress: effectiveParams.ipAddress,
 			siteKey: effectiveParams.siteKey,
-			captchaType: CaptchaType.image,
+			captchaType,
 			powDifficulty: undefined,
 			blocked: true,
 			deleted: true,
@@ -767,6 +874,7 @@ export class FrictionlessManager extends CaptchaManager {
 			iconOrder: undefined,
 			isEscalation: undefined,
 			originSessionId: undefined,
+			escalationDepth: undefined,
 		});
 	}
 
@@ -855,6 +963,7 @@ export class FrictionlessManager extends CaptchaManager {
 	async resolveDecryptAttempts(detectorSessionId?: string): Promise<{
 		attempts: {
 			key: string;
+			format?: OpenDetectorFormat;
 			innerConfig?: string;
 			payloadLayout?: string;
 			keyMap?: string;
@@ -867,6 +976,7 @@ export class FrictionlessManager extends CaptchaManager {
 				attempts: [
 					{
 						key: bundle.key,
+						format: bundle.format,
 						innerConfig: bundle.innerConfig,
 						payloadLayout: bundle.payloadLayout,
 						keyMap: bundle.keyMap,
@@ -911,15 +1021,25 @@ export class FrictionlessManager extends CaptchaManager {
 						key: this.redactKeyForLogging(attempt.key),
 					},
 				}));
-				const result = await getBotScore(
-					token,
-					headHash,
-					attempt.key,
-					attempt.innerConfig,
-					attempt.payloadLayout,
-					attempt.keyMap,
-				);
+				const result =
+					attempt.format === OPEN_DETECTOR_FORMAT
+						? decodeOpenPayload(token, headHash, attempt.key)
+						: await getBotScore({
+								payload: token,
+								headHash,
+								privateKeyString: attempt.key,
+								innerConfigEncoded: attempt.innerConfig,
+								payloadLayoutEncoded: attempt.payloadLayout,
+								keyMapEncoded: attempt.keyMap,
+							});
 				decrypted = result;
+				if (result.outOfRangeDetectorIds) {
+					recordOutOfRangeDetectorIds(result.outOfRangeDetectorIds);
+					this.logger.warn(() => ({
+						msg: "Dropped triggered-detector ids outside the catalogue",
+						data: { count: result.outOfRangeDetectorIds },
+					}));
+				}
 				this.logger.debug(() => ({
 					msg: "Successfully decrypted score",
 					data: {

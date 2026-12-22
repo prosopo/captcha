@@ -13,13 +13,13 @@
 // limitations under the License.
 
 import { hexToU8a } from "@polkadot/util";
-import { ProsopoApiError, ProsopoBaseError } from "@prosopo/common";
-import { type TranslationKey, isTranslationKey } from "@prosopo/locale";
+import { ProsopoError, isProsopoError, toPublicError } from "@prosopo/common";
 import type { ApiJsonError, KeyringPair } from "@prosopo/types";
-import type {
-	JWT,
-	JWTVerifyOptions,
-	JWTVerifyResult,
+import {
+	type JWT,
+	type JWTVerifyOptions,
+	type JWTVerifyResult,
+	JWT_LIFETIME_EXCEEDED_ERROR,
 } from "@prosopo/util-crypto";
 import type { NextFunction, Request, Response } from "express";
 import type { JwtReplayGuard } from "./jwtReplayGuard.js";
@@ -34,14 +34,57 @@ export type AuthMiddlewareOptions = {
 	replayGuard?: JwtReplayGuard;
 };
 
+type Verification = { key: KeyringPair; result: JWTVerifyResult };
+
 const verifyWith = (
-	key: KeyringPair | undefined,
+	keys: (KeyringPair | undefined)[],
 	jwt: JWT,
 	options: AuthMiddlewareOptions,
-): JWTVerifyResult | undefined => {
-	if (!key) return undefined;
-	const result = key.jwtVerify(jwt, options.verify);
-	return result.isValid ? result : undefined;
+): { verified?: JWTVerifyResult; rejections: Verification[] } => {
+	const rejections: Verification[] = [];
+	for (const key of keys) {
+		if (!key) continue;
+		const result = key.jwtVerify(jwt, options.verify);
+		if (result.isValid) return { verified: result, rejections };
+		rejections.push({ key, result });
+	}
+	return { rejections };
+};
+
+// A correctly signed token that outlives the lifetime cap can never pass, so
+// it is a caller misconfiguration rather than a bad credential. Re-verifying
+// without the cap confirms the signature before anything from the token is
+// logged; the subject must then be one of our own keys, which bounds the set.
+const subjectsWarnedForLifetime = new Set<string>();
+
+const warnOnOverlongLifetime = (
+	req: Request,
+	jwt: JWT,
+	rejections: Verification[],
+	verify: JWTVerifyOptions | undefined,
+): void => {
+	const maxLifetimeSeconds = verify?.maxLifetimeSeconds;
+	if (maxLifetimeSeconds === undefined) return;
+	for (const { key, result } of rejections) {
+		if (result.error !== JWT_LIFETIME_EXCEEDED_ERROR) continue;
+		const uncapped = key.jwtVerify(jwt, {
+			...verify,
+			maxLifetimeSeconds: undefined,
+		});
+		const payload = uncapped.payload;
+		if (!uncapped.isValid || !payload) continue;
+		if (subjectsWarnedForLifetime.has(payload.sub)) return;
+		subjectsWarnedForLifetime.add(payload.sub);
+		req.logger.warn(() => ({
+			msg: "Rejected a correctly signed token whose lifetime exceeds the maximum",
+			data: {
+				sub: payload.sub,
+				lifetimeSeconds: payload.exp - payload.iat,
+				maxLifetimeSeconds,
+			},
+		}));
+		return;
+	}
 };
 
 const isReplay = (
@@ -58,71 +101,73 @@ const isReplay = (
 	);
 };
 
-export const authMiddleware = (
-	pair: KeyringPair | undefined,
-	authAccount?: KeyringPair | undefined,
-	options: AuthMiddlewareOptions = {},
-) => {
+export const authMiddleware = ({
+	pair,
+	authAccount,
+	options = {},
+}: {
+	pair: KeyringPair | undefined;
+	authAccount?: KeyringPair;
+	options?: AuthMiddlewareOptions;
+}) => {
 	return async (req: Request, res: Response, next: NextFunction) => {
 		try {
 			const jwt = extractJWT(req);
 
-			const verified =
-				verifyWith(authAccount, jwt, options) ?? verifyWith(pair, jwt, options);
+			const { verified, rejections } = verifyWith(
+				[authAccount, pair],
+				jwt,
+				options,
+			);
 
 			if (verified && !isReplay(verified, options)) {
 				next();
 				return;
 			}
 
-			unauthorized(req, res, "API.UNAUTHORIZED");
+			warnOnOverlongLifetime(req, jwt, rejections, options.verify);
+			unauthorized(res);
 			return;
 		} catch (err) {
-			req.logger.error(() => ({ err, msg: "Auth Middleware Error" }));
-			// The thrown value can carry request context, stack or config, so
-			// only its translation key goes back to the caller.
-			unauthorized(req, res, translationKeyOf(err));
+			req.logger.debug(() => ({ err, msg: "Auth Middleware Error" }));
+			unauthorized(res, err);
 			return;
 		}
 	};
 };
 
-const translationKeyOf = (err: unknown): TranslationKey =>
-	err instanceof ProsopoBaseError &&
-	err.translationKey !== undefined &&
-	isTranslationKey(err.translationKey)
-		? err.translationKey
-		: "API.UNAUTHORIZED";
-
-const unauthorized = (
-	req: Request,
-	res: Response,
-	key: TranslationKey,
-): void => {
+// The thrown value can carry request context, stack or config, so anything
+// but an UNAUTHORIZED error is reported as a plain UNAUTHORIZED.
+const unauthorized = (res: Response, cause?: unknown): void => {
+	const error = isProsopoError(cause, "UNAUTHORIZED")
+		? cause
+		: new ProsopoError({ code: "UNAUTHORIZED", errorSite: "APIX-8", cause });
 	const body: { error: ApiJsonError } = {
-		error: {
-			code: 401,
-			key,
-			message: req.i18n ? req.i18n.t(key) : key,
-		},
+		error: toPublicError(error, "BACKEND_ERROR"),
 	};
-	res.status(401).json(body);
+	res.status(error.status).json(body);
 };
 
 const extractJWT = (req: Request) => {
 	const authHeader = req.headers.Authorization || req.headers.authorization;
 
 	if (!authHeader || typeof authHeader !== "string") {
-		throw new ProsopoApiError("GENERAL.MISSING_AUTH_HEADER", {
-			context: { error: "Missing Authorization header", code: 401 },
+		throw new ProsopoError({
+			code: "UNAUTHORIZED",
+			errorSite: "APIX-3",
+			message: "Missing authorization header",
+			context: { error: "Missing Authorization header" },
 		});
 	}
 
 	const jwt = authHeader.replace("Bearer ", "");
 
 	if (!jwt) {
-		throw new ProsopoApiError("GENERAL.INVALID_JWT", {
-			context: { error: "Missing JWT", code: 400 },
+		throw new ProsopoError({
+			code: "UNAUTHORIZED",
+			errorSite: "APIX-4",
+			message: "Invalid JWT",
+			context: { error: "Missing JWT" },
 		});
 	}
 
@@ -137,10 +182,12 @@ export const verifySignature = (
 	const u8Sig = hexToU8a(signature);
 
 	if (!pair.verify(message, u8Sig, pair.publicKey)) {
-		throw new ProsopoApiError("GENERAL.INVALID_SIGNATURE", {
+		throw new ProsopoError({
+			code: "UNAUTHORIZED",
+			errorSite: "APIX-5",
+			message: "Invalid signature",
 			context: {
 				error: "Signature verification failed",
-				code: 401,
 				account: pair.address,
 				message,
 				signature,

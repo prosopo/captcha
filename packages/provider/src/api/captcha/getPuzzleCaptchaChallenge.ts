@@ -12,24 +12,40 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 import {
+	clampToleranceToLadder,
 	easePieceScaleForTouch,
 	easeToleranceForTouch,
+	resolveMaxEscalationLevel,
 } from "@prosopo/captcha-severity";
 import { DEFAULT_GEOMETRY } from "@prosopo/puzzle-assets";
 import {
 	ApiParams,
+	BUNDLE_VERSION_HEADER,
 	CaptchaType,
 	type GetPuzzleCaptchaResponse,
+	type RequestHeaders,
 } from "@prosopo/types";
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import type { AccessRulesStorage } from "@prosopo/user-access-policy";
+import { getIpAddressFromComposite } from "../../compositeIpAddress.js";
 import {
+	MAX_DECOY_COVERAGE,
+	MAX_DECOY_COVERAGE_TOUCH,
+	capDecoyCountForCoverage,
+} from "../../tasks/puzzle/puzzleDifficulty.js";
+import {
+	networkPuzzleKey,
+	puzzleKeySecret,
+	scramblePieceMask,
+} from "../../tasks/puzzle/puzzleKey.js";
+import {
+	renderPuzzleBoardImages,
 	renderPuzzleImages,
 	resolvePuzzlePieceScaleRange,
 	resolvePuzzleRenderSettings,
 	samplePuzzlePieceSize,
 } from "../../tasks/puzzle/puzzleRenderer.js";
-import { deriveMobileVerdict } from "../../utils/mobileSignals.js";
+import { deriveDevice } from "../../utils/devicePlatform.js";
 import { isPuzzleImageSwitchAvailable } from "./getFrictionlessCaptchaChallenge/constants.js";
 import {
 	type ChallengeIssueContext,
@@ -37,6 +53,26 @@ import {
 	interactiveChallengeHandler,
 } from "./interactiveCaptchaChallenge.js";
 import { buildPuzzleMaintenanceResponse } from "./maintenanceModeResponses.js";
+
+/** The first widget release that lifts the piece out of a board it is drawn on. */
+const FIRST_BOARD_LIFTING_WIDGET = [3, 10, 12];
+
+/**
+ * Widgets older than {@link FIRST_BOARD_LIFTING_WIDGET} read only a separate
+ * piece image. Pages open since before a release keep running them, so they
+ * still get one.
+ */
+export const widgetLiftsPieceFromBoard = (headers: RequestHeaders): boolean => {
+	const parts = (headers[BUNDLE_VERSION_HEADER.toLowerCase()] ?? "")
+		.split(".")
+		.map(Number);
+	if (parts.length < 3 || parts.some(Number.isNaN)) return false;
+	for (const [i, minimum] of FIRST_BOARD_LIFTING_WIDGET.entries()) {
+		const part = parts[i] ?? 0;
+		if (part !== minimum) return part > minimum;
+	}
+	return true;
+};
 
 /** Exported for unit testing only; the default export is the entry point. */
 export const issuePuzzleChallenge = async ({
@@ -56,21 +92,16 @@ export const issuePuzzleChallenge = async ({
 
 	// Is the user dragging with a finger? Re-derived from the live request
 	// rather than read off the session, so the UA and the client hints come
-	// from the connection actually being served. The behavioural signals only
-	// exist after a solve, so they are not available here.
-	const mobileVerdict = deriveMobileVerdict({
-		userAgent: provenance.headers["user-agent"],
+	// from the connection actually being served. An escalated session carries
+	// what the solve before it said about the device.
+	const mobileVerdict = deriveDevice({
+		userAgent: provenance.headers["user-agent"] ?? "",
 		headers: provenance.headers,
-		...(provenance.ipInfo?.isValid && {
-			carrierNetwork: provenance.ipInfo.isMobile,
-		}),
-		...(sessionRecord?.tcpMss !== undefined && {
-			tcpMss: sessionRecord.tcpMss,
-		}),
-		...(sessionRecord?.webView !== undefined && {
-			webView: sessionRecord.webView,
-		}),
-	});
+		ipInfo: provenance.ipInfo,
+		tcpMss: sessionRecord?.tcpMss,
+		webView: sessionRecord?.webView,
+		solve: sessionRecord?.solveDevice,
+	}).mobile;
 	// The ladder ceiling runs off `isMobile`; the floors below want a device
 	// signal behind it. See `corroborated`.
 	const easeForTouch = mobileVerdict.isMobile && mobileVerdict.corroborated;
@@ -80,8 +111,18 @@ export const issuePuzzleChallenge = async ({
 	// NOT match (it evaluates after the request-time filter), so in
 	// practice these are mutually exclusive; the live verdict wins if
 	// both are somehow present.
+	const trafficPuzzleTolerance =
+		challengeVerdict?.puzzleTolerance === undefined
+			? undefined
+			: clampToleranceToLadder(
+					challengeVerdict.puzzleTolerance,
+					resolveMaxEscalationLevel(
+						clientSettings?.settings?.puzzleMaxDifficulty,
+						mobileVerdict.isMobile,
+					),
+				);
 	const requestedTolerance =
-		challengeVerdict?.puzzleTolerance ??
+		trafficPuzzleTolerance ??
 		sessionRecord?.puzzleTolerance ??
 		clientSettings?.settings?.puzzleTolerance;
 	// The last point every source of difficulty is known, and so the only
@@ -114,6 +155,22 @@ export const issuePuzzleChallenge = async ({
 	const effectivePieceSize = samplePuzzlePieceSize(
 		easeForTouch ? easePieceScaleForTouch(pieceScaleRange) : pieceScaleRange,
 	);
+	// `decoyCount` and `pieceScale` are drawn from the band independently, so a
+	// level can land on many large decoys and bury the background. Trim the
+	// count against the piece size actually drawn, which is the only point both
+	// are known. Touch takes the lower ceiling: `easePieceScaleForTouch` raises
+	// the scale floor without lowering the count, so easing for touch otherwise
+	// adds crowding rather than removing it.
+	const renderedPuzzleSettings = {
+		...effectivePuzzleSettings,
+		decoyCount: capDecoyCountForCoverage({
+			decoyCount: effectivePuzzleSettings.decoyCount,
+			pieceSizePx: effectivePieceSize,
+			backgroundWidth: DEFAULT_GEOMETRY.width,
+			backgroundHeight: DEFAULT_GEOMETRY.height,
+			maxCoverage: easeForTouch ? MAX_DECOY_COVERAGE_TOUCH : MAX_DECOY_COVERAGE,
+		}),
+	};
 	const challenge = await tasks.puzzleCaptchaManager.getPuzzleCaptchaChallenge(
 		user,
 		dapp,
@@ -121,38 +178,67 @@ export const issuePuzzleChallenge = async ({
 		tolerance,
 	);
 
-	await tasks.db.storePuzzleCaptchaRecord(
-		challenge.challenge,
-		{
+	await tasks.db.storePuzzleCaptchaRecord({
+		challenge: challenge.challenge,
+		components: {
 			requestedAtTimestamp: challenge.requestedAtTimestamp,
 			userAccount: user,
 			dappAccount: dapp,
 		},
-		challenge.targetX,
-		challenge.targetY,
-		challenge.originX,
-		challenge.originY,
-		challenge.tolerance,
-		challenge.providerSignature,
-		provenance.ipAddress,
-		provenance.headers,
-		provenance.ja4,
-		provenance.sessionId,
-		provenance.ipInfo,
-	);
+		targetX: challenge.targetX,
+		targetY: challenge.targetY,
+		originX: challenge.originX,
+		originY: challenge.originY,
+		tolerance: challenge.tolerance,
+		providerSignature: challenge.providerSignature,
+		ipAddress: provenance.ipAddress,
+		headers: provenance.headers,
+		ja4: provenance.ja4,
+		sessionId: provenance.sessionId,
+		ipInfo: provenance.ipInfo,
+		fingerprintSummary: sessionRecord?.fingerprintSummary,
+	});
 
 	// Render AFTER the record is stored: the target must be durable
 	// before it is expressed in pixels, so a crash between the two
 	// cannot leave a challenge the user can see but the server cannot
 	// score. Imagery is derived from the same target that was persisted.
-	const images = await renderPuzzleImages(
-		{
-			targetX: challenge.targetX,
-			targetY: challenge.targetY,
-		},
-		effectivePuzzleSettings,
-		effectivePieceSize,
-	);
+	const placement = {
+		targetX: challenge.targetX,
+		targetY: challenge.targetY,
+	};
+	const images = widgetLiftsPieceFromBoard(provenance.headers)
+		? await renderPuzzleBoardImages({
+				placement,
+				start: { x: challenge.originX, y: challenge.originY },
+				settings: renderedPuzzleSettings,
+				pieceSize: effectivePieceSize,
+			})
+		: await renderPuzzleImages({
+				placement,
+				settings: renderedPuzzleSettings,
+				pieceSize: effectivePieceSize,
+			});
+	let pieceDelivery: Pick<
+		GetPuzzleCaptchaResponse,
+		ApiParams.piece | ApiParams.pieceMask | ApiParams.pieceMaskCheck
+	>;
+	if ("mask" in images) {
+		const scrambled = scramblePieceMask(
+			images.mask,
+			networkPuzzleKey(
+				getIpAddressFromComposite(provenance.ipAddress),
+				puzzleKeySecret(tasks.pair),
+			),
+			challenge.challenge,
+		);
+		pieceDelivery = {
+			[ApiParams.pieceMask]: scrambled.mask,
+			[ApiParams.pieceMaskCheck]: scrambled.check,
+		};
+	} else {
+		pieceDelivery = { [ApiParams.piece]: images.piece };
+	}
 
 	// A second write rather than an argument to storePuzzleCaptchaRecord: the
 	// sampled piece size and the seeds only exist once the render has run, and
@@ -171,14 +257,16 @@ export const issuePuzzleChallenge = async ({
 					notchSize: DEFAULT_GEOMETRY.notchSize,
 				},
 				settings: {
-					decoyCount: effectivePuzzleSettings.decoyCount,
-					decoyEdgeDarkness: effectivePuzzleSettings.decoyEdgeDarkness,
-					decoyBodyBrightness: effectivePuzzleSettings.decoyBodyBrightness,
-					holeDarken: effectivePuzzleSettings.holeDarken,
-					decoyHoleDarken: effectivePuzzleSettings.decoyHoleDarken,
+					decoyCount: renderedPuzzleSettings.decoyCount,
+					decoyEdgeDarkness: renderedPuzzleSettings.decoyEdgeDarkness,
+					decoyBodyBrightness: renderedPuzzleSettings.decoyBodyBrightness,
+					holeDarken: renderedPuzzleSettings.holeDarken,
+					decoyHoleDarken: renderedPuzzleSettings.decoyHoleDarken,
+					lookalikeDecoys: renderedPuzzleSettings.lookalikeDecoys,
 				},
 				backgroundSeed: images.backgroundSeed,
 				renderSeed: images.renderSeed,
+				renderer: images.rendererVersion,
 			},
 		})
 		.catch((updateErr: unknown) => {
@@ -201,7 +289,7 @@ export const issuePuzzleChallenge = async ({
 			[ApiParams.status]: "ok",
 			[ApiParams.challenge]: challenge.challenge,
 			[ApiParams.background]: images.background,
-			[ApiParams.piece]: images.piece,
+			...pieceDelivery,
 			[ApiParams.pieceSize]: images.pieceSize,
 			[ApiParams.originX]: challenge.originX,
 			[ApiParams.originY]: challenge.originY,

@@ -12,26 +12,30 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { toProsopoError, toPublicError } from "@prosopo/common";
 import {
 	createTranslator,
 	loadI18next,
-	localiseErrorMessage,
+	localiseError,
+	toCallbackError,
 } from "@prosopo/locale";
 import {
+	type Activation,
 	type CheckboxProps,
 	type ClickCoords,
 	type Component,
 	type HoneypotComponent,
 	PROCAPTCHA_EXECUTE_EVENT,
 	type ProcaptchaStateHandle,
+	type SolutionSubmitOutcome,
 	Teardown,
 	buildUpdateState,
 	createElement,
 	createProcaptchaState,
 	createRenderScheduler,
-	mountCheckbox,
 	mountHoneypot,
-	trustedClickCoords,
+	mountWidgetCheckbox,
+	widgetLinkContext,
 } from "@prosopo/procaptcha-common";
 import {
 	type AudioEvent,
@@ -40,7 +44,7 @@ import {
 	type ProcaptchaProps,
 	type ProcaptchaState,
 } from "@prosopo/types";
-import { darkTheme, lightTheme } from "@prosopo/widget-skeleton";
+import { createTheme } from "@prosopo/widget-skeleton";
 import { Manager } from "../services/Manager.js";
 import { type AudioPlayerProps, mountAudioPlayer } from "./audioPlayer.js";
 
@@ -61,7 +65,7 @@ export const mountProcaptchaAudioWidget = (
 	const callbacks = props.callbacks || {};
 	const translator = createTranslator(i18n);
 	const isInvisible = ModeEnum.invisible === config.mode;
-	const theme = "light" === config.theme ? lightTheme : darkTheme;
+	const theme = createTheme(config.theme, config);
 
 	const store: ProcaptchaStateHandle = createProcaptchaState();
 	let loading = false;
@@ -92,6 +96,7 @@ export const mountProcaptchaAudioWidget = (
 		onReload
 			? (x?: number, y?: number) => onReload(x, y, { showRetry: true })
 			: undefined,
+		props.onEscalate,
 	);
 
 	const root = createElement("div");
@@ -103,7 +108,10 @@ export const mountProcaptchaAudioWidget = (
 
 	const reportError = (error: unknown) => {
 		callbacks.onError?.(
-			error instanceof Error ? error : new Error(String(error)),
+			toCallbackError(
+				translator.i18n,
+				toPublicError(toProsopoError(error, "AUDI-7"), "FRONTEND_ERROR"),
+			),
 		);
 	};
 
@@ -128,14 +136,17 @@ export const mountProcaptchaAudioWidget = (
 		audioPhase = "submitting";
 		scheduler.schedule();
 
-		let verified = false;
+		let outcome: SolutionSubmitOutcome = "failed";
 		try {
-			verified = await manager.submitSolution(answer, replays, audioEvents);
+			outcome = await manager.submitSolution(answer, replays, audioEvents);
 		} catch (error) {
 			reportError(error);
 		}
 
-		if (verified) {
+		// The wrapper is mounting the follow-up challenge in our place.
+		if (outcome === "escalated") return;
+
+		if (outcome === "verified") {
 			returnToCheckbox();
 			loading = false;
 			scheduler.schedule();
@@ -178,6 +189,7 @@ export const mountProcaptchaAudioWidget = (
 	const playerProps = (
 		challenge: GetAudioCaptchaResponse,
 	): AudioPlayerProps => ({
+		nonce: config.nonce,
 		clip: challenge.clip,
 		characterCount: challenge.characterCount,
 		onComplete: (answer: string, replays: number, events: AudioEvent[]) => {
@@ -202,7 +214,7 @@ export const mountProcaptchaAudioWidget = (
 		}
 		loading = false;
 		returnToCheckbox();
-		if ("CAPTCHA.NO_SESSION_FOUND" !== store.state.error.key) {
+		if (store.state.error.code !== "NO_SESSION_FOUND") {
 			return;
 		}
 		// An internal recovery signal, not something the user should read: hold
@@ -273,23 +285,24 @@ export const mountProcaptchaAudioWidget = (
 	};
 
 	const checkboxProps = (): CheckboxProps => ({
+		nonce: config.nonce,
 		checked: store.state.isHuman,
 		theme,
 		labelText: translator.isReady() ? translator.t("WIDGET.I_AM_HUMAN") : "",
 		error: store.state.error
-			? localiseErrorMessage(translator.i18n, store.state.error)
+			? localiseError(translator.i18n, store.state.error)
 			: undefined,
 		loadingText: translator.t("WIDGET.CHECKING", {
 			defaultValue: "Checking that you are human",
 		}),
 		loading: loading || "submitting" === audioPhase,
-		onChange: (event: MouseEvent | KeyboardEvent | TouchEvent) =>
-			beginChallenge(trustedClickCoords(event)),
+		link: widgetLinkContext(config.account.address, config.language),
+		onChange: (activation: Activation) => beginChallenge(activation),
 	});
 
 	// Invisible mode has no checkbox: the host page's execute() drives it.
 	if (!isInvisible) {
-		checkbox = mountCheckbox(root, checkboxProps());
+		checkbox = mountWidgetCheckbox(root, checkboxProps());
 	}
 
 	teardown.add(scheduler.cancel);

@@ -73,7 +73,7 @@ describe("a refreshed puzzle session", () => {
 			imageMaxRounds: 8,
 		};
 
-		const manager = new FrictionlessManager(db, pair, config);
+		const manager = new FrictionlessManager({ db, pair, config });
 		manager.setSessionParams({
 			token: "tok",
 			score: 0.9,
@@ -149,6 +149,31 @@ describe("a refreshed puzzle session", () => {
 		expect(storedSession().reason).not.toBe(
 			FrictionlessReason.PUZZLE_REFRESH_LIMIT,
 		);
+	});
+
+	it("keeps the puzzle at the refresh limit when the limit's switch is off", async () => {
+		const manager = managerFor({
+			refreshOf: "prev",
+			refreshCount: PUZZLE_REFRESHES_BEFORE_IMAGE,
+			refreshedAfterMs: 1000,
+		});
+		manager.setRefreshLimitSwitchEnabled(false);
+		await manager.sendPuzzleCaptcha();
+
+		expect(storedSession().captchaType).toBe(CaptchaType.puzzle);
+		expect(storedSession().refreshCount).toBe(PUZZLE_REFRESHES_BEFORE_IMAGE);
+	});
+
+	it("still honours the user's switch when the limit's switch is off", async () => {
+		const manager = managerFor(
+			{ refreshOf: "prev", refreshCount: 1, refreshedAfterMs: 1000 },
+			undefined,
+			true,
+		);
+		manager.setRefreshLimitSwitchEnabled(false);
+		await manager.sendPuzzleCaptcha();
+
+		expect(storedSession().reason).toBe(FrictionlessReason.PUZZLE_USER_SWITCH);
 	});
 
 	it("serves image with its own reason when the user asks to switch", async () => {

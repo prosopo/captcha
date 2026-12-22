@@ -16,12 +16,14 @@ import type { Languages } from "@prosopo/locale";
 import {
 	EnvironmentTypesSchema,
 	type PlacementType,
+	type ProcaptchaAppearance,
 	type ProcaptchaClientConfigOutput,
 	ProcaptchaConfigSchema,
+	type ProviderRegion,
 	resolvePlacement,
 } from "@prosopo/types";
 
-interface CreateConfigOptions {
+interface CreateConfigOptions extends ProcaptchaAppearance {
 	siteKey?: string;
 	theme?: "light" | "dark";
 	language?: (typeof Languages)[keyof typeof Languages];
@@ -31,6 +33,7 @@ interface CreateConfigOptions {
 	userAccountAddress?: string;
 	ipv4?: boolean;
 	ipv6?: boolean;
+	region?: ProviderRegion;
 }
 
 function createConfig(
@@ -38,6 +41,9 @@ function createConfig(
 ): ProcaptchaClientConfigOutput {
 	const {
 		theme = "light",
+		palette,
+		shape,
+		font,
 		language,
 		web2 = true,
 		invisible = false,
@@ -45,6 +51,7 @@ function createConfig(
 		userAccountAddress,
 		ipv4 = false,
 		ipv6 = false,
+		region,
 	} = options;
 
 	const siteKey = options.siteKey || process.env.PROSOPO_SITE_KEY || "";
@@ -63,9 +70,13 @@ function createConfig(
 		mode: invisible ? "invisible" : "visible",
 		placement: resolvePlacement(placement, invisible),
 		theme,
+		palette,
+		shape,
+		font,
 		language,
 		ipv4,
 		ipv6,
+		region,
 	});
 }
 

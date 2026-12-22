@@ -13,14 +13,14 @@
 // limitations under the License.
 
 import type { IncomingHttpHeaders } from "node:http";
-import { ProsopoApiError } from "@prosopo/common";
-import type { I18nLookup } from "@prosopo/locale";
+import { ProsopoError } from "@prosopo/common";
 import type { Logger } from "@prosopo/logger";
 import type { ApiJsonError, KeyringPair } from "@prosopo/types";
-import type {
-	JWT,
-	JWTVerifyOptions,
-	JWTVerifyResult,
+import {
+	type JWT,
+	type JWTVerifyOptions,
+	type JWTVerifyResult,
+	JWT_LIFETIME_EXCEEDED_ERROR,
 } from "@prosopo/util-crypto";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -42,7 +42,7 @@ import { type NextCapture, captureNext } from "../testDoubles.js";
 type Verify = (
 	jwt: JWT,
 	options?: JWTVerifyOptions,
-) => Pick<JWTVerifyResult, "isValid" | "payload">;
+) => Pick<JWTVerifyResult, "isValid" | "payload" | "error">;
 
 /** A pair that only implements the parts the middleware actually calls. */
 const pairThat = (verify: Verify): KeyringPair =>
@@ -69,25 +69,23 @@ interface Harness {
 	status: ReturnType<typeof vi.fn<(code: number) => Response>>;
 	json: ReturnType<typeof vi.fn<(body: unknown) => Response>>;
 	logged: ReturnType<typeof vi.fn<(entry: () => unknown) => void>>;
+	warned: ReturnType<typeof vi.fn<(entry: () => unknown) => void>>;
 }
 
-const build = (
-	headers: IncomingHttpHeaders = {},
-	i18n?: I18nLookup,
-): Harness => {
+const build = (headers: IncomingHttpHeaders = {}): Harness => {
 	const json = vi.fn<(body: unknown) => Response>();
 	const status = vi.fn<(code: number) => Response>();
 	const res = { status, json } as unknown as Response;
 	status.mockReturnValue(res);
 
 	const logged = vi.fn<(entry: () => unknown) => void>();
+	const warned = vi.fn<(entry: () => unknown) => void>();
 	const req = {
 		headers,
-		i18n,
-		logger: { error: logged } as unknown as Logger,
+		logger: { error: logged, debug: logged, warn: warned } as unknown as Logger,
 	} as unknown as Request;
 
-	return { req, res, next: captureNext(), status, json, logged };
+	return { req, res, next: captureNext(), status, json, logged, warned };
 };
 
 const bearer = (token: string): IncomingHttpHeaders => ({
@@ -105,7 +103,7 @@ const run = async (
 	authAccount?: KeyringPair | undefined,
 	options?: AuthMiddlewareOptions,
 ): Promise<void> => {
-	await authMiddleware(pair, authAccount, options)(
+	await authMiddleware({ pair, authAccount, options })(
 		harness.req,
 		harness.res,
 		harness.next.fn,
@@ -162,28 +160,16 @@ describe("a token neither key accepts", () => {
 	test("is answered with an error body carrying the 401 code", () => {
 		const body = harness.json.mock.calls[0]?.[0] as { error: ApiJsonError };
 		expect(body.error).toEqual({
-			code: 401,
-			key: "API.UNAUTHORIZED",
-			message: "API.UNAUTHORIZED",
+			code: "UNAUTHORIZED",
+			errorId: "UNAUTHORIZED:APIX-8",
+			status: 401,
+			message: "Unauthorized",
 		});
 	});
 
-	test("does not serialise the request's i18n instance or error context", () => {
-		harness = build(bearer("token-1"), {
-			t: (key: string): string => `t:${key}`,
-			exists: (): boolean => true,
-		});
-		return run(rejects(), rejects()).then(() => {
-			const body = harness.json.mock.calls[0]?.[0];
-			expect(JSON.stringify(body)).not.toContain("context");
-			expect(body).toEqual({
-				error: {
-					code: 401,
-					key: "API.UNAUTHORIZED",
-					message: "t:API.UNAUTHORIZED",
-				},
-			});
-		});
+	test("does not serialise the error context", () => {
+		const body = harness.json.mock.calls[0]?.[0];
+		expect(JSON.stringify(body)).not.toContain("context");
 	});
 });
 
@@ -197,23 +183,25 @@ describe("the 401 body for a thrown error", () => {
 		expect(JSON.stringify(body)).not.toContain("hunter2");
 		expect(body).toEqual({
 			error: {
-				code: 401,
-				key: "API.UNAUTHORIZED",
-				message: "API.UNAUTHORIZED",
+				code: "UNAUTHORIZED",
+				errorId: "UNAUTHORIZED:APIX-8",
+				status: 401,
+				message: "Unauthorized",
 			},
 		});
 	});
 
-	test("reports only the translation key of a Prosopo error", async () => {
+	test("reports a Prosopo error's code and site but not its context", async () => {
 		harness = build({});
 		await run(accepts(), undefined);
 		const body = harness.json.mock.calls[0]?.[0];
 		expect(JSON.stringify(body)).not.toContain("Missing Authorization header");
 		expect(body).toEqual({
 			error: {
-				code: 401,
-				key: "GENERAL.MISSING_AUTH_HEADER",
-				message: "GENERAL.MISSING_AUTH_HEADER",
+				code: "UNAUTHORIZED",
+				errorId: "UNAUTHORIZED:APIX-3",
+				status: 401,
+				message: "Missing authorization header",
 			},
 		});
 	});
@@ -332,7 +320,7 @@ describe("a verifier that throws", () => {
 	});
 
 	test("does not resolve before it has answered", async () => {
-		const middleware = authMiddleware(explodes(), undefined);
+		const middleware = authMiddleware({ pair: explodes() });
 		await middleware(harness.req, harness.res, harness.next.fn);
 		expect(harness.json).toHaveBeenCalledTimes(1);
 	});
@@ -364,8 +352,8 @@ describe("verifySignature", () => {
 			verifySignature(signature, message, pair);
 			expect.unreachable("verifySignature should have thrown");
 		} catch (error) {
-			expect(error).toBeInstanceOf(ProsopoApiError);
-			expect((error as ProsopoApiError).context?.code).toBe(401);
+			expect(error).toBeInstanceOf(ProsopoError);
+			expect((error as ProsopoError).status).toBe(401);
 		}
 	});
 
@@ -378,7 +366,7 @@ describe("verifySignature", () => {
 			verifySignature(signature, message, pair);
 			expect.unreachable("verifySignature should have thrown");
 		} catch (error) {
-			const context = (error as ProsopoApiError).context;
+			const context = (error as ProsopoError).context;
 			expect(context?.account).toBe("5Test");
 			expect(context?.message).toBe(message);
 			expect(context?.signature).toBe(signature);
@@ -392,7 +380,7 @@ describe("verifySignature", () => {
 		const pair = pairThat(() => ({ isValid: true }));
 		vi.mocked(pair.verify).mockReturnValue(false);
 		expect(() => verifySignature("not hex", message, pair)).toThrow(
-			ProsopoApiError,
+			ProsopoError,
 		);
 		expect(pair.verify).toHaveBeenCalledTimes(1);
 	});
@@ -449,5 +437,69 @@ describe("admin token claim options", () => {
 		harness = build(bearer("token-1"));
 		await run(pair, undefined, options);
 		expect(harness.next.calls).toHaveLength(1);
+	});
+});
+
+describe("a token rejected only for outliving the lifetime cap", () => {
+	const cap: JWTVerifyOptions = { maxLifetimeSeconds: 3600 };
+	const tenYears = 315360000;
+
+	const signedFor = (sub: string, isSignatureValid = true): KeyringPair =>
+		pairThat((_jwt, options) =>
+			options?.maxLifetimeSeconds !== undefined
+				? { isValid: false, error: JWT_LIFETIME_EXCEEDED_ERROR }
+				: {
+						isValid: isSignatureValid,
+						payload: { sub, iat: 1000, exp: 1000 + tenYears },
+					},
+		);
+
+	type WarnEntry = {
+		msg: string;
+		data: { sub: string; lifetimeSeconds: number; maxLifetimeSeconds: number };
+	};
+	const warning = (): WarnEntry =>
+		(harness.warned.mock.calls[0]?.[0] as () => WarnEntry)();
+
+	test("is still answered 401", async () => {
+		await run(signedFor("0xaa01"), undefined, { verify: cap });
+		expect(harness.status).toHaveBeenCalledWith(401);
+		expect(harness.next.calls).toHaveLength(0);
+	});
+
+	test("logs a warning naming the subject and the measured lifetime", async () => {
+		await run(signedFor("0xaa02"), undefined, { verify: cap });
+		expect(harness.warned).toHaveBeenCalledTimes(1);
+		expect(warning().data).toEqual({
+			sub: "0xaa02",
+			lifetimeSeconds: tenYears,
+			maxLifetimeSeconds: 3600,
+		});
+	});
+
+	test("warns only the first time for the same subject", async () => {
+		const pair = signedFor("0xaa03");
+		await run(pair, undefined, { verify: cap });
+		harness = build(bearer("token-1"));
+		await run(pair, undefined, { verify: cap });
+		expect(harness.warned).not.toHaveBeenCalled();
+	});
+
+	test("does not warn when the signature does not check out", async () => {
+		await run(signedFor("0xaa04", false), undefined, { verify: cap });
+		expect(harness.warned).not.toHaveBeenCalled();
+		expect(harness.status).toHaveBeenCalledWith(401);
+	});
+
+	test("does not warn for a token rejected for another reason", async () => {
+		const pair = pairThat(() => ({ isValid: false, error: "JWT expired" }));
+		await run(pair, undefined, { verify: cap });
+		expect(harness.warned).not.toHaveBeenCalled();
+		expect(pair.jwtVerify).toHaveBeenCalledTimes(1);
+	});
+
+	test("checks the provider pair when the auth account is not the signer", async () => {
+		await run(signedFor("0xaa05"), rejects(), { verify: cap });
+		expect(warning().data.sub).toBe("0xaa05");
 	});
 });

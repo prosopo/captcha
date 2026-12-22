@@ -14,6 +14,7 @@
 
 import { relativeLuminance } from "./contrast.js";
 import { type NotchShape, coverageFromDistance } from "./notch.js";
+import { type RecessStyle, recessShadow, towardsGrey } from "./presentation.js";
 import type { Prng } from "./prng.js";
 import type { NotchPlacement, RgbaImage } from "./types.js";
 
@@ -186,13 +187,19 @@ const byteForLuminance = (luminance: number): number =>
  * light piece a dark one, so the cue is present whatever the palette produced —
  * which neither a fixed direction nor a fixed magnitude can promise.
  */
-const pieceRimDelta = (
-	background: RgbaImage,
-	shape: NotchShape,
-	size: number,
-	left: number,
-	top: number,
-): number => {
+const pieceRimDelta = ({
+	background,
+	shape,
+	size,
+	left,
+	top,
+}: {
+	background: RgbaImage;
+	shape: NotchShape;
+	size: number;
+	left: number;
+	top: number;
+}): number => {
 	let total = 0;
 	let counted = 0;
 	// Every fourth pixel on each axis. The answer is the mean brightness of a few
@@ -244,14 +251,23 @@ export interface CutResult {
  * `background` is mutated in place — it is a freshly generated, single-use
  * image, so there is nothing to preserve.
  */
-export const cutNotch = (
-	prng: Prng,
-	background: RgbaImage,
-	shape: NotchShape,
-	size: number,
-	placement: NotchPlacement,
-	holeDarken: number,
-): CutResult => {
+export const cutNotch = ({
+	prng,
+	background,
+	shape,
+	size,
+	placement,
+	holeDarken,
+	style,
+}: {
+	prng: Prng;
+	background: RgbaImage;
+	shape: NotchShape;
+	size: number;
+	placement: NotchPlacement;
+	holeDarken: number;
+	style?: RecessStyle;
+}): CutResult => {
 	const half = size / 2;
 	const left = Math.round(placement.targetX - half);
 	const top = Math.round(placement.targetY - half);
@@ -266,7 +282,7 @@ export const cutNotch = (
 	// pixels the piece is actually made of, before any of them are written, so the
 	// step is away from the piece rather than in a fixed direction and magnitude
 	// that might match it.
-	const rimStep = pieceRimDelta(background, shape, size, left, top);
+	const rimStep = pieceRimDelta({ background, shape, size, left, top });
 	const rim = pieceRimGeometry(size);
 
 	// Pass 1: build the piece from the pixels about to be removed.
@@ -329,18 +345,25 @@ export const cutNotch = (
 
 				// Darken towards the hole, deeper near the edges so the cut has
 				// an inner shadow rather than reading as a flat grey patch.
-				const edge = d > -3 ? HOLE_INNER_SHADOW * (1 + d / 3) : 0;
+				const edge = style
+					? recessShadow(d, lx, ly, size, HOLE_INNER_SHADOW, style)
+					: d > -3
+						? HOLE_INNER_SHADOW * (1 + d / 3)
+						: 0;
 				const factor = holeDarken * (1 - edge);
 				const mix = coverage;
+				const [sr, sg, sb] = style
+					? towardsGrey(r, g, b, style.desaturate)
+					: [r, g, b];
 
 				background.data[bi] = clamp255(
-					Math.round(r * (1 - mix) + r * factor * mix),
+					Math.round(r * (1 - mix) + sr * factor * mix),
 				);
 				background.data[bi + 1] = clamp255(
-					Math.round(g * (1 - mix) + g * factor * mix),
+					Math.round(g * (1 - mix) + sg * factor * mix),
 				);
 				background.data[bi + 2] = clamp255(
-					Math.round(b * (1 - mix) + b * factor * mix),
+					Math.round(b * (1 - mix) + sb * factor * mix),
 				);
 			} else if (d < SEAM_NOISE_RADIUS) {
 				// Just outside the cut: re-noise so the seam is not a clean

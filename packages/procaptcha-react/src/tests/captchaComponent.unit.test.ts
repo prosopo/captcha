@@ -34,6 +34,7 @@ const onClick = vi.fn<(hash: string, x?: number, y?: number) => void>();
 const onNext = vi.fn<() => void>();
 const onReload = vi.fn<() => void>();
 const onRequestAudio = vi.fn<() => void>();
+const onSwitchToPuzzle = vi.fn<() => void>();
 
 const twoRoundChallenge = () =>
 	challengeResponse({
@@ -50,6 +51,7 @@ const props = (
 		solutions?: ImageSelection[][];
 		themeColor?: "light" | "dark";
 		audioAlternative?: AudioAlternativeOffer;
+		puzzleSwitch?: boolean;
 	} = {},
 ): CaptchaComponentProps => ({
 	challenge: overrides.challenge ?? challengeResponse(),
@@ -60,7 +62,8 @@ const props = (
 	onClick,
 	onNext,
 	onReload,
-	themeColor: overrides.themeColor ?? "light",
+	...(overrides.puzzleSwitch && { onSwitchToPuzzle }),
+	theme: "dark" === overrides.themeColor ? darkTheme : lightTheme,
 	translator: translator(),
 	audioAlternative: overrides.audioAlternative,
 });
@@ -218,6 +221,28 @@ describe("the controls", () => {
 		expect(buttonLabelled("WIDGET.SUBMIT")).toBe(next);
 	});
 
+	test("no control in the panel holds its label as text", () => {
+		const controlTexts = (): string[] =>
+			Array.from(
+				mounted.container.querySelectorAll<HTMLElement>(
+					'button, [role="button"]',
+				),
+				(control: HTMLElement) => control.textContent ?? "",
+			);
+		const challenge = twoRoundChallenge();
+
+		for (const index of [0, 1]) {
+			render({ challenge, index, solutions: [[], []] });
+			for (const label of ["WIDGET.CANCEL", "WIDGET.NEXT", "WIDGET.SUBMIT"]) {
+				expect(
+					controlTexts().filter((text: string) => text.includes(label)),
+				).toEqual([]);
+			}
+		}
+		expect(buttonLabelled("WIDGET.CANCEL")).toBeDefined();
+		expect(buttonLabelled("WIDGET.SUBMIT")).toBeDefined();
+	});
+
 	test("a synthetic click on cancel is ignored", () => {
 		render();
 		fire(buttonLabelled("WIDGET.CANCEL"), "click", { trusted: false });
@@ -304,5 +329,34 @@ describe("the audio alternative", () => {
 		expect(audioControl()?.style.color).toBe(
 			asRgb(darkTheme.palette.primary.main),
 		);
+	});
+});
+
+describe("the switch back to a puzzle", () => {
+	const PUZZLE_SWITCH = '[data-cy="puzzle-switch-button"]';
+
+	test("is not drawn on an image the user did not switch to", () => {
+		render();
+		expect(mounted.container.querySelector(PUZZLE_SWITCH)).toBeNull();
+	});
+
+	test("is named for assistive tech", () => {
+		render({ puzzleSwitch: true });
+		expect(buttonLabelled("WIDGET.SWITCH_TO_PUZZLE")).toBeDefined();
+	});
+
+	test("asks for the puzzle when pressed", () => {
+		render({ puzzleSwitch: true });
+		const control = mounted.container.querySelector(PUZZLE_SWITCH);
+		if (!control) throw new Error("expected a switch to a puzzle");
+		fire(control, "click");
+		expect(onSwitchToPuzzle).toHaveBeenCalledTimes(1);
+		expect(onReload).not.toHaveBeenCalled();
+	});
+
+	test("goes away when the next challenge does not offer it", () => {
+		render({ puzzleSwitch: true });
+		render();
+		expect(mounted.container.querySelector(PUZZLE_SWITCH)).toBeNull();
 	});
 });

@@ -37,7 +37,7 @@ import type {
 	GetPuzzleCaptchaResponse,
 	ImageVerificationResponse,
 	PowCaptchaSolutionResponse,
-	Provider,
+	ProviderDetails,
 	ProviderRegistered,
 	PuzzleCaptchaSolutionResponse,
 	RandomProvider,
@@ -145,7 +145,7 @@ export interface ProviderApiInterface {
 		string: string,
 	): Promise<UpdateProviderClientsResponse>;
 	getProviderStatus(): Promise<ProviderRegistered>;
-	getProviderDetails(): Promise<Provider>;
+	getProviderDetails(): Promise<ProviderDetails>;
 	registerSiteKey(
 		siteKey: string,
 		tier: Tier,

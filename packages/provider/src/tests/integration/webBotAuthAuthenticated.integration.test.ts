@@ -52,19 +52,23 @@ import {
 	ClientSettingsSchema,
 	DatabaseTypes,
 	type GetFrictionlessCaptchaChallengeRequestBodyOutput,
+	type IIPValidationRules,
 	type IPInfoResult,
+	IPValidationRulesSchema,
 	ProsopoConfigSchema,
 	Tier,
 	type VerifySolutionBodyTypeInput,
 	encodeProcaptchaOutput,
+	siteverifyPolicyDefault,
 } from "@prosopo/types";
 import {
 	AccessPolicyType,
 	type AccessRulesStorage,
 	accessRuleInput,
+	hashBypassKey,
 } from "@prosopo/user-access-policy";
 import { randomAsHex } from "@prosopo/util-crypto";
-import { buildSignatureBase } from "@prosopo/web-bot-auth";
+import { buildSignatureBase, parseSignatureInput } from "@prosopo/web-bot-auth";
 import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getVerdictCache } from "../../api/blacklistRequestInspector.js";
@@ -219,6 +223,7 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 		await env.isReady();
 		env.ipInfoService = {
 			initialize: async () => {},
+			accountSighting: async (): Promise<undefined> => undefined,
 			isAvailable: () => true,
 			lookup: async (ip: string) => cleanIpInfo(ip),
 			country: (): string | undefined => undefined,
@@ -268,6 +273,7 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 
 	const registerSite = async (
 		captchaType: CaptchaType = CaptchaType.frictionless,
+		ipValidationRules?: IIPValidationRules,
 	): Promise<[string, string]> => {
 		const [mnemonic, siteKey] = await generateMnemonic();
 		await tasks.clientTaskManager.registerSiteKey(
@@ -276,6 +282,7 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 			ClientSettingsSchema.parse({
 				captchaType,
 				domains: ["localhost", "example.com"],
+				...(ipValidationRules && { ipValidationRules }),
 			}),
 		);
 		return [mnemonic, siteKey];
@@ -286,10 +293,16 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 		const created = Math.floor(Date.now() / 1000);
 		const expires = created + expiresInSeconds;
 		const signatureAgent = `"${signerUrl}"`;
-		const params = `("@authority" "signature-agent");created=${created};expires=${expires};keyid="${KEY_ID}";alg="ed25519";tag="web-bot-auth"`;
+		const params = `("@authority" "@method" "signature-agent");created=${created};expires=${expires};keyid="${KEY_ID}";alg="ed25519";tag="web-bot-auth"`;
 		const base = buildSignatureBase(
-			["@authority", "signature-agent"],
-			{ authority, signatureAgent },
+			parseSignatureInput(`sig1=${params}`)?.coveredComponents ?? [],
+			{
+				authority,
+				method: "POST",
+				targetUri: `https://${authority}${ClientApiPaths.GetFrictionlessCaptchaChallenge}`,
+				path: ClientApiPaths.GetFrictionlessCaptchaChallenge,
+				signatureAgent,
+			},
 			params,
 		);
 		const signature = ed25519.sign(new TextEncoder().encode(base), privateKey);
@@ -309,6 +322,7 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 			extraHeaders?: Record<string, string>;
 			clientSessionId?: string;
 			token?: string;
+			bypassKey?: string;
 		},
 	): Promise<{ status: number; body: FrictionlessResponse }> => {
 		const body: GetFrictionlessCaptchaChallengeRequestBodyOutput = {
@@ -319,6 +333,7 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 			...(options.clientSessionId && {
 				[ApiParams.clientSessionId]: options.clientSessionId,
 			}),
+			...(options.bypassKey && { [ApiParams.bypassKey]: options.bypassKey }),
 		};
 		const response = await testFetch(
 			`${baseUrl}${ClientApiPaths.GetFrictionlessCaptchaChallenge}`,
@@ -339,7 +354,10 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 		);
 		return {
 			status: response.status,
-			body: response.status === 200 ? await response.json() : {},
+			body:
+				response.status === 200
+					? ((await response.json()) as FrictionlessResponse)
+					: {},
 		};
 	};
 
@@ -632,18 +650,119 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 		});
 	});
 
+	describe("site bypass keys", () => {
+		const userAgent = "BypassKeyIntegration/1.0";
+
+		it("mints an authenticated session for a request carrying the site's bypass key, and it verifies", async () => {
+			const [siteKeyMnemonic, siteKey] = await registerSite();
+			const [, userId] = await generateMnemonic();
+			const bypassKey = `pbk_${randomAsHex(32)}`;
+			await allowRule(siteKey, { bypassKeyHash: hashBypassKey(bypassKey) });
+			const ip = "203.0.113.40";
+
+			const { status, body } = await frictionless(siteKey, {
+				userId,
+				ip,
+				userAgent,
+				bypassKey,
+			});
+
+			expect(status).toBe(200);
+			expect(body.captchaType).toBe(CaptchaType.authenticated);
+			expect(body.agent).toBeUndefined();
+
+			const verified = await authenticatedVerify(
+				siteKey,
+				siteKeyMnemonic,
+				userId,
+				body.sessionId,
+				{ ip },
+			);
+			expect(verified.verified).toBe(true);
+		});
+
+		it("does not mint an authenticated session for a key the site does not have", async () => {
+			const [, siteKey] = await registerSite();
+			const [, userId] = await generateMnemonic();
+			await allowRule(siteKey, {
+				bypassKeyHash: hashBypassKey(`pbk_${randomAsHex(32)}`),
+			});
+
+			const { status, body } = await frictionless(siteKey, {
+				userId,
+				ip: "203.0.113.41",
+				userAgent,
+				bypassKey: `pbk_${randomAsHex(32)}`,
+			});
+
+			expect(status).toBe(200);
+			expect(body.captchaType).not.toBe(CaptchaType.authenticated);
+		});
+
+		it("does not honour a key that belongs to a different site", async () => {
+			const [, siteKey] = await registerSite();
+			const [, otherSiteKey] = await registerSite();
+			const [, userId] = await generateMnemonic();
+			const bypassKey = `pbk_${randomAsHex(32)}`;
+			await allowRule(otherSiteKey, {
+				bypassKeyHash: hashBypassKey(bypassKey),
+			});
+
+			const { status, body } = await frictionless(siteKey, {
+				userId,
+				ip: "203.0.113.42",
+				userAgent,
+				bypassKey,
+			});
+
+			expect(status).toBe(200);
+			expect(body.captchaType).not.toBe(CaptchaType.authenticated);
+		});
+
+		it("does not accept the stored hash in place of the key", async () => {
+			const [, siteKey] = await registerSite();
+			const [, userId] = await generateMnemonic();
+			const bypassKeyHash = hashBypassKey(`pbk_${randomAsHex(32)}`);
+			await allowRule(siteKey, { bypassKeyHash });
+
+			const { status, body } = await frictionless(siteKey, {
+				userId,
+				ip: "203.0.113.43",
+				userAgent,
+				bypassKey: bypassKeyHash,
+			});
+
+			expect(status).toBe(200);
+			expect(body.captchaType).not.toBe(CaptchaType.authenticated);
+		});
+	});
+
 	describe("/client/authenticated/verify", () => {
 		const AGENT_IP = "203.0.113.20";
+		const OTHER_IP = "198.51.100.44";
+		const STRICT_IP_VALIDATION: IIPValidationRules =
+			IPValidationRulesSchema.parse({
+				enabled: true,
+				forceConsistentIp: true,
+				actions: {},
+			});
 
-		const mintSession = async (
-			clientSessionId?: string,
-		): Promise<{
+		const mintSession = async ({
+			clientSessionId,
+			ipValidationRules,
+		}: {
+			clientSessionId?: string;
+			ipValidationRules?: IIPValidationRules;
+		} = {}): Promise<{
 			siteKey: string;
 			siteKeyMnemonic: string;
 			userId: string;
 			sessionId: string;
 		}> => {
-			const [siteKeyMnemonic, siteKey] = await registerSite();
+			const [siteKeyMnemonic, siteKey] = await registerSite(
+				CaptchaType.frictionless,
+				ipValidationRules,
+			);
 			const [, userId] = await generateMnemonic();
 			const userAgent = `TrustedPartnerAgent/${randomAsHex(4)}`;
 			await allowRule(siteKey, { userAgent });
@@ -673,7 +792,12 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				sessionId,
 				{ ip: AGENT_IP },
 			);
-			expect(first).toEqual({ verified: true, status: "API.USER_VERIFIED" });
+			expect(first).toEqual({
+				verified: true,
+				hostname: "localhost",
+				status: "API.USER_VERIFIED",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
 
 			// Single use. This is the assertion that fails if `serverChecked`
 			// ever falls out of the session projection: the read would come
@@ -689,7 +813,9 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 			expect(second.status).toBe("API.USER_ALREADY_VERIFIED");
 		});
 
-		it("refuses when the operator forwards no IP", async () => {
+		// Same contract as pow / image / puzzle: the forwarded IP is only
+		// compared when the site has IP validation on.
+		it("verifies when the operator forwards no IP", async () => {
 			const { siteKey, siteKeyMnemonic, userId, sessionId } =
 				await mintSession();
 
@@ -699,11 +825,15 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				userId,
 				sessionId,
 			);
-			expect(result.verified).toBe(false);
-			expect(result.status).toBe("API.AUTHENTICATED_IP_REQUIRED");
+			expect(result).toEqual({
+				verified: true,
+				hostname: "localhost",
+				status: "API.USER_VERIFIED",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
 		});
 
-		it("refuses when the forwarded IP is not the one the session was issued to", async () => {
+		it("verifies a different forwarded IP when the site has IP validation off", async () => {
 			const { siteKey, siteKeyMnemonic, userId, sessionId } =
 				await mintSession();
 
@@ -712,20 +842,41 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				siteKeyMnemonic,
 				userId,
 				sessionId,
-				{ ip: "198.51.100.44" },
+				{ ip: OTHER_IP },
+			);
+			expect(result).toEqual({
+				verified: true,
+				hostname: "localhost",
+				status: "API.USER_VERIFIED",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
+		});
+
+		it("refuses a forwarded IP that fails the site's IP validation", async () => {
+			const { siteKey, siteKeyMnemonic, userId, sessionId } = await mintSession(
+				{ ipValidationRules: STRICT_IP_VALIDATION },
+			);
+
+			const result = await authenticatedVerify(
+				siteKey,
+				siteKeyMnemonic,
+				userId,
+				sessionId,
+				{ ip: OTHER_IP },
 			);
 			expect(result.verified).toBe(false);
-			expect(result.status).toBe("API.AUTHENTICATED_IP_MISMATCH");
+			expect(result.status).toBe("API.FAILED_IP_VALIDATION");
 		});
 
 		it("leaves the session redeemable after a rejected verify", async () => {
-			const { siteKey, siteKeyMnemonic, userId, sessionId } =
-				await mintSession();
+			const { siteKey, siteKeyMnemonic, userId, sessionId } = await mintSession(
+				{ ipValidationRules: STRICT_IP_VALIDATION },
+			);
 
-			// A wrong-IP attempt must not consume the session — otherwise one
-			// misconfigured operator call would burn a legitimate agent's pass.
+			// A rejected attempt must not consume the session — otherwise one
+			// misconfigured operator call would burn a legitimate pass.
 			await authenticatedVerify(siteKey, siteKeyMnemonic, userId, sessionId, {
-				ip: "198.51.100.44",
+				ip: OTHER_IP,
 			});
 			const result = await authenticatedVerify(
 				siteKey,
@@ -734,12 +885,18 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				sessionId,
 				{ ip: AGENT_IP },
 			);
-			expect(result).toEqual({ verified: true, status: "API.USER_VERIFIED" });
+			expect(result).toEqual({
+				verified: true,
+				hostname: "localhost",
+				status: "API.USER_VERIFIED",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
 		});
 
 		it("refuses when the forwarded clientSessionId is not the one the session was minted with", async () => {
-			const { siteKey, siteKeyMnemonic, userId, sessionId } =
-				await mintSession("render-session-a");
+			const { siteKey, siteKeyMnemonic, userId, sessionId } = await mintSession(
+				{ clientSessionId: "render-session-a" },
+			);
 
 			const result = await authenticatedVerify(
 				siteKey,
@@ -753,8 +910,9 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 		});
 
 		it("verifies when the forwarded clientSessionId matches", async () => {
-			const { siteKey, siteKeyMnemonic, userId, sessionId } =
-				await mintSession("render-session-a");
+			const { siteKey, siteKeyMnemonic, userId, sessionId } = await mintSession(
+				{ clientSessionId: "render-session-a" },
+			);
 
 			const result = await authenticatedVerify(
 				siteKey,
@@ -763,7 +921,12 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				sessionId,
 				{ ip: AGENT_IP, clientSessionId: "render-session-a" },
 			);
-			expect(result).toEqual({ verified: true, status: "API.USER_VERIFIED" });
+			expect(result).toEqual({
+				verified: true,
+				hostname: "localhost",
+				status: "API.USER_VERIFIED",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
 		});
 
 		it("gives a returning agent a new session rather than the one it spent", async () => {
@@ -795,7 +958,12 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				body.sessionId,
 				{ ip: AGENT_IP },
 			);
-			expect(second).toEqual({ verified: true, status: "API.USER_VERIFIED" });
+			expect(second).toEqual({
+				verified: true,
+				hostname: "localhost",
+				status: "API.USER_VERIFIED",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
 		});
 
 		it("verifies a plain IPv4 against a session that captured it IPv4-mapped", async () => {
@@ -817,7 +985,12 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				body.sessionId,
 				{ ip: "203.0.113.21" },
 			);
-			expect(result).toEqual({ verified: true, status: "API.USER_VERIFIED" });
+			expect(result).toEqual({
+				verified: true,
+				hostname: "localhost",
+				status: "API.USER_VERIFIED",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
 		});
 
 		it("refuses a session that was not minted as authenticated", async () => {

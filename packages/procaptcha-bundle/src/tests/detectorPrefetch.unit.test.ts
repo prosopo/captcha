@@ -19,6 +19,7 @@
  * to assigning a detector inline on the widget's critical path.
  */
 
+import type { ProviderRegion } from "@prosopo/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreatedWidget } from "../util/widgetFactory.js";
 
@@ -32,9 +33,13 @@ vi.mock("@prosopo/procaptcha-frictionless", () => ({
 }));
 
 vi.mock("@prosopo/procaptcha-common", () => ({
+	startPageBehaviourCapture: vi.fn(),
 	getWindowCallback: vi.fn(),
 	pickIpMode: vi.fn((flags: { ipv4?: boolean; ipv6?: boolean } | undefined) =>
 		flags?.ipv4 ? "ipv4" : undefined,
+	),
+	pickRegion: vi.fn(
+		(flags: { region?: ProviderRegion } | undefined) => flags?.region,
 	),
 }));
 
@@ -71,6 +76,8 @@ describe("render", () => {
 			undefined,
 			SITE_KEY,
 			undefined,
+			undefined,
+			undefined,
 		);
 	});
 
@@ -85,6 +92,25 @@ describe("render", () => {
 			undefined,
 			SITE_KEY,
 			"tr",
+			undefined,
+			undefined,
+		);
+	});
+
+	it("passes the integration through to the prefetch", async () => {
+		const host: HTMLElement = document.createElement("mc4wp-procaptcha");
+		const element: HTMLDivElement = document.createElement("div");
+		host.appendChild(element);
+		await render(element, { siteKey: SITE_KEY });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(mocks.prefetchDetector).toHaveBeenCalledWith(
+			expect.anything(),
+			undefined,
+			SITE_KEY,
+			undefined,
+			"mc4wp",
+			undefined,
 		);
 	});
 
@@ -96,7 +122,57 @@ describe("render", () => {
 			"ipv4",
 			SITE_KEY,
 			undefined,
+			undefined,
+			undefined,
 		);
+	});
+
+	it("passes the region render option through to the prefetch", async () => {
+		await renderAndFlush({ siteKey: SITE_KEY, region: "eu" });
+
+		expect(mocks.prefetchDetector).toHaveBeenCalledWith(
+			expect.anything(),
+			undefined,
+			SITE_KEY,
+			undefined,
+			undefined,
+			"eu",
+		);
+	});
+
+	it("reads the region from data-region", async () => {
+		const element: HTMLDivElement = document.createElement("div");
+		element.setAttribute("data-region", "EU");
+		await render(element, { siteKey: SITE_KEY });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(mocks.prefetchDetector).toHaveBeenCalledWith(
+			expect.anything(),
+			undefined,
+			SITE_KEY,
+			undefined,
+			undefined,
+			"eu",
+		);
+	});
+
+	it("ignores a region it does not support", async () => {
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		const element: HTMLDivElement = document.createElement("div");
+		element.setAttribute("data-region", "mars");
+		await render(element, { siteKey: SITE_KEY });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(mocks.prefetchDetector).toHaveBeenCalledWith(
+			expect.anything(),
+			undefined,
+			SITE_KEY,
+			undefined,
+			undefined,
+			undefined,
+		);
+		expect(error).toHaveBeenCalled();
+		error.mockRestore();
 	});
 
 	it("does not prefetch without a site key", async () => {

@@ -38,6 +38,7 @@ const userAttributesSchema: SchemaDefinition<UserAttributesRecord> = {
 	headerValue: { type: String, required: false },
 	headerOperator: { type: String, required: false },
 	webBotAuthAgent: { type: String, required: false },
+	bypassKeyHash: { type: String, required: false },
 } satisfies AllKeys<UserAttributesRecord>;
 
 const userIpSchema: SchemaDefinition<UserIpRecord> = {
@@ -59,6 +60,7 @@ const accessPolicySchema: SchemaDefinition<AccessPolicy> = {
 	captchaType: { type: String, required: false },
 	description: { type: String, required: false },
 	solvedImagesCount: { type: Number, required: false },
+	severity: { type: Number, required: false },
 	imageThreshold: { type: Number, required: false },
 	powDifficulty: { type: Number, required: false },
 	unsolvedImagesCount: { type: Number, required: false },

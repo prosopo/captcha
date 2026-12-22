@@ -17,7 +17,7 @@ import type { TranslateFn } from "@prosopo/locale";
 import {
 	ApiParams,
 	type CaptchaResponseBody,
-	type CaptchaType,
+	type ConcreteCaptchaType,
 	type GetAudioCaptchaResponse,
 	type GetFrictionlessCaptchaResponse,
 	type GetIconOrderCaptchaResponse,
@@ -49,8 +49,7 @@ const buildChallenge = (user: string, dapp: string): PoWChallengeId =>
 	`${Date.now()}${POW_SEPARATOR}${user}${POW_SEPARATOR}${dapp}${POW_SEPARATOR}0` as PoWChallengeId;
 
 // The score a maintenance-mode verify reports. 0 is the most-human end of the
-// scale, so a caller thresholding on it passes — and it matches what the AWS
-// verify handler already synthesises when the provider call times out.
+// scale, so a caller thresholding on it passes.
 export const MAINTENANCE_VERIFY_SCORE = 0;
 
 // Verify-side maintenance dummy, shared by the image / PoW / puzzle verify
@@ -77,11 +76,7 @@ export const buildMaintenanceVerificationResponse = (
 });
 
 export const buildFrictionlessMaintenanceResponse = (
-	captchaType:
-		| CaptchaType.pow
-		| CaptchaType.image
-		| CaptchaType.puzzle
-		| CaptchaType.iconOrder,
+	captchaType: ConcreteCaptchaType,
 	host: string | undefined,
 ): GetFrictionlessCaptchaResponse => ({
 	[ApiParams.captchaType]: captchaType,
@@ -129,7 +124,9 @@ export const buildPuzzleMaintenanceResponse = async (
 	dapp: string,
 ): Promise<GetPuzzleCaptchaResponse> => {
 	const timestamp = Date.now();
-	const images = await renderPuzzleImages({ targetX: 200, targetY: 100 });
+	const images = await renderPuzzleImages({
+		placement: { targetX: 200, targetY: 100 },
+	});
 	return {
 		[ApiParams.status]: "ok",
 		[ApiParams.challenge]: buildChallenge(user, dapp),

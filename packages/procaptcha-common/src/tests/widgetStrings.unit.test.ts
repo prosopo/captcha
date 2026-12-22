@@ -60,7 +60,8 @@ describe("error FAQ link", () => {
 		"https://docs.example.com/",
 		"https://docs.example.com//",
 	])("points at one FAQ page for PROSOPO_DOCS_URL=%s", async (docsUrl) => {
-		expect(await faqHref(docsUrl)).toBe(
+		const href: URL = new URL((await faqHref(docsUrl)) ?? "");
+		expect(`${href.origin}${href.pathname}`).toBe(
 			"https://docs.example.com/en/basics/faq/",
 		);
 	});
@@ -69,7 +70,7 @@ describe("error FAQ link", () => {
 describe("reload button", () => {
 	test("is announced by the label it is given", () => {
 		const reload = mountReloadButton(mounted.container, {
-			themeColor: "light",
+			theme: lightTheme,
 			onReload: () => undefined,
 			label: "Neu laden",
 		});
@@ -80,7 +81,7 @@ describe("reload button", () => {
 
 	test("names its icon with the same label, not a hard-coded English word", () => {
 		const reload = mountReloadButton(mounted.container, {
-			themeColor: "light",
+			theme: lightTheme,
 			onReload: () => undefined,
 			label: "Neu laden",
 		});
@@ -92,13 +93,13 @@ describe("reload button", () => {
 
 	test("follows a label changed after mounting", () => {
 		const reload = mountReloadButton(mounted.container, {
-			themeColor: "light",
+			theme: lightTheme,
 			onReload: () => undefined,
 			label: "Reload",
 		});
 		component = reload;
 		reload.update({
-			themeColor: "light",
+			theme: lightTheme,
 			onReload: () => undefined,
 			label: "إعادة تحميل",
 		});

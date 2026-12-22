@@ -12,11 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { joinUrl } from "@prosopo/util";
 import {
 	type Theme,
+	type WidgetLinkContext,
 	canHover,
 	isDevMode,
 	randomToken,
+	widgetLinkUrl,
 	withAlpha,
 } from "@prosopo/widget-skeleton";
 import type { Component } from "../dom/component.js";
@@ -28,16 +31,16 @@ import {
 	createElement,
 } from "../dom/element.js";
 import { injectStyle } from "../dom/styleSheet.js";
-import { isEventTrusted } from "../events/trust.js";
+import { type Activation, activationOf } from "../events/activation.js";
+import { isEventTrusted, trustedClickCoords } from "../events/trust.js";
 
 /**
- * The checkbox is activated by a real pointer click or by Enter, so the handler
- * sees the raw DOM event rather than a synthetic one. Coordinate capture reads
- * `clientX`/`clientY` off it directly — the click path is what carries them,
+ * The checkbox is activated by a trusted pointer click or by Enter, and the
+ * handler is told where and how. The click path is what carries a position,
  * which is why this listens for `click` and not `change`.
  */
 export type CheckboxChangeHandler = (
-	event: MouseEvent | KeyboardEvent | TouchEvent,
+	activation: Activation,
 ) => Promise<void> | void;
 
 export interface CheckboxProps {
@@ -54,7 +57,29 @@ export interface CheckboxProps {
 	loading: boolean;
 	/** Name for the spinner that stands in for the box while it is working. */
 	loadingText?: string;
+	/**
+	 * Who the error links say the visitor came from. Values, not a URL: the
+	 * checkbox may be drawn in our own frame, and a URL from the embedding page
+	 * would let that page put a `javascript:` link on our origin.
+	 */
+	link?: WidgetLinkContext;
+	/** The page's CSP nonce, for the checkbox's stylesheet. */
+	nonce?: string;
 }
+
+/**
+ * The link context for a widget on this page, in the site's chosen language
+ * else the browser's. Built here in the page, because a checkbox drawn in our
+ * frame would otherwise name our own host.
+ */
+export const widgetLinkContext = (
+	siteKey: string | undefined,
+	language: string | undefined,
+): WidgetLinkContext => ({
+	host: window.location.hostname,
+	siteKey: siteKey || undefined,
+	language: language || navigator.language,
+});
 
 const DEFAULT_LOADING_TEXT = "Checking that you are human";
 
@@ -80,11 +105,35 @@ const generateNames = (): CheckboxNames => ({
 	instance: randomToken(),
 });
 
-const FAQ_LINK = process.env.PROSOPO_DOCS_URL
-	? new URL(
-			`${process.env.PROSOPO_DOCS_URL.replace(/\/+$/, "")}/en/basics/faq/`,
-		).href
+/**
+ * A static `process.env.X` access so the bundler substitutes it, inside a
+ * `try` because a page that loads this module unbundled has no `process`.
+ */
+const readDocsUrl = (): string | undefined => {
+	try {
+		return process.env.PROSOPO_DOCS_URL;
+	} catch {
+		return undefined;
+	}
+};
+
+const DOCS_URL = readDocsUrl();
+
+const FAQ_LINK = DOCS_URL
+	? joinUrl(DOCS_URL, "en/basics/faq/")
 	: "https://docs.prosopo.io/en/basics/faq/";
+
+// localiseError appends the errorId as " (CODE:SITE)".
+const ERROR_CODE_SUFFIX = /^(.*\S)\s+\(([A-Z0-9_]+(?::[A-Z0-9_-]+)?)\)$/s;
+
+export const splitErrorCode = (
+	error: string,
+): { message: string; code?: string } => {
+	const match = ERROR_CODE_SUFFIX.exec(error);
+	return match?.[1] && match[2]
+		? { message: match[1], code: match[2] }
+		: { message: error };
+};
 
 /**
  * Whether nothing on the page holds focus, which is where the browser leaves it
@@ -183,6 +232,9 @@ const checkboxCss = (theme: Theme, names: CheckboxNames): string => `
 	color: ${theme.palette.onSurface};
 	position: relative;
 	display: flex !important;
+	flex-direction: column;
+	justify-content: center;
+	min-width: 0;
 	cursor: pointer;
 	user-select: none;
 	font-weight: normal;
@@ -238,11 +290,12 @@ export const mountCheckbox = (
 	const styleIdFor = (theme: Theme): string =>
 		`${CHECKBOX_STYLE_ID}-${names.instance}-${theme.palette.mode}`;
 
-	let styleMode = props.theme.palette.mode;
+	let styleCss = checkboxCss(props.theme, names);
 	let disposeStyle = injectStyle(
 		container,
 		styleIdFor(props.theme),
-		checkboxCss(props.theme, names),
+		styleCss,
+		props.nonce,
 	);
 	teardown.add(() => disposeStyle());
 
@@ -361,10 +414,21 @@ export const mountCheckbox = (
 		// the browser toggling it, and this restores the box if anything already
 		// flipped it, matching how React reset a controlled input on re-render.
 		input.checked = props.checked;
-		void props.onChange(event);
+		// The position is read whatever the press count: a click the browser
+		// forwards from the label to the box can carry a count of 0.
+		void props.onChange({
+			...trustedClickCoords(event),
+			inputMethod: activationOf(event).inputMethod,
+		});
 	};
 
 	teardown.addEventListener(input, "click", (event: Event) => {
+		activate(event as MouseEvent);
+	});
+	teardown.addEventListener(root, "click", (event: Event) => {
+		if (event.target !== root || props.loading || input.disabled) {
+			return;
+		}
 		activate(event as MouseEvent);
 	});
 	teardown.addEventListener(input, "keydown", (event: Event) => {
@@ -385,15 +449,43 @@ export const mountCheckbox = (
 			// The error text carries a support code, so it has to be selectable —
 			// the label's `user-select: none` is overridden for this state only.
 			applyStyles(label, { userSelect: "text", cursor: "text" });
-			const link = createElement("a", {
-				attributes: { href: FAQ_LINK },
-				text: props.error,
-			});
-			applyStyles(link, {
+			const { message, code } = splitErrorCode(props.error);
+			const helpLink = widgetLinkUrl(FAQ_LINK, "error", props.link);
+			// With no code to carry the FAQ link, the message itself carries it.
+			const text =
+				undefined === code
+					? createElement("a", {
+							attributes: { href: helpLink },
+							text: message,
+						})
+					: createElement("span", { text: message });
+			applyStyles(text, {
+				display: "block",
 				color: props.theme.palette.error.main,
 				userSelect: "text",
 			});
-			label.appendChild(link);
+			label.appendChild(text);
+			if (undefined !== code) {
+				// The code is one unbreakable token as long as the widget, so it
+				// sits on its own smaller line and may break anywhere.
+				const link = createElement("a", { attributes: { href: helpLink } });
+				// Prefer breaking after the colon, between the code and its site.
+				code.split(":").forEach((part: string, index: number) => {
+					if (index > 0) {
+						link.append(":", document.createElement("wbr"));
+					}
+					link.append(part);
+				});
+				applyStyles(link, {
+					display: "block",
+					marginTop: "2px",
+					fontSize: "0.75em",
+					color: props.theme.palette.onSurfaceVariant,
+					overflowWrap: "anywhere",
+					userSelect: "text",
+				});
+				label.appendChild(link);
+			}
 			return;
 		}
 		applyStyles(label, { userSelect: undefined, cursor: undefined });
@@ -471,13 +563,17 @@ export const mountCheckbox = (
 			// `render` re-applies the inline box styles from the new theme, but the
 			// stylesheet holds the label colour, font and focus ring — it has to be
 			// swapped explicitly, where Emotion used to regenerate it per render.
-			if (props.theme.palette.mode !== styleMode) {
+			// Compared by text: in the checkbox frame the theme arrives through
+			// postMessage, so every update carries a new object.
+			const nextCss = checkboxCss(props.theme, names);
+			if (nextCss !== styleCss) {
 				disposeStyle();
-				styleMode = props.theme.palette.mode;
+				styleCss = nextCss;
 				disposeStyle = injectStyle(
 					container,
 					styleIdFor(props.theme),
-					checkboxCss(props.theme, names),
+					styleCss,
+					props.nonce,
 				);
 			}
 			render();

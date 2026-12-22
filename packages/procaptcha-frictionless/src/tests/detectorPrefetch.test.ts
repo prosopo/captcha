@@ -13,8 +13,8 @@
 // limitations under the License.
 
 import type { ProviderApi } from "@prosopo/api";
-import { LANGUAGE_HEADER } from "@prosopo/locale";
-import type { EnvironmentTypes } from "@prosopo/types";
+import { LANGUAGE_HEADER, widgetLanguageHeaders } from "@prosopo/locale";
+import type { EnvironmentTypes, ProviderRegion } from "@prosopo/types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const assignDetectorBundle = vi.fn();
@@ -31,8 +31,16 @@ vi.mock("@prosopo/api", () => ({
 }));
 
 vi.mock("@prosopo/procaptcha-common", () => ({
+	widgetRequestHeaders: (
+		siteLanguage: string | undefined,
+	): Record<string, string> => widgetLanguageHeaders(siteLanguage),
 	getProcaptchaRandomActiveProvider: (
-		...args: [EnvironmentTypes, string | undefined]
+		...args: [
+			EnvironmentTypes,
+			string | undefined,
+			undefined,
+			ProviderRegion | undefined,
+		]
 	) => getProcaptchaRandomActiveProvider(...args),
 }));
 
@@ -47,6 +55,7 @@ const provider = { provider: { url: "https://pronode.example" } };
 afterEach(() => {
 	clearPrefetchedDetectors();
 	vi.clearAllMocks();
+	vi.useRealTimers();
 });
 
 describe("detectorPrefetch", () => {
@@ -85,7 +94,7 @@ describe("detectorPrefetch", () => {
 		);
 	});
 
-	it("is single-use, so a retry does not reuse a stale provider pin", async () => {
+	it("hands every widget on the page the same assignment", async () => {
 		getProcaptchaRandomActiveProvider.mockResolvedValue(provider);
 		assignDetectorBundle.mockResolvedValue({ useProviderBundle: true });
 
@@ -93,7 +102,50 @@ describe("detectorPrefetch", () => {
 		const first = takePrefetchedDetector(ENV, undefined, SITE_KEY);
 		await (first as Promise<unknown>);
 
+		expect(takePrefetchedDetector(ENV, undefined, SITE_KEY)).toBe(first);
+		expect(getProcaptchaRandomActiveProvider).toHaveBeenCalledTimes(1);
+		expect(assignDetectorBundle).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not hand a failed pin to a later widget", async () => {
+		getProcaptchaRandomActiveProvider.mockRejectedValue(
+			new Error("no provider"),
+		);
+
+		prefetchDetector(ENV, undefined, SITE_KEY);
+		const first = takePrefetchedDetector(ENV, undefined, SITE_KEY);
+		await (first as Promise<unknown>).catch(() => undefined);
+
 		expect(takePrefetchedDetector(ENV, undefined, SITE_KEY)).toBeUndefined();
+	});
+
+	it("does not hand out a pin older than a minute", () => {
+		vi.useFakeTimers();
+		getProcaptchaRandomActiveProvider.mockResolvedValue(provider);
+		assignDetectorBundle.mockResolvedValue({ useProviderBundle: true });
+
+		prefetchDetector(ENV, undefined, SITE_KEY);
+		expect(takePrefetchedDetector(ENV, undefined, SITE_KEY)).toBeDefined();
+
+		vi.advanceTimersByTime(61_000);
+		expect(takePrefetchedDetector(ENV, undefined, SITE_KEY)).toBeUndefined();
+	});
+
+	it("starts a fresh request when the existing one is older than a minute", () => {
+		vi.useFakeTimers();
+		getProcaptchaRandomActiveProvider.mockResolvedValue(provider);
+		assignDetectorBundle.mockResolvedValue({ useProviderBundle: true });
+
+		prefetchDetector(ENV, undefined, SITE_KEY);
+		const first = takePrefetchedDetector(ENV, undefined, SITE_KEY);
+
+		vi.advanceTimersByTime(61_000);
+		prefetchDetector(ENV, undefined, SITE_KEY);
+
+		expect(getProcaptchaRandomActiveProvider).toHaveBeenCalledTimes(2);
+		const second = takePrefetchedDetector(ENV, undefined, SITE_KEY);
+		expect(second).toBeDefined();
+		expect(second).not.toBe(first);
 	});
 
 	it("does not start a second request for the same key", () => {
@@ -116,6 +168,35 @@ describe("detectorPrefetch", () => {
 		expect(takePrefetchedDetector(ENV, undefined, SITE_KEY)).toBeUndefined();
 		expect(takePrefetchedDetector(ENV, "ipv4", "other-key")).toBeUndefined();
 		expect(takePrefetchedDetector(ENV, "ipv4", SITE_KEY)).toBeDefined();
+	});
+
+	it("keys on region, so a widget held to a region never claims a global pin", () => {
+		getProcaptchaRandomActiveProvider.mockResolvedValue(provider);
+		assignDetectorBundle.mockResolvedValue({ useProviderBundle: true });
+
+		prefetchDetector(ENV, undefined, SITE_KEY);
+
+		expect(
+			takePrefetchedDetector(ENV, undefined, SITE_KEY, "eu"),
+		).toBeUndefined();
+		expect(takePrefetchedDetector(ENV, undefined, SITE_KEY)).toBeDefined();
+	});
+
+	it("resolves the provider within the region it was asked for", () => {
+		getProcaptchaRandomActiveProvider.mockResolvedValue(provider);
+		assignDetectorBundle.mockResolvedValue({ useProviderBundle: true });
+
+		prefetchDetector(ENV, undefined, SITE_KEY, undefined, undefined, "eu");
+
+		expect(getProcaptchaRandomActiveProvider).toHaveBeenCalledWith(
+			ENV,
+			undefined,
+			undefined,
+			"eu",
+		);
+		expect(
+			takePrefetchedDetector(ENV, undefined, SITE_KEY, "eu"),
+		).toBeDefined();
 	});
 
 	it("surfaces failure to the claimant without an unhandled rejection", async () => {

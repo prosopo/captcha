@@ -14,6 +14,8 @@
 
 import { timingSafeEqual } from "node:crypto";
 import { BlockList, isIPv4, isIPv6 } from "node:net";
+import { sendProsopoError } from "@prosopo/api-express-router";
+import { ProsopoError } from "@prosopo/common";
 import type { ProviderEnvironment } from "@prosopo/env";
 import {
 	AdminApiPaths,
@@ -100,6 +102,7 @@ interface ProviderMetrics {
 	frictionlessRoutedTotal: Counter<"decision">;
 	botScore: Histogram<never>;
 	detectorTriggeredTotal: Counter<"detector">;
+	detectorOutOfRangeIdsTotal: Counter<never>;
 	blockedRequestsTotal: Counter<"reason">;
 	domainValidationTotal: Counter<"result">;
 	spamEmailTotal: Counter<"result">;
@@ -167,6 +170,11 @@ const buildMetrics = (): ProviderMetrics => {
 		name: `${PREFIX}detector_triggered_total`,
 		help: "Count of times each bot detector was triggered",
 		labelNames: ["detector"] as const,
+		registers: [registry],
+	});
+	const detectorOutOfRangeIdsTotal = new Counter({
+		name: `${PREFIX}detector_out_of_range_ids_total`,
+		help: "Triggered-detector ids dropped for lying outside the detector catalogue",
 		registers: [registry],
 	});
 	const blockedRequestsTotal = new Counter({
@@ -257,6 +265,7 @@ const buildMetrics = (): ProviderMetrics => {
 		frictionlessRoutedTotal,
 		botScore,
 		detectorTriggeredTotal,
+		detectorOutOfRangeIdsTotal,
 		blockedRequestsTotal,
 		domainValidationTotal,
 		spamEmailTotal,
@@ -294,10 +303,17 @@ export const recordCaptchaIssueError = (type: CaptchaType): void => {
 	getMetrics().captchaIssueErrorsTotal.inc({ type });
 };
 
+export type VerifySource =
+	| "real"
+	| "test_key"
+	| "maintenance"
+	| "cached"
+	| "always_pass";
+
 export const recordCaptchaVerify = (args: {
 	type: CaptchaType;
 	verified: boolean;
-	source: "real" | "test_key" | "maintenance" | "cached";
+	source: VerifySource;
 }): void => {
 	if (!metricsEnabled()) return;
 	getMetrics().captchaVerifyTotal.inc({
@@ -325,6 +341,11 @@ export const recordDetectorTriggered = (
 	for (const detector of detectors) {
 		m.detectorTriggeredTotal.inc({ detector: String(detector) });
 	}
+};
+
+export const recordOutOfRangeDetectorIds = (count: number): void => {
+	if (!metricsEnabled()) return;
+	getMetrics().detectorOutOfRangeIdsTotal.inc(count);
 };
 
 export const recordBlockedRequest = (reason: string): void => {
@@ -406,14 +427,19 @@ export const measureSync = <T>(span: SyncSpan, fn: () => T): T => {
 	try {
 		return fn();
 	} finally {
-		const wallSeconds = Number(process.hrtime.bigint() - wallBefore) / 1e9;
-		const m = getMetrics();
 		// Counted in `finally` so a span that throws — a decoder handed the
 		// wrong key, say — still shows the time it burned getting there.
-		m.syncSpanCallsTotal.inc({ span });
-		m.syncSpanWallSecondsTotal.inc({ span }, wallSeconds);
-		m.syncSpanDuration.observe({ span }, wallSeconds);
+		recordSyncSpan(span, Number(process.hrtime.bigint() - wallBefore) / 1e9);
 	}
+};
+
+/** For a span timed elsewhere, such as inside a worker thread. */
+export const recordSyncSpan = (span: SyncSpan, wallSeconds: number): void => {
+	if (!metricsEnabled()) return;
+	const m = getMetrics();
+	m.syncSpanCallsTotal.inc({ span });
+	m.syncSpanWallSecondsTotal.inc({ span }, wallSeconds);
+	m.syncSpanDuration.observe({ span }, wallSeconds);
 };
 
 // ---------------------------------------------------------------------------
@@ -504,7 +530,12 @@ export const metricsHandler = (env: ProviderEnvironment): RequestHandler => {
 	return async (req: Request, res: Response) => {
 		const access = metricsAccess(req);
 		if (access !== 200) {
-			res.status(access).send(access === 401 ? "Unauthorized" : "Forbidden");
+			sendProsopoError(
+				res,
+				access === 401
+					? new ProsopoError({ code: "UNAUTHORIZED", errorSite: "PROV-91" })
+					: new ProsopoError({ code: "FORBIDDEN", errorSite: "PROV-92" }),
+			);
 			return;
 		}
 		const m = getMetrics();

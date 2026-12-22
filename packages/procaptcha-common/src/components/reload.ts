@@ -13,10 +13,9 @@
 // limitations under the License.
 
 import {
+	type Theme,
 	canHover,
-	darkTheme,
 	isDevMode,
-	lightTheme,
 	randomToken,
 } from "@prosopo/widget-skeleton";
 import type { Component } from "../dom/component.js";
@@ -29,7 +28,7 @@ import {
 import { createControl } from "../dom/obfuscation.js";
 
 export interface ReloadButtonProps {
-	themeColor: "light" | "dark";
+	theme: Theme;
 	onReload: () => void;
 	/** Accessible name; the button is icon-only, so this is all a screen reader hears. */
 	label?: string;
@@ -43,14 +42,12 @@ const labelOf = (props: ReloadButtonProps): string => props.label || "Reload";
 const RELOAD_PATH =
 	"M234.666667,149.333333 L234.666667,106.666667 L314.564847,106.664112 C287.579138,67.9778918 242.745446,42.6666667 192,42.6666667 C109.525477,42.6666667 42.6666667,109.525477 42.6666667,192 C42.6666667,274.474523 109.525477,341.333333 192,341.333333 C268.201293,341.333333 331.072074,284.258623 340.195444,210.526102 L382.537159,215.817985 C370.807686,310.617565 289.973536,384 192,384 C85.961328,384 1.42108547e-14,298.038672 1.42108547e-14,192 C1.42108547e-14,85.961328 85.961328,1.42108547e-14 192,1.42108547e-14 C252.316171,1.42108547e-14 306.136355,27.8126321 341.335366,71.3127128 L341.333333,1.42108547e-14 L384,1.42108547e-14 L384,149.333333 L234.666667,149.333333 Z";
 
-// M3 icon button: a 40dp circular container holding a 24dp icon.
 const buttonStyleBase: StyleMap = {
 	border: "none",
-	padding: "8px",
+	padding: "10px",
 	cursor: "pointer",
-	height: "40px",
-	width: "40px",
-	borderRadius: "50%",
+	height: "44px",
+	width: "44px",
 	display: "flex",
 };
 
@@ -62,9 +59,6 @@ export const mountReloadButton = (
 	let props = initialProps;
 	let hover = false;
 	let focusVisible = false;
-
-	const themeFor = (themeColor: "light" | "dark") =>
-		"light" === themeColor ? lightTheme : darkTheme;
 
 	const path = createSvgElement("path", {
 		attributes: {
@@ -102,11 +96,12 @@ export const mountReloadButton = (
 	});
 
 	const render = () => {
-		const theme = themeFor(props.themeColor);
+		const { theme } = props;
 		button.setAttribute("aria-label", labelOf(props));
 		title.textContent = labelOf(props);
 		applyStyles(button, {
 			...buttonStyleBase,
+			borderRadius: theme.shape.iconButton,
 			...(props.compact && { padding: "4px", height: "24px", width: "24px" }),
 			// M3 focus indicator: 3dp outline, 2dp offset. Matched imperatively so
 			// the ring stays keyboard-only.

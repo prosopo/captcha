@@ -18,17 +18,13 @@ import {
 	applyAttributes,
 	applyStyles,
 	createControl,
+	createElement,
 } from "@prosopo/procaptcha-common";
-import {
-	canHover,
-	darkTheme,
-	lightTheme,
-	withAlpha,
-} from "@prosopo/widget-skeleton";
+import { type Theme, canHover, withAlpha } from "@prosopo/widget-skeleton";
 import addDataAttr from "../util/index.js";
 
 export interface ButtonProps {
-	themeColor: "light" | "dark";
+	theme: Theme;
 	buttonType: "cancel" | "next";
 	onClick: () => void;
 	text: string;
@@ -51,8 +47,8 @@ const buttonStyleBase: StyleMap = {
 	minWidth: "64px",
 	// min, not fixed: long localized labels wrap to two lines in narrow widgets
 	// and the button must grow to keep the text inside its rounded fill.
-	// 40dp is the M3 button height.
-	minHeight: "40px",
+	// 44px is the smallest target a fingertip reliably hits (WCAG 2.5.5, Apple HIG).
+	minHeight: "44px",
 	// Full pill — the Material 3 shape for the action row.
 	borderRadius: "100px",
 	border: "none",
@@ -79,8 +75,15 @@ export const mountButton = (
 		},
 	});
 
+	// Drawn from a closed shadow root, so the control holds no text of its own
+	// for a fixed selector to match. Its name comes from aria-label.
+	const label = createElement("span");
+	const labelText = document.createTextNode("");
+	label.attachShadow({ mode: "closed" }).appendChild(labelText);
+	button.appendChild(label);
+
 	const buttonStyle = (): StyleMap => {
-		const theme = "light" === props.themeColor ? lightTheme : darkTheme;
+		const { theme } = props;
 		const baseStyle: StyleMap = {
 			...buttonStyleBase,
 			...theme.typography.labelLarge,
@@ -129,7 +132,7 @@ export const mountButton = (
 			...addDataAttr({ dev: { cy: `button-${props.buttonType}` } }),
 			"aria-label": props.text,
 		});
-		button.textContent = props.text;
+		labelText.data = props.text;
 	};
 
 	// Only where a pointer can rest on the control. On a touch screen the

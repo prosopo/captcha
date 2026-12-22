@@ -28,6 +28,8 @@ import mongoose, { type IndexDefinition, type Schema } from "mongoose";
 import { describe, expect, it } from "vitest";
 import { BannedDomainRecordSchema } from "./bannedDomain.js";
 import {
+	StoredAudioCaptchaRecordSchema,
+	StoredIconOrderCaptchaRecordSchema,
 	StoredPoWCaptchaRecordSchema,
 	StoredPuzzleCaptchaRecordSchema,
 	StoredSessionRecordSchema,
@@ -35,14 +37,17 @@ import {
 } from "./captcha.js";
 import { UserDataSchema, UserSettingsSchema } from "./client.js";
 import {
+	AudioCaptchaRecordSchema,
 	CaptchaRecordSchema,
 	ClientRecordSchema,
 	CompositeIpAddressRecordSchemaObj,
+	IconOrderCaptchaRecordSchema,
 	PoWCaptchaRecordSchema,
 	PuzzleCaptchaRecordSchema,
 	ScheduledTaskRecordSchema,
 	ScheduledTaskSchema,
 	SessionRecordSchema,
+	UserCommitmentRecordSchema,
 	UserSolutionRecordSchema,
 } from "./provider.js";
 import { SpamEmailDomainRecordSchema } from "./spamEmailDomain.js";
@@ -394,6 +399,57 @@ describe("PoWCaptchaRecordSchema", () => {
 			partialFilterExpression: { pendingStage: true },
 		});
 	});
+
+	// `strict: true` drops undeclared paths without complaining, so a field
+	// missing from the schema is written by the provider and never stored.
+	// These assert the whole fingerprint summary survives the schema.
+	it("keeps every field of a fingerprint summary", () => {
+		const summary = {
+			root: "0xroot",
+			groupHash: "0xgroup",
+			bucketId: "9f1c3a0e7b2d4c6a8e0f1a2b3c4d5e6f",
+			colorDepth: 24,
+			hardwareConcurrency: 8,
+			disclosed: {
+				timezone: "Europe/London",
+				languages: '[["en-GB"]]',
+				architecture: 127,
+				cookiesEnabled: true,
+				sessionStorage: true,
+				localStorage: false,
+			},
+		};
+
+		const doc = validate(PoWCaptchaRecordSchema, {
+			challenge: "0x1___100000___5Gx___5Gy",
+			dappAccount: "5Gx",
+			userAccount: "5Gy",
+			fingerprintSummary: summary,
+		});
+
+		expect(doc.validateSync()?.errors.fingerprintSummary).toBeUndefined();
+		expect(doc.toObject().fingerprintSummary).toStrictEqual(summary);
+	});
+
+	it("stores a summary that disclosed no bucket", () => {
+		const doc = validate(PoWCaptchaRecordSchema, {
+			challenge: "0x1___100000___5Gx___5Gy",
+			dappAccount: "5Gx",
+			userAccount: "5Gy",
+			fingerprintSummary: { root: "0xroot", groupHash: "0xgroup" },
+		});
+
+		expect(doc.toObject().fingerprintSummary).toStrictEqual({
+			root: "0xroot",
+			groupHash: "0xgroup",
+		});
+	});
+
+	it("leaves the fingerprint summary optional, since not every client proves one", () => {
+		expect(
+			PoWCaptchaRecordSchema.path("fingerprintSummary").isRequired,
+		).toBeFalsy();
+	});
 });
 
 describe("SessionRecordSchema", () => {
@@ -456,6 +512,22 @@ describe("UserSettingsSchema", () => {
 		expect(doc.allowAgents).toBe(true);
 		expect(doc.assetOrigin).toBe("https://example.com");
 		expect(doc.clientUrl).toBe("/robots.txt");
+	});
+
+	it("keeps every detection rule action on write", () => {
+		const detectionRuleActions = {
+			protectChallengeReferer: "challenge",
+			ruleA: "deny",
+			ruleB: [1, 2],
+		};
+		expect(settings({ detectionRuleActions }).detectionRuleActions).toEqual(
+			detectionRuleActions,
+		);
+	});
+
+	it("keeps datasetId on write", () => {
+		const datasetId = `0x${"ab".repeat(32)}`;
+		expect(settings({ datasetId }).datasetId).toBe(datasetId);
 	});
 
 	it("rejects a captcha type outside the enum", () => {
@@ -557,10 +629,12 @@ describe("UserSettingsSchema", () => {
 				decoyBodyBrightness: -6,
 				decoyHoleDarken: 0.8,
 				holeDarken: 0.4,
+				lookalikeDecoys: 2,
 				pieceScale: { min: 0.2, max: 0.35 },
 			},
 		});
 		expect(doc.puzzle.decoyCount).toBe(12);
+		expect(doc.puzzle.lookalikeDecoys).toBe(2);
 		expect(doc.puzzle.decoyEdgeDarkness).toBe(30);
 		expect(doc.puzzle.decoyBodyBrightness).toBe(-6);
 		expect(doc.puzzle.decoyHoleDarken).toBe(0.8);
@@ -637,6 +711,105 @@ describe("UserSettingsSchema", () => {
 		expect(doc.trafficFilter.vpn.puzzle.pieceScale.max).toBe(0.2);
 	});
 
+	it.each([
+		"vpn",
+		"proxy",
+		"tor",
+		"abuser",
+		"datacenter",
+		"mobile",
+		"satellite",
+		"crawler",
+	])("persists the name lists on the %s category", (category: string) => {
+		const doc = settings({
+			trafficFilter: {
+				[category]: {
+					action: TrafficFilterAction.Block,
+					nameAllowlist: ["VPN by Google"],
+					nameDenylist: ["Proxy Lease Ltd"],
+				},
+			},
+		});
+		expect([...doc.trafficFilter[category].nameAllowlist]).toEqual([
+			"VPN by Google",
+		]);
+		expect([...doc.trafficFilter[category].nameDenylist]).toEqual([
+			"Proxy Lease Ltd",
+		]);
+	});
+
+	it("leaves the name lists absent when a category sets none", () => {
+		const doc = settings({
+			trafficFilter: { vpn: { action: TrafficFilterAction.Block } },
+		});
+		expect(doc.trafficFilter.vpn.nameAllowlist).toBeUndefined();
+		expect(doc.trafficFilter.vpn.nameDenylist).toBeUndefined();
+	});
+
+	it("persists exceptions on a traffic filter category", () => {
+		const doc = settings({
+			trafficFilter: {
+				proxy: {
+					action: TrafficFilterAction.Challenge,
+					exceptions: [
+						{
+							countries: ["GB"],
+							minAbuserScore: 0.5,
+							action: TrafficFilterAction.Block,
+						},
+					],
+				},
+			},
+		});
+		const [exception] = doc.trafficFilter.proxy.exceptions;
+		expect([...exception.countries]).toEqual(["GB"]);
+		expect(exception.minAbuserScore).toBe(0.5);
+		expect(exception.action).toBe(TrafficFilterAction.Block);
+	});
+
+	it("persists an exception's mobile condition", () => {
+		const doc = settings({
+			trafficFilter: {
+				proxy: {
+					action: TrafficFilterAction.Block,
+					exceptions: [
+						{
+							inMarket: true,
+							minAbuserScore: 0.1,
+							mobile: false,
+							action: TrafficFilterAction.Block,
+						},
+					],
+				},
+			},
+		});
+		expect(doc.trafficFilter.proxy.exceptions[0].mobile).toBe(false);
+	});
+
+	it("leaves exceptions absent when none are configured", () => {
+		const doc = settings({
+			trafficFilter: { proxy: { action: TrafficFilterAction.Block } },
+		});
+		expect(doc.trafficFilter.proxy.exceptions).toBeUndefined();
+	});
+
+	it("rejects an exception abuser score outside the unit interval", () => {
+		expect(
+			errorPaths(
+				settings({
+					trafficFilter: {
+						proxy: {
+							action: TrafficFilterAction.Challenge,
+							exceptions: [
+								{ minAbuserScore: 2, action: TrafficFilterAction.Block },
+							],
+						},
+					},
+				}).validateSync(),
+			),
+		).toEqual(["trafficFilter.proxy.exceptions.0.minAbuserScore"]);
+	});
+
 	it("persists the tarpit padBytes on a challenge category", () => {
 		const doc = settings({
 			trafficFilter: {
@@ -700,8 +873,30 @@ describe("UserDataSchema", () => {
 });
 
 describe("the stored-event schemas", () => {
-	it("reuse the session schema verbatim", () => {
-		expect(StoredSessionRecordSchema).toBe(SessionRecordSchema);
+	it("keep every session field on the stored session schema", () => {
+		expect(Object.keys(StoredSessionRecordSchema.paths).sort()).toStrictEqual(
+			Object.keys(SessionRecordSchema.paths).sort(),
+		);
+	});
+
+	it("index the token on the session schema but not the stored one", () => {
+		const indexesToken = (schema: Schema): boolean =>
+			schema.indexes().some(([fields]) => "token" in fields);
+
+		expect(indexesToken(SessionRecordSchema)).toBe(true);
+		expect(indexesToken(StoredSessionRecordSchema)).toBe(false);
+	});
+
+	it("keep the other session indexes on the stored session schema", () => {
+		const keys = (schema: Schema): string[] =>
+			schema
+				.indexes()
+				.map(([fields]) => JSON.stringify(fields))
+				.filter((fields) => fields !== JSON.stringify({ token: 1 }));
+
+		expect(keys(StoredSessionRecordSchema)).toStrictEqual(
+			keys(SessionRecordSchema),
+		);
 	});
 
 	it("index the session id on every stored captcha type", () => {
@@ -712,6 +907,29 @@ describe("the stored-event schemas", () => {
 		]) {
 			expect(hasIndexOn(schema, "sessionId")).toBe(true);
 		}
+	});
+
+	const storedAtExpiry = (schema: Schema): unknown =>
+		schema.path("storedAtTimestamp").options.expires;
+
+	it.each<[string, Schema]>([
+		["StoredUserCommitmentRecordSchema", StoredUserCommitmentRecordSchema],
+		["StoredPoWCaptchaRecordSchema", StoredPoWCaptchaRecordSchema],
+		["StoredPuzzleCaptchaRecordSchema", StoredPuzzleCaptchaRecordSchema],
+		["StoredAudioCaptchaRecordSchema", StoredAudioCaptchaRecordSchema],
+		["StoredIconOrderCaptchaRecordSchema", StoredIconOrderCaptchaRecordSchema],
+	])("%s expires storedAtTimestamp after a year", (_name, schema) => {
+		expect(storedAtExpiry(schema)).toBe(60 * 60 * 24 * 365);
+	});
+
+	it.each<[string, Schema]>([
+		["UserCommitmentRecordSchema", UserCommitmentRecordSchema],
+		["PoWCaptchaRecordSchema", PoWCaptchaRecordSchema],
+		["PuzzleCaptchaRecordSchema", PuzzleCaptchaRecordSchema],
+		["AudioCaptchaRecordSchema", AudioCaptchaRecordSchema],
+		["IconOrderCaptchaRecordSchema", IconOrderCaptchaRecordSchema],
+	])("%s still expires storedAtTimestamp after four weeks", (_name, schema) => {
+		expect(storedAtExpiry(schema)).toBe(60 * 60 * 24 * 7 * 4);
 	});
 
 	it("are copies, so indexing them does not touch the provider schemas", () => {
@@ -774,5 +992,35 @@ describe("the puzzle render record", () => {
 	it("keeps puzzleLevel on the session schema and its projection", () => {
 		const session = validate(SessionRecordSchema, { puzzleLevel: 3 });
 		expect(session.puzzleLevel).toBe(3);
+	});
+});
+
+// The summary used to be declared on the PoW schema alone, so a session, an
+// image commitment or a puzzle that carried one had it dropped on write. Every
+// schema a summary is copied onto, and its central-store twin, has to keep it.
+describe("fingerprint summary on every record that carries one", () => {
+	const summary = {
+		root: "0xroot",
+		groupHash: "0xgroup",
+		bucketId: "9f1c3a0e7b2d4c6a8e0f1a2b3c4d5e6f",
+		colorDepth: 24,
+		hardwareConcurrency: 8,
+		disclosed: { timezone: "Europe/London", cookiesEnabled: true },
+	};
+	const schemas: [string, Schema][] = [
+		["SessionRecordSchema", SessionRecordSchema],
+		["StoredSessionRecordSchema", StoredSessionRecordSchema],
+		["UserCommitmentRecordSchema", UserCommitmentRecordSchema],
+		["StoredUserCommitmentRecordSchema", StoredUserCommitmentRecordSchema],
+		["PuzzleCaptchaRecordSchema", PuzzleCaptchaRecordSchema],
+		["StoredPuzzleCaptchaRecordSchema", StoredPuzzleCaptchaRecordSchema],
+		["PoWCaptchaRecordSchema", PoWCaptchaRecordSchema],
+		["StoredPoWCaptchaRecordSchema", StoredPoWCaptchaRecordSchema],
+	];
+
+	it.each(schemas)("%s keeps it", (_name, schema) => {
+		const doc = validate(schema, { fingerprintSummary: summary });
+
+		expect(doc.toObject().fingerprintSummary).toStrictEqual(summary);
 	});
 });

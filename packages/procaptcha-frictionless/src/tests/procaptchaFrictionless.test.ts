@@ -266,8 +266,9 @@ describe("the loading placeholder", () => {
 					Promise.resolve(
 						detection(CaptchaType.image, {
 							error: {
+								code: "SITE_KEY_NOT_REGISTERED",
+								errorId: "SITE_KEY_NOT_REGISTERED:PROV-1",
 								message: "site key not registered",
-								key: "API.SITE_KEY_NOT_REGISTERED",
 							},
 						} as Partial<BotDetectionFunctionResult>),
 					),
@@ -290,13 +291,16 @@ describe("the loading placeholder", () => {
 					Promise.resolve(
 						detection(CaptchaType.image, {
 							error: {
+								code: "SITE_KEY_INVALID",
+								errorId: "SITE_KEY_INVALID:PROV-1",
 								message: "Invalid site key",
-								key: "API.INVALID_SITE_KEY",
 							},
 						} as Partial<BotDetectionFunctionResult>),
 					),
 				{
-					i18n: i18n({ "API.INVALID_SITE_KEY": "Ungültiger Site-Schlüssel" }),
+					i18n: i18n({
+						"ERRORS.SITE_KEY_INVALID": "Ungültiger Site-Schlüssel",
+					}),
 				},
 			),
 		);
@@ -313,7 +317,11 @@ describe("the loading placeholder", () => {
 			.fn<BotDetectionFunction>()
 			.mockResolvedValueOnce(
 				detection(CaptchaType.image, {
-					error: { message: "no capacity", key: "API.UNKNOWN_ERROR" },
+					error: {
+						code: "BACKEND_ERROR",
+						errorId: "BACKEND_ERROR:PROV-1",
+						message: "no capacity",
+					},
 				} as Partial<BotDetectionFunctionResult>),
 			)
 			.mockResolvedValue(detection(CaptchaType.image));
@@ -361,25 +369,32 @@ describe("the loading placeholder", () => {
 });
 
 describe("escalating from PoW", () => {
-	test("swaps PoW for the escalated solver rather than stacking them", async () => {
-		// Nothing reconciles this for us: without the explicit teardown the page
-		// ends up with two live widgets, two modals and two sets of document
-		// listeners.
-		widget = mountProcaptchaFrictionless(
-			container,
-			props(() => Promise.resolve(detection(CaptchaType.pow))),
-		);
-		await settle();
+	test.each([
+		CaptchaType.image,
+		CaptchaType.puzzle,
+		CaptchaType.iconOrder,
+	] as const)(
+		"swaps PoW for the escalated %s solver rather than stacking them",
+		async (escalatedType) => {
+			// Nothing reconciles this for us: without the explicit teardown the page
+			// ends up with two live widgets, two modals and two sets of document
+			// listeners.
+			widget = mountProcaptchaFrictionless(
+				container,
+				props(() => Promise.resolve(detection(CaptchaType.pow))),
+			);
+			await settle();
 
-		mocks.mounted[0]?.props.onEscalate?.(CaptchaType.image, "session-2", {
-			x: 4,
-			y: 5,
-		});
-		await settle();
+			mocks.mounted[0]?.props.onEscalate?.(escalatedType, "session-2", {
+				x: 4,
+				y: 5,
+			});
+			await settle();
 
-		expect(solvers()).toEqual(["image"]);
-		expect(mocks.destroyed).toContain("pow");
-	});
+			expect(solvers()).toEqual([escalatedType]);
+			expect(mocks.destroyed).toContain("pow");
+		},
+	);
 
 	test("carries the new session and the original click into the escalation", async () => {
 		widget = mountProcaptchaFrictionless(
@@ -449,6 +464,58 @@ describe("recovering an invalidated session", () => {
 		expect(detectBot).toHaveBeenCalledTimes(
 			MAX_SESSION_INVALIDATED_RETRIES + 1,
 		);
+	});
+});
+
+describe("detector trackers", () => {
+	const collector = () => ({
+		start: vi.fn<() => void>(),
+		stop: vi.fn<() => void>(),
+		getData: (): [] => [],
+		clear: vi.fn<() => void>(),
+	});
+
+	test("stops the replaced detector's trackers when a new detection takes over", async () => {
+		const first = collector();
+		const second = collector();
+		const detectBot = vi
+			.fn<BotDetectionFunction>()
+			.mockResolvedValueOnce(
+				detection(CaptchaType.image, { behaviorCollector3: first }),
+			)
+			.mockResolvedValue(
+				detection(CaptchaType.image, {
+					sessionId: "session-2",
+					behaviorCollector3: second,
+				}),
+			);
+		widget = mountProcaptchaFrictionless(container, props(detectBot));
+		await settle();
+		expect(first.stop).not.toHaveBeenCalled();
+
+		mocks.mounted[0]?.props.onSessionInvalidated?.(11, 22);
+		await settle();
+
+		expect(detectBot).toHaveBeenCalledTimes(2);
+		expect(first.stop).toHaveBeenCalledTimes(1);
+		expect(second.stop).not.toHaveBeenCalled();
+	});
+
+	test("keeps trackers the new detection still uses", async () => {
+		const shared = collector();
+		const detectBot = vi
+			.fn<BotDetectionFunction>()
+			.mockResolvedValue(
+				detection(CaptchaType.image, { behaviorCollector3: shared }),
+			);
+		widget = mountProcaptchaFrictionless(container, props(detectBot));
+		await settle();
+
+		mocks.mounted[0]?.props.onSessionInvalidated?.(11, 22);
+		await settle();
+
+		expect(detectBot).toHaveBeenCalledTimes(2);
+		expect(shared.stop).not.toHaveBeenCalled();
 	});
 });
 
@@ -610,5 +677,110 @@ describe("tearing down", () => {
 		release(detection(CaptchaType.image));
 		await settle();
 		expect(mocks.mounted).toHaveLength(0);
+	});
+});
+
+describe("a detection that lands after destroy", () => {
+	const deferred = (): {
+		detectBot: BotDetectionFunction;
+		release: (result: BotDetectionFunctionResult) => void;
+		fail: (error: Error) => void;
+		calls: () => number;
+	} => {
+		let release: (result: BotDetectionFunctionResult) => void = () => undefined;
+		let fail: (error: Error) => void = () => undefined;
+		const detectBot = vi.fn<BotDetectionFunction>(
+			() =>
+				new Promise<BotDetectionFunctionResult>(
+					(
+						resolve: (result: BotDetectionFunctionResult) => void,
+						reject: (error: Error) => void,
+					) => {
+						release = resolve;
+						fail = reject;
+					},
+				),
+		);
+		return {
+			detectBot,
+			release: (result: BotDetectionFunctionResult) => release(result),
+			fail: (error: Error) => fail(error),
+			calls: () => detectBot.mock.calls.length,
+		};
+	};
+
+	test("does not pass a dead widget as human", async () => {
+		const onHuman = vi.fn<(token: string) => void>();
+		const detection$ = deferred();
+		widget = mountProcaptchaFrictionless(
+			container,
+			props(detection$.detectBot, { callbacks: { onHuman } }),
+		);
+		widget.destroy();
+		widget = undefined;
+		detection$.release(detection(CaptchaType.authenticated));
+		await settle();
+		expect(onHuman).not.toHaveBeenCalled();
+		expect(container.textContent).toBe("");
+	});
+
+	test("does not report an error for a dead widget", async () => {
+		const onError = vi.fn<(error: Error) => void>();
+		const detection$ = deferred();
+		widget = mountProcaptchaFrictionless(
+			container,
+			props(detection$.detectBot, { callbacks: { onError } }),
+		);
+		widget.destroy();
+		widget = undefined;
+		detection$.release({
+			sessionId: "session-1",
+		} as unknown as BotDetectionFunctionResult);
+		await settle();
+		expect(onError).not.toHaveBeenCalled();
+	});
+
+	test("does not retry detection for a dead widget", async () => {
+		const longestRetryBackoffMs = 10_000;
+		vi.useFakeTimers();
+		try {
+			const detection$ = deferred();
+			widget = mountProcaptchaFrictionless(
+				container,
+				props(detection$.detectBot),
+			);
+			widget.destroy();
+			widget = undefined;
+			detection$.fail(new Error("provider down"));
+			await vi.advanceTimersByTimeAsync(longestRetryBackoffMs);
+			expect(detection$.calls()).toBe(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
+describe("several widgets on one page", () => {
+	test("gives each widget for a site key its own slot, and reuses a freed one", async () => {
+		const detectBot = vi
+			.fn<BotDetectionFunction>()
+			.mockResolvedValue(detection(CaptchaType.pow));
+		const second = document.createElement("div");
+		document.body.appendChild(second);
+		widget = mountProcaptchaFrictionless(container, props(detectBot));
+		const secondWidget = mountProcaptchaFrictionless(second, props(detectBot));
+		await settle();
+		expect(detectBot.mock.calls.map((call) => call[6])).toEqual([0, 1]);
+
+		widget.destroy();
+		const remounted = vi
+			.fn<BotDetectionFunction>()
+			.mockResolvedValue(detection(CaptchaType.pow));
+		widget = mountProcaptchaFrictionless(container, props(remounted));
+		await settle();
+		expect(remounted.mock.calls[0]?.[6]).toBe(0);
+
+		secondWidget.destroy();
+		second.remove();
 	});
 });

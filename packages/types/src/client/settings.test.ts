@@ -20,8 +20,10 @@ import {
 import { CaptchaType } from "./captchaType/captchaType.js";
 import {
 	AudioSettingsSchema,
+	type CaptchaTimeoutSettings,
 	ClientSettingsSchema,
 	ContextType,
+	DetectionRuleAction,
 	DeviceType,
 	EmailSpamRulesSchema,
 	EncodingType,
@@ -29,11 +31,11 @@ import {
 	IPValidationAction,
 	IPValidationRulesSchema,
 	IconOrderSettingsSchema,
+	SiteAppearanceSchema,
 	SpamFilterRulesSchema,
 	TrafficCategoryPolicySchema,
 	TrafficFilterAction,
 	TrafficFilterSchema,
-	abuseScoreThresholdDefault,
 	captchaTypeDefault,
 	captchaTypeFeatureFlagDefaults,
 	clampImageRounds,
@@ -49,6 +51,8 @@ import {
 	imageMaxRoundsDefault,
 	imageMinRoundsDefault,
 	imageThresholdDefault,
+	ipDetectorRiskWeightDefault,
+	ipValidationReputationScoreThresholdDefault,
 	isCaptchaTypeFeatureEnabled,
 	isWidgetFeatureEnabled,
 	powDifficultyDefault,
@@ -56,9 +60,13 @@ import {
 	resolveAllowedCaptchaTypes,
 	resolveFrictionlessTypes,
 	resolveImageRoundsBounds,
-	trafficFilterAbuserScoreThresholdDefault,
+	resolveSolutionTimeout,
+	resolveVerifiedTimeout,
+	trafficFilterReputationScoreThresholdDefault,
 	widgetFeatureFlagDefaults,
+	withMarketCountries,
 } from "./settings.js";
+import { Tier } from "./user.js";
 
 type Settings = output<typeof ClientSettingsSchema>;
 
@@ -341,12 +349,24 @@ describe("ClientSettingsSchema", () => {
 		).toBe(true);
 	});
 
-	it("bounds puzzleTolerance to [5, 1000]", () => {
+	it("rejects a traffic-filter puzzleTolerance below the ladder", () => {
+		const withProxyTolerance = (
+			puzzleTolerance: number,
+		): ReturnType<typeof ClientSettingsSchema.safeParse> =>
+			ClientSettingsSchema.safeParse({
+				...minimal,
+				trafficFilter: { proxy: { action: "challenge", puzzleTolerance } },
+			});
+		expect(withProxyTolerance(5).success).toBe(false);
+		expect(withProxyTolerance(6).success).toBe(true);
+	});
+
+	it("bounds puzzleTolerance to [6, 1000]", () => {
 		expect(
-			ClientSettingsSchema.safeParse({ ...minimal, puzzleTolerance: 4 })
+			ClientSettingsSchema.safeParse({ ...minimal, puzzleTolerance: 5 })
 				.success,
 		).toBe(false);
-		expect(parse({ ...minimal, puzzleTolerance: 5 }).puzzleTolerance).toBe(5);
+		expect(parse({ ...minimal, puzzleTolerance: 6 }).puzzleTolerance).toBe(6);
 		expect(parse({ ...minimal, puzzleTolerance: 1000 }).puzzleTolerance).toBe(
 			1000,
 		);
@@ -369,12 +389,72 @@ describe("ClientSettingsSchema", () => {
 		).toBe(false);
 	});
 
+	it("leaves the IP detector risk weight unset when absent, which the provider reads as 0", () => {
+		expect(ipDetectorRiskWeightDefault).toBe(0);
+		expect(parse(minimal).ipDetectorRiskWeight).toBeUndefined();
+	});
+
+	it("accepts an IP detector risk weight from 0 to 1", () => {
+		expect(
+			parse({ ...minimal, ipDetectorRiskWeight: 0 }).ipDetectorRiskWeight,
+		).toBe(0);
+		expect(
+			parse({ ...minimal, ipDetectorRiskWeight: 0.5 }).ipDetectorRiskWeight,
+		).toBe(0.5);
+		expect(
+			parse({ ...minimal, ipDetectorRiskWeight: 1 }).ipDetectorRiskWeight,
+		).toBe(1);
+	});
+
+	it("rejects an IP detector risk weight outside 0 to 1", () => {
+		for (const ipDetectorRiskWeight of [-0.1, 1.1]) {
+			expect(
+				ClientSettingsSchema.safeParse({ ...minimal, ipDetectorRiskWeight })
+					.success,
+			).toBe(false);
+		}
+	});
+
 	it("accepts many domains and does not deduplicate them", () => {
 		expect(parse({ domains: ["a.com", "a.com", "b.com"] }).domains).toEqual([
 			"a.com",
 			"a.com",
 			"b.com",
 		]);
+	});
+});
+
+describe("detectionRuleActions", () => {
+	it("accepts each action for the challenge-page referer rule and leaves it unset by default", () => {
+		for (const action of Object.values(DetectionRuleAction)) {
+			expect(
+				parse({
+					...minimal,
+					detectionRuleActions: { protectChallengeReferer: action },
+				}).detectionRuleActions,
+			).toEqual({ protectChallengeReferer: action });
+		}
+		expect(parse(minimal).detectionRuleActions).toBeUndefined();
+	});
+
+	it("rejects an unknown action for the challenge-page referer rule", () => {
+		expect(() =>
+			parse({
+				...minimal,
+				detectionRuleActions: { protectChallengeReferer: "block" },
+			}),
+		).toThrow();
+	});
+
+	it("keeps the keys it does not declare as they were sent", () => {
+		const detectionRuleActions: Record<string, unknown> = {
+			protectChallengeReferer: DetectionRuleAction.Shadow,
+			ruleA: DetectionRuleAction.Challenge,
+			ruleB: [1, 2],
+		};
+		expect(
+			parse({ ...minimal, detectionRuleActions }).detectionRuleActions,
+		).toEqual(detectionRuleActions);
 	});
 });
 
@@ -398,13 +478,42 @@ describe("IPValidationRulesSchema", () => {
 	it("defaults the thresholds and the conjunction flag", () => {
 		const rules = IPValidationRulesSchema.parse({ actions: {} });
 		expect(rules.distanceThresholdKm).toBe(distanceThresholdKmDefault);
-		expect(rules.abuseScoreThreshold).toBe(abuseScoreThresholdDefault);
+		expect(rules.abuseScoreThreshold).toBeUndefined();
+		expect(rules.reputationScoreThreshold).toBe(
+			ipValidationReputationScoreThresholdDefault,
+		);
+		expect(ipValidationReputationScoreThresholdDefault).toBe(0.26);
 		expect(rules.requireAllConditions).toBe(false);
 		expect(rules.forceConsistentIp).toBe(false);
 	});
 
-	it("requires the actions object, even when empty", () => {
-		expect(IPValidationRulesSchema.safeParse({}).success).toBe(false);
+	it("bounds the reputation score threshold to a probability", () => {
+		expect(
+			IPValidationRulesSchema.safeParse({
+				actions: {},
+				reputationScoreThreshold: 1.2,
+			}).success,
+		).toBe(false);
+		expect(
+			IPValidationRulesSchema.safeParse({
+				actions: {},
+				reputationScoreThreshold: 0,
+			}).success,
+		).toBe(true);
+	});
+
+	it("fills in the default actions when a stored record has none", () => {
+		const rules = IPValidationRulesSchema.parse({ enabled: false });
+		expect(rules.actions).toEqual(
+			IPValidationRulesSchema.parse({ actions: {} }).actions,
+		);
+	});
+
+	it("gives a country override without actions an empty set", () => {
+		const rules = IPValidationRulesSchema.parse({
+			countryOverrides: { GB: { distanceThresholdKm: 500 } },
+		});
+		expect(rules.countryOverrides?.GB?.actions).toEqual({});
 	});
 
 	it("rejects a non-positive threshold", () => {
@@ -628,10 +737,8 @@ describe("TrafficFilterSchema", () => {
 		expect(TrafficFilterSchema.parse({}).skipExtrasOnValidDnsPath).toBe(true);
 	});
 
-	it("defaults the abuser score threshold", () => {
-		expect(TrafficFilterSchema.parse({}).abuserScoreThreshold).toBe(
-			trafficFilterAbuserScoreThresholdDefault,
-		);
+	it("leaves the deprecated abuser score threshold unset", () => {
+		expect(TrafficFilterSchema.parse({}).abuserScoreThreshold).toBeUndefined();
 	});
 
 	it("bounds the abuser score threshold to a probability", () => {
@@ -646,11 +753,131 @@ describe("TrafficFilterSchema", () => {
 		).toBe(false);
 	});
 
+	it("defaults the reputation score threshold to 0.98", () => {
+		expect(trafficFilterReputationScoreThresholdDefault).toBe(0.98);
+		expect(TrafficFilterSchema.parse({}).reputationScoreThreshold).toBe(
+			trafficFilterReputationScoreThresholdDefault,
+		);
+	});
+
+	it("bounds the reputation score threshold to a probability", () => {
+		for (const [reputationScoreThreshold, ok] of [
+			[0, true],
+			[1, true],
+			[1.01, false],
+			[-0.01, false],
+		] as const) {
+			expect(
+				TrafficFilterSchema.safeParse({ reputationScoreThreshold }).success,
+			).toBe(ok);
+		}
+	});
+
+	it("accepts an exception conditioned only on a minimum reputation score", () => {
+		const filter = TrafficFilterSchema.parse({
+			proxy: {
+				action: TrafficFilterAction.Block,
+				exceptions: [
+					{ minReputationScore: 0.9, action: TrafficFilterAction.Block },
+				],
+			},
+		});
+		expect(filter.proxy?.exceptions?.[0]?.minReputationScore).toBe(0.9);
+	});
+
+	it("still parses a stored exception carrying only minAbuserScore", () => {
+		const filter = TrafficFilterSchema.parse({
+			proxy: {
+				action: TrafficFilterAction.Block,
+				exceptions: [
+					{ minAbuserScore: 0.1, action: TrafficFilterAction.Block },
+				],
+			},
+		});
+		expect(filter.proxy?.exceptions?.[0]?.minAbuserScore).toBe(0.1);
+	});
+
+	it("upper-cases exception country codes", () => {
+		const filter = TrafficFilterSchema.parse({
+			proxy: {
+				action: TrafficFilterAction.Block,
+				exceptions: [
+					{ countries: [" gb "], action: TrafficFilterAction.Challenge },
+				],
+			},
+		});
+		expect(filter.proxy?.exceptions?.[0]?.countries).toEqual(["GB"]);
+	});
+
+	it("accepts an exception conditioned only on mobile", () => {
+		const filter = TrafficFilterSchema.parse({
+			proxy: {
+				action: TrafficFilterAction.Block,
+				exceptions: [{ mobile: true, action: TrafficFilterAction.Challenge }],
+			},
+		});
+		expect(filter.proxy?.exceptions?.[0]?.mobile).toBe(true);
+	});
+
+	it("accepts an exception conditioned only on the market", () => {
+		const filter = TrafficFilterSchema.parse({
+			proxy: {
+				action: TrafficFilterAction.Block,
+				exceptions: [
+					{ inMarket: false, action: TrafficFilterAction.Challenge },
+				],
+			},
+			marketCountries: ["gb"],
+		});
+		expect(filter.proxy?.exceptions?.[0]?.inMarket).toBe(false);
+		expect(filter.marketCountries).toEqual(["GB"]);
+	});
+
+	it.each([
+		[{ action: TrafficFilterAction.Challenge }],
+		[{ countries: [], action: TrafficFilterAction.Challenge }],
+		[{ countries: ["GBR"], action: TrafficFilterAction.Challenge }],
+		[{ minAbuserScore: 1.5, action: TrafficFilterAction.Block }],
+		[{ minReputationScore: 1.5, action: TrafficFilterAction.Block }],
+	])("rejects an invalid exception %o", (exception: object) => {
+		expect(
+			TrafficFilterSchema.safeParse({
+				proxy: { action: TrafficFilterAction.Block, exceptions: [exception] },
+			}).success,
+		).toBe(false);
+	});
+
 	it("leaves the allow and deny lists absent by default", () => {
 		const filter = TrafficFilterSchema.parse({});
 		expect(filter.datacenterNameAllowlist).toBeUndefined();
 		expect(filter.datacenterNameDenylist).toBeUndefined();
 	});
+
+	it.each(["nameAllowlist", "nameDenylist"])(
+		"accepts %s on every category and rejects an empty or overlong entry",
+		(key: string) => {
+			for (const category of [
+				"vpn",
+				"proxy",
+				"tor",
+				"abuser",
+				"datacenter",
+				"mobile",
+				"satellite",
+				"crawler",
+			]) {
+				const withList = (list: string[]): boolean =>
+					TrafficFilterSchema.safeParse({
+						[category]: { action: TrafficFilterAction.Block, [key]: list },
+					}).success;
+				expect(withList(["VPN by Google"])).toBe(true);
+				expect(withList([])).toBe(true);
+				expect(withList([""])).toBe(false);
+				expect(withList(["a".repeat(129)])).toBe(false);
+				expect(withList(new Array(51).fill("a"))).toBe(false);
+			}
+		},
+	);
 
 	it.each(["datacenterNameAllowlist", "datacenterNameDenylist"])(
 		"rejects an empty or overlong entry in %s",
@@ -691,6 +918,56 @@ describe("HoneypotSettingsSchema", () => {
 		expect(
 			HoneypotSettingsSchema.safeParse({ encodingType: "rot13" }).success,
 		).toBe(false);
+	});
+});
+
+describe("per-type captcha timeouts", () => {
+	const site: CaptchaTimeoutSettings = {
+		solutionTimeout: 60000,
+		verifiedTimeout: 120000,
+		captchaTimeouts: {
+			puzzle: { solutionTimeout: 20000, verifiedTimeout: 45000 },
+			iconOrder: { solutionTimeout: 30000 },
+		},
+	};
+
+	it("uses a type's own windows", () => {
+		expect(resolveSolutionTimeout(site, CaptchaType.puzzle)).toBe(20000);
+		expect(resolveVerifiedTimeout(site, CaptchaType.puzzle)).toBe(45000);
+	});
+
+	it("keeps the site-wide window a type leaves unset", () => {
+		expect(resolveSolutionTimeout(site, CaptchaType.iconOrder)).toBe(30000);
+		expect(resolveVerifiedTimeout(site, CaptchaType.iconOrder)).toBe(120000);
+	});
+
+	it("keeps both site-wide windows for a type with no entry", () => {
+		expect(resolveSolutionTimeout(site, CaptchaType.pow)).toBe(60000);
+		expect(resolveVerifiedTimeout(site, CaptchaType.pow)).toBe(120000);
+	});
+
+	it("falls back to verifiedTimeout on a record with no solutionTimeout", () => {
+		expect(
+			resolveSolutionTimeout({ verifiedTimeout: 90000 }, CaptchaType.audio),
+		).toBe(90000);
+	});
+
+	it.each([999, 600001, 1500.5])("rejects a %d ms window", (ms) => {
+		expect(
+			ClientSettingsSchema.safeParse({
+				domains: ["example.com"],
+				captchaTimeouts: { puzzle: { solutionTimeout: ms } },
+			}).success,
+		).toBe(false);
+	});
+
+	it("parses per-type windows on the site settings", () => {
+		expect(
+			ClientSettingsSchema.parse({
+				domains: ["example.com"],
+				captchaTimeouts: { iconOrder: { verifiedTimeout: 30000 } },
+			}).captchaTimeouts,
+		).toEqual({ iconOrder: { verifiedTimeout: 30000 } });
 	});
 });
 
@@ -969,6 +1246,28 @@ describe("resolveAllowedCaptchaTypes", () => {
 		).toBe(false);
 	});
 
+	it("allows icon-order on a free site unless its flag says otherwise", () => {
+		expect(resolveAllowedCaptchaTypes({}, Tier.Free).iconOrder).toBe(true);
+		expect(
+			resolveAllowedCaptchaTypes(
+				{ captchaTypeFeatureFlags: { iconOrder: false } },
+				Tier.Free,
+			).iconOrder,
+		).toBe(false);
+		expect(
+			resolveAllowedCaptchaTypes(
+				{ frictionlessTypes: { image: true, puzzle: true, iconOrder: false } },
+				Tier.Free,
+			).iconOrder,
+		).toBe(false);
+	});
+
+	it("keeps icon-order off by default on paid sites", () => {
+		for (const tier of [Tier.Professional, Tier.Enterprise]) {
+			expect(resolveAllowedCaptchaTypes({}, tier).iconOrder).toBe(false);
+		}
+	});
+
 	it("never lets the feature flag re-enable a type the owner switched off", () => {
 		expect(
 			resolveAllowedCaptchaTypes({
@@ -1006,5 +1305,66 @@ describe("widget feature flags", () => {
 				widgetFeatureFlags: { puzzleImageSwitch: true },
 			}).widgetFeatureFlags,
 		).toEqual({ puzzleImageSwitch: true });
+	});
+});
+
+describe("withMarketCountries", () => {
+	const settings = (trafficFilter?: object): Settings =>
+		ClientSettingsSchema.parse({ domains: ["example.com"], trafficFilter });
+
+	it("sets the account's market on the traffic filter", () => {
+		const result = withMarketCountries(settings({}), ["GB", "IE"]);
+		expect(result.trafficFilter?.marketCountries).toEqual(["GB", "IE"]);
+	});
+
+	it("replaces a stale copy saved on the site", () => {
+		const stale = settings({ marketCountries: ["FR"] });
+		expect(
+			withMarketCountries(stale, ["GB"]).trafficFilter?.marketCountries,
+		).toEqual(["GB"]);
+		expect(
+			withMarketCountries(stale, []).trafficFilter?.marketCountries,
+		).toBeUndefined();
+		expect(
+			withMarketCountries(stale, undefined).trafficFilter?.marketCountries,
+		).toBeUndefined();
+	});
+
+	it("leaves a site without a traffic filter alone", () => {
+		const bare = settings();
+		expect(withMarketCountries(bare, ["GB"])).toBe(bare);
+	});
+});
+
+describe("SiteAppearanceSchema", () => {
+	it("accepts the look a site saves in the portal", () => {
+		const appearance = {
+			theme: "dark",
+			shape: "square",
+			font: "Inter, sans-serif",
+			palette: { primary: "#0a7d3b", textSecondary: "#555" },
+		};
+		expect(SiteAppearanceSchema.parse(appearance)).toEqual(appearance);
+	});
+
+	it.each([
+		{ palette: { primary: "red" } },
+		{ palette: { surface: "#12345" } },
+		{ shape: "blob" },
+		{ theme: "blue" },
+		{ font: "x;}body{display:none" },
+		{ font: "url(https://example.com/font)" },
+		{ font: "a".repeat(201) },
+	])("refuses %o", (appearance) => {
+		expect(SiteAppearanceSchema.safeParse(appearance).success).toBe(false);
+	});
+
+	it("is kept with the rest of a site's settings", () => {
+		const parsed = parse({
+			domains: ["example.com"],
+			appearance: { shape: "square" },
+		});
+		expect(parsed.appearance).toEqual({ shape: "square" });
+		expect(parse({ domains: ["example.com"] }).appearance).toBeUndefined();
 	});
 });

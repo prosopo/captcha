@@ -13,7 +13,10 @@
 // limitations under the License.
 
 import { createUntranslatedI18n } from "@prosopo/locale";
-import type { Component } from "@prosopo/procaptcha-common";
+import type {
+	Component,
+	SolutionSubmitOutcome,
+} from "@prosopo/procaptcha-common";
 import {
 	type GetPuzzleCaptchaResponse,
 	ModeEnum,
@@ -49,7 +52,13 @@ const mocks = vi.hoisted(() => {
 			(x?: number, y?: number) => Promise<GetPuzzleCaptchaResponse | undefined>
 		>();
 	const submitSolution =
-		vi.fn<(x: number, y: number, events: PuzzleEvent[]) => Promise<boolean>>();
+		vi.fn<
+			(
+				x: number,
+				y: number,
+				events: PuzzleEvent[],
+			) => Promise<SolutionSubmitOutcome>
+		>();
 	const resetState = vi.fn<() => void>();
 	const dispose = vi.fn<() => void>();
 	const constructions: {
@@ -164,7 +173,7 @@ beforeEach(() => {
 	mocks.translationsReady.current = true;
 	mocks.canvasProps.current = undefined;
 	mocks.start.mockResolvedValue(challengeResponse());
-	mocks.submitSolution.mockResolvedValue(true);
+	mocks.submitSolution.mockResolvedValue("verified");
 	mocks.loadI18next.mockResolvedValue(undefined);
 	widget = undefined;
 	mounted = mount();
@@ -487,7 +496,7 @@ describe("finishing the drag", () => {
 	});
 
 	test("a rejected solution asks for another go on a fresh challenge", async () => {
-		mocks.submitSolution.mockResolvedValue(false);
+		mocks.submitSolution.mockResolvedValue("failed");
 		const retryChallenge = challengeResponse({
 			originX: 40,
 			piece: "data:image/webp;base64,cmV0cnk=",
@@ -508,10 +517,10 @@ describe("finishing the drag", () => {
 
 	// The provider consumes a frictionless session when it issues the puzzle,
 	// so re-requesting on the same sessionId can only return
-	// CAPTCHA.NO_SESSION_FOUND. The widget must hand back to the wrapper for a
+	// NO_SESSION_FOUND. The widget must hand back to the wrapper for a
 	// re-mint instead of making that request.
 	test("a rejected solution on a frictionless session re-mints rather than re-requesting", async () => {
-		mocks.submitSolution.mockResolvedValue(false);
+		mocks.submitSolution.mockResolvedValue("failed");
 		const onReload = vi.fn<NonNullable<ProcaptchaProps["onReload"]>>();
 		await openPuzzle(
 			props({
@@ -521,17 +530,19 @@ describe("finishing the drag", () => {
 		);
 		await complete();
 		expect(onReload).toHaveBeenCalledTimes(1);
+		// Names the failed challenge, so the provider can judge the next puzzle
+		// on the device this solve showed.
 		expect(onReload).toHaveBeenCalledWith(
 			expect.any(Number),
 			expect.any(Number),
-			{ showRetry: true },
+			{ showRetry: true, retryOf: challengeResponse().challenge },
 		);
 		// One call to open the puzzle, and none to replace it.
 		expect(mocks.start).toHaveBeenCalledTimes(1);
 	});
 
 	test("a rejected solution still re-requests when there is no session to re-mint", async () => {
-		mocks.submitSolution.mockResolvedValue(false);
+		mocks.submitSolution.mockResolvedValue("failed");
 		const onReload = vi.fn<NonNullable<ProcaptchaProps["onReload"]>>();
 		await openPuzzle(props({ frictionlessState: frictionless(), onReload }));
 		await complete();
@@ -546,7 +557,7 @@ describe("finishing the drag", () => {
 	});
 
 	test("a rejected solution with no replacement challenge closes the puzzle", async () => {
-		mocks.submitSolution.mockResolvedValue(false);
+		mocks.submitSolution.mockResolvedValue("failed");
 		mocks.start
 			.mockResolvedValueOnce(challengeResponse())
 			.mockResolvedValue(undefined);
@@ -556,7 +567,7 @@ describe("finishing the drag", () => {
 	});
 
 	test("a rejected solution whose retry throws closes the puzzle", async () => {
-		mocks.submitSolution.mockResolvedValue(false);
+		mocks.submitSolution.mockResolvedValue("failed");
 		mocks.start
 			.mockResolvedValueOnce(challengeResponse())
 			.mockRejectedValue(new Error("provider down"));
@@ -585,13 +596,15 @@ describe("finishing the drag", () => {
 	});
 
 	test("the puzzle is frozen while the solution is in flight", async () => {
-		let release: (verified: boolean) => void = () => {
+		let release: (outcome: SolutionSubmitOutcome) => void = () => {
 			// replaced synchronously by the promise executor below
 		};
 		mocks.submitSolution.mockReturnValue(
-			new Promise<boolean>((resolve: (verified: boolean) => void) => {
-				release = resolve;
-			}),
+			new Promise<SolutionSubmitOutcome>(
+				(resolve: (outcome: SolutionSubmitOutcome) => void) => {
+					release = resolve;
+				},
+			),
 		);
 		await openPuzzle();
 		// Not awaited: the handler cannot settle until the verdict is released.
@@ -599,7 +612,7 @@ describe("finishing the drag", () => {
 		await settle();
 		expect(mocks.canvasProps.current?.submitting).toBe(true);
 		expect(spinner()).not.toBeNull();
-		release(true);
+		release("verified");
 		await settle();
 	});
 });
@@ -656,7 +669,7 @@ describe("refreshing the puzzle", () => {
 	});
 
 	test("clears a retry prompt, since a refresh is not a wrong answer", async () => {
-		mocks.submitSolution.mockResolvedValue(false);
+		mocks.submitSolution.mockResolvedValue("failed");
 		await openPuzzle();
 		await complete();
 		expect(mocks.canvasProps.current?.showRetry).toBe(true);
@@ -673,7 +686,7 @@ describe("refreshing the puzzle", () => {
 
 	test("is ignored while a solution is being checked", async () => {
 		mocks.submitSolution.mockReturnValue(
-			new Promise<boolean>(() => {
+			new Promise<SolutionSubmitOutcome>(() => {
 				// never settles: the check stays in flight for the whole test
 			}),
 		);
@@ -763,6 +776,15 @@ describe("invisible mode", () => {
 		await settle();
 	};
 
+	test("a repeated execute leaves the open puzzle in place", async () => {
+		render(props({ config: config({ mode: ModeEnum.invisible }) }));
+		await execute();
+		await execute();
+		await execute();
+		expect(mocks.start).toHaveBeenCalledTimes(1);
+		expect(canvas()).not.toBeNull();
+	});
+
 	test("an execute event fetches a challenge and opens the puzzle", async () => {
 		render(props({ config: config({ mode: ModeEnum.invisible }) }));
 		await execute();
@@ -841,17 +863,19 @@ describe("invisible mode", () => {
 
 describe("an invalidated session", () => {
 	const invalidate = async (
-		key = "CAPTCHA.NO_SESSION_FOUND",
+		code = "NO_SESSION_FOUND",
 		message = "session gone",
 	): Promise<void> => {
-		mocks.constructions[0]?.updateState({ error: { message, key } });
+		mocks.constructions[0]?.updateState({
+			error: { code, errorId: `${code}:PROV-1`, message },
+		});
 		await settle();
 	};
 
 	test("the error is shown on the checkbox and the puzzle is torn down", async () => {
 		render(props());
 		await click();
-		await invalidate("API.UNKNOWN_ERROR", "something broke");
+		await invalidate("BACKEND_ERROR", "something broke");
 		expect(mounted.container.textContent).toContain("something broke");
 		expect(canvas()).toBeNull();
 		expect(spinner()).toBeNull();
@@ -869,8 +893,8 @@ describe("an invalidated session", () => {
 		const onSessionInvalidated = vi.fn<(x?: number, y?: number) => void>();
 		render(props({ onSessionInvalidated }));
 		await click();
-		await invalidate("CAPTCHA.NO_SESSION_FOUND", "gone");
-		await invalidate("CAPTCHA.NO_SESSION_FOUND", "gone again");
+		await invalidate("NO_SESSION_FOUND", "gone");
+		await invalidate("NO_SESSION_FOUND", "gone again");
 		expect(onSessionInvalidated).toHaveBeenCalledTimes(1);
 	});
 

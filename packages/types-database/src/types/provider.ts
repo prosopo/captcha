@@ -17,6 +17,7 @@ import { translationKeys } from "@prosopo/locale";
 import {
 	type AudioCaptchaStored,
 	type AudioEvent,
+	CHALLENGE_CAPTCHA_TYPES,
 	CaptchaLabel,
 	CaptchaType,
 	type ClientContextEntropy,
@@ -25,8 +26,11 @@ import {
 	type DecisionMachineArtifact,
 	DecisionMachineKind,
 	DecisionMachineLanguage,
+	type DecisionMachineModule,
 	DecisionMachineRuntime,
 	DecisionMachineScope,
+	type DetectorData,
+	type FingerprintSummaryStored,
 	type IconOrderCaptchaStored,
 	IpAddressType,
 	ModeEnum,
@@ -41,6 +45,9 @@ import {
 	Tier,
 	type UserCommitment,
 	type UserSolutionSchema,
+	WebRtcClientStatus,
+	WebRtcOutcome,
+	type WebRtcSignal,
 } from "@prosopo/types";
 import {
 	type Captcha,
@@ -54,6 +61,7 @@ import {
 	type Hash,
 	type IPInfoResponse,
 	type IUserData,
+	type IconOrderRenderRecord,
 	InputMethod,
 	type Item,
 	type PoWChallengeComponents,
@@ -73,7 +81,12 @@ import { type Document, type Model, Schema, type Types } from "mongoose";
 import { any, date, nativeEnum, object, type infer as zInfer } from "zod";
 import { UserSettingsSchema } from "./client.js";
 import type { IDatabase } from "./mongo.js";
-import type { SpamEmailDomainRecord } from "./spamEmailDomain.js";
+import type {
+	HandAddedSpamEmailDomainKind,
+	SpamEmailDomainChanges,
+	SpamEmailDomainRecord,
+	StoredSpamEmailDomain,
+} from "./spamEmailDomain.js";
 
 export type IUserDataSlim = Pick<IUserData, "account" | "settings" | "tier">;
 
@@ -223,6 +236,38 @@ CaptchaRecordSchema.index({ datasetId: 1, solved: 1 });
 // of materialising the full matched set.
 CaptchaRecordSchema.index({ datasetId: 1, solved: 1, randomKey: 1 });
 
+// Mongoose runs `strict: true` and silently drops undeclared paths, so every
+// record that carries a fingerprint summary has to declare this field.
+const FingerprintSummaryRecordSchema = new Schema(
+	{
+		root: { type: String, required: true },
+		groupHash: { type: String, required: true },
+		bucketId: { type: String, required: false },
+		colorDepth: { type: Number, required: false },
+		hardwareConcurrency: { type: Number, required: false },
+		disclosed: {
+			type: new Schema(
+				{
+					timezone: { type: String, required: false },
+					languages: { type: String, required: false },
+					architecture: { type: Number, required: false },
+					cookiesEnabled: { type: Boolean, required: false },
+					sessionStorage: { type: Boolean, required: false },
+					localStorage: { type: Boolean, required: false },
+				},
+				{ _id: false },
+			),
+			required: false,
+		},
+	},
+	{ _id: false },
+);
+
+const fingerprintSummaryField = {
+	type: FingerprintSummaryRecordSchema,
+	required: false,
+};
+
 export const PoWCaptchaRecordSchema = new Schema<PoWCaptchaRecord>({
 	challenge: { type: String, required: true },
 	dappAccount: { type: String, required: true },
@@ -296,7 +341,10 @@ export const PoWCaptchaRecordSchema = new Schema<PoWCaptchaRecord>({
 		},
 		required: false,
 	},
+	// The solve's input as one batch. Stored beside c1–c4 while their readers move to it.
+	input: { type: Schema.Types.Mixed, required: false },
 	providerSignature: { type: String, required: true },
+	fingerprintSummary: fingerprintSummaryField,
 	// Internal ML labelling applied by superadmins via the audit page.
 	label: { type: String, enum: Object.values(CaptchaLabel), required: false },
 	labelReason: { type: String, required: false },
@@ -372,6 +420,7 @@ PoWCaptchaRecordSchema.index(
  * type shows up as an empty column rather than a compile error.
  */
 const interactiveCaptchaRecordFields = {
+	fingerprintSummary: fingerprintSummaryField,
 	challenge: { type: String, required: true },
 	dappAccount: { type: String, required: true },
 	userAccount: { type: String, required: true },
@@ -440,6 +489,8 @@ const interactiveCaptchaRecordFields = {
 		},
 		required: false,
 	},
+	// The solve's input as one batch. Stored beside c1–c4 while their readers move to it.
+	input: { type: Schema.Types.Mixed, required: false },
 	providerSignature: { type: String, required: true },
 };
 
@@ -460,6 +511,10 @@ export const PuzzleCaptchaRecordSchema = new Schema<PuzzleCaptchaRecord>({
 	originX: { type: Number, required: true },
 	originY: { type: Number, required: true },
 	tolerance: { type: Number, required: true },
+	finalX: { type: Number, required: false },
+	finalY: { type: Number, required: false },
+	distanceFromTarget: { type: Number, required: false },
+	retried: { type: Boolean, required: false },
 	// Render inputs kept so the portal can replay the exact puzzle a user was
 	// served. Patched on after the imagery is produced, so absent on older
 	// records and on any challenge whose render threw. `backgroundSeed` and
@@ -481,9 +536,11 @@ export const PuzzleCaptchaRecordSchema = new Schema<PuzzleCaptchaRecord>({
 					decoyBodyBrightness: { type: Number, required: true },
 					holeDarken: { type: Number, required: true },
 					decoyHoleDarken: { type: Number, required: true },
+					lookalikeDecoys: { type: Number, required: false },
 				},
 				backgroundSeed: { type: String, required: true },
 				renderSeed: { type: String, required: true },
+				renderer: { type: Number, required: false },
 			},
 			{ _id: false },
 		),
@@ -526,6 +583,31 @@ export const IconOrderCaptchaRecordSchema = new Schema<IconOrderCaptchaRecord>({
 	},
 	iconOrderEvents: {
 		type: [pointerEventSchema()],
+		required: false,
+	},
+	// Render inputs kept so the portal can redraw the exact challenge a user
+	// was served. `seed` regenerates the answer too, so it must never be served
+	// to a caller — see IconOrderRenderRecord.
+	render: {
+		type: new Schema<IconOrderRenderRecord>(
+			{
+				geometry: {
+					width: { type: Number, required: true },
+					height: { type: Number, required: true },
+					iconSize: { type: Number, required: true },
+				},
+				settings: {
+					targetCount: { type: Number, required: true },
+					decoyCount: { type: Number, required: true },
+					strokeWidth: { type: Number, required: true },
+					iconOpacity: { type: Number, required: true },
+					haloOpacity: { type: Number, required: true },
+					backgroundClutter: { type: Number, required: true },
+				},
+				seed: { type: String, required: true },
+			},
+			{ _id: false },
+		),
 		required: false,
 	},
 });
@@ -595,6 +677,7 @@ indexInteractiveCaptchaRecord(IconOrderCaptchaRecordSchema);
 indexInteractiveCaptchaRecord(AudioCaptchaRecordSchema);
 
 export const UserCommitmentRecordSchema = new Schema<UserCommitmentRecord>({
+	fingerprintSummary: fingerprintSummaryField,
 	userAccount: { type: String, required: true },
 	dappAccount: { type: String, required: true },
 	providerAccount: { type: String, required: true },
@@ -676,6 +759,8 @@ export const UserCommitmentRecordSchema = new Schema<UserCommitmentRecord>({
 		},
 		required: false,
 	},
+	// The solve's input as one batch. Stored beside c1–c4 while their readers move to it.
+	input: { type: Schema.Types.Mixed, required: false },
 	// Internal ML labelling applied by superadmins via the audit page.
 	label: { type: String, enum: Object.values(CaptchaLabel), required: false },
 	labelReason: { type: String, required: false },
@@ -818,9 +903,57 @@ ScheduledTaskRecordSchema.index({ processName: 1 });
 ScheduledTaskRecordSchema.index({ processName: 1, status: 1 });
 ScheduledTaskRecordSchema.index({ _id: 1, status: 1 });
 
+export type ScheduledTaskLease = {
+	_id: ScheduledTaskNames;
+	holder: string;
+	expiresAt: Date;
+};
+
+export type ScheduledTaskLeaseRecord = mongoose.Document & ScheduledTaskLease;
+
+export const ScheduledTaskLeaseRecordSchema =
+	new Schema<ScheduledTaskLeaseRecord>(
+		{
+			_id: { type: String, enum: ScheduledTaskNames, required: true },
+			holder: { type: String, required: true },
+			expiresAt: { type: Date, required: true },
+		},
+		{ versionKey: false },
+	);
+
 export type SessionRecord = mongoose.Document & Session;
 
+const WebRtcSignalRecordSchema = new Schema<WebRtcSignal>(
+	{
+		outcome: { type: String, enum: WebRtcOutcome, required: true },
+		clientStatus: { type: String, enum: WebRtcClientStatus, required: true },
+		gatherMs: { type: Number, required: true },
+		srflxCount: { type: Number, required: true },
+		hostMdnsCount: { type: Number, required: true },
+		hostRawCount: { type: Number, required: true },
+		requestIpSeen: { type: Boolean, required: false },
+		leaked: {
+			type: new Schema(
+				{
+					ip: { type: String, required: false },
+					asnNumber: { type: Number, required: false },
+					asnOrganization: { type: String, required: false },
+					countryCode: { type: String, required: false },
+					isProxy: { type: Boolean, required: false },
+					isVPN: { type: Boolean, required: false },
+					isDatacenter: { type: Boolean, required: false },
+				},
+				{ _id: false },
+			),
+			required: false,
+		},
+	},
+	{ _id: false },
+);
+
 export const SessionRecordSchema = new Schema<SessionRecord>({
+	fingerprintSummary: fingerprintSummaryField,
+	webrtc: { type: WebRtcSignalRecordSchema, required: false },
 	sessionId: { type: String, required: true },
 	createdAt: { type: Date, required: true },
 	token: { type: String, required: true },
@@ -836,12 +969,15 @@ export const SessionRecordSchema = new Schema<SessionRecord>({
 		triggeredDetectors: { type: [Number], required: false },
 		shadowDomPenalty: { type: Boolean, required: false },
 		dnsAsymmetry: { type: Number, required: false },
+		ipDetectorRisk: { type: Number, required: false },
 	},
 	ipAddress: CompositeIpAddressRecordSchemaObj,
 	captchaType: { type: String, enum: CaptchaType, required: true },
 	mode: { type: String, enum: ModeEnum, required: false },
 	solvedImagesCount: { type: Number, required: false },
 	powDifficulty: { type: Number, required: false },
+	// Validated by `ChallengeParamsSchema`; its shape depends on `type`.
+	challengeParams: { type: Schema.Types.Mixed, required: false },
 	// Puzzle render overrides chosen by the routing machine. Stored as a
 	// free-form subdocument so the shape stays in step with
 	// PuzzleSettingsSchema without a second place to update — the value is
@@ -874,7 +1010,16 @@ export const SessionRecordSchema = new Schema<SessionRecord>({
 	// gap only for fields that are inherently origin-populated; escalation-
 	// owned fields (captchaType, sessionId, score, etc.) are never overridden.
 	originSessionId: { type: String, required: false },
+	escalationDepth: { type: Number, required: false },
+	solveDevice: {
+		type: new Schema(
+			{ deviceCapability: String, touchEventCount: Number },
+			{ _id: false },
+		),
+		required: false,
+	},
 	refreshOf: { type: String, required: false },
+	retryOf: { type: String, required: false },
 	refreshCount: { type: Number, required: false },
 	refreshedAfterMs: { type: Number, required: false },
 	decryptedHeadHash: { type: String, required: false, default: "" },
@@ -907,6 +1052,7 @@ export const SessionRecordSchema = new Schema<SessionRecord>({
 	// by MatchedAccessRuleSchema in @prosopo/types, which validates on the
 	// way in, and a second mongoose-side definition would only drift from it.
 	matchedRule: { type: Schema.Types.Mixed, required: false },
+	shadowRules: { type: [String], default: undefined, required: false },
 	// Full ipinfo payload — replaces flat `countryCode` / `geolocation`
 	// fields. Mirrors the captcha record schemas (PoW / Puzzle /
 	// UserCommitment).
@@ -950,6 +1096,8 @@ export const SessionRecordSchema = new Schema<SessionRecord>({
 	// store. Mongoose would silently drop an undeclared subdocument under
 	// strict mode, which is exactly the failure this field exists to end.
 	d: { type: Schema.Types.Mixed, required: false },
+	// Detector data sent with a solution submission. See Session.dSubmit.
+	dSubmit: { type: Schema.Types.Mixed, required: false },
 	// Per-TLS-connection handshake timings forwarded by the chaddy Caddy
 	// plugin (X-TLS-TCP-To-Chello-Us / X-TLS-Chello-To-Handshake-Us).
 	// See @prosopo/types Session.tcpToChelloUs for full semantics.
@@ -985,6 +1133,8 @@ export const SessionRecordSchema = new Schema<SessionRecord>({
 	// rows hold them and routing rules read them.
 	tcpOptsFlags: { type: Number, required: false },
 	tcpOptsOrder: { type: Number, required: false },
+	tcpProbe: { type: Schema.Types.Mixed, required: false },
+	tlsHandshakeRttUs: { type: Number, required: false },
 	// DNS observation merge target. Populated by
 	// POST /v1/prosopo/provider/admin/dns/event from the dns-event
 	// sidecar (see types/provider/database.ts → Session.dnsEvent).
@@ -994,6 +1144,7 @@ export const SessionRecordSchema = new Schema<SessionRecord>({
 				resolverIp: { type: String, required: false },
 				peerIp: { type: String, required: false },
 				pathValid: { type: Boolean, required: false },
+				assetSeen: { type: Boolean, required: false },
 				receivedAt: { type: Date, required: true },
 			},
 			{ _id: false },
@@ -1102,13 +1253,7 @@ export const DecisionMachineArtifactRecordSchema =
 		version: { type: String, required: false },
 		captchaType: {
 			type: String,
-			enum: [
-				CaptchaType.pow,
-				CaptchaType.image,
-				CaptchaType.puzzle,
-				CaptchaType.iconOrder,
-				CaptchaType.audio,
-			],
+			enum: CHALLENGE_CAPTCHA_TYPES,
 			required: false,
 		},
 		createdAt: { type: Date, required: true },
@@ -1120,6 +1265,19 @@ DecisionMachineArtifactRecordSchema.index(
 	{ unique: true },
 );
 DecisionMachineArtifactRecordSchema.index({ updatedAt: -1 });
+
+export type DecisionMachineModuleRecord = mongoose.Document &
+	DecisionMachineModule;
+export const DecisionMachineModuleRecordSchema =
+	new Schema<DecisionMachineModuleRecord>({
+		name: { type: String, required: true },
+		version: { type: String, required: true },
+		sha256: { type: String, required: true },
+		wasm: { type: Buffer, required: true },
+		createdAt: { type: Date, required: true },
+		updatedAt: { type: Date, required: true },
+	});
+DecisionMachineModuleRecordSchema.index({ name: 1 }, { unique: true });
 
 export type ClientContextEntropyRecord = mongoose.Document &
 	ClientContextEntropy;
@@ -1192,6 +1350,7 @@ export const SESSION_PROJECTION = {
 	webView: 1,
 	iFrame: 1,
 	isEscalation: 1,
+	escalationDepth: 1,
 	decryptedHeadHash: 1,
 	siteKey: 1,
 	reason: 1,
@@ -1226,20 +1385,32 @@ export const SESSION_PROJECTION = {
 	// per-signal list silently read `undefined` for anything anyone
 	// forgot to add, and several were forgotten.
 	d: 1,
+	dSubmit: 1,
 	userSitekeyIpHash: 1,
 	simdReadings: 1,
 	bundleId: 1,
 	dnsEvent: 1,
 	originSessionId: 1,
+	// Read when a challenge is issued for an escalation; see deriveDevice.
+	solveDevice: 1,
 	// Read by the next refresh to extend the chain and time it.
 	refreshCount: 1,
 	createdAt: 1,
 	currentUrl: 1,
 	iframeUrl: 1,
+	// Passed to decision machines at verify.
+	webrtc: 1,
+	webBotAuthAgent: 1,
+	matchedRule: 1,
+	// Merged with verify's own shadow matches so they aren't overwritten.
+	shadowRules: 1,
 	// Mirrored up from the captcha record at solve time. Projected
 	// so session-level readers see the same clientSessionId the
 	// captcha record carries.
 	clientMetaData: 1,
+	// Copied onto the captcha record a session leads to, and walked to
+	// the origin for escalations; see getSessionRecordWithOriginFallback.
+	fingerprintSummary: 1,
 	// captchaType is required by the peek-before-consume path
 	// in `CaptchaManager.isValidRequest` — without it, every
 	// escalation peek would compare `undefined !== <requested>`
@@ -1284,6 +1455,8 @@ export const SESSION_PROJECTION = {
 	ipTos: 1,
 	tcpOptsFlags: 1,
 	tcpOptsOrder: 1,
+	tcpProbe: 1,
+	tlsHandshakeRttUs: 1,
 	"headers.user-agent": 1,
 	"headers.accept": 1,
 	"headers.accept-language": 1,
@@ -1301,6 +1474,7 @@ export const SESSION_PROJECTION = {
 	"headers.prosopo-user": 1,
 	"headers.prosopo-site-key": 1,
 	"headers.prosopo-type": 1,
+	"headers.x-prosopo-integration": 1,
 	"headers.x-tls-version": 1,
 } as const;
 
@@ -1315,6 +1489,89 @@ export type ProjectedSession = Pick<
 	Session,
 	Extract<keyof typeof SESSION_PROJECTION, keyof Session> | "headers"
 >;
+
+/** A dapp-scoped decision machine always names the dapp it applies to. */
+export type DecisionMachineTarget =
+	| { scope: DecisionMachineScope.Global; dappAccount?: string }
+	| { scope: DecisionMachineScope.Dapp; dappAccount: string };
+
+/** Keyset paging over records still pending a central-DB sync. */
+export type UnstoredRecordsPage = {
+	limit?: number;
+	afterId?: unknown;
+};
+
+export type StoreCaptchaRecordArgs = {
+	challenge: PoWChallengeId;
+	components: PoWChallengeComponents;
+	providerSignature: string;
+	ipAddress: CompositeIpAddress;
+	headers: RequestHeaders;
+	ja4: string;
+	sessionId?: string;
+	ipInfo?: IPInfoResponse;
+};
+
+export type StorePowCaptchaRecordArgs = StoreCaptchaRecordArgs & {
+	difficulty: number;
+	serverChecked?: boolean;
+	userSubmitted?: boolean;
+	userSignature?: string;
+	fingerprintSummary?: FingerprintSummaryStored;
+};
+
+export type StorePuzzleCaptchaRecordArgs = StoreCaptchaRecordArgs & {
+	targetX: number;
+	targetY: number;
+	originX: number;
+	originY: number;
+	tolerance: number;
+	fingerprintSummary?: FingerprintSummaryStored;
+};
+
+export type StoreAudioCaptchaRecordArgs = StoreCaptchaRecordArgs & {
+	answer: string;
+};
+
+export type StoreIconOrderCaptchaRecordArgs = StoreCaptchaRecordArgs & {
+	targets: StoredIconTarget[];
+	tolerance: number;
+	render?: IconOrderRenderRecord;
+};
+
+export type UpdateCaptchaRecordResultArgs = {
+	challenge: PoWChallengeId;
+	result: CaptchaResult;
+	serverChecked: boolean;
+	userSubmitted: boolean;
+	userSignature?: string;
+	coords?: [number, number][][];
+};
+
+export type UpdatePowCaptchaRecordResultArgs = Omit<
+	UpdateCaptchaRecordResultArgs,
+	"serverChecked" | "userSubmitted"
+> &
+	Partial<
+		Pick<UpdateCaptchaRecordResultArgs, "serverChecked" | "userSubmitted">
+	>;
+
+export type UpdateInteractiveCaptchaRecordResultArgs =
+	UpdateCaptchaRecordResultArgs & {
+		lastUpdatedTimestamp?: Date;
+	};
+
+export type StorePendingImageCommitmentArgs = {
+	userAccount: string;
+	requestHash: string;
+	salt: string;
+	deadlineTimestamp: Date;
+	requestedAtTimestamp: Date;
+	ipAddress: CompositeIpAddress;
+	threshold: number;
+	sessionId?: string;
+	ipInfo?: IPInfoResponse;
+};
 
 export interface IProviderDatabase extends IDatabase {
 	// biome-ignore lint/suspicious/noExplicitAny: <explanation>
@@ -1338,8 +1595,6 @@ export interface IProviderDatabase extends IDatabase {
 
 	getCaptchaById(captchaId: string[]): Promise<Captcha[] | undefined>;
 
-	updateCaptcha(captcha: Captcha, datasetId: string): Promise<void>;
-
 	removeCaptchas(captchaIds: string[]): Promise<void>;
 
 	getDatasetDetails(
@@ -1352,20 +1607,12 @@ export interface IProviderDatabase extends IDatabase {
 	): Promise<void>;
 
 	storePendingImageCommitment(
-		userAccount: string,
-		requestHash: string,
-		salt: string,
-		deadlineTimestamp: Date,
-		requestedAtTimestamp: Date,
-		ipAddress: CompositeIpAddress,
-		threshold: number,
-		sessionId?: string,
-		ipInfo?: IPInfoResponse,
+		args: StorePendingImageCommitmentArgs,
 	): Promise<void>;
 
 	getPendingImageCommitment(
 		requestHash: string,
-	): Promise<PendingImageCaptchaRequest>;
+	): Promise<PendingImageCaptchaRequest | undefined>;
 
 	/**
 	 * Atomically flips a pending image request to not-pending. Resolves true
@@ -1410,11 +1657,11 @@ export interface IProviderDatabase extends IDatabase {
 		coords?: [number, number][][],
 	): Promise<void>;
 
-	disapproveDappUserCommitment(
-		commitmentId: string,
-		reason?: ResultReason,
-		coords?: [number, number][][],
-	): Promise<void>;
+	disapproveDappUserCommitment(args: {
+		commitmentId: string;
+		reason?: ResultReason;
+		coords?: [number, number][][];
+	}): Promise<void>;
 
 	getCheckedDappUserCommitments(): Promise<UserCommitmentRecord[]>;
 
@@ -1426,8 +1673,7 @@ export interface IProviderDatabase extends IDatabase {
 	 * size, not with total collection size.
 	 */
 	getUnstoredDappUserCommitments(
-		limit?: number,
-		afterId?: unknown,
+		page?: UnstoredRecordsPage,
 	): Promise<UserCommitmentRecord[]>;
 
 	markDappUserCommitmentsStored(
@@ -1464,8 +1710,7 @@ export interface IProviderDatabase extends IDatabase {
 	 * {@link getUnstoredDappUserCommitments} for the resumption contract.
 	 */
 	getUnstoredDappUserPoWCommitments(
-		limit?: number,
-		afterId?: unknown,
+		page?: UnstoredRecordsPage,
 	): Promise<PoWCaptchaRecord[]>;
 
 	/** Same claim contract as {@link markDappUserCommitmentsChecked}. */
@@ -1489,8 +1734,6 @@ export interface IProviderDatabase extends IDatabase {
 
 	flagProcessedDappUserSolutions(captchaIds: Hash[]): Promise<void>;
 
-	flagProcessedDappUserCommitments(commitmentIds: Hash[]): Promise<void>;
-
 	getLastScheduledTaskStatus(
 		task: ScheduledTaskNames,
 		status?: ScheduledTaskStatus,
@@ -1512,32 +1755,29 @@ export interface IProviderDatabase extends IDatabase {
 		result?: ScheduledTaskResult,
 	): Promise<void>;
 
-	storePowCaptchaRecord(
-		challenge: PoWChallengeId,
-		components: PoWChallengeComponents,
-		difficulty: number,
-		providerSignature: string,
-		ipAddress: CompositeIpAddress,
-		headers: RequestHeaders,
-		ja4: string,
-		sessionId?: string,
-		serverChecked?: boolean,
-		userSubmitted?: boolean,
-		userSignature?: string,
-		ipInfo?: IPInfoResponse,
+	/**
+	 * Takes or renews the node-wide lease on a scheduled task. Resolves false
+	 * while another holder's lease is unexpired.
+	 */
+	acquireScheduledTaskLease(
+		task: ScheduledTaskNames,
+		holder: string,
+		ttlMs: number,
+	): Promise<boolean>;
+
+	releaseScheduledTaskLease(
+		task: ScheduledTaskNames,
+		holder: string,
 	): Promise<void>;
+
+	storePowCaptchaRecord(args: StorePowCaptchaRecordArgs): Promise<void>;
 
 	getPowCaptchaRecordByChallenge(
 		challenge: string,
 	): Promise<PoWCaptchaRecord | null>;
 
 	updatePowCaptchaRecordResult(
-		challenge: PoWChallengeId,
-		result: CaptchaResult,
-		serverChecked: boolean,
-		userSubmitted: boolean,
-		userSignature?: string,
-		coords?: [number, number][][],
+		args: UpdatePowCaptchaRecordResultArgs,
 	): Promise<void>;
 
 	updatePowCaptchaRecord(
@@ -1545,34 +1785,20 @@ export interface IProviderDatabase extends IDatabase {
 		updates: Partial<PoWCaptchaRecord>,
 	): Promise<void>;
 
-	storePuzzleCaptchaRecord(
-		challenge: PoWChallengeId,
-		components: PoWChallengeComponents,
-		targetX: number,
-		targetY: number,
-		originX: number,
-		originY: number,
-		tolerance: number,
-		providerSignature: string,
-		ipAddress: CompositeIpAddress,
-		headers: RequestHeaders,
-		ja4: string,
-		sessionId?: string,
-		ipInfo?: IPInfoResponse,
-	): Promise<void>;
+	storePuzzleCaptchaRecord(args: StorePuzzleCaptchaRecordArgs): Promise<void>;
 
 	getPuzzleCaptchaRecordByChallenge(
 		challenge: string,
 	): Promise<PuzzleCaptchaRecord | null>;
 
+	/**
+	 * Take a failed puzzle for one retry. Succeeds once per puzzle, and only
+	 * for a puzzle that was submitted and disapproved.
+	 */
+	claimPuzzleCaptchaRetry(challenge: PoWChallengeId): Promise<boolean>;
+
 	updatePuzzleCaptchaRecordResult(
-		challenge: PoWChallengeId,
-		result: CaptchaResult,
-		serverChecked: boolean,
-		userSubmitted: boolean,
-		userSignature?: string,
-		coords?: [number, number][][],
-		lastUpdatedTimestamp?: Date,
+		args: UpdateInteractiveCaptchaRecordResultArgs,
 	): Promise<void>;
 
 	updatePuzzleCaptchaRecord(
@@ -1580,29 +1806,10 @@ export interface IProviderDatabase extends IDatabase {
 		updates: Partial<PuzzleCaptchaRecord>,
 	): Promise<void>;
 
-	storeAudioCaptchaRecord(
-		challenge: PoWChallengeId,
-		components: PoWChallengeComponents,
-		answer: string,
-		providerSignature: string,
-		ipAddress: CompositeIpAddress,
-		headers: RequestHeaders,
-		ja4: string,
-		sessionId?: string,
-		ipInfo?: IPInfoResponse,
-	): Promise<void>;
+	storeAudioCaptchaRecord(args: StoreAudioCaptchaRecordArgs): Promise<void>;
 
 	storeIconOrderCaptchaRecord(
-		challenge: PoWChallengeId,
-		components: PoWChallengeComponents,
-		targets: StoredIconTarget[],
-		tolerance: number,
-		providerSignature: string,
-		ipAddress: CompositeIpAddress,
-		headers: RequestHeaders,
-		ja4: string,
-		sessionId?: string,
-		ipInfo?: IPInfoResponse,
+		args: StoreIconOrderCaptchaRecordArgs,
 	): Promise<void>;
 
 	getAudioCaptchaRecordByChallenge(
@@ -1610,13 +1817,7 @@ export interface IProviderDatabase extends IDatabase {
 	): Promise<AudioCaptchaRecord | null>;
 
 	updateAudioCaptchaRecordResult(
-		challenge: PoWChallengeId,
-		result: CaptchaResult,
-		serverChecked: boolean,
-		userSubmitted: boolean,
-		userSignature?: string,
-		coords?: [number, number][][],
-		lastUpdatedTimestamp?: Date,
+		args: UpdateInteractiveCaptchaRecordResultArgs,
 	): Promise<void>;
 
 	getIconOrderCaptchaRecordByChallenge(
@@ -1631,16 +1832,13 @@ export interface IProviderDatabase extends IDatabase {
 	claimIconOrderCaptchaSubmission(challenge: PoWChallengeId): Promise<boolean>;
 
 	/** Same claim contract as {@link claimIconOrderCaptchaSubmission}. */
+	claimPuzzleCaptchaSubmission(challenge: PoWChallengeId): Promise<boolean>;
+
+	/** Same claim contract as {@link claimIconOrderCaptchaSubmission}. */
 	claimAudioCaptchaSubmission(challenge: PoWChallengeId): Promise<boolean>;
 
 	updateIconOrderCaptchaRecordResult(
-		challenge: PoWChallengeId,
-		result: CaptchaResult,
-		serverChecked: boolean,
-		userSubmitted: boolean,
-		userSignature?: string,
-		coords?: [number, number][][],
-		lastUpdatedTimestamp?: Date,
+		args: UpdateInteractiveCaptchaRecordResultArgs,
 	): Promise<void>;
 
 	updateAudioCaptchaRecord(
@@ -1717,8 +1915,19 @@ export interface IProviderDatabase extends IDatabase {
 			resolverIp?: string;
 			peerIp?: string;
 			pathValid?: boolean;
+			assetSeen?: boolean;
 		},
 		receivedAtIfAbsent: Date,
+	): Promise<boolean>;
+
+	/**
+	 * Merge detector data sent with a solution submission into the session's
+	 * `dSubmit`, one level deep, with dotted-path `$set`s so two submissions
+	 * cannot overwrite each other's keys. Returns true if the session existed.
+	 */
+	mergeSessionSubmitDetectorData(
+		sessionId: string,
+		data: DetectorData,
 	): Promise<boolean>;
 
 	getSessionByuserSitekeyIpHash(
@@ -1730,12 +1939,36 @@ export interface IProviderDatabase extends IDatabase {
 	 * {@link getUnstoredDappUserCommitments} for the resumption contract.
 	 */
 	getUnstoredSessionRecords(
-		limit: number,
-		afterId?: unknown,
+		page?: UnstoredRecordsPage,
 	): Promise<SessionRecord[]>;
 
 	markSessionRecordsStored(
 		sessionIds: string[],
+		asOfTimestamp?: Date,
+	): Promise<void>;
+
+	/**
+	 * Keyset-paginated sweep of pending interactive captcha records. `since`
+	 * bounds the first page by insert time. See
+	 * {@link getUnstoredDappUserCommitments} for the resumption contract.
+	 */
+	getUnstoredPuzzleCaptchaRecords(
+		page?: UnstoredRecordsPage & { since?: Date },
+	): Promise<PuzzleCaptchaRecord[]>;
+
+	/** Same contract as {@link getUnstoredPuzzleCaptchaRecords}. */
+	getUnstoredIconOrderCaptchaRecords(
+		page?: UnstoredRecordsPage & { since?: Date },
+	): Promise<IconOrderCaptchaRecord[]>;
+
+	/** Same contract as {@link getUnstoredPuzzleCaptchaRecords}. */
+	getUnstoredAudioCaptchaRecords(
+		page?: UnstoredRecordsPage & { since?: Date },
+	): Promise<AudioCaptchaRecord[]>;
+
+	markInteractiveCaptchaRecordsStored(
+		captchaType: CaptchaType.puzzle | CaptchaType.iconOrder | CaptchaType.audio,
+		challenges: string[],
 		asOfTimestamp?: Date,
 	): Promise<void>;
 
@@ -1746,9 +1979,7 @@ export interface IProviderDatabase extends IDatabase {
 	): Promise<void>;
 
 	getDecisionMachineArtifact(
-		scope: DecisionMachineScope,
-		dappAccount?: string,
-		kind?: DecisionMachineKind,
+		target: DecisionMachineTarget & { kind?: DecisionMachineKind },
 	): Promise<DecisionMachineArtifact | undefined>;
 
 	getAllDecisionMachineArtifacts(): Promise<
@@ -1763,10 +1994,22 @@ export interface IProviderDatabase extends IDatabase {
 
 	removeAllDecisionMachineArtifacts(): Promise<number>;
 
+	upsertDecisionMachineModule(
+		module: Omit<DecisionMachineModule, "createdAt" | "updatedAt">,
+	): Promise<void>;
+
+	getAllDecisionMachineModules(): Promise<DecisionMachineModule[]>;
+
+	removeDecisionMachineModule(name: string): Promise<boolean>;
+
 	getSpamEmailDomain(domain: string): Promise<SpamEmailDomainRecord | null>;
 
-	bulkUpdateSpamEmailDomains(
-		domains: Array<{ filter: { domain: string }; update: { domain: string } }>,
-		upsert: boolean,
+	getAllSpamEmailDomains(): AsyncIterable<StoredSpamEmailDomain>;
+
+	writeSpamEmailDomainChanges(changes: SpamEmailDomainChanges): Promise<void>;
+
+	setHandAddedSpamEmailDomain(
+		domain: string,
+		kind: HandAddedSpamEmailDomainKind,
 	): Promise<void>;
 }

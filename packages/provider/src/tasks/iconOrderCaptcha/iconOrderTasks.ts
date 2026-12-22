@@ -16,11 +16,10 @@ import { gradeClicks } from "@prosopo/icon-order-assets";
 import {
 	type CaptchaResult,
 	CaptchaType,
-	type ClientMetaData,
 	type DecisionMachineInput,
-	type IPAddress,
 	type IconClick,
 	type IconOrderEvent,
+	type IconOrderRenderRecord,
 	type PoWChallengeId,
 	type StoredIconTarget,
 	iconOrderToleranceDefault,
@@ -33,14 +32,18 @@ import {
 import {
 	InteractiveCaptchaManager,
 	type InteractiveCaptchaRecordUpdate,
+	type InteractiveSolutionSubmission,
+	type InteractiveSubmissionOutcome,
 	type MintedChallenge,
 } from "../interactiveCaptcha/interactiveCaptchaManager.js";
+import type { PostSolveRequest } from "../postSolveRouting.js";
 
 /** `targets` is the answer: persist it, never put it in a response. */
 export interface IconOrderCaptchaChallenge extends MintedChallenge {
 	targets: StoredIconTarget[];
 	tolerance: number;
-	images: Omit<RenderedIconOrderImages, "targets">;
+	render: IconOrderRenderRecord;
+	images: Omit<RenderedIconOrderImages, "targets" | "render">;
 }
 
 export class IconOrderCaptchaManager extends InteractiveCaptchaManager<IconOrderCaptchaRecord> {
@@ -66,14 +69,14 @@ export class IconOrderCaptchaManager extends InteractiveCaptchaManager<IconOrder
 		userSignature: string,
 		coords: [number, number][][] | undefined,
 	): Promise<void> {
-		return this.db.updateIconOrderCaptchaRecordResult(
+		return this.db.updateIconOrderCaptchaRecordResult({
 			challenge,
 			result,
-			false,
-			true,
+			serverChecked: false,
+			userSubmitted: true,
 			userSignature,
 			coords,
-		);
+		});
 	}
 
 	/**
@@ -92,7 +95,10 @@ export class IconOrderCaptchaManager extends InteractiveCaptchaManager<IconOrder
 	protected decisionMachineEventFields(
 		record: IconOrderCaptchaRecord,
 	): Partial<DecisionMachineInput> {
-		return { iconOrderEvents: record.iconOrderEvents };
+		return {
+			iconOrderEvents: record.iconOrderEvents,
+			iconOrderClicks: record.clicks,
+		};
 	}
 
 	/**
@@ -106,45 +112,47 @@ export class IconOrderCaptchaManager extends InteractiveCaptchaManager<IconOrder
 		renderImages: () => Promise<RenderedIconOrderImages>,
 	): Promise<IconOrderCaptchaChallenge> {
 		const minted = this.mintChallenge(userAccount, dappAccount);
-		const { targets, ...images } = await renderImages();
+		const { targets, render, ...images } = await renderImages();
 		return {
 			...minted,
 			targets: toStoredTargets(targets),
 			tolerance: tolerance ?? iconOrderToleranceDefault,
+			render,
 			images,
 		};
 	}
 
-	async verifyIconOrderCaptchaSolution(
-		challenge: PoWChallengeId,
-		providerChallengeSignature: string,
-		clicks: IconClick[],
-		iconOrderEvents: IconOrderEvent[],
-		timeout: number,
-		userTimestampSignature: string,
-		ipAddress: IPAddress,
-		behavioralData?: string,
-		salt?: string,
-		simdReadings?: string,
-		clientMetaData?: ClientMetaData,
-	): Promise<boolean> {
+	/**
+	 * Grades the clicks and, when `postSolve` is given, has the routing machine
+	 * judge a correct solve's trail before a token is issued.
+	 */
+	async verifyIconOrderCaptchaSolution({
+		clicks,
+		iconOrderEvents,
+		postSolve,
+		...submission
+	}: InteractiveSolutionSubmission & {
+		clicks: IconClick[];
+		iconOrderEvents: IconOrderEvent[];
+		postSolve?: PostSolveRequest;
+	}): Promise<InteractiveSubmissionOutcome> {
 		return this.submitInteractiveCaptchaSolution({
-			challenge,
-			providerChallengeSignature,
-			timeout,
-			userTimestampSignature,
-			ipAddress,
-			behavioralData,
-			salt,
-			simdReadings,
-			clientMetaData,
+			...submission,
 			isCorrect: (record) =>
 				gradeClicks(record.targets, clicks, record.tolerance),
 			persistInteraction: () =>
-				this.db.updateIconOrderCaptchaRecord(challenge, {
+				this.db.updateIconOrderCaptchaRecord(submission.challenge, {
 					clicks,
 					iconOrderEvents,
 				}),
+			...(postSolve && {
+				postSolve: {
+					...postSolve,
+					phase: "postIconOrder",
+					baselineFor: () => ({ captchaType: CaptchaType.iconOrder }),
+					rawFor: () => ({ iconOrderEvents, iconOrderClicks: clicks }),
+				},
+			}),
 		});
 	}
 }

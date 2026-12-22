@@ -16,36 +16,41 @@ import fs from "node:fs";
 import https from "node:https";
 import type { Server } from "node:net";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
 	apiExpressRouterFactory,
 	authMiddleware,
 	createApiExpressDefaultEndpointAdapter,
+	handleErrors,
 	requestLoggerMiddleware,
 } from "@prosopo/api-express-router";
 import type { ProviderEnvironment } from "@prosopo/env";
 import { LANGUAGE_HEADER, i18nMiddleware } from "@prosopo/locale";
 import { parseLogLevel } from "@prosopo/logger";
+import type { RedisConnection } from "@prosopo/redis-client";
 import {
 	AdminApiPaths,
+	BUNDLE_ORIGIN_HEADER,
+	BUNDLE_VERSION_HEADER,
 	ClientApiPaths,
 	type CombinedApiPaths,
+	INTEGRATION_HEADER,
+	PUZZLE_KEY_HEADER,
 } from "@prosopo/types";
 import {
 	AccessRuleApiRoutes,
 	getExpressApiRuleRateLimits,
 } from "@prosopo/user-access-policy/api";
-import type { JWT } from "@prosopo/util-crypto";
+import { packageDir } from "@prosopo/util/node";
 import cors, { type CorsOptions } from "cors";
 import express from "express";
-import type { Request } from "express";
-import rateLimit, { type Options } from "express-rate-limit";
+import rateLimit from "express-rate-limit";
 import {
 	DEFAULT_DETECTOR_POOL_DIR,
 	initDetectorBundlePool,
 } from "../tasks/detection/bundlePool.js";
 import { createApiAdminRoutesProvider } from "./admin/createApiAdminRoutesProvider.js";
 import { adminAuthOptions } from "./adminAuthOptions.js";
+import { adminRateLimitKey } from "./adminJwt.js";
 import { getVerdictCache } from "./blacklistRequestInspector.js";
 import { blockMiddleware } from "./block.js";
 import { prosopoRouter } from "./captcha.js";
@@ -59,9 +64,18 @@ import { ipInfoMiddleware } from "./ipInfoMiddleware.js";
 import { ja4Middleware } from "./ja4Middleware.js";
 import { metricsMiddleware } from "./metrics.js";
 import { publicRouter } from "./public.js";
+import { rateLimitHandler } from "./rateLimitHandler.js";
 import { rawTlsSignalsMiddleware } from "./rawTlsSignalsMiddleware.js";
+import { redactUrlParametersMiddleware } from "./redactUrlParametersMiddleware.js";
+import { RedisRateLimitStore } from "./redisRateLimitStore.js";
 import { robotsMiddleware } from "./robotsMiddleware.js";
+import {
+	SITEVERIFY_PATH,
+	isSiteverifyEnabled,
+	siteverifyRateLimit,
+} from "./siteverify.js";
 import { prosopoVerifyRouter } from "./verify.js";
+import { verifyRateLimitKey } from "./verifyRateLimitKey.js";
 
 /**
  * Body-size ceiling for the detector-pool push. ~830 KB/bundle × 100 bundles
@@ -70,21 +84,33 @@ import { prosopoVerifyRouter } from "./verify.js";
  */
 const DETECTOR_POOL_BODY_LIMIT = "128mb";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const certPath = path.resolve(__dirname, "../../../../certs");
-const keyPath = path.join(certPath, "server.key");
-const crtPath = path.join(certPath, "server.crt");
-
 /**
- * Check if TLS certificates are available
- * @returns True if both key and cert files exist
+ * The repo's TLS key and certificate, when both exist. A bundle copied alone
+ * into an image has no package above it, so it has none and serves HTTP.
  */
+const tlsFiles = (): { key: string; cert: string } | undefined => {
+	const pkg = packageDir(import.meta.url);
+	if (pkg === undefined) {
+		return undefined;
+	}
+	const certs = path.resolve(pkg, "../../certs");
+	const files = {
+		key: path.join(certs, "server.key"),
+		cert: path.join(certs, "server.crt"),
+	};
+	return fs.existsSync(files.key) && fs.existsSync(files.cert)
+		? files
+		: undefined;
+};
+
 /**
  * CORS for the client API. See the comment where it is applied.
  * `Prosopo-Lang` carries the widget's language list (see @prosopo/locale).
+ * A header missing from `allowedHeaders` fails the browser's preflight, so the
+ * provider must accept a new widget header before any widget sends it.
  */
 export const providerCorsOptions: CorsOptions = {
-	exposedHeaders: ["x-prosopo-meta"],
+	exposedHeaders: ["x-prosopo-meta", PUZZLE_KEY_HEADER],
 	allowedHeaders: [
 		"Accept",
 		"Accept-Language",
@@ -92,6 +118,9 @@ export const providerCorsOptions: CorsOptions = {
 		"Content-Language",
 		"Content-Type",
 		LANGUAGE_HEADER,
+		BUNDLE_VERSION_HEADER,
+		BUNDLE_ORIGIN_HEADER,
+		INTEGRATION_HEADER,
 		"Prosopo-Site-Key",
 		"Prosopo-User",
 		"x-prosopo-meta",
@@ -99,9 +128,10 @@ export const providerCorsOptions: CorsOptions = {
 	maxAge: 86400,
 };
 
-export const isTlsAvailable = (): boolean => {
-	return fs.existsSync(keyPath) && fs.existsSync(crtPath);
-};
+export const isTlsAvailable = (): boolean => tlsFiles() !== undefined;
+
+export const getServerVerifyPaths = (): ClientApiPaths[] =>
+	Object.values(ClientApiPaths).filter((path) => path.endsWith("/verify"));
 
 /**
  * Get client API paths that expect Prosopo headers (like site key) for validation, excluding verify and spam routes
@@ -122,36 +152,6 @@ export const getClientApiPathsExpectingProsopoHeaders =
 		);
 		return paths as ClientApiPaths[];
 	};
-
-/**
- * Extract authenticated user address from JWT for rate limiting
- * @param req Express request object
- * @returns User address from JWT or undefined
- */
-export const getUserFromJWT = (req: Request): string | undefined => {
-	try {
-		const authHeader = req.headers.Authorization || req.headers.authorization;
-		if (!authHeader || typeof authHeader !== "string") {
-			return undefined;
-		}
-		const jwt = authHeader.replace("Bearer ", "") as JWT;
-		if (!jwt) {
-			return undefined;
-		}
-		// We don't need to verify the signature here, just extract the subject
-		// The actual verification happens in authMiddleware
-		const parts = jwt.split(".");
-		if (parts.length !== 3 || !parts[1]) {
-			return undefined;
-		}
-		const payload = JSON.parse(
-			Buffer.from(parts[1], "base64url").toString("utf-8"),
-		);
-		return payload.sub as string | undefined;
-	} catch (e) {
-		return undefined;
-	}
-};
 
 /**
  * `.listen()` returns before the socket is bound, so a bind failure such as
@@ -217,14 +217,14 @@ export async function startProviderApi(
 	// check (dev, and pools built before stamping existed).
 	const detectorPoolDir =
 		process.env.PROSOPO_DETECTOR_POOL_DIR ?? DEFAULT_DETECTOR_POOL_DIR;
-	initDetectorBundlePool(
-		detectorPoolDir,
-		{
+	initDetectorBundlePool({
+		dir: detectorPoolDir,
+		logger: {
 			info: (msg, data) => env.logger.info(() => ({ msg, data })),
 			warn: (msg, data) => env.logger.warn(() => ({ msg, data })),
 		},
-		process.env.PROSOPO_DETECTOR_POOL_RELEASE,
-	);
+		expectedRelease: process.env.PROSOPO_DETECTOR_POOL_RELEASE,
+	});
 
 	const apiApp = express();
 	const apiPort = port || env.config.server?.port;
@@ -324,86 +324,100 @@ export async function startProviderApi(
 			...getExpressApiRuleRateLimits(),
 		};
 		const adminPaths = Object.values(AdminApiPaths);
-		// Log 429s so operators can alarm on sustained rate limiting.
-		const rateLimitHandler =
-			(path: string): Options["handler"] =>
-			(req, res, _next, options) => {
-				env.logger.warn(() => ({
-					msg: "Rate limit exceeded",
-					data: {
-						path,
-						ip: req.ip,
-						siteKey: req.headers["prosopo-site-key"],
-					},
-				}));
-				res.status(options.statusCode).send(options.message);
-			};
+		const adminKey = adminRateLimitKey(env.pair, env.authAccount);
+		const verifyPaths = new Set<string>(getServerVerifyPaths());
+		const getRedisConnection = (): RedisConnection | undefined => {
+			try {
+				return env.getDb().getRedisConnection();
+			} catch {
+				return undefined;
+			}
+		};
 		for (const [path, limit] of Object.entries(rateLimits)) {
 			const enumPath = path as CombinedApiPaths;
-			// For admin paths, key by authenticated user instead of IP
-			// This prevents tests (and legitimate users) from interfering with each other
+			const store = new RedisRateLimitStore(
+				getRedisConnection,
+				env.logger,
+				enumPath,
+			);
 			if (adminPaths.includes(enumPath as AdminApiPaths)) {
 				apiApp.use(
 					enumPath,
 					rateLimit({
 						...limit,
-						handler: rateLimitHandler(enumPath),
-						keyGenerator: (req) => {
-							const user = getUserFromJWT(req);
-							// Fall back to IP if no user found (shouldn't happen for admin routes with auth)
-							return user || req.ip || "unknown";
-						},
+						handler: rateLimitHandler(env.logger, enumPath),
+						store,
+						keyGenerator: adminKey,
 					}),
 				);
-			} else if (
-				path === ClientApiPaths.VerifyImageCaptchaSolutionDapp ||
-				path === ClientApiPaths.VerifyPowCaptchaSolution
-			) {
-				// For verify, key on site key to prevent rate limiting API calls from lambdas
+			} else if (verifyPaths.has(path)) {
 				apiApp.use(
 					enumPath,
 					rateLimit({
 						...limit,
-						handler: rateLimitHandler(enumPath),
-						keyGenerator: (req) => {
-							const siteKey = req.headers["prosopo-site-key"] as string;
-							// Fall back to IP if no site key found (shouldn't happen for verify routes with headerCheckMiddleware)
-							return siteKey || req.ip || "unknown";
-						},
+						handler: rateLimitHandler(env.logger, enumPath),
+						store,
+						keyGenerator: verifyRateLimitKey,
 					}),
 				);
 			} else {
 				apiApp.use(
 					enumPath,
-					rateLimit({ ...limit, handler: rateLimitHandler(enumPath) }),
+					rateLimit({
+						...limit,
+						handler: rateLimitHandler(env.logger, enumPath),
+						store,
+					}),
 				);
 			}
 		}
 	}
 
+	if (!isTestOrDevelopmentEnv && isSiteverifyEnabled()) {
+		apiApp.use(SITEVERIFY_PATH, ...siteverifyRateLimit(env.logger));
+	}
+
 	const i18Middleware = await i18nMiddleware({});
 	apiApp.use(robotsMiddleware());
-	apiApp.use(ignoreMiddleware());
+	apiApp.use(
+		ignoreMiddleware(
+			new Set<string>(isSiteverifyEnabled() ? [SITEVERIFY_PATH] : []),
+		),
+	);
 	apiApp.use(requestLoggerMiddleware(env));
 	apiApp.use(i18Middleware);
 	apiApp.use(ja4Middleware(env));
 	apiApp.use(handshakeTimingMiddleware(env));
 	apiApp.use(rawTlsSignalsMiddleware(env));
-	apiApp.use(ipInfoMiddleware(env));
+	// Verify calls come from the site's backend, not the end user, and every
+	// verify handler reads ip info from the challenge record or the request
+	// body instead, so a sidecar lookup of the caller would be wasted latency.
+	apiApp.use(
+		ipInfoMiddleware(
+			env,
+			new Set<string>([...getServerVerifyPaths(), SITEVERIFY_PATH]),
+		),
+	);
 
 	// Run Header check middleware on all client routes
 	apiApp.use(clientPathsExcludingVerify, headerCheckMiddleware(env));
+	apiApp.use(
+		clientPathsExcludingVerify,
+		redactUrlParametersMiddleware((siteKey: string) =>
+			env.getDb().getClientRecord(siteKey),
+		),
+	);
 
 	// Specify verify router before the blocking middlewares
 	apiApp.use(prosopoVerifyRouter(env));
 
 	//  Admin routes - do not put after block middleware as this can block admin requests
 	env.logger.info(() => ({ msg: "Enabling admin auth middleware" }));
-	const adminAuth = authMiddleware(
-		env.pair,
-		env.authAccount,
-		adminAuthOptions(process.env, env.config.host),
-	);
+	const adminAuth = authMiddleware({
+		pair: env.pair,
+		authAccount: env.authAccount,
+		options: adminAuthOptions(process.env, env.config.host),
+	});
 	apiApp.use("/v1/prosopo/provider/admin", adminAuth);
 	if (apiRuleRoutesProvider) {
 		const userAccessRuleRoutes = apiRuleRoutesProvider.getRoutes();
@@ -457,14 +471,18 @@ export async function startProviderApi(
 	apiApp.use("/v1/prosopo/provider/client/", domainMiddleware(env));
 	apiApp.use(prosopoRouter(env));
 
-	// Check if certificates exist and create HTTPS server if available
-	const useTls = fs.existsSync(keyPath) && fs.existsSync(crtPath);
+	// Routers answer their own errors, but app-level middleware such as the
+	// body parsers above pass theirs past every router to here.
+	apiApp.use(handleErrors);
 
-	if (useTls) {
+	// Check if certificates exist and create HTTPS server if available
+	const tls = tlsFiles();
+
+	if (tls) {
 		env.logger.info(() => ({ msg: "Starting Provider API with HTTPS" }));
 		const httpsOptions = {
-			key: fs.readFileSync(keyPath),
-			cert: fs.readFileSync(crtPath),
+			key: fs.readFileSync(tls.key),
+			cert: fs.readFileSync(tls.cert),
 		};
 		const httpsServer = https
 			.createServer(httpsOptions, apiApp)

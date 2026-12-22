@@ -25,7 +25,7 @@ import {
 	type CaptchaSolution,
 	type CaptchaSolutionBodyType,
 	type CaptchaSolutionResponse,
-	type CaptchaType,
+	CaptchaType,
 	ClientApiPaths,
 	type ClientMetaData,
 	type DecisionMachineKind,
@@ -46,14 +46,16 @@ import {
 	type IconOrderEvent,
 	type ImageVerificationResponse,
 	type ModeEnum,
+	PUZZLE_KEY_HEADER,
 	type PowCaptchaSolutionResponse,
 	type ProcaptchaToken,
-	type Provider,
 	type ProviderApiInterface,
+	type ProviderDetails,
 	type ProviderRegistered,
 	PublicApiPaths,
 	type PuzzleCaptchaSolutionResponse,
 	type RandomProvider,
+	type RefreshSwitchTarget,
 	type RegisterSitekeyBodyTypeOutput,
 	type RegisterSitekeysBodyTypeOutput,
 	RemoveSitekeyBody,
@@ -69,16 +71,20 @@ import {
 	type Tier,
 	ToggleMaintenanceModeBody,
 	UpdateDecisionMachineBody,
+	UpdateDecisionMachineModuleBody,
 	type UpdateProviderClientsResponse,
 	type VerificationResponse,
 	type VerifySolutionBodyTypeInput,
+	type WebRtcProbeReport,
 } from "@prosopo/types";
 import {
 	ClearAllCountersBody,
+	GetAllDecisionMachineModulesBody,
 	GetAllDecisionMachinesBody,
 	GetDecisionMachineBody,
 	RemoveAllDecisionMachinesBody,
 	RemoveDecisionMachineBody,
+	RemoveDecisionMachineModuleBody,
 } from "@prosopo/types";
 import { ApiClient } from "./apiClient.js";
 
@@ -134,7 +140,7 @@ export default class ProviderApi
 	// provider 55 µs apart with the same sessionId). The first call
 	// atomically consumes the session via `checkAndRemoveSession`; the
 	// second lands on a deleted session and returns
-	// `CAPTCHA.NO_SESSION_FOUND`. Deduping in-flight collapses those two
+	// `NO_SESSION_FOUND`. Deduping in-flight collapses those two
 	// POSTs into one.
 	//
 	// Only in-flight — not resolved-and-cached. Once the request settles we
@@ -625,7 +631,13 @@ export default class ProviderApi
 		iframeUrl?: string,
 		clientSessionId?: string,
 		refreshOf?: string,
-		switchToImage?: boolean,
+		switchTo?: RefreshSwitchTarget,
+		fingerprintProof?: string,
+		widgetSlot?: number,
+		retryOf?: string,
+		bypassKey?: string,
+		behavioralData?: string,
+		webrtc?: WebRtcProbeReport,
 	): Promise<GetFrictionlessCaptchaResponse> {
 		const body: GetFrictionlessCaptchaChallengeRequestBodyOutput = {
 			[ApiParams.dapp]: dapp,
@@ -644,7 +656,19 @@ export default class ProviderApi
 			}),
 			...(refreshOf && { [ApiParams.refreshOf]: refreshOf }),
 			...(refreshOf &&
-				switchToImage && { [ApiParams.switchToImage]: switchToImage }),
+				CaptchaType.image === switchTo && { [ApiParams.switchToImage]: true }),
+			...(refreshOf &&
+				CaptchaType.puzzle === switchTo && {
+					[ApiParams.switchToPuzzle]: true,
+				}),
+			...(fingerprintProof && {
+				[ApiParams.fingerprintProof]: fingerprintProof,
+			}),
+			...(widgetSlot !== undefined && { [ApiParams.widgetSlot]: widgetSlot }),
+			...(retryOf && { [ApiParams.retryOf]: retryOf }),
+			...(bypassKey && { [ApiParams.bypassKey]: bypassKey }),
+			...(behavioralData && { [ApiParams.behavioralData]: behavioralData }),
+			...(webrtc && { [ApiParams.webrtc]: webrtc }),
 		};
 		const { data, headers } = await this.postWithHeaders<
 			GetFrictionlessCaptchaResponse,
@@ -660,7 +684,12 @@ export default class ProviderApi
 		// Re-attach to the returned object so downstream code (widget,
 		// FrictionlessState) consumes it identically to before.
 		const hp = headers.get("x-prosopo-meta");
-		return hp ? { ...data, [ApiParams.hp]: hp } : data;
+		const puzzleKey = headers.get(PUZZLE_KEY_HEADER);
+		return {
+			...data,
+			...(hp && { [ApiParams.hp]: hp }),
+			...(puzzleKey && { [ApiParams.puzzleKey]: puzzleKey }),
+		};
 	}
 
 	public submitUserEvents(
@@ -686,7 +715,7 @@ export default class ProviderApi
 		});
 	}
 
-	public getProviderDetails(): Promise<Provider> {
+	public getProviderDetails(): Promise<ProviderDetails> {
 		return this.fetch(PublicApiPaths.GetProviderDetails, {
 			headers: {
 				"Prosopo-Site-Key": this.account,
@@ -742,13 +771,13 @@ export default class ProviderApi
 	}
 
 	/**
-	 * Verify an authenticated (Web Bot Auth fast-path) session token. Wire
-	 * shape matches the pow/image/puzzle verify calls — same `ip` binding, same
-	 * optional `clientSessionId` correlation, so `@prosopo/server` can dispatch
-	 * without a token-shape branch. Provider-side the router routes to
-	 * `verifyAuthenticatedSession`, which additionally requires `ip` (a token
-	 * minted for a signed request is meaningless without the IP it was issued
-	 * to) and flips `serverChecked=true` on first use for single-consumption.
+	 * Verify an authenticated (Allow-rule fast-path) session token. Wire shape
+	 * matches the pow/image/puzzle verify calls — same optional `ip`, checked
+	 * against the site's IP validation rules, and same optional
+	 * `clientSessionId` correlation, so `@prosopo/server` can dispatch without
+	 * a token-shape branch. Provider-side the router routes to
+	 * `verifyAuthenticatedSession`, which flips `serverChecked=true` on first
+	 * use for single-consumption.
 	 */
 	public submitAuthenticatedCaptchaVerify(
 		token: string,
@@ -916,6 +945,57 @@ export default class ProviderApi
 		return this.post(
 			AdminApiPaths.RemoveAllDecisionMachines,
 			RemoveAllDecisionMachinesBody.parse({}),
+			{
+				headers: {
+					"Prosopo-Site-Key": this.account,
+					Authorization: `Bearer ${jwt}`,
+				},
+			},
+		);
+	}
+
+	public updateDecisionMachineModule(
+		name: string,
+		version: string,
+		wasmBase64: string,
+		jwt: string,
+	): Promise<ApiResponse> {
+		return this.post(
+			AdminApiPaths.UpdateDecisionMachineModule,
+			UpdateDecisionMachineModuleBody.parse({
+				name,
+				version,
+				wasm: wasmBase64,
+			}),
+			{
+				headers: {
+					"Prosopo-Site-Key": this.account,
+					Authorization: `Bearer ${jwt}`,
+				},
+			},
+		);
+	}
+
+	public getAllDecisionMachineModules(jwt: string): Promise<ApiResponse> {
+		return this.post(
+			AdminApiPaths.GetAllDecisionMachineModules,
+			GetAllDecisionMachineModulesBody.parse({}),
+			{
+				headers: {
+					"Prosopo-Site-Key": this.account,
+					Authorization: `Bearer ${jwt}`,
+				},
+			},
+		);
+	}
+
+	public removeDecisionMachineModule(
+		name: string,
+		jwt: string,
+	): Promise<ApiResponse> {
+		return this.post(
+			AdminApiPaths.RemoveDecisionMachineModule,
+			RemoveDecisionMachineModuleBody.parse({ name }),
 			{
 				headers: {
 					"Prosopo-Site-Key": this.account,

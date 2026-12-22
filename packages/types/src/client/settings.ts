@@ -1,8 +1,3 @@
-import { array, boolean, number, object, type output, string, z } from "zod";
-import {
-	DEFAULT_POW_CAPTCHA_SOLUTION_TIMEOUT,
-	DEFAULT_POW_CAPTCHA_VERIFIED_TIMEOUT,
-} from "../config/timeouts.js";
 // Copyright 2021-2026 Prosopo (UK) Ltd.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -17,22 +12,34 @@ import {
 // See the License for the specific language governing permissions and
 // limitations under the License.
 import {
-	ContextType,
-	DeviceType,
-	EncodingType,
-	IPValidationAction,
-	TrafficFilterAction,
-} from "../generated/wire.js";
-import { CaptchaType } from "./captchaType/captchaType.js";
+	array,
+	boolean,
+	nativeEnum,
+	number,
+	object,
+	type output,
+	record,
+	string,
+	unknown,
+	z,
+} from "zod";
+import { ModeEnum } from "../config/mode.js";
+import {
+	DEFAULT_POW_CAPTCHA_SOLUTION_TIMEOUT,
+	DEFAULT_POW_CAPTCHA_VERIFIED_TIMEOUT,
+} from "../config/timeouts.js";
+import {
+	FONT_FAMILY_LIST,
+	HEX_COLOUR,
+	type ProcaptchaSiteAppearance,
+} from "../procaptcha-bundle/index.js";
+import {
+	CaptchaType,
+	type ChallengeCaptchaType,
+} from "./captchaType/captchaType.js";
 import { SelectableCaptchaTypeSpec } from "./captchaType/captchaTypeSpec.js";
-
-export {
-	ContextType,
-	DeviceType,
-	EncodingType,
-	IPValidationAction,
-	TrafficFilterAction,
-};
+import { SiteverifySettingsSchema } from "./siteverify.js";
+import { Tier } from "./user.js";
 
 export const captchaTypeDefault = CaptchaType.frictionless;
 export const domainsDefault: string[] = [];
@@ -89,19 +96,24 @@ export const puzzleToleranceDefault = 15;
 export const puzzleMaxDifficultyDefault = 3;
 export const puzzleMaxDifficultyMax = 4;
 
+export const ipDetectorRiskWeightDefault = 0;
+
 // Puzzle render defaults, mirrored from `packages/puzzle-assets`'s
 // `DEFAULT_RENDER_SETTINGS`. Kept here so the schema layer owns the
 // authoritative bounds and defaults; the renderer just receives resolved
 // values from the provider.
-export const puzzleDecoyCountDefault = 5;
-export const puzzleDecoyEdgeDarknessDefault = 20;
+export const puzzleDecoyCountDefault = 3;
+export const puzzleDecoyEdgeDarknessDefault = 12;
 export const puzzleDecoyBodyBrightnessDefault = 4;
 export const puzzleHoleDarkenDefault = 0.55;
 // Multiplier on decoy pixels, mirroring `holeDarken` for the real cut.
 // Lower = darker decoys. Kept looser than `holeDarken` so the real hole is
 // still the deepest region on the frame; too close and humans can't tell,
 // too far and a solver keys on brightness alone.
-export const puzzleDecoyHoleDarkenDefault = 0.7;
+export const puzzleDecoyHoleDarkenDefault = 0.84;
+// Decoys that copy the real piece's outline. None by default, so the piece
+// matches only the real hole; the difficulty ladder adds them.
+export const puzzleLookalikeDecoysDefault = 0;
 // Piece size as a fraction of the background width. The provider draws a
 // fresh value from [min, max] per challenge so a solver can't hard-code
 // the expected silhouette scale. Defaults preserve the historical 44px
@@ -133,8 +145,9 @@ export const iconOrderToleranceDefault = 0.75;
 export const powDifficultyFieldSchema = number().positive().min(1).max(10);
 export const imageThresholdFieldSchema = number().min(0).max(1);
 
-// Tarpit: bytes of incompressible padding the provider appends to a challenge
-// issuance response for this traffic category. The bytes are generated
+// Tarpit: bytes of incompressible padding the provider appends to a PoW or
+// image challenge issuance response for this traffic category. Puzzle,
+// icon-order and audio challenges are never padded. The bytes are generated
 // provider-side into the response only — never persisted, never client-set —
 // so a category can be made expensive to solve at scale without touching the
 // stored session. Capped at 5 MiB so a misconfiguration (or an attacker who
@@ -269,13 +282,30 @@ const isFeatureFlaggedCaptchaType = (
 ): captchaType is FeatureFlaggedCaptchaType =>
 	captchaType in captchaTypeFeatureFlagDefaults;
 
+/**
+ * Where a tier's defaults differ from `captchaTypeFeatureFlagDefaults`. Only
+ * an unset flag takes these: a site's own setting always wins.
+ *
+ * Free sites may be served icon order so the routing machine can send them a
+ * share of it. Nothing picks icon order unless asked to, so this changes
+ * nothing for a free site until a routing rule or its owner does.
+ */
+export const captchaTypeFeatureFlagTierDefaults: Readonly<
+	Partial<Record<Tier, ICaptchaTypeFeatureFlags>>
+> = {
+	[Tier.Free]: { [CaptchaType.iconOrder]: true },
+};
+
 /** Types without a feature flag are always enabled. */
 export const isCaptchaTypeFeatureEnabled = (
 	captchaType: CaptchaType,
 	flags: ICaptchaTypeFeatureFlags | undefined | null,
+	tier?: Tier,
 ): boolean =>
 	isFeatureFlaggedCaptchaType(captchaType)
-		? (flags?.[captchaType] ?? captchaTypeFeatureFlagDefaults[captchaType])
+		? (flags?.[captchaType] ??
+			(tier && captchaTypeFeatureFlagTierDefaults[tier]?.[captchaType]) ??
+			captchaTypeFeatureFlagDefaults[captchaType])
 		: true;
 
 /**
@@ -291,6 +321,7 @@ export const resolveAllowedCaptchaTypes = (
 		  }
 		| undefined
 		| null,
+	tier?: Tier,
 ): Required<IFrictionlessTypes> => {
 	const preferred = resolveFrictionlessTypes(settings?.frictionlessTypes);
 	const flags = settings?.captchaTypeFeatureFlags;
@@ -298,10 +329,10 @@ export const resolveAllowedCaptchaTypes = (
 		image: preferred.image,
 		puzzle:
 			preferred.puzzle &&
-			isCaptchaTypeFeatureEnabled(CaptchaType.puzzle, flags),
+			isCaptchaTypeFeatureEnabled(CaptchaType.puzzle, flags, tier),
 		iconOrder:
 			preferred.iconOrder &&
-			isCaptchaTypeFeatureEnabled(CaptchaType.iconOrder, flags),
+			isCaptchaTypeFeatureEnabled(CaptchaType.iconOrder, flags, tier),
 	};
 };
 
@@ -327,6 +358,29 @@ export const isWidgetFeatureEnabled = (
 	feature: WidgetFeature,
 	flags: IWidgetFeatureFlags | undefined | null,
 ): boolean => flags?.[feature] ?? widgetFeatureFlagDefaults[feature];
+
+const hexColourSchema = string().regex(HEX_COLOUR);
+
+/**
+ * The widget look a site owner saves in the portal. Published to the site's
+ * folder on the widget CDN, where the hosted bundle reads it.
+ */
+export const SiteAppearanceSchema = object({
+	theme: z.enum(["light", "dark"]).optional(),
+	shape: z.enum(["rounded", "square"]).optional(),
+	font: string().trim().max(200).regex(FONT_FAMILY_LIST).optional(),
+	palette: object({
+		primary: hexColourSchema.optional(),
+		surface: hexColourSchema.optional(),
+		background: hexColourSchema.optional(),
+		text: hexColourSchema.optional(),
+		textSecondary: hexColourSchema.optional(),
+		border: hexColourSchema.optional(),
+		error: hexColourSchema.optional(),
+	}).optional(),
+}) satisfies z.ZodType<ProcaptchaSiteAppearance>;
+
+export type ISiteAppearance = output<typeof SiteAppearanceSchema>;
 
 /**
  * Read a stored `frictionlessThreshold` into a complete ladder.
@@ -360,7 +414,10 @@ export const imageMaxRoundsFieldSchema = number().int().min(2);
 // serve a single round, but no site may cap itself below 2. `min <= max` is
 // enforced across the pair on `ClientSettingsSchema`.
 export const imageMinRoundsFieldSchema = number().int().min(1);
-export const puzzleToleranceFieldSchema = number().int().min(5).max(1000);
+// The floor is the hardest band's tightest tolerance in
+// `PUZZLE_DIFFICULTY_LEVELS` (`@prosopo/captcha-severity`); anything lower is
+// off the calibrated ladder.
+export const puzzleToleranceFieldSchema = number().int().min(6).max(1000);
 export const puzzleMaxDifficultyFieldSchema = number()
 	.int()
 	.min(0)
@@ -373,6 +430,7 @@ export const puzzleDecoyBodyBrightnessFieldSchema = number()
 	.max(20);
 export const puzzleHoleDarkenFieldSchema = number().min(0).max(1);
 export const puzzleDecoyHoleDarkenFieldSchema = number().min(0).max(1);
+export const puzzleLookalikeDecoysFieldSchema = number().int().min(0).max(200);
 // Bounds are wider than the defaults so operators can pin the piece to a
 // fixed size (min == max) or explore the full frame. Cross-field
 // `min <= max` is enforced on the containing object schema.
@@ -421,6 +479,7 @@ export const PuzzleSettingsSchema = object({
 	decoyBodyBrightness: puzzleDecoyBodyBrightnessFieldSchema.optional(),
 	decoyHoleDarken: puzzleDecoyHoleDarkenFieldSchema.optional(),
 	holeDarken: puzzleHoleDarkenFieldSchema.optional(),
+	lookalikeDecoys: puzzleLookalikeDecoysFieldSchema.optional(),
 	pieceScale: PuzzlePieceScaleSchema.optional(),
 });
 
@@ -472,6 +531,13 @@ export const IconOrderSettingsSchema = object({
 
 export type IIconOrderSettings = output<typeof IconOrderSettingsSchema>;
 
+// IP Validation Rules
+export enum IPValidationAction {
+	Allow = "allow",
+	Reject = "reject",
+	Flag = "flag",
+}
+
 export type IPValidateCondition = {
 	met: boolean;
 	action: IPValidationAction;
@@ -485,7 +551,9 @@ export const countryChangeActionDefault = IPValidationAction.Allow;
 export const cityChangeActionDefault = IPValidationAction.Allow;
 export const ispChangeActionDefault = IPValidationAction.Allow;
 export const distanceThresholdKmDefault = 1000;
-export const abuseScoreThresholdDefault = 0.005;
+// Reputation score (0..1) at or above which the IP validation rules treat a
+// changed address as abusive.
+export const ipValidationReputationScoreThresholdDefault = 0.26;
 export const distanceExceedActionDefault = IPValidationAction.Reject;
 export const abuseScoreThresholdExceedActionDefault = IPValidationAction.Reject;
 export const requireAllConditionsDefault = false;
@@ -497,10 +565,14 @@ const IPValidationSchema = object({
 		ispChangeAction: IPValidationActionSchema.optional(),
 		distanceExceedAction: IPValidationActionSchema.optional(),
 		abuseScoreExceedAction: IPValidationActionSchema.optional(),
-	}).partial(), // all optional, so you can just override what you need
+	})
+		.partial() // all optional, so you can just override what you need
+		.default({}),
 
 	distanceThresholdKm: number().positive().optional(),
+	/** @deprecated No longer read for decisions; see `reputationScoreThreshold`. */
 	abuseScoreThreshold: number().positive().optional(),
+	reputationScoreThreshold: number().min(0).max(1).optional(),
 	requireAllConditions: boolean().optional(),
 });
 
@@ -522,15 +594,20 @@ export const IPValidationRulesSchema = object({
 		abuseScoreExceedAction: IPValidationActionSchema.optional().default(
 			abuseScoreThresholdExceedActionDefault,
 		),
-	}),
+	}).default({}),
 	distanceThresholdKm: number()
 		.positive()
 		.optional()
 		.default(distanceThresholdKmDefault),
-	abuseScoreThreshold: number()
-		.positive()
+	/** @deprecated No longer read for decisions; see `reputationScoreThreshold`. */
+	abuseScoreThreshold: number().positive().optional(),
+	// Compared with the changed address's reputation score. An address
+	// without a score never meets it.
+	reputationScoreThreshold: number()
+		.min(0)
+		.max(1)
 		.optional()
-		.default(abuseScoreThresholdDefault),
+		.default(ipValidationReputationScoreThresholdDefault),
 	requireAllConditions: z
 		.boolean()
 		.optional()
@@ -539,6 +616,38 @@ export const IPValidationRulesSchema = object({
 	countryOverrides: z.record(string(), IPValidationSchema).optional(),
 	forceConsistentIp: boolean().optional().default(false),
 });
+
+/**
+ * The device families a context-aware baseline is held per.
+ *
+ * Coarse on purpose. A site's `<head>` differs most between a phone-width
+ * responsive render, a tablet render and a desktop render; finer splits
+ * (vendor, OS version) fracture the sample without changing the DOM.
+ */
+export enum DeviceType {
+	Desktop = "desktop",
+	Mobile = "mobile",
+	Tablet = "tablet",
+}
+
+/**
+ * Context type — the bucket a session's head hash is averaged into, and the
+ * key a context-aware entropy record is stored under.
+ *
+ * The device family crossed with whether the page is running inside a
+ * webview. Both dimensions move the DOM independently: a phone renders
+ * different markup from a desktop, and an in-app webview injects and
+ * suppresses different things again from the same device's real browser.
+ *
+ */
+export enum ContextType {
+	Desktop = "desktop",
+	DesktopWebview = "desktop-webview",
+	Mobile = "mobile",
+	MobileWebview = "mobile-webview",
+	Tablet = "tablet",
+	TabletWebview = "tablet-webview",
+}
 
 // Zod schema for context type
 export const ContextTypeSchema = z.nativeEnum(ContextType);
@@ -675,19 +784,30 @@ export const SpamFilterRulesSchema = object({
 	emailRules: EmailSpamRulesSchema.optional(),
 });
 
-// Abuser score at or above which the `abuser` category applies. The scale is
-// 0..1 with 0 meaning "clean", so 0 would act on any non-zero score.
-export const trafficFilterAbuserScoreThresholdDefault = 0.2;
+// Reputation score (0..1) at or above which the `abuser` category applies.
+// An address without a score never meets it.
+export const trafficFilterReputationScoreThresholdDefault = 0.98;
 
-// Operators almost always want the datacenter category to catch
-// scraping/automation traffic but not legitimate consumer relays that exit
-// from datacenter IPs. Entries match case-insensitively against
-// `datacenterName`, `providerName`, or `asnOrganization` — upstream
-// populates `datacenter.datacenter` only for curated named ranges, so the
-// providerName / asnOrganization fallback is needed to reach generic CDN
-// and cloud-provider IPs.
-const MAX_DATACENTER_ALLOWLIST_ENTRIES = 50;
-const MAX_DATACENTER_ALLOWLIST_ENTRY_LENGTH = 128;
+// Entries match case-insensitively against `datacenterName`, `providerName`
+// or `asnOrganization`. Upstream populates `datacenter.datacenter` only for
+// curated named ranges, so the providerName / asnOrganization fallback is
+// needed to reach generic CDN and cloud-provider IPs.
+const MAX_NAME_LIST_ENTRIES = 50;
+const MAX_NAME_LIST_ENTRY_LENGTH = 128;
+
+const nameListSchema = array(string().min(1).max(MAX_NAME_LIST_ENTRY_LENGTH))
+	.max(MAX_NAME_LIST_ENTRIES)
+	.optional();
+
+export enum TrafficFilterAction {
+	Block = "block",
+	Challenge = "challenge",
+	// No decision: the IP is treated as if its category had no policy, so the
+	// site's own settings decide the captcha. The least harsh action — any other
+	// exception that matches wins over it — which lets a policy act only on part
+	// of a category ("challenge proxies outside the market, leave the rest").
+	Pass = "pass",
+}
 
 export const TrafficFilterActionSchema = z.nativeEnum(TrafficFilterAction);
 
@@ -695,7 +815,7 @@ export const TrafficFilterActionSchema = z.nativeEnum(TrafficFilterAction);
 // fields override the site-wide `ClientSettingsSchema` defaults for that
 // request (same override semantics as `AccessPolicy`). Field validators
 // are reused verbatim from the site-wide settings so bounds stay in sync.
-export const TrafficCategoryPolicySchema = object({
+const TrafficCategoryActionSchema = object({
 	action: TrafficFilterActionSchema,
 	captchaType: SelectableCaptchaTypeSpec.optional(),
 	powDifficulty: powDifficultyFieldSchema.optional(),
@@ -714,6 +834,71 @@ export const TrafficCategoryPolicySchema = object({
 	iconOrder: IconOrderSettingsSchema.optional(),
 });
 
+const MAX_TRAFFIC_CATEGORY_EXCEPTIONS = 20;
+const MAX_COUNTRY_CODES = 250;
+
+// ISO 3166-1 alpha-2, so the UK is "GB".
+const countryCodesSchema = array(
+	string()
+		.trim()
+		.length(2)
+		.transform((code) => code.toUpperCase()),
+).max(MAX_COUNTRY_CODES);
+
+// Replaces the category's action (and captcha overrides) for IPs meeting
+// every condition set on it. `inMarket` tests the IP's country against the
+// filter's `marketCountries`: true matches inside the market, false outside
+// it, and neither matches while the market is unknown. `minReputationScore`
+// compares against the IP's reputation score, inclusive; an IP without a
+// score never matches it. `minAbuserScore` is deprecated and only read when an
+// exception carries it without `minReputationScore`.
+// `mobile` tests the IP's `isMobile`: `mobile: false` keeps
+// a block off carrier networks, whose shared addresses carry real phones
+// alongside the rented SIMs that put them on proxy lists.
+export const TrafficCategoryExceptionSchema =
+	TrafficCategoryActionSchema.extend({
+		countries: countryCodesSchema.min(1).optional(),
+		inMarket: boolean().optional(),
+		/** @deprecated See `minReputationScore`. */
+		minAbuserScore: number().min(0).max(1).optional(),
+		minReputationScore: number().min(0).max(1).optional(),
+		mobile: boolean().optional(),
+		isp: boolean().optional(),
+	}).refine(
+		(exception) =>
+			exception.countries !== undefined ||
+			exception.inMarket !== undefined ||
+			exception.minAbuserScore !== undefined ||
+			exception.minReputationScore !== undefined ||
+			exception.mobile !== undefined ||
+			exception.isp !== undefined,
+		{
+			message:
+				"An exception needs countries, inMarket, minReputationScore, mobile or isp",
+		},
+	);
+
+export type ITrafficCategoryException = output<
+	typeof TrafficCategoryExceptionSchema
+>;
+
+// When several `exceptions` match an IP the harshest wins (a block beats any
+// challenge, then by captcha severity); an IP matching none gets the
+// category's own action.
+// `nameAllowlist` takes a matching IP out of the category, so evaluation
+// moves on to the IP's next flag. `nameDenylist` keeps a matching IP in the
+// category even where the category's own qualifier (the ISP heuristic for
+// datacenter, the score threshold for abuser, the DNS-resolver skip for
+// crawler) or an allowlist entry would let it out. iCloud Private Relay is
+// allowlisted in every category except Tor without being configured.
+export const TrafficCategoryPolicySchema = TrafficCategoryActionSchema.extend({
+	exceptions: array(TrafficCategoryExceptionSchema)
+		.max(MAX_TRAFFIC_CATEGORY_EXCEPTIONS)
+		.optional(),
+	nameAllowlist: nameListSchema,
+	nameDenylist: nameListSchema,
+});
+
 export type ITrafficCategoryPolicy = output<typeof TrafficCategoryPolicySchema>;
 
 export const TrafficFilterSchema = object({
@@ -721,32 +906,19 @@ export const TrafficFilterSchema = object({
 	proxy: TrafficCategoryPolicySchema.optional(),
 	tor: TrafficCategoryPolicySchema.optional(),
 	abuser: TrafficCategoryPolicySchema.optional(),
-	abuserScoreThreshold: number()
+	/** @deprecated No longer read for decisions; see `reputationScoreThreshold`. */
+	abuserScoreThreshold: number().min(0).max(1).optional(),
+	reputationScoreThreshold: number()
 		.min(0)
 		.max(1)
 		.optional()
-		.default(trafficFilterAbuserScoreThresholdDefault),
+		.default(trafficFilterReputationScoreThresholdDefault),
 	datacenter: TrafficCategoryPolicySchema.optional(),
-	datacenterNameAllowlist: array(
-		string().min(1).max(MAX_DATACENTER_ALLOWLIST_ENTRY_LENGTH),
-	)
-		.max(MAX_DATACENTER_ALLOWLIST_ENTRIES)
-		.optional(),
-	// Counterpart to `datacenterNameAllowlist`: any entry here forces the
-	// datacenter rule for a matching name, overriding both the
-	// `providerType === "isp"` bypass and any allowlist entry for the same
-	// name. Useful for named providers that upstream classifies as ISP but
-	// operators want treated as datacenter (for example IP-leasing platforms
-	// whose ranges sit on carrier ASNs but exit as proxy pools), or for
-	// iCloud Private Relay, which the provider exempts by default. Same
-	// case-insensitive, whitespace-trimmed matching as the allowlist and the
-	// same three name sources (`datacenterName`, `providerName`,
-	// `asnOrganization`).
-	datacenterNameDenylist: array(
-		string().min(1).max(MAX_DATACENTER_ALLOWLIST_ENTRY_LENGTH),
-	)
-		.max(MAX_DATACENTER_ALLOWLIST_ENTRIES)
-		.optional(),
+	// Superseded by `datacenter.nameAllowlist` / `datacenter.nameDenylist`.
+	// Still read, and merged into the datacenter lists, for sites saved before
+	// the lists moved onto every category.
+	datacenterNameAllowlist: nameListSchema,
+	datacenterNameDenylist: nameListSchema,
 	// When the catcher confirmed `dnsEvent.pathValid === true`, skip the
 	// datacenter / VPN / proxy / Tor evaluation on the DNS peer + resolver
 	// IPs. Default on: without this, users on public DoH resolvers or ISP
@@ -757,15 +929,58 @@ export const TrafficFilterSchema = object({
 	mobile: TrafficCategoryPolicySchema.optional(),
 	satellite: TrafficCategoryPolicySchema.optional(),
 	crawler: TrafficCategoryPolicySchema.optional(),
+	// The account's market, which the portal copies in when it pushes the site
+	// to providers. Account-owned: values saved from the site settings form
+	// are overwritten on the next push.
+	marketCountries: countryCodesSchema.optional(),
 });
 
 export type IEmailSpamRules = output<typeof EmailSpamRulesSchema>;
 export type ISpamFilterRules = output<typeof SpamFilterRulesSchema>;
 export type ITrafficFilter = output<typeof TrafficFilterSchema>;
 
+// Encoding used when serialising the honeypot question into the rendered
+// hidden input. Humans don't see the field; bots that auto-fill text inputs
+// receive an encoded string they can't trivially decode.
+export enum EncodingType {
+	morse = "morse",
+	semaphore = "semaphore",
+}
+
 export const EncodingTypeSchema = z.nativeEnum(EncodingType);
 
 export const honeypotEncodingTypeDefault = EncodingType.morse;
+
+// What a site does when an individual detection rule matches. `shadow`
+// records the match on the captcha record and changes nothing; `challenge`
+// serves a captcha before the solve and does not deny after it.
+export enum DetectionRuleAction {
+	Off = "off",
+	Shadow = "shadow",
+	Challenge = "challenge",
+	Deny = "deny",
+}
+
+export const detectionRuleActionDefault = DetectionRuleAction.Shadow;
+
+// For rules a real browser can also trip, so they may challenge but never deny.
+export const NonDenyingDetectionRuleActionSchema = z.enum([
+	DetectionRuleAction.Off,
+	DetectionRuleAction.Shadow,
+	DetectionRuleAction.Challenge,
+]);
+
+export type NonDenyingDetectionRuleAction = output<
+	typeof NonDenyingDetectionRuleActionSchema
+>;
+
+// Per-rule actions and parameters for the decision machines, keyed by rule.
+// Only `protectChallengeReferer` is read here; the machines own the rest.
+export const DetectionRuleActionsSchema = object({
+	protectChallengeReferer: nativeEnum(DetectionRuleAction).optional(),
+}).catchall(unknown());
+
+export type DetectionRuleActions = output<typeof DetectionRuleActionsSchema>;
 
 export const HoneypotSettingsSchema = object({
 	enabled: boolean().optional().default(false),
@@ -776,6 +991,29 @@ export const HoneypotSettingsSchema = object({
 });
 
 export type IHoneypotSettings = output<typeof HoneypotSettingsSchema>;
+
+const captchaTimeoutFieldSchema = number().int().min(1000).max(600000);
+
+/**
+ * One captcha type's own `solutionTimeout` and `verifiedTimeout`, in ms.
+ * Either may be left unset, and the type then keeps the site-wide value.
+ */
+export const CaptchaTypeTimeoutsSchema = object({
+	solutionTimeout: captchaTimeoutFieldSchema.optional(),
+	verifiedTimeout: captchaTimeoutFieldSchema.optional(),
+});
+
+export type ICaptchaTypeTimeouts = output<typeof CaptchaTypeTimeoutsSchema>;
+
+export const CaptchaTimeoutsSchema = object({
+	[CaptchaType.pow]: CaptchaTypeTimeoutsSchema.optional(),
+	[CaptchaType.image]: CaptchaTypeTimeoutsSchema.optional(),
+	[CaptchaType.puzzle]: CaptchaTypeTimeoutsSchema.optional(),
+	[CaptchaType.iconOrder]: CaptchaTypeTimeoutsSchema.optional(),
+	[CaptchaType.audio]: CaptchaTypeTimeoutsSchema.optional(),
+});
+
+export type ICaptchaTimeouts = output<typeof CaptchaTimeoutsSchema>;
 
 export const ClientSettingsSchema = object({
 	captchaType: SelectableCaptchaTypeSpec.optional().default(captchaTypeDefault),
@@ -797,6 +1035,8 @@ export const ClientSettingsSchema = object({
 		.max(600000)
 		.optional()
 		.default(DEFAULT_POW_CAPTCHA_SOLUTION_TIMEOUT),
+	// Per-type overrides of the two windows above.
+	captchaTimeouts: CaptchaTimeoutsSchema.optional(),
 	// The score ladder. Was a bare number meaning "above this, image captcha";
 	// now an object carrying both rungs so the flow can put the middle band on
 	// a puzzle. A legacy number is lifted into the puzzle rung on parse.
@@ -811,6 +1051,7 @@ export const ClientSettingsSchema = object({
 	),
 	captchaTypeFeatureFlags: CaptchaTypeFeatureFlagsSchema.optional(),
 	widgetFeatureFlags: WidgetFeatureFlagsSchema.optional(),
+	appearance: SiteAppearanceSchema.optional(),
 	powDifficulty: powDifficultyFieldSchema
 		.optional()
 		.default(powDifficultyDefault),
@@ -831,6 +1072,12 @@ export const ClientSettingsSchema = object({
 	// Detector score at or above which the frictionless flow blocks the
 	// request outright instead of issuing a challenge. Undefined disables.
 	autoBanScoreThreshold: number().min(0).optional(),
+	// How much of the IP's detector risk is added to the session's bot score
+	// before the score ladder is applied. 0 leaves the score untouched.
+	// Optional with no parse default, so code that builds a full settings
+	// object does not have to know the field; the provider reads an absent
+	// weight as `ipDetectorRiskWeightDefault`.
+	ipDetectorRiskWeight: number().min(0).max(1).optional(),
 	// Tolerance in pixels between the release point and the puzzle target
 	// centre (Euclidean distance). Default 15 matches what real solvers
 	// actually hit. The ceiling is deliberately larger than the puzzle
@@ -870,11 +1117,22 @@ export const ClientSettingsSchema = object({
 	spamEmailDomainCheckEnabled: boolean().optional(),
 	spamFilter: SpamFilterRulesSchema.optional(),
 	trafficFilter: TrafficFilterSchema.optional(),
+	// Per-rule actions; a rule missing here uses `detectionRuleActionDefault`.
+	detectionRuleActions: DetectionRuleActionsSchema.optional(),
 	// When true, the provider persists the metadata (`email`, ...) that
 	// dapp servers attach to `/verify` requests on the captcha record.
 	// Off by default — opt in to enable downstream analysis (e.g. judging
 	// whether the submitted emails are mostly spam).
 	storeMetadata: boolean().optional(),
+	// Query parameters whose values are emptied from page URLs before they
+	// are stored.
+	redactedUrlParameters: array(string().min(1).max(256)).max(500).optional(),
+	// What siteverify answers when the provider does not reply in time, and
+	// how long it waits. Unset fields use `siteverifyPolicyDefault`.
+	siteverify: SiteverifySettingsSchema.optional(),
+	// Prosopo-only. Every submit and verify for the key reports a pass; the
+	// real verdict is still recorded.
+	alwaysPass: boolean().optional(),
 	honeypot: HoneypotSettingsSchema.optional(),
 	// Web Bot Auth (RFC 9421) verified-agent pass-through. When true, a
 	// request that carries a valid Ed25519 signature and matches no
@@ -888,8 +1146,21 @@ export const ClientSettingsSchema = object({
 	// explicitly rather than get it as a default.
 	allowAgents: boolean().optional(),
 	assetOrigin: string().url().optional(),
+	// The widget mode the site renders, visible or invisible.
+	mode: nativeEnum(ModeEnum).optional(),
+	// Learned about the site by the job runner, for its decision machines.
+	siteProfile: record(string(), unknown()).optional(),
 	clientUrl: string()
 		.regex(/^\/(?!\/)/, "clientUrl must be a root-relative path")
+		.optional(),
+	// Image dataset this site key is served instead of the provider default,
+	// which an empty string also selects. A provider that does not hold the
+	// dataset falls back to its default.
+	datasetId: string()
+		.regex(
+			/^(0x[0-9a-fA-F]{64})?$/,
+			"datasetId must be a 32-byte hex hash or empty",
+		)
 		.optional(),
 }).refine((v) => v.imageMinRounds <= v.imageMaxRounds, {
 	message: "imageMinRounds must be <= imageMaxRounds",
@@ -897,6 +1168,50 @@ export const ClientSettingsSchema = object({
 });
 
 export type IUserSettings = output<typeof ClientSettingsSchema>;
+
+// The market is account-owned, so whatever the site's own copy says is
+// replaced on the way to a provider, and dropped once the account has none.
+export const withMarketCountries = (
+	settings: IUserSettings,
+	marketCountries: ReadonlyArray<string> | undefined,
+): IUserSettings => {
+	if (!settings.trafficFilter) return settings;
+	const { marketCountries: _siteCopy, ...trafficFilter } =
+		settings.trafficFilter;
+	return {
+		...settings,
+		trafficFilter:
+			marketCountries && marketCountries.length > 0
+				? { ...trafficFilter, marketCountries: [...marketCountries] }
+				: trafficFilter,
+	};
+};
+
+export type CaptchaTimeoutSettings = Partial<
+	Pick<IUserSettings, "solutionTimeout" | "verifiedTimeout" | "captchaTimeouts">
+>;
+
+/**
+ * How long a user has from issuance to submit a `captchaType` challenge. A
+ * record that pre-dates `solutionTimeout` falls back to `verifiedTimeout`,
+ * which historically covered both windows. Mongoose defaults don't fire on
+ * reads, so either site-wide value can be undefined at runtime.
+ */
+export const resolveSolutionTimeout = (
+	settings: CaptchaTimeoutSettings,
+	captchaType: ChallengeCaptchaType,
+): number | undefined =>
+	settings.captchaTimeouts?.[captchaType]?.solutionTimeout ??
+	settings.solutionTimeout ??
+	settings.verifiedTimeout;
+
+/** How long a submitted `captchaType` solution stays verifiable by the site's server. */
+export const resolveVerifiedTimeout = (
+	settings: CaptchaTimeoutSettings,
+	captchaType: ChallengeCaptchaType,
+): number | undefined =>
+	settings.captchaTimeouts?.[captchaType]?.verifiedTimeout ??
+	settings.verifiedTimeout;
 
 /**
  * The subset of a client record's settings that bounds how many image rounds

@@ -1,5 +1,538 @@
 # @prosopo/procaptcha-common
 
+## 2.24.3
+### Patch Changes
+
+- 8ca5d33: A widget that is not inside a `<form>` no longer logs "Parent form not found" after a solve. It keeps the `procaptcha-response` input in its own element instead, so the token can still be read from the page. Widgets inside a form behave as before.
+
+## 2.24.2
+### Patch Changes
+
+- Updated dependencies [7737f83]
+  - @prosopo/types@5.40.0
+  - @prosopo/account@2.8.150
+  - @prosopo/load-balancer@2.13.2
+  - @prosopo/widget-skeleton@2.11.7
+
+## 2.24.1
+### Patch Changes
+
+- Updated dependencies [a7b2c42]
+- Updated dependencies [f5d1c3d]
+- Updated dependencies [9aca715]
+  - @prosopo/types@5.39.0
+  - @prosopo/account@2.8.149
+  - @prosopo/load-balancer@2.13.1
+  - @prosopo/widget-skeleton@2.11.6
+
+## 2.24.0
+### Minor Changes
+
+- 7c8754d: Add a `region` widget option (`data-region="eu"`) that keeps a site's captcha traffic on provider nodes in one region.
+  
+  With `region: "eu"` the widget finds its provider through `eu.pronode.prosopo.io`, which only resolves to EU nodes, and a retry after an error picks only from providers the provider list marks as EU. If the list marks none, the retry goes back to the EU name rather than the whole network. The detector prefetch follows the same rule. Without the option nothing changes.
+
+### Patch Changes
+
+- Updated dependencies [cd7675f]
+- Updated dependencies [dab9014]
+- Updated dependencies [0d590bc]
+- Updated dependencies [555198b]
+- Updated dependencies [7c8754d]
+  - @prosopo/types@5.38.0
+  - @prosopo/load-balancer@2.13.0
+  - @prosopo/account@2.8.148
+  - @prosopo/widget-skeleton@2.11.5
+
+## 2.23.28
+### Patch Changes
+
+  - @prosopo/account@2.8.147
+
+## 2.23.27
+### Patch Changes
+
+- 7735f1b: The checkbox no longer crashes when its module loads on a page with no `process` global. This happened when a site loaded the npm package without our bundler's build-time defines, as the docs appearance editor does. It now reads `PROSOPO_DOCS_URL` the same guarded way as the other build-time settings.
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [4e10911]
+- Updated dependencies [d313dc4]
+  - @prosopo/types@5.37.0
+  - @prosopo/util@3.8.2
+  - @prosopo/widget-skeleton@2.11.4
+  - @prosopo/account@2.8.146
+  - @prosopo/load-balancer@2.12.4
+  - @prosopo/locale@3.14.8
+
+## 2.23.26
+### Patch Changes
+
+- Updated dependencies [fbf5921]
+- Updated dependencies [4f0039f]
+- Updated dependencies [663539c]
+  - @prosopo/types@5.36.0
+  - @prosopo/util@3.8.1
+  - @prosopo/account@2.8.145
+  - @prosopo/load-balancer@2.12.3
+  - @prosopo/widget-skeleton@2.11.3
+  - @prosopo/locale@3.14.7
+
+## 2.23.25
+### Patch Changes
+
+- Updated dependencies [121fe70]
+- Updated dependencies [1e3f6c3]
+- Updated dependencies [91be3de]
+- Updated dependencies [acdbc58]
+- Updated dependencies [db707a9]
+  - @prosopo/widget-skeleton@2.11.2
+  - @prosopo/types@5.35.0
+  - @prosopo/util@3.8.0
+  - @prosopo/account@2.8.144
+  - @prosopo/load-balancer@2.12.2
+  - @prosopo/locale@3.14.6
+
+## 2.23.24
+### Patch Changes
+
+- ce42739: After the widget is reset, the next solve now includes what the visitor did on the page before the reset. The widget also stops the previous detector's listeners when it starts a new one.
+- Updated dependencies [b1c88ca]
+- Updated dependencies [efd8f27]
+- Updated dependencies [1f0cf4f]
+- Updated dependencies [45944f7]
+- Updated dependencies [5998160]
+- Updated dependencies [793fe2a]
+- Updated dependencies [05c784b]
+  - @prosopo/types@5.34.0
+  - @prosopo/util@3.7.2
+  - @prosopo/account@2.8.143
+  - @prosopo/load-balancer@2.12.1
+  - @prosopo/widget-skeleton@2.11.1
+  - @prosopo/locale@3.14.5
+
+## 2.23.23
+### Patch Changes
+
+- 2d029db: Sites can now style the widget with their own colours, square or rounded corners, and their own font. Set `palette`, `shape` and `font` in the render options, or use the `data-palette-*` (for example `data-palette-primary`), `data-shape` and `data-font` attributes. All the other colours the widget needs are worked out from the primary colour. Colours that are not hex and fonts that could break the stylesheet are ignored, and the default look is used instead. The Prosopo logo changes to a shade of purple that is easy to read on the chosen background, or to black or white if no purple is.
+- Updated dependencies [8ae0d52]
+- Updated dependencies [2259e3a]
+- Updated dependencies [32fe779]
+- Updated dependencies [2d029db]
+  - @prosopo/types@5.33.0
+  - @prosopo/load-balancer@2.12.0
+  - @prosopo/widget-skeleton@2.11.0
+  - @prosopo/account@2.8.142
+
+## 2.23.22
+### Patch Changes
+
+- 820cfb4: The widget now works on sites whose Content Security Policy only allows stylesheets carrying a nonce. Pass the nonce as `nonce` in the render options or as `data-nonce` on the widget element; if neither is set, the widget uses the nonce from a script on the page. Before, such a policy blocked the widget's styles and it rendered unstyled.
+- Updated dependencies [820cfb4]
+  - @prosopo/types@5.32.7
+  - @prosopo/widget-skeleton@2.10.7
+  - @prosopo/account@2.8.141
+  - @prosopo/load-balancer@2.11.42
+
+## 2.23.21
+### Patch Changes
+
+- Updated dependencies [869afe9]
+  - @prosopo/types@5.32.6
+  - @prosopo/account@2.8.140
+  - @prosopo/load-balancer@2.11.41
+
+## 2.23.20
+### Patch Changes
+
+- Updated dependencies [39f7f5d]
+- Updated dependencies [72a65e0]
+  - @prosopo/types@5.32.5
+  - @prosopo/account@2.8.139
+  - @prosopo/load-balancer@2.11.40
+
+## 2.23.19
+### Patch Changes
+
+- 4d2a7fc: The checkbox frame also posts the frame's own coordinates for each forwarded mouse move.
+- Updated dependencies [84cc501]
+- Updated dependencies [73f2e14]
+  - @prosopo/types@5.32.4
+  - @prosopo/account@2.8.138
+  - @prosopo/load-balancer@2.11.39
+
+## 2.23.18
+### Patch Changes
+
+- b4e427e: The checkbox frame also posts its pointer moves to the page, with the moves each event merged.
+
+## 2.23.17
+### Patch Changes
+
+- 3162109: The checkbox shows the spinner until its frame has drawn, and a plain checkbox if the frame fails to load.
+- 1a51d8b: A correct image, puzzle or audio solve can now be escalated to another captcha type by the routing machine, as PoW and icon order solves already could. The provider runs a second routing pass on the new `postImage`, `postPuzzle` and `postAudio` phases, and the widget hands the user on to the follow-up challenge instead of issuing a token. Audio is judged against the visual type of the session it was served on.
+  
+  Escalations are capped at two in a row per visit (`escalationDepth` on the session), so a machine cannot bounce a user between two types for as long as they keep solving.
+- Updated dependencies [2fa0548]
+- Updated dependencies [1a51d8b]
+  - @prosopo/types@5.32.3
+  - @prosopo/account@2.8.137
+  - @prosopo/load-balancer@2.11.38
+
+## 2.23.16
+### Patch Changes
+
+- b0d6c75: The checkbox frame includes each event's time in the pointer and mouse messages it posts to the page.
+
+## 2.23.15
+### Patch Changes
+
+- b818c48: The widget logo links to prosopo.io/captcha-help/, and the logo and error links carry the site's hostname, site key, language and which one was clicked.
+- Updated dependencies [b818c48]
+  - @prosopo/widget-skeleton@2.10.6
+
+## 2.23.14
+### Patch Changes
+
+- Updated dependencies [da603f4]
+  - @prosopo/types@5.32.2
+  - @prosopo/account@2.8.136
+  - @prosopo/load-balancer@2.11.37
+
+## 2.23.13
+### Patch Changes
+
+- Updated dependencies [a06ca60]
+  - @prosopo/types@5.32.1
+  - @prosopo/account@2.8.135
+  - @prosopo/load-balancer@2.11.36
+
+## 2.23.12
+### Patch Changes
+
+- aa3afc2: The framed checkbox forwards its mouse, press and touch input to the host page. Input that arrives before the detector is listening, such as a tap the moment the page loads, is kept in the page's early behaviour capture so it is not lost when the frame is redrawn.
+
+## 2.23.11
+### Patch Changes
+
+- Updated dependencies [55da81f]
+  - @prosopo/types@5.32.0
+  - @prosopo/account@2.8.134
+  - @prosopo/load-balancer@2.11.35
+
+## 2.23.10
+### Patch Changes
+
+- 43aa3df: The checkbox reports where and how it was activated instead of passing on the raw event.
+- 43aa3df: Optionally draw the widget checkbox in a frame served beside the bundle (build flag PROSOPO_FRAMED_CHECKBOX).
+- Updated dependencies [1f29d99]
+- Updated dependencies [adabe50]
+  - @prosopo/types@5.31.0
+  - @prosopo/account@2.8.133
+  - @prosopo/load-balancer@2.11.34
+
+## 2.23.9
+### Patch Changes
+
+- Updated dependencies [a7a60f4]
+- Updated dependencies [b877bd4]
+  - @prosopo/types@5.30.0
+  - @prosopo/account@2.8.132
+  - @prosopo/load-balancer@2.11.33
+
+## 2.23.8
+### Patch Changes
+
+- Updated dependencies [93620d4]
+  - @prosopo/types@5.29.1
+  - @prosopo/account@2.8.131
+  - @prosopo/load-balancer@2.11.32
+
+## 2.23.7
+### Patch Changes
+
+- 41af027: In float placement, the challenge panel no longer opens with its top cut off. It still opens above the widget when there is room. When there is not, because the widget is near the top of the screen, it now opens below the widget. If it fits on neither side, it starts at the top of the screen. Before, it always opened above, so a widget near the top of a fixed dialog or a page that cannot scroll hid the panel's instructions with no way to reach them.
+- Updated dependencies [88aa878]
+- Updated dependencies [89c3078]
+- Updated dependencies [206235c]
+- Updated dependencies [5345619]
+- Updated dependencies [2e606df]
+- Updated dependencies [f7e7ea0]
+- Updated dependencies [8c68a26]
+- Updated dependencies [c677fb6]
+- Updated dependencies [818c669]
+  - @prosopo/types@5.29.0
+  - @prosopo/util@3.7.1
+  - @prosopo/load-balancer@2.11.31
+  - @prosopo/account@2.8.130
+  - @prosopo/locale@3.14.4
+  - @prosopo/widget-skeleton@2.10.5
+
+## 2.23.6
+### Patch Changes
+
+- Updated dependencies [624db1a]
+  - @prosopo/types@5.28.2
+  - @prosopo/account@2.8.129
+  - @prosopo/load-balancer@2.11.30
+
+## 2.23.5
+### Patch Changes
+
+- Updated dependencies [b2e3f27]
+  - @prosopo/types@5.28.1
+  - @prosopo/account@2.8.128
+  - @prosopo/load-balancer@2.11.29
+
+## 2.23.4
+### Patch Changes
+
+- Updated dependencies [2732f63]
+- Updated dependencies [fc89f02]
+  - @prosopo/util@3.7.0
+  - @prosopo/types@5.28.0
+  - @prosopo/account@2.8.127
+  - @prosopo/load-balancer@2.11.28
+  - @prosopo/locale@3.14.3
+
+## 2.23.3
+### Patch Changes
+
+- Updated dependencies [e1cb7f4]
+- Updated dependencies [7caad4c]
+- Updated dependencies [6b96e77]
+- Updated dependencies [a191c21]
+  - @prosopo/types@5.27.0
+  - @prosopo/util@3.6.1
+  - @prosopo/account@2.8.126
+  - @prosopo/load-balancer@2.11.27
+  - @prosopo/locale@3.14.2
+  - @prosopo/widget-skeleton@2.10.5
+
+## 2.23.2
+### Patch Changes
+
+- 1ba238e: Add `joinUrl` and `stripTrailingSlashes` to `@prosopo/util` and use them instead of each package's own slash handling, so a base URL ending in `/` no longer produces a `//` path.
+- Updated dependencies [d9520ea]
+- Updated dependencies [1ba238e]
+  - @prosopo/types@5.26.0
+  - @prosopo/util@3.6.0
+  - @prosopo/load-balancer@2.11.26
+  - @prosopo/account@2.8.125
+  - @prosopo/locale@3.14.1
+
+## 2.23.1
+### Patch Changes
+
+- Updated dependencies [b80b627]
+- Updated dependencies [007f43c]
+  - @prosopo/types@5.25.0
+  - @prosopo/account@2.8.124
+  - @prosopo/load-balancer@2.11.25
+
+## 2.23.0
+### Minor Changes
+
+- ec4ed10: A site's error-callback now gets an Error that also has `code` and `errorId`, so sites can branch on the code and log the id. `message` still works as before.
+
+### Patch Changes
+
+- 7c58be4: Finish the puzzle refresh and switch-to-image work.
+  
+  - A user who switched their puzzle to an image now keeps the image when they refresh it. Before, a plain refresh handed the puzzle straight back.
+  - That image now has a puzzle-piece button to go back to the puzzle. It is only offered on an image the user chose themselves, and only while going back would not run into the three-refresh limit. Going back only drops the user's choice: if routing would serve an image anyway, they still get the image.
+  - A refresh only extends a chain started by the same user, IP and site, so nobody can borrow someone else's refresh count or switch.
+  - Sites pinned to puzzle now record refreshes too. The three-refresh switch to image applies to them only when the superadmin puzzle-to-image switch is on, since they chose puzzle on purpose.
+  - Routing machines now receive `input.refresh` (`count` and `afterMs`) on a refresh, so rules can act on how often and how fast a user refreshes.
+  - New widget string `WIDGET.SWITCH_TO_PUZZLE`, translated into every locale. The puzzle's switch button is now a shared `mountChallengeSwitchButton` with an image or puzzle icon.
+- Updated dependencies [91ef450]
+- Updated dependencies [7c58be4]
+- Updated dependencies [cdea91f]
+- Updated dependencies [f679760]
+- Updated dependencies [cf9a1bb]
+- Updated dependencies [cdea91f]
+- Updated dependencies [ec4ed10]
+  - @prosopo/types@5.24.0
+  - @prosopo/locale@3.14.0
+  - @prosopo/util@3.5.0
+  - @prosopo/account@2.8.123
+  - @prosopo/load-balancer@2.11.24
+
+## 2.22.5
+### Patch Changes
+
+- Updated dependencies [bea67d6]
+  - @prosopo/types@5.23.1
+  - @prosopo/account@2.8.122
+  - @prosopo/load-balancer@2.11.23
+
+## 2.22.4
+### Patch Changes
+
+- 186debd: Record what the visitor does on the page from the moment the procaptcha script loads, and add it to the behavioural data sent with each solve.
+  
+  The detector's trackers only start once a widget renders. On sites that render it late, everything before that was missing. A checkout that mounts the widget when Buy is pressed, for example, loses the visitor's scroll down the page and the tap on Buy. A quick tap on the checkbox before detection finished was lost too. Those visitors were then judged on one or two stray events, or none at all, and sent to an image or puzzle challenge. The script now records mouse, touch, press and scroll events until detection finishes, then puts them in front of the detector's own data, dropping any event both recorded.
+
+## 2.22.3
+### Patch Changes
+
+- Updated dependencies [ae0fc8d]
+- Updated dependencies [77fdb57]
+  - @prosopo/types@5.23.0
+  - @prosopo/account@2.8.121
+  - @prosopo/load-balancer@2.11.22
+
+## 2.22.2
+### Patch Changes
+
+- Updated dependencies [8bf0957]
+  - @prosopo/types@5.22.0
+  - @prosopo/account@2.8.120
+  - @prosopo/load-balancer@2.11.21
+
+## 2.22.1
+### Patch Changes
+
+- Updated dependencies [b18a733]
+- Updated dependencies [fb7e3ec]
+- Updated dependencies [25a151e]
+  - @prosopo/types@5.21.0
+  - @prosopo/account@2.8.119
+  - @prosopo/load-balancer@2.11.20
+
+## 2.22.0
+### Minor Changes
+
+- f53d027: A self-hosted widget (one built with `PROSOPO_PROVIDER_LIST`) now sends Prosopo a usage beacon on about one render in a thousand: a single `GET https://beacon.prosopo.io/v1/b.gif` carrying the page hostname, site key, bundle version and sample rate, with no referrer, cookies or visitor data. It lets us count self-hosted installs and the versions they run, so we can tell self-hosters about new releases and critical fixes. Hosted widgets never send it.
+  
+  Build the bundle with `PROSOPO_USAGE_BEACON=false` to turn it off. The generated self-hosted `.env` now includes the setting, and `SELF_HOSTING.md` documents exactly what is sent.
+
+### Patch Changes
+
+- Updated dependencies [23ef59a]
+- Updated dependencies [b52263f]
+  - @prosopo/types@5.20.2
+  - @prosopo/account@2.8.118
+  - @prosopo/load-balancer@2.11.19
+  - @prosopo/locale@3.13.2
+  - @prosopo/util@3.4.0
+  - @prosopo/widget-skeleton@2.10.5
+
+## 2.21.11
+### Patch Changes
+
+- 6fa6155: The widget's error state no longer overflows. The message shows as plain text and the error code goes on a smaller line underneath, linking to the FAQ. It used to be one underlined link with the code inline, and the code ran past the widget's edge.
+- f019ec4: The widget now tells the provider which platform embedded it, in an `x-prosopo-integration` header. It reports `mc4wp` for Mailchimp for WordPress and `procaptcha-wordpress` for the Procaptcha WordPress plugin, recognised from the markup each one renders the widget into, so existing installs report without an update. Other sites can name themselves with the `integration` render option or a `data-integration` attribute.
+- Updated dependencies [f019ec4]
+  - @prosopo/types@5.20.1
+  - @prosopo/account@2.8.117
+  - @prosopo/load-balancer@2.11.18
+
+## 2.21.10
+### Patch Changes
+
+- 1966fc1: Bump the npm-minor-and-patch group across 1 directory with 15 updates
+- 76b6edd: The widget now tells the provider which bundle it is and where it was loaded from, on every request:
+  
+  - `X-Prosopo-Bundle-Version`: the release the bundle was built from, or `dev` for a local build.
+  - `X-Prosopo-Bundle-Origin`: the origin the widget's code came from. `https://js.prosopo.io` is the hosted bundle. Anything else is a site serving its own copy, or building our npm packages into its app.
+  
+  Providers store request headers on the session and in the request logs, so together with the site key these show which sites self-host and which version each one runs.
+  
+  The provider now allows both headers in CORS. Every provider must run this version before the new bundle is published to the CDN: a widget sending these headers to an older provider fails the browser's preflight check and cannot load a captcha.
+- Updated dependencies [1966fc1]
+- Updated dependencies [c69b636]
+- Updated dependencies [78107d9]
+- Updated dependencies [d6cc6fe]
+- Updated dependencies [f13677e]
+- Updated dependencies [77bd891]
+- Updated dependencies [76b6edd]
+  - @prosopo/account@2.8.116
+  - @prosopo/load-balancer@2.11.17
+  - @prosopo/locale@3.13.2
+  - @prosopo/types@5.20.0
+  - @prosopo/util@3.4.0
+  - @prosopo/widget-skeleton@2.10.5
+
+## 2.21.9
+### Patch Changes
+
+- 2086040: Each kind of build now writes to its own folder under dist: dist/esm (vite ESM), dist/cjs (vite CommonJS), dist/types (declarations), dist/tsc (plain tsc), dist/bundle and dist/bundle-webpack (bundles) and dist/native (the Rust addons). Turbo caches each folder separately, so building one variant no longer overwrites or invalidates another. Package exports point at the new folders; anything importing a file from dist by path has to add the variant folder.
+  
+  The Rust addons are no longer committed. They are built into dist/native, in debug for development and tests and fully optimised when NODE_ENV=production, so building them now needs a Rust toolchain.
+  
+  Code that found the repo root or its certificates by climbing a fixed number of folders up from its own file now starts from its package's folder instead (new `packageDir` in @prosopo/util/node). The fixed count stopped working once the build output moved one folder deeper.
+- Updated dependencies [2086040]
+- Updated dependencies [915f30b]
+  - @prosopo/account@2.8.115
+  - @prosopo/load-balancer@2.11.16
+  - @prosopo/types@5.19.0
+  - @prosopo/widget-skeleton@2.10.4
+
+## 2.21.8
+### Patch Changes
+
+- 96dbf9a: The widget's controls were smaller than a fingertip. Tapping the empty space around the "I am human" box now ticks it, so the area that responds is the full 58px row instead of the 28px box. The challenge's Cancel/Next buttons are now at least 44px tall (were 40px) and the reload button is 44px (was 40px).
+- Updated dependencies [159766a]
+  - @prosopo/types@5.18.0
+  - @prosopo/account@2.8.114
+  - @prosopo/load-balancer@2.11.15
+
+## 2.21.7
+### Patch Changes
+
+  - @prosopo/types@5.17.1
+  - @prosopo/account@2.8.113
+  - @prosopo/load-balancer@2.11.14
+
+## 2.21.6
+### Patch Changes
+
+- 46b97b7: Roll up the open Dependabot updates: express 5 (with `@types/express` 5), dotenv 18, undici 8, geolib 4, vitest 5, vite 8.1.6 everywhere, 17 minor and patch bumps (Babel, mongoose, i18next, ip-address, turbo and others), `@angular/router` in the Angular demo, and a GitHub Actions bump.
+  
+  The whole vitest family moves to 5.0.4, including `@vitest/coverage-v8`, because `@vitest/browser-playwright` 5 only works with vitest 5. The `@types/express-serve-static-core` override moves to 5.1.3 to match `@types/express` 5.
+  
+  `@prosopo/dotenv` now loads env files with `quiet: true`. Since dotenv 17, every load prints an "injected env" line to stderr unless told not to.
+- d2148c8: Errors now carry a fixed code and a site instead of a translation key.
+  
+  Every error is a `ProsopoError` with a `code` from one list in
+  `@prosopo/common` (`ERROR_CODES`) and an `errorSite` such as `PROV-12`, which
+  names the one place it was thrown. Together they make the `errorId`, e.g.
+  `SITE_KEY_INVALID:PROV-31`, which the widget shows after the message so a
+  screenshot is enough to find the throw.
+  
+  What a client sees:
+  
+  - A public error (bad site key, blocked network, and so on) sends its code,
+    English message, data and errorId.
+  - Anything else sends only `BACKEND_ERROR:<site>` (or `FRONTEND_ERROR:<site>`
+    from the widget) and a status. Internal details never leave the server.
+  
+  The provider no longer translates errors. The widget looks up
+  `ERRORS.<CODE>` in its catalogue and falls back to the English message. The
+  old error classes (`ProsopoApiError`, `ProsopoEnvError` and the rest), the
+  `key`/`messageEn` fields and `localiseErrorMessage` are gone.
+  
+  Other changes in behaviour:
+  
+  - An error with no specific code is a hidden 500.
+  - Errors no longer log themselves when they are created. The server logs each
+    unhandled one once: 5xx as errors, 4xx at debug.
+  - An invalid PoW signature is a 401 instead of a 500.
+  - `stringifyBigInts` returns a copy instead of changing its input, so frozen
+    error context can be logged.
+  - The provider's last hand-written error replies now use the same error body.
+    These were the missing-header 401s, the access-policy block, autoBan, the
+    metrics 401/403 and the rate limiter. The rate limiter answers with a new
+    public `RATE_LIMITED` (429) code.
+- Updated dependencies [f31f0d5]
+- Updated dependencies [46b97b7]
+- Updated dependencies [d2148c8]
+- Updated dependencies [2bcf2fe]
+  - @prosopo/widget-skeleton@2.10.3
+  - @prosopo/account@2.8.112
+  - @prosopo/load-balancer@2.11.13
+  - @prosopo/types@5.17.0
+
 ## 2.21.5
 ### Patch Changes
 

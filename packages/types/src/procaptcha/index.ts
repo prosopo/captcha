@@ -13,6 +13,8 @@
 // limitations under the License.
 export * from "./api.js";
 export * from "./behavioral.js";
+export * from "./inputBatch.js";
+export * from "./inputBatchLegacy.js";
 export * from "./client.js";
 export * from "./collector.js";
 export * from "./manager.js";

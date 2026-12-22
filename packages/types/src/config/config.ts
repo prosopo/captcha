@@ -25,6 +25,14 @@ import z, { boolean } from "zod";
 import { EnvironmentTypesSchema } from "../generated/schemas.js";
 import { Mode, ModeEnum } from "./mode.js";
 import { type StartMode, StartModeEnum, StartModes } from "./startMode.js";
+
+export const SPAM_EMAIL_DOMAINS_DEFAULT_EXPIRY_DAYS = 14;
+
+export const SPAM_EMAIL_DOMAINS_DEFAULT_ALLOWLIST_URLS = [
+	"https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/de9d20d740fb58c972e54f0a9fe1f2112a31ac00/allowlist.conf",
+	"https://raw.githubusercontent.com/amieiro/disposable-email-domains/master/allowDomains.txt",
+];
+
 export { Mode, ModeEnum };
 export type { ModeType } from "./mode.js";
 import {
@@ -305,6 +313,9 @@ export const ProsopoServerConfigSchema = ProsopoClientConfigSchema.merge(
 			.positive()
 			.optional()
 			.default(DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS),
+		// How long a verify may wait for the provider list when it is not
+		// cached yet. Unset, the load balancer's own default applies.
+		providerListTimeoutMs: number().int().positive().optional(),
 	}),
 );
 
@@ -342,9 +353,32 @@ const Placement = zEnum(Placements as [PlacementType, ...PlacementType[]]);
 
 const ThemeType = union([literal("light"), literal("dark")]);
 
+// Values are only checked for type here; the theme builder drops bad colours
+// and fonts so a typo falls back to the default look instead of breaking the
+// widget.
+const PaletteSchema = object({
+	primary: string().optional(),
+	surface: string().optional(),
+	background: string().optional(),
+	text: string().optional(),
+	textSecondary: string().optional(),
+	border: string().optional(),
+	error: string().optional(),
+});
+
+const ShapeSchema = union([literal("rounded"), literal("square")]);
+
+// Data-residency region a site's captcha traffic is held to. Applies to
+// Prosopo's production network.
+export const ProviderRegionSchema = zEnum(["eu"]);
+export type ProviderRegion = zInfer<typeof ProviderRegionSchema>;
+
 export const ProcaptchaConfigSchema = ProsopoClientConfigSchema.and(
 	object({
 		theme: ThemeType.optional().default("light"),
+		palette: PaletteSchema.optional(),
+		shape: ShapeSchema.optional(),
+		font: string().optional(),
 		captchas: CaptchaTimeoutSchema.optional().default(defaultCaptchaTimeouts),
 		language: LanguageSchema.optional(),
 		mode: Mode.optional().default(ModeEnum.visible),
@@ -353,6 +387,9 @@ export const ProcaptchaConfigSchema = ProsopoClientConfigSchema.and(
 		// dual-stack. `ipv4` wins if both are true.
 		ipv4: boolean().optional(),
 		ipv6: boolean().optional(),
+		// Keep provider selection, including the retry fallback, inside one
+		// region. Unset uses the whole network.
+		region: ProviderRegionSchema.optional(),
 		// Session id the site rendered this widget with, via `data-sessionid` or
 		// `renderOptions.sessionId`. Travels to the provider as
 		// `clientMetaData.clientSessionId` on solution submission so the verify
@@ -360,6 +397,10 @@ export const ProcaptchaConfigSchema = ProsopoClientConfigSchema.and(
 		// of the provider's own frictionless `sessionId`.
 		clientSessionId: string().optional(),
 		startMode: StartModeSchema.optional().default(StartModeEnum.auto),
+		// See ProcaptchaRenderOptions.integration.
+		integration: string().optional(),
+		// See ProcaptchaRenderOptions.nonce.
+		nonce: string().optional(),
 	}),
 );
 
@@ -407,6 +448,13 @@ export const ProsopoConfigSchema = ProsopoBasicConfigSchema.merge(
 		mongoClientUri: string().optional(),
 		ipApi: IpApiServiceSpec.optional(),
 		spamEmailDomainsUrls: array(string()).optional(),
+		spamEmailDomainsAllowlistUrls: array(string()).default(
+			SPAM_EMAIL_DOMAINS_DEFAULT_ALLOWLIST_URLS,
+		),
+		spamEmailDomainsExpiryDays: number()
+			.int()
+			.positive()
+			.default(SPAM_EMAIL_DOMAINS_DEFAULT_EXPIRY_DAYS),
 		redisConnection: object({
 			url: string(),
 			password: string(),
@@ -427,6 +475,11 @@ export const ProsopoConfigSchema = ProsopoBasicConfigSchema.merge(
 			password: string().optional(),
 		}),
 		dnsServers: array(string()).optional(),
+		// The co-located stun-probe sidecar. Both set or the WebRTC check is off.
+		stunProbe: object({
+			socketPath: string(),
+			url: string(),
+		}).optional(),
 	}),
 );
 

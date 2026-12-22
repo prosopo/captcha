@@ -1,4 +1,5 @@
 import type { AccountId } from "@polkadot/types/interfaces/runtime";
+import { parseInteger } from "@prosopo/util";
 import {
 	array,
 	custom,
@@ -128,14 +129,12 @@ export const POW_SEPARATOR = "___";
 export type PoWChallengeId =
 	`${Timestamp}${typeof POW_SEPARATOR}${UserAccount}${typeof POW_SEPARATOR}${DappAccount}`;
 
-export const PowChallengeIdSchema = custom<PoWChallengeId>((val: string) => {
-	const valSplit = val.split(POW_SEPARATOR);
-	try {
-		Number.parseInt(valSplit[0] ?? "");
-		return valSplit.length === 4;
-	} catch (e) {
+export const PowChallengeIdSchema = custom<PoWChallengeId>((val: unknown) => {
+	if (typeof val !== "string") {
 		return false;
 	}
+	const valSplit = val.split(POW_SEPARATOR);
+	return valSplit.length === 4 && parseInteger(valSplit[0], { min: 0 }).ok;
 });
 
 export interface CaptchaSolution {

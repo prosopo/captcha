@@ -12,9 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { pickIpMode } from "@prosopo/procaptcha-common";
+import type {
+	SolutionSubmitOutcome,
+	pickIpMode,
+} from "@prosopo/procaptcha-common";
 import {
 	ApiParams,
+	BUNDLE_VERSION_HEADER,
 	CaptchaType,
 	type ClientMetaData,
 	type EnvironmentTypes,
@@ -24,6 +28,7 @@ import {
 	type ProcaptchaCallbacks,
 	type ProcaptchaClientConfigInput,
 	type ProcaptchaState,
+	type ProviderRegion,
 	type ProviderSelectRetryContext,
 	type PuzzleCaptchaSolutionResponse,
 	type PuzzleEvent,
@@ -127,6 +132,7 @@ const mocks = vi.hoisted(() => {
 				defaultEnvironment: EnvironmentTypes,
 				ipMode?: IpMode,
 				retryContext?: ProviderSelectRetryContext,
+				region?: ProviderRegion,
 			) => Promise<RandomProvider>
 		>();
 	const getSimdReadingsForSubmit =
@@ -196,6 +202,7 @@ interface Harness {
 		onFailed: Mock<() => void>;
 		onExpired: Mock<() => void>;
 		onReset: Mock<() => void>;
+		onOpen: Mock<() => void>;
 	};
 	restart: Mock<() => void>;
 }
@@ -217,6 +224,7 @@ const build = (options: HarnessOptions = {}): Harness => {
 		onFailed: vi.fn<() => void>(),
 		onExpired: vi.fn<() => void>(),
 		onReset: vi.fn<() => void>(),
+		onOpen: vi.fn<() => void>(),
 	};
 	const restart = vi.fn<() => void>();
 	const callbackInput: ProcaptchaCallbacks = callbacks(events);
@@ -257,7 +265,7 @@ const submitArgs = (
 };
 
 /** Drives a full solve: start, then submit the piece at the target. */
-const solve = async (harness: Harness): Promise<boolean> => {
+const solve = async (harness: Harness): Promise<SolutionSubmitOutcome> => {
 	await harness.manager.start(11, 22);
 	return harness.manager.submitSolution(200, 80, puzzleEvents());
 };
@@ -309,6 +317,14 @@ describe("start: the cases it refuses to run", () => {
 });
 
 describe("start: getting to a challenge", () => {
+	// Host pages poll execute() until open-callback fires, as they do for the
+	// image captcha; without it they never stop asking for a new challenge.
+	test("tells the host page the challenge is opening", async () => {
+		const harness = build();
+		await harness.manager.start();
+		expect(harness.events.onOpen).toHaveBeenCalledTimes(1);
+	});
+
 	test("resets the widget first, so a stale challenge cannot linger", async () => {
 		const harness = build({ initialState: { index: 3, showModal: true } });
 		await harness.manager.start();
@@ -335,7 +351,9 @@ describe("start: getting to a challenge", () => {
 		const harness = build({ configInput: config({ language: "tr" }) });
 		await harness.manager.start();
 		vi.unstubAllGlobals();
-		expect(mocks.providerApiHeaders).toEqual([{ "Prosopo-Lang": "tr" }]);
+		expect(mocks.providerApiHeaders).toEqual([
+			{ "Prosopo-Lang": "tr", [BUNDLE_VERSION_HEADER]: expect.any(String) },
+		]);
 	});
 
 	test("sends the browser's languages when the site set none", async () => {
@@ -343,7 +361,12 @@ describe("start: getting to a challenge", () => {
 		const harness = build();
 		await harness.manager.start();
 		vi.unstubAllGlobals();
-		expect(mocks.providerApiHeaders).toEqual([{ "Prosopo-Lang": "tr-TR,en" }]);
+		expect(mocks.providerApiHeaders).toEqual([
+			{
+				"Prosopo-Lang": "tr-TR,en",
+				[BUNDLE_VERSION_HEADER]: expect.any(String),
+			},
+		]);
 	});
 
 	test("asks the provider named by the frictionless state, when there is one", async () => {
@@ -364,6 +387,21 @@ describe("start: getting to a challenge", () => {
 			"production",
 			undefined,
 			{ attempt: 1, excludeUrl: undefined },
+			undefined,
+		);
+	});
+
+	test("passes the region through to selection", async () => {
+		const harness = build({
+			frictionlessState: frictionless({ provider: undefined }),
+			configInput: config({ region: "eu" }),
+		});
+		await harness.manager.start();
+		expect(mocks.getProcaptchaRandomActiveProvider).toHaveBeenCalledWith(
+			"production",
+			undefined,
+			expect.anything(),
+			"eu",
 		);
 	});
 
@@ -377,6 +415,7 @@ describe("start: getting to a challenge", () => {
 			"production",
 			undefined,
 			expect.objectContaining({ excludeUrl: PROVIDER_URL }),
+			undefined,
 		);
 	});
 
@@ -435,7 +474,7 @@ describe("start: getting to a challenge", () => {
 
 // The provider consumes a frictionless session the moment it issues a
 // challenge against it, so a second challenge fetch on the same id can only
-// come back CAPTCHA.NO_SESSION_FOUND. The manager has to recognise its own
+// come back NO_SESSION_FOUND. The manager has to recognise its own
 // spent id rather than spend a round trip discovering it again.
 describe("start: a session that has already bought a challenge", () => {
 	test("short-circuits instead of re-requesting on the spent id", async () => {
@@ -445,9 +484,10 @@ describe("start: a session that has already bought a challenge", () => {
 		await harness.manager.start();
 		await harness.manager.start();
 		expect(mocks.getPuzzleCaptchaChallenge).toHaveBeenCalledTimes(1);
-		expect(lastUpdate(harness, "error")).toEqual({
+		expect(lastUpdate(harness, "error")).toMatchObject({
+			code: "NO_SESSION_FOUND",
+			errorId: "NO_SESSION_FOUND:PUZZ-6",
 			message: "No session found",
-			key: "CAPTCHA.NO_SESSION_FOUND",
 		});
 		expect(lastUpdate(harness, "loading")).toBe(false);
 	});
@@ -473,7 +513,12 @@ describe("start: a session that has already bought a challenge", () => {
 	test("counts the id as spent when the provider answers with an error", async () => {
 		mocks.getPuzzleCaptchaChallenge.mockResolvedValue({
 			...challengeResponse(),
-			error: { message: "nope", key: "API.BAD_REQUEST", code: 400 },
+			error: {
+				code: "INVALID_REQUEST",
+				errorId: "INVALID_REQUEST:PROV-1",
+				status: 400,
+				message: "nope",
+			},
 		});
 		const harness = build({
 			frictionlessState: frictionless({ sessionId: "session-1" }),
@@ -497,36 +542,53 @@ describe("start: when the provider will not issue a challenge", () => {
 		mocks.getPuzzleCaptchaChallenge.mockResolvedValue(
 			challengeResponse({
 				error: {
+					code: "NO_SESSION_FOUND",
+					errorId: "NO_SESSION_FOUND:PROV-1",
+					status: 400,
 					message: "no session",
-					key: "CAPTCHA.NO_SESSION_FOUND",
-					code: 400,
 				},
 			}),
 		);
 		const harness = build();
 		await harness.manager.start();
-		expect(lastUpdate(harness, "error")).toEqual({
+		expect(lastUpdate(harness, "error")).toMatchObject({
+			code: "NO_SESSION_FOUND",
+			errorId: "NO_SESSION_FOUND:PROV-1",
 			message: "no session",
-			key: "CAPTCHA.NO_SESSION_FOUND",
 		});
 		expect(lastUpdate(harness, "loading")).toBe(false);
 	});
 
-	test("labels an error the provider left unkeyed", async () => {
+	test("passes a hidden provider error through with its errorId", async () => {
 		mocks.getPuzzleCaptchaChallenge.mockResolvedValue(
-			challengeResponse({ error: { message: "something broke", code: 500 } }),
+			challengeResponse({
+				error: {
+					code: "BACKEND_ERROR",
+					errorId: "BACKEND_ERROR:PROV-1",
+					status: 500,
+					message: "something broke",
+				},
+			}),
 		);
 		const harness = build();
 		await harness.manager.start();
-		expect(lastUpdate(harness, "error")).toEqual({
+		expect(lastUpdate(harness, "error")).toMatchObject({
+			code: "BACKEND_ERROR",
+			errorId: "BACKEND_ERROR:PROV-1",
 			message: "something broke",
-			key: "API.UNKNOWN_ERROR",
 		});
 	});
 
 	test("keeps no challenge, so a submit afterwards cannot pretend one exists", async () => {
 		mocks.getPuzzleCaptchaChallenge.mockResolvedValue(
-			challengeResponse({ error: { message: "no session", code: 400 } }),
+			challengeResponse({
+				error: {
+					code: "BACKEND_ERROR",
+					errorId: "BACKEND_ERROR:PROV-1",
+					status: 400,
+					message: "no session",
+				},
+			}),
 		);
 		const harness = build();
 		await expect(harness.manager.start()).resolves.toBeUndefined();
@@ -713,7 +775,7 @@ describe("submitSolution: behavioural data", () => {
 		const encrypt = vi.fn<(data: string) => Promise<string>>();
 		encrypt.mockRejectedValue(new Error("no key"));
 		const harness = build({ frictionlessState: withCollectors(encrypt) });
-		await expect(solve(harness)).resolves.toBe(true);
+		await expect(solve(harness)).resolves.toBe("verified");
 		expect(submitArgs()[7]).toBeUndefined();
 	});
 
@@ -761,7 +823,7 @@ describe("submitSolution: behavioural data", () => {
 describe("submitSolution: the verdict", () => {
 	test("marks the user human and emits a token the provider can verify", async () => {
 		const harness = build();
-		await expect(solve(harness)).resolves.toBe(true);
+		await expect(solve(harness)).resolves.toBe("verified");
 		expect(lastUpdate(harness, "isHuman")).toBe(true);
 		const token = harness.events.onHuman.mock.calls[0]?.[0];
 		if (!token) throw new Error("expected a token");
@@ -806,7 +868,7 @@ describe("submitSolution: the verdict", () => {
 			solutionResponse({ verified: false }),
 		);
 		const harness = build();
-		await expect(solve(harness)).resolves.toBe(false);
+		await expect(solve(harness)).resolves.toBe("failed");
 		expect(harness.events.onFailed).toHaveBeenCalled();
 		expect(harness.events.onHuman).not.toHaveBeenCalled();
 		expect(harness.restart).toHaveBeenCalled();
@@ -818,7 +880,7 @@ describe("submitSolution: the verdict", () => {
 			solutionResponse({ verified: false }),
 		);
 		const harness = build({ widgetReloadsOnFailure: true });
-		await expect(solve(harness)).resolves.toBe(false);
+		await expect(solve(harness)).resolves.toBe("failed");
 		expect(harness.events.onFailed).toHaveBeenCalled();
 		expect(harness.restart).not.toHaveBeenCalled();
 	});
@@ -828,7 +890,7 @@ describe("submitSolution: the verdict", () => {
 			solutionResponse({ verified: false }),
 		);
 		const harness = build({ withFrictionless: false });
-		await expect(solve(harness)).resolves.toBe(false);
+		await expect(solve(harness)).resolves.toBe("failed");
 		expect(harness.events.onReset).toHaveBeenCalled();
 	});
 });

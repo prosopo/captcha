@@ -23,6 +23,7 @@ import {
 	boolean,
 	coerce,
 	type input,
+	literal,
 	nativeEnum,
 	number,
 	object,
@@ -44,9 +45,16 @@ import {
 } from "../api/sanitise.js";
 import {
 	type CaptchaType,
-	DecisionMachineCaptchaTypeSchema,
+	ChallengeCaptchaTypeSchema,
+	type ConcreteCaptchaType,
+	type InteractiveCaptchaType,
 } from "../client/captchaType/captchaType.js";
-import { ClientSettingsSchema, Tier } from "../client/index.js";
+import {
+	ClientSettingsSchema,
+	type SiteverifyPolicy,
+	SiteverifyTimeoutAction,
+	Tier,
+} from "../client/index.js";
 import { ModeEnum } from "../config/mode.js";
 import { DEFAULT_IMAGE_MAX_VERIFIED_TIME_CACHED } from "../config/timeouts.js";
 import {
@@ -55,6 +63,7 @@ import {
 	type DatasetID,
 	InputMethodSchema,
 	type PoWChallengeId,
+	PowChallengeIdSchema,
 	type UserAccount,
 } from "../datasets/index.js";
 import {
@@ -63,51 +72,24 @@ import {
 	DecisionMachineRuntime,
 	DecisionMachineScope,
 } from "../decisionMachine/index.js";
-import {
-	AudioEventSchema,
-	ClientMetaDataSchema,
-	IconClickSchema,
-	PuzzleEventSchema,
-	SubmitAudioCaptchaSolutionBody,
-	SubmitIconOrderCaptchaSolutionBody,
-	SubmitPowCaptchaSolutionBody,
-	SubmitPuzzleCaptchaSolutionBody,
-} from "../generated/schemas.js";
-import {
-	AdminApiPaths,
-	BlockRuleType,
-	ClientApiPaths,
-	PublicApiPaths,
-} from "../generated/wire.js";
 import type {
 	ChallengeSignature,
 	RequestHashSignature,
 } from "../procaptcha/index.js";
+import { OPEN_DETECTOR_FORMAT } from "./detection.js";
+import { WebRtcProbeReportSchema } from "./webrtc.js";
 
-export {
-	AudioEventSchema,
-	ClientMetaDataSchema,
-	IconClickSchema,
-	PuzzleEventSchema,
-	SubmitAudioCaptchaSolutionBody,
-	SubmitIconOrderCaptchaSolutionBody,
-	SubmitPowCaptchaSolutionBody,
-	SubmitPuzzleCaptchaSolutionBody,
-};
-
-export { ClientApiPaths, PublicApiPaths, AdminApiPaths, BlockRuleType };
-
+/**
+ * An error as a client receives it. `code` is what the widget branches on and
+ * translates; `errorId` (`<CODE>:<SITE>`) is what a user quotes to support. A
+ * non-public error carries only `BACKEND_ERROR` and its errorId.
+ */
 export type ApiJsonError = {
-	/** In the request's language. */
-	message: string;
-	key?: string;
-	/**
-	 * `key`'s text in English, for logs and crash reports. Only sent when
-	 * `key` is not in the widget's own catalogue; otherwise the widget looks
-	 * the English up itself.
-	 */
-	messageEn?: string;
-	code: number;
+	code: string;
+	errorId: string;
+	status: number;
+	/** English, for public errors only. */
+	message?: string;
 	data?: Record<string, unknown>;
 };
 
@@ -117,6 +99,42 @@ export type IPAddress = Address4 | Address6;
 
 export const DEFAULT_SOLVED_COUNT = 2;
 export const DEFAULT_UNSOLVED_COUNT = 0;
+
+export enum ClientApiPaths {
+	GetImageCaptchaChallenge = "/v1/prosopo/provider/client/captcha/image",
+	GetPowCaptchaChallenge = "/v1/prosopo/provider/client/captcha/pow",
+	GetFrictionlessCaptchaChallenge = "/v1/prosopo/provider/client/captcha/frictionless",
+	SubmitImageCaptchaSolution = "/v1/prosopo/provider/client/solution",
+	SubmitPowCaptchaSolution = "/v1/prosopo/provider/client/pow/solution",
+	VerifyPowCaptchaSolution = "/v1/prosopo/provider/client/pow/verify",
+	VerifyImageCaptchaSolutionDapp = "/v1/prosopo/provider/client/image/dapp/verify",
+	GetPuzzleCaptchaChallenge = "/v1/prosopo/provider/client/captcha/puzzle",
+	SubmitPuzzleCaptchaSolution = "/v1/prosopo/provider/client/puzzle/solution",
+	VerifyPuzzleCaptchaSolution = "/v1/prosopo/provider/client/puzzle/verify",
+	GetAudioCaptchaChallenge = "/v1/prosopo/provider/client/captcha/audio",
+	SubmitAudioCaptchaSolution = "/v1/prosopo/provider/client/audio/solution",
+	VerifyAudioCaptchaSolution = "/v1/prosopo/provider/client/audio/verify",
+	GetIconOrderCaptchaChallenge = "/v1/prosopo/provider/client/captcha/icon-order",
+	SubmitIconOrderCaptchaSolution = "/v1/prosopo/provider/client/icon-order/solution",
+	VerifyIconOrderCaptchaSolution = "/v1/prosopo/provider/client/icon-order/verify",
+	// Verify path for authenticated sessions (minted when an Allow rule
+	// matched). Only accepts tokens minted with captchaType=authenticated. A
+	// forwarded client IP is checked against the site's IP validation rules,
+	// the same as for the other captcha types.
+	VerifyAuthenticatedSession = "/v1/prosopo/provider/client/authenticated/verify",
+	GetProviderStatus = "/v1/prosopo/provider/client/status",
+	SubmitUserEvents = "/v1/prosopo/provider/client/events",
+	CheckSpamEmail = "/v1/prosopo/provider/client/spam/email",
+	// Assigns a precomputed detector bundle for this session and returns its
+	// obfuscated script inline (or signals the bundled fallback when no pool).
+	AssignDetectorBundle = "/v1/prosopo/provider/client/detector/assign",
+}
+
+export enum PublicApiPaths {
+	Healthz = "/healthz",
+	GetProviderDetails = "/v1/prosopo/provider/public/details",
+	Metrics = "/metrics",
+}
 
 export const providerDetailsSchema = object({
 	version: string(),
@@ -129,6 +147,14 @@ export const providerDetailsSchema = object({
 		isReady: boolean(),
 		awaitingTimeSeconds: number(),
 	}).array(),
+	// When the node last finished sending its records to the central
+	// database; null if it never has. Absent on nodes that do not send any,
+	// and on older nodes.
+	externalStoreCompletedAt: string().nullable().optional(),
+	// The decision machine runtimes this node can run. Strings rather than the
+	// enum so a newer node's runtime still parses. Older nodes omit it and run
+	// `node` only.
+	decisionMachineRuntimes: string().array().optional(),
 });
 
 export type ProviderDetails = output<typeof providerDetailsSchema>;
@@ -151,81 +177,117 @@ export type TGetPuzzleCaptchaChallengeURL =
 export type TSubmitPuzzleCaptchaSolutionURL =
 	`${string}${ClientApiPaths.SubmitPuzzleCaptchaSolution}`;
 
+export enum AdminApiPaths {
+	SiteKeyRegister = "/v1/prosopo/provider/admin/sitekey/register",
+	SiteKeysRegister = "/v1/prosopo/provider/admin/sitekeys/register",
+	ToggleMaintenanceMode = "/v1/prosopo/provider/admin/maintenance/toggle",
+	UpdateDecisionMachine = "/v1/prosopo/provider/admin/decision-machine/update",
+	GetAllDecisionMachines = "/v1/prosopo/provider/admin/decision-machine/get-all",
+	GetDecisionMachine = "/v1/prosopo/provider/admin/decision-machine/get",
+	RemoveDecisionMachine = "/v1/prosopo/provider/admin/decision-machine/remove",
+	RemoveAllDecisionMachines = "/v1/prosopo/provider/admin/decision-machine/remove-all",
+	UpdateDecisionMachineModule = "/v1/prosopo/provider/admin/decision-machine/module/update",
+	GetAllDecisionMachineModules = "/v1/prosopo/provider/admin/decision-machine/module/get-all",
+	RemoveDecisionMachineModule = "/v1/prosopo/provider/admin/decision-machine/module/remove",
+	ClearAllCounters = "/v1/prosopo/provider/admin/counters/clear-all",
+	SiteKeyRemove = "/v1/prosopo/provider/admin/sitekey/remove",
+	SiteKeysRemove = "/v1/prosopo/provider/admin/sitekeys/remove",
+	// Receives batched DNS observation events from the dns sidecar.
+	DnsEvent = "/v1/prosopo/provider/admin/dns/event",
+	// Hot-swaps the in-memory detector bundle pool (emergency push channel,
+	// avoids a redeploy to rotate the pool).
+	ReplaceDetectorPool = "/v1/prosopo/provider/admin/detector/pool/replace",
+	// Read a single session's current state from both Redis and Mongo.
+	// Test / diagnostic surface only — used by the cypress consistency
+	// suite to assert Redis and Mongo agree on captchaType at each stage
+	// of a captcha flow. Not called from any client code path.
+	GetSession = "/v1/prosopo/provider/admin/session/get",
+}
+
 export type CombinedApiPaths = ClientApiPaths | AdminApiPaths;
 
+// Counted once per node: every provider container on a node shares one Redis
+// counter, so these are double what each container allowed when it counted
+// alone.
 export const ProviderDefaultRateLimits = {
-	[ClientApiPaths.GetImageCaptchaChallenge]: { windowMs: 60000, limit: 150 },
-	[ClientApiPaths.GetPowCaptchaChallenge]: { windowMs: 60000, limit: 300 },
+	[ClientApiPaths.GetImageCaptchaChallenge]: { windowMs: 60000, limit: 300 },
+	[ClientApiPaths.GetPowCaptchaChallenge]: { windowMs: 60000, limit: 600 },
 	[ClientApiPaths.SubmitImageCaptchaSolution]: {
 		windowMs: 60000,
-		limit: 300,
+		limit: 600,
 	},
 	[ClientApiPaths.GetFrictionlessCaptchaChallenge]: {
 		windowMs: 60000,
-		limit: 300,
+		limit: 600,
 	},
-	[ClientApiPaths.SubmitPowCaptchaSolution]: { windowMs: 60000, limit: 300 },
-	[ClientApiPaths.VerifyPowCaptchaSolution]: { windowMs: 60000, limit: 15000 },
-	[ClientApiPaths.GetPuzzleCaptchaChallenge]: { windowMs: 60000, limit: 300 },
+	[ClientApiPaths.SubmitPowCaptchaSolution]: { windowMs: 60000, limit: 600 },
+	[ClientApiPaths.VerifyPowCaptchaSolution]: { windowMs: 60000, limit: 30000 },
+	[ClientApiPaths.GetPuzzleCaptchaChallenge]: { windowMs: 60000, limit: 600 },
 	[ClientApiPaths.SubmitPuzzleCaptchaSolution]: {
 		windowMs: 60000,
-		limit: 300,
+		limit: 600,
 	},
 	[ClientApiPaths.VerifyPuzzleCaptchaSolution]: {
 		windowMs: 60000,
-		limit: 15000,
+		limit: 30000,
 	},
-	[ClientApiPaths.GetAudioCaptchaChallenge]: { windowMs: 60000, limit: 300 },
+	[ClientApiPaths.GetAudioCaptchaChallenge]: { windowMs: 60000, limit: 600 },
 	[ClientApiPaths.SubmitAudioCaptchaSolution]: {
 		windowMs: 60000,
-		limit: 300,
+		limit: 600,
 	},
 	[ClientApiPaths.VerifyAudioCaptchaSolution]: {
 		windowMs: 60000,
-		limit: 15000,
+		limit: 30000,
 	},
 	[ClientApiPaths.GetIconOrderCaptchaChallenge]: {
 		windowMs: 60000,
-		limit: 300,
+		limit: 600,
 	},
 	[ClientApiPaths.SubmitIconOrderCaptchaSolution]: {
 		windowMs: 60000,
-		limit: 300,
+		limit: 600,
 	},
 	[ClientApiPaths.VerifyIconOrderCaptchaSolution]: {
 		windowMs: 60000,
-		limit: 15000,
+		limit: 30000,
 	},
 	[ClientApiPaths.VerifyImageCaptchaSolutionDapp]: {
 		windowMs: 60000,
-		limit: 15000,
+		limit: 30000,
 	},
 	[ClientApiPaths.VerifyAuthenticatedSession]: {
 		windowMs: 60000,
-		limit: 15000,
+		limit: 30000,
 	},
-	[ClientApiPaths.GetProviderStatus]: { windowMs: 60000, limit: 60 },
-	[ClientApiPaths.CheckSpamEmail]: { windowMs: 60000, limit: 60 },
-	[ClientApiPaths.AssignDetectorBundle]: { windowMs: 60000, limit: 60 },
-	[PublicApiPaths.GetProviderDetails]: { windowMs: 60000, limit: 60 },
-	[ClientApiPaths.SubmitUserEvents]: { windowMs: 60000, limit: 60 },
-	[AdminApiPaths.SiteKeyRegister]: { windowMs: 60000, limit: 5 },
-	[AdminApiPaths.SiteKeysRegister]: { windowMs: 60000, limit: 5 },
-	[AdminApiPaths.ToggleMaintenanceMode]: { windowMs: 60000, limit: 5 },
-	[AdminApiPaths.UpdateDecisionMachine]: { windowMs: 60000, limit: 5 },
-	[AdminApiPaths.GetAllDecisionMachines]: { windowMs: 60000, limit: 60 },
-	[AdminApiPaths.GetDecisionMachine]: { windowMs: 60000, limit: 60 },
-	[AdminApiPaths.RemoveDecisionMachine]: { windowMs: 60000, limit: 5 },
-	[AdminApiPaths.RemoveAllDecisionMachines]: { windowMs: 60000, limit: 5 },
-	[AdminApiPaths.GetSession]: { windowMs: 60000, limit: 60 },
-	[AdminApiPaths.ClearAllCounters]: { windowMs: 60000, limit: 10 },
-	[AdminApiPaths.SiteKeyRemove]: { windowMs: 60000, limit: 5 },
-	[AdminApiPaths.SiteKeysRemove]: { windowMs: 60000, limit: 5 },
+	[ClientApiPaths.GetProviderStatus]: { windowMs: 60000, limit: 120 },
+	[ClientApiPaths.CheckSpamEmail]: { windowMs: 60000, limit: 120 },
+	// Keyed by client IP, and one mobile-carrier IP fronts many real visitors.
+	// An assign costs ~20 ms of CPU (staging, 2026-12-10), so a provider process
+	// serves ~50/s; 600/min (10/s) caps one IP at a fifth of one process.
+	[ClientApiPaths.AssignDetectorBundle]: { windowMs: 60000, limit: 600 },
+	[PublicApiPaths.GetProviderDetails]: { windowMs: 60000, limit: 120 },
+	[ClientApiPaths.SubmitUserEvents]: { windowMs: 60000, limit: 120 },
+	[AdminApiPaths.SiteKeyRegister]: { windowMs: 60000, limit: 10 },
+	[AdminApiPaths.SiteKeysRegister]: { windowMs: 60000, limit: 10 },
+	[AdminApiPaths.ToggleMaintenanceMode]: { windowMs: 60000, limit: 10 },
+	[AdminApiPaths.UpdateDecisionMachine]: { windowMs: 60000, limit: 10 },
+	[AdminApiPaths.GetAllDecisionMachines]: { windowMs: 60000, limit: 120 },
+	[AdminApiPaths.GetDecisionMachine]: { windowMs: 60000, limit: 120 },
+	[AdminApiPaths.RemoveDecisionMachine]: { windowMs: 60000, limit: 10 },
+	[AdminApiPaths.RemoveAllDecisionMachines]: { windowMs: 60000, limit: 10 },
+	[AdminApiPaths.UpdateDecisionMachineModule]: { windowMs: 60000, limit: 10 },
+	[AdminApiPaths.GetAllDecisionMachineModules]: { windowMs: 60000, limit: 120 },
+	[AdminApiPaths.RemoveDecisionMachineModule]: { windowMs: 60000, limit: 10 },
+	[AdminApiPaths.GetSession]: { windowMs: 60000, limit: 120 },
+	[AdminApiPaths.ClearAllCounters]: { windowMs: 60000, limit: 20 },
+	[AdminApiPaths.SiteKeyRemove]: { windowMs: 60000, limit: 10 },
+	[AdminApiPaths.SiteKeysRemove]: { windowMs: 60000, limit: 10 },
 	// Sidecar batches events and POSTs at shipper_flush_ms cadence
 	// (1s default), so a high per-minute ceiling is fine. Single ingest
 	// path per pronode → no cross-tenant fairness concerns.
-	[AdminApiPaths.DnsEvent]: { windowMs: 60000, limit: 600 },
-	[AdminApiPaths.ReplaceDetectorPool]: { windowMs: 60000, limit: 5 },
+	[AdminApiPaths.DnsEvent]: { windowMs: 60000, limit: 1200 },
+	[AdminApiPaths.ReplaceDetectorPool]: { windowMs: 60000, limit: 10 },
 };
 
 type RateLimit = {
@@ -292,10 +354,15 @@ export const ApiPathRateLimits = createRateLimitSchemaWithDefaults(
 	ProviderDefaultRateLimits,
 );
 
+/**
+ * On escalation `verified` is false and the user must clear the escalated
+ * challenge before a token is issued.
+ */
 export interface DappUserSolutionResult {
 	[ApiParams.captchas]: CaptchaIdAndProof[];
 	partialFee?: string;
 	[ApiParams.verified]: boolean;
+	[ApiParams.escalation]?: CaptchaSolutionEscalation;
 }
 
 export interface CaptchaSolutionResponse
@@ -364,7 +431,21 @@ export interface CaptchaResponseBody extends ApiResponse {
 	[ApiParams.signature]: {
 		[ApiParams.provider]: RequestHashSignature;
 	};
+	/** Whether the widget may offer to go back to the puzzle this image replaced. */
+	[ApiParams.puzzleSwitchAvailable]?: boolean;
 }
+
+// Widget-controlled metadata sent alongside the captcha solution. `hp` is only
+// populated when the honeypot input has been filled in (which should only
+// happen for bots); `clientSessionId` is only populated when the site owner
+// rendered the widget with a session id. Server-side: persisted on the
+// StoredCaptcha record, no automatic verdict at submit time — the session
+// alignment check happens at verify. The TS shape (`ClientMetaData`) lives in
+// ./database.ts — this schema is the wire-level zod for request bodies.
+export const ClientMetaDataSchema = object({
+	[ApiParams.hp]: safeText(INPUT_LIMITS.TEXT).optional(),
+	[ApiParams.clientSessionId]: boundedString(INPUT_LIMITS.ID).optional(),
+});
 
 // Request-body-level bounded variants of shared schemas. The shared schemas
 // (`ProcaptchaTokenSpec`, `CaptchaSolutionSchema`, `*SignatureSchema`) are also
@@ -404,7 +485,9 @@ export const CaptchaSolutionBody = object({
 			[ApiParams.requestHash]: boundedString(INPUT_LIMITS.TOKEN),
 		}),
 	}),
-	[ApiParams.behavioralData]: boundedString(INPUT_LIMITS.TOKEN).optional(),
+	[ApiParams.behavioralData]: boundedString(
+		INPUT_LIMITS.BEHAVIOURAL_DATA,
+	).optional(),
 	// Compact encoded SimdReadings produced by @prosopo/catcher's
 	// simdReadingsCodec — opaque at this layer; the provider decodes and
 	// persists on the captcha record. Collection-only, no scoring.
@@ -451,7 +534,41 @@ export interface VerificationResponse extends ApiResponse {
 	// For log correlation only. Neither the token nor the verify request
 	// carries it, so the caller cannot know it without us echoing it back.
 	[ApiParams.sessionId]?: string;
+	// Host of the page the captcha was solved on, so a site can refuse a
+	// token earned elsewhere. Only on verified responses.
+	[ApiParams.hostname]?: string;
+	// Set when the token came from a reserved test site key, whose verdict
+	// is forced and which carries no hostname.
+	[ApiParams.testKey]?: boolean;
+	// Set when the provider did not answer in time, so the verdict was not
+	// the provider's. Siteverify then answers per the site's `siteverify`
+	// setting; see `timedOutVerificationResponse`.
+	[ApiParams.timedOut]?: boolean;
+	// The site's siteverify settings, for siteverify to cache and apply when
+	// a later verify gets no reply. Never passed on to the site.
+	[ApiParams.siteverifyPolicy]?: SiteverifyPolicy;
 }
+
+// The midpoint of the 0 (human) to 1 (bot) scale: a timed-out verify scored
+// nothing, so it must not read as a confident human.
+export const TIMED_OUT_VERIFY_SCORE = 0.5;
+
+export const REJECTED_TIMED_OUT_VERIFY_SCORE = 0;
+
+/** What siteverify answers when the provider gave no verdict in time. */
+export const timedOutVerificationResponse = (
+	onTimeout: SiteverifyTimeoutAction,
+): VerificationResponse => {
+	const approve = onTimeout === SiteverifyTimeoutAction.Approve;
+	return {
+		[ApiParams.status]: "ok",
+		[ApiParams.verified]: approve,
+		[ApiParams.score]: approve
+			? TIMED_OUT_VERIFY_SCORE
+			: REJECTED_TIMED_OUT_VERIFY_SCORE,
+		[ApiParams.timedOut]: true,
+	};
+};
 
 export interface UpdateDecisionMachineResponse extends ApiResponse {
 	data: {
@@ -487,10 +604,20 @@ export interface GetPowCaptchaResponse extends ApiResponse {
  */
 export interface GetPuzzleCaptchaResponse extends ApiResponse {
 	[ApiParams.challenge]: PoWChallengeId;
-	/** Background with the notch cut into it, as a data URI. */
+	/**
+	 * Background with the notch cut into it, as a data URI. When `pieceMask`
+	 * is set the piece is also drawn on it, centred on the origin.
+	 */
 	[ApiParams.background]: string;
 	/** The draggable piece on transparency, as a data URI. */
-	[ApiParams.piece]: string;
+	[ApiParams.piece]?: string;
+	/**
+	 * The piece's alpha, one byte per pixel, scrambled under a key derived from
+	 * `puzzleKey` and the challenge. Base64.
+	 */
+	[ApiParams.pieceMask]?: string;
+	/** First 8 bytes of the SHA-256 of the unscrambled mask, hex. */
+	[ApiParams.pieceMaskCheck]?: string;
 	/** Piece bounding-box size in px. */
 	[ApiParams.pieceSize]: number;
 	[ApiParams.originX]: number;
@@ -503,9 +630,14 @@ export interface GetPuzzleCaptchaResponse extends ApiResponse {
 	[ApiParams.imageSwitchAvailable]?: boolean;
 }
 
+/**
+ * On escalation `verified` is false and the user must clear the escalated
+ * challenge before a token is issued.
+ */
 export interface PuzzleCaptchaSolutionResponse extends ApiResponse {
 	[ApiParams.verified]: boolean;
 	[ApiParams.error]?: ApiJsonError;
+	[ApiParams.escalation]?: CaptchaSolutionEscalation;
 }
 
 /**
@@ -547,12 +679,7 @@ export type AudioCaptchaSolutionResponse = PuzzleCaptchaSolutionResponse;
 export type IconOrderCaptchaSolutionResponse = PuzzleCaptchaSolutionResponse;
 
 export interface GetFrictionlessCaptchaResponse extends ApiResponse {
-	[ApiParams.captchaType]:
-		| CaptchaType.pow
-		| CaptchaType.image
-		| CaptchaType.puzzle
-		| CaptchaType.iconOrder
-		| CaptchaType.authenticated;
+	[ApiParams.captchaType]: ConcreteCaptchaType | CaptchaType.authenticated;
 	[ApiParams.sessionId]?: string;
 	// Encoded honeypot question. NOT serialised by the provider on the wire
 	// (it travels in the `x-prosopo-meta` response header so it doesn't sit
@@ -562,6 +689,8 @@ export interface GetFrictionlessCaptchaResponse extends ApiResponse {
 	[ApiParams.hp]?: string;
 	// Per-session DNS observation URL; undefined when no dns sidecar.
 	dns_url?: string;
+	// Second per-session observation URL, requested as an image.
+	dns_asset_url?: string;
 	// Web Bot Auth: canonical Signature-Agent URL of the verified signer.
 	// Only present when captchaType === "authenticated". Rendered by the
 	// widget's badge so the operator can see WHICH agent verified.
@@ -569,15 +698,20 @@ export interface GetFrictionlessCaptchaResponse extends ApiResponse {
 	// Whether the site has the audio alternative on (`isAudioAlternativeEnabled`
 	// in the provider), sent only with a visual challenge.
 	audioAlternativeAvailable?: boolean;
+	// Key for unscrambling puzzle pieces, bound to the caller's network. Like
+	// `hp`, it arrives in a header (`PUZZLE_KEY_HEADER`), not the JSON body.
+	[ApiParams.puzzleKey]?: string;
 }
 
-export interface PowCaptchaSolutionEscalation {
-	[ApiParams.captchaType]:
-		| CaptchaType.image
-		| CaptchaType.puzzle
-		| CaptchaType.iconOrder;
+export const PUZZLE_KEY_HEADER = "x-prosopo-trace";
+
+/** The follow-up challenge a verified solve was escalated to. */
+export interface CaptchaSolutionEscalation {
+	[ApiParams.captchaType]: InteractiveCaptchaType;
 	[ApiParams.sessionId]: string;
 }
+
+export type PowCaptchaSolutionEscalation = CaptchaSolutionEscalation;
 
 export interface PowCaptchaSolutionResponse extends ApiResponse {
 	[ApiParams.verified]: boolean;
@@ -665,9 +799,36 @@ export type ServerPowCaptchaVerifyRequestBodyType = zInfer<
 	typeof ServerPowCaptchaVerifyRequestBody
 >;
 
+export const SubmitPowCaptchaSolutionBody = object({
+	[ApiParams.challenge]: PowChallengeIdSchema,
+	[ApiParams.difficulty]: number(),
+	[ApiParams.signature]: object({
+		[ApiParams.user]: object({
+			[ApiParams.timestamp]: boundedString(INPUT_LIMITS.ID),
+		}),
+		[ApiParams.provider]: object({
+			[ApiParams.challenge]: boundedString(INPUT_LIMITS.TOKEN),
+		}),
+	}),
+	[ApiParams.user]: boundedString(INPUT_LIMITS.ID),
+	[ApiParams.dapp]: boundedString(INPUT_LIMITS.ID),
+	[ApiParams.nonce]: number(),
+	[ApiParams.behavioralData]: boundedString(
+		INPUT_LIMITS.BEHAVIOURAL_DATA,
+	).optional(),
+	[ApiParams.salt]: boundedString(INPUT_LIMITS.ID).optional(),
+	[ApiParams.simdReadings]: boundedString(INPUT_LIMITS.TOKEN).optional(),
+	[ApiParams.clientMetaData]: ClientMetaDataSchema.optional(),
+	[ApiParams.fingerprintProof]: boundedString(INPUT_LIMITS.TOKEN).optional(),
+});
+
 export type SubmitPowCaptchaSolutionBodyType = input<
 	typeof SubmitPowCaptchaSolutionBody
 >;
+
+// Caps how many concurrent frictionless sessions one user can hold per site
+// key by varying the slot.
+export const MAX_WIDGET_SLOT = 15;
 
 export const GetFrictionlessCaptchaChallengeRequestBody = object({
 	[ApiParams.dapp]: boundedString(INPUT_LIMITS.ID),
@@ -678,6 +839,11 @@ export const GetFrictionlessCaptchaChallengeRequestBody = object({
 	[ApiParams.headHash]: boundedString(INPUT_LIMITS.TOKEN),
 	[ApiParams.mode]: nativeEnum(ModeEnum).optional(),
 	[ApiParams.simdReadings]: boundedString(INPUT_LIMITS.TOKEN).optional(),
+	// The behavioural readings gathered so far, in the solve-time format, so
+	// the first challenge can be sized for the device the user is on.
+	[ApiParams.behavioralData]: boundedString(
+		INPUT_LIMITS.BEHAVIOURAL_DATA,
+	).optional(),
 	// Identifies the provider-assigned pool bundle the detector ran from; the
 	// provider resolves the exact keypair/inner-config for decryption from it.
 	[ApiParams.detectorSessionId]: boundedString(INPUT_LIMITS.ID).optional(),
@@ -708,14 +874,37 @@ export const GetFrictionlessCaptchaChallengeRequestBody = object({
 	// it clears the IP-binding check.
 	[ApiParams.clientSessionId]: boundedString(INPUT_LIMITS.ID).optional(),
 	// The sessionId whose challenge the user asked to replace with the
-	// refresh control. Client-reported, so it can only ever make the next
-	// challenge harder (see `switchTypeAfterRefreshes`): a client that omits
-	// it is treated as a fresh visit, exactly as a page reload already is.
+	// refresh control. Only followed when that session belongs to the same
+	// user, IP and site; the chain's length and timing are then read from the
+	// provider's own records (see `resolveRefreshLineage`). A client that
+	// omits it is treated as a fresh visit, exactly as a page reload already is.
 	[ApiParams.refreshOf]: boundedString(INPUT_LIMITS.ID).optional(),
+	// The challenge of the puzzle the user just answered wrongly, when this
+	// session replaces it. Only followed when that puzzle was submitted and
+	// failed, belongs to the same user, site and IP, and was served to the same
+	// client (user agent and TLS fingerprint). Each failed puzzle can be
+	// followed once. See `resolveRetrySolveDevice`.
+	[ApiParams.retryOf]: boundedString(INPUT_LIMITS.TOKEN).optional(),
 	// The user pressed the puzzle's switch-to-image control rather than plain
 	// refresh. Only honoured alongside a `refreshOf` naming a puzzle session
-	// on a site with the switch enabled, and only ever moves puzzle to image.
+	// on a site with the switch enabled.
 	[ApiParams.switchToImage]: boolean().optional(),
+	// The user pressed the switch-back control on an image they had switched
+	// to. Drops their image choice, so the routing decides as it would for
+	// any refresh; it never overrides an image the routing chose itself.
+	[ApiParams.switchToPuzzle]: boolean().optional(),
+	// Encoded proof of fingerprint. Sent here so every session carries the
+	// device bucket whichever captcha type it is served, not only PoW.
+	[ApiParams.fingerprintProof]: boundedString(INPUT_LIMITS.TOKEN).optional(),
+	// Which of the page's widgets for this site key is asking, so each one is
+	// deduplicated onto its own session instead of all sharing the first.
+	[ApiParams.widgetSlot]: number().int().min(0).max(MAX_WIDGET_SLOT).optional(),
+	// A site bypass key read from the page's cookie. Never stored: the provider
+	// hashes it and only the hash is compared with the site's Allow rules.
+	[ApiParams.bypassKey]: boundedString(INPUT_LIMITS.ID).optional(),
+	// ICE candidates gathered against the provider's STUN server. Checked
+	// against the provider's stun-probe; the candidates themselves are not stored.
+	[ApiParams.webrtc]: WebRtcProbeReportSchema.optional(),
 });
 
 export type GetFrictionlessCaptchaChallengeRequestBodyOutput = output<
@@ -741,6 +930,9 @@ export interface AssignDetectorBundleResponse extends ApiResponse {
 	[ApiParams.detectorScript]?: string;
 	[ApiParams.clientUrl]?: string;
 	[ApiParams.assetOrigin]?: string;
+	// Set when this provider runs a stun-probe; the widget gathers ICE
+	// candidates against it and reports them with the frictionless request.
+	[ApiParams.stunUrl]?: string;
 }
 
 export const ReplaceDetectorPoolBody = object({
@@ -753,7 +945,10 @@ export const ReplaceDetectorPoolBody = object({
 		object({
 			js: string(),
 			privateKey: string(),
-			innerConfig: string(),
+			// Required for sealed bundles. Open-format bundles have no inner
+			// layer; the pool rejects a sealed bundle that arrives without it.
+			innerConfig: string().optional(),
+			format: literal(OPEN_DETECTOR_FORMAT).optional(),
 			// Release the bundle was built from, e.g. "3.6.64". The widget runs
 			// whatever the provider serves, so this is the only guard against a
 			// pool built from a different release. Optional for pools predating
@@ -766,7 +961,13 @@ export const ReplaceDetectorPoolBody = object({
 			// `payloadLayout`. Optional for pools built before it existed.
 			keyMap: string().optional(),
 		}),
-	),
+	)
+		// Replacing the pool with nothing deletes every bundle from memory and
+		// disk, leaving the node unable to serve or decode detectors until the
+		// next good push. An empty set is always an operator mistake.
+		.refine((bundles) => Object.keys(bundles).length > 0, {
+			message: "bundles must contain at least one bundle",
+		}),
 });
 
 export type ReplaceDetectorPoolBodyType = output<
@@ -801,7 +1002,39 @@ export type GetPuzzleCaptchaChallengeRequestBodyTypeOutput = output<
 	typeof GetPuzzleCaptchaChallengeRequestBody
 >;
 
+export const PuzzleEventSchema = object({
+	x: number(),
+	y: number(),
+	t: number(),
+});
+
 export type PuzzleEvent = zInfer<typeof PuzzleEventSchema>;
+
+export const SubmitPuzzleCaptchaSolutionBody = object({
+	[ApiParams.challenge]: PowChallengeIdSchema,
+	[ApiParams.finalX]: number(),
+	[ApiParams.finalY]: number(),
+	[ApiParams.puzzleEvents]: boundedArray(
+		PuzzleEventSchema,
+		REQUEST_ARRAY_LIMITS.puzzleEvents,
+	),
+	[ApiParams.signature]: object({
+		[ApiParams.user]: object({
+			[ApiParams.timestamp]: boundedString(INPUT_LIMITS.ID),
+		}),
+		[ApiParams.provider]: object({
+			[ApiParams.challenge]: boundedString(INPUT_LIMITS.TOKEN),
+		}),
+	}),
+	[ApiParams.user]: boundedString(INPUT_LIMITS.ID),
+	[ApiParams.dapp]: boundedString(INPUT_LIMITS.ID),
+	[ApiParams.behavioralData]: boundedString(
+		INPUT_LIMITS.BEHAVIOURAL_DATA,
+	).optional(),
+	[ApiParams.salt]: boundedString(INPUT_LIMITS.ID).optional(),
+	[ApiParams.simdReadings]: boundedString(INPUT_LIMITS.TOKEN).optional(),
+	[ApiParams.clientMetaData]: ClientMetaDataSchema.optional(),
+});
 
 export type SubmitPuzzleCaptchaSolutionBodyType = input<
 	typeof SubmitPuzzleCaptchaSolutionBody
@@ -828,7 +1061,48 @@ export type ServerPuzzleCaptchaVerifyRequestBodyOutput = output<
 	typeof ServerPuzzleCaptchaVerifyRequestBody
 >;
 
+/** `t` is milliseconds since the challenge was issued. */
+export const AudioEventSchema = object({
+	kind: union([
+		literal("play"),
+		literal("pause"),
+		literal("replay"),
+		literal("key"),
+	]),
+	t: number(),
+});
+
 export type AudioEvent = zInfer<typeof AudioEventSchema>;
+
+// The longest answer the settings allow is 8 digits; the margin absorbs
+// separators and whitespace the grader strips.
+const MAX_AUDIO_ANSWER_LENGTH = 32;
+
+export const SubmitAudioCaptchaSolutionBody = object({
+	[ApiParams.challenge]: PowChallengeIdSchema,
+	[ApiParams.answer]: string().max(MAX_AUDIO_ANSWER_LENGTH),
+	[ApiParams.replays]: number().int().min(0).max(1000).optional(),
+	[ApiParams.audioEvents]: boundedArray(
+		AudioEventSchema,
+		REQUEST_ARRAY_LIMITS.audioEvents,
+	).optional(),
+	[ApiParams.signature]: object({
+		[ApiParams.user]: object({
+			[ApiParams.timestamp]: boundedString(INPUT_LIMITS.ID),
+		}),
+		[ApiParams.provider]: object({
+			[ApiParams.challenge]: boundedString(INPUT_LIMITS.TOKEN),
+		}),
+	}),
+	[ApiParams.user]: boundedString(INPUT_LIMITS.ID),
+	[ApiParams.dapp]: boundedString(INPUT_LIMITS.ID),
+	[ApiParams.behavioralData]: boundedString(
+		INPUT_LIMITS.BEHAVIOURAL_DATA,
+	).optional(),
+	[ApiParams.salt]: boundedString(INPUT_LIMITS.ID).optional(),
+	[ApiParams.simdReadings]: boundedString(INPUT_LIMITS.TOKEN).optional(),
+	[ApiParams.clientMetaData]: ClientMetaDataSchema.optional(),
+});
 
 /**
  * Grading needs exactly one click per target, so this only has to clear the
@@ -850,7 +1124,38 @@ export const IconOrderEventSchema = PuzzleEventSchema;
 
 export type IconOrderEvent = PuzzleEvent;
 
+/** One click in background pixels; its index in `clicks` is its order. */
+export const IconClickSchema = object({
+	x: number(),
+	y: number(),
+});
+
 export type IconClick = zInfer<typeof IconClickSchema>;
+
+export const SubmitIconOrderCaptchaSolutionBody = object({
+	[ApiParams.challenge]: PowChallengeIdSchema,
+	[ApiParams.clicks]: boundedArray(IconClickSchema, MAX_ICON_CLICKS),
+	[ApiParams.iconOrderEvents]: boundedArray(
+		IconOrderEventSchema,
+		REQUEST_ARRAY_LIMITS.iconOrderEvents,
+	),
+	[ApiParams.signature]: object({
+		[ApiParams.user]: object({
+			[ApiParams.timestamp]: boundedString(INPUT_LIMITS.ID),
+		}),
+		[ApiParams.provider]: object({
+			[ApiParams.challenge]: boundedString(INPUT_LIMITS.TOKEN),
+		}),
+	}),
+	[ApiParams.user]: boundedString(INPUT_LIMITS.ID),
+	[ApiParams.dapp]: boundedString(INPUT_LIMITS.ID),
+	[ApiParams.behavioralData]: boundedString(
+		INPUT_LIMITS.BEHAVIOURAL_DATA,
+	).optional(),
+	[ApiParams.salt]: boundedString(INPUT_LIMITS.ID).optional(),
+	[ApiParams.simdReadings]: boundedString(INPUT_LIMITS.TOKEN).optional(),
+	[ApiParams.clientMetaData]: ClientMetaDataSchema.optional(),
+});
 
 export type SubmitIconOrderCaptchaSolutionBodyType = input<
 	typeof SubmitIconOrderCaptchaSolutionBody
@@ -897,19 +1202,41 @@ export const RemoveSitekeysBody = array(
 	}),
 );
 
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+const JavaScriptMachineSource = safeText(INPUT_LIMITS.DECISION_MACHINE_SOURCE);
+
+const WasmMachineSource = string()
+	.min(1)
+	.max(INPUT_LIMITS.WASM_MODULE)
+	.regex(BASE64, "must be base64");
+
 export const UpdateDecisionMachineBody = object({
 	[ApiParams.decisionMachineScope]: nativeEnum(DecisionMachineScope),
 	[ApiParams.decisionMachineRuntime]: nativeEnum(DecisionMachineRuntime),
-	[ApiParams.decisionMachineSource]: safeText(INPUT_LIMITS.LONG_TEXT),
+	// A `wasm` machine's source is its module, base64-encoded.
+	[ApiParams.decisionMachineSource]: string(),
 	[ApiParams.decisionMachineLanguage]: nativeEnum(
 		DecisionMachineLanguage,
 	).optional(),
 	[ApiParams.decisionMachineName]: safeLine(INPUT_LIMITS.NAME).optional(),
 	[ApiParams.decisionMachineVersion]: boundedString(INPUT_LIMITS.ID).optional(),
-	[ApiParams.decisionMachineCaptchaType]:
-		DecisionMachineCaptchaTypeSchema.optional(),
+	[ApiParams.decisionMachineCaptchaType]: ChallengeCaptchaTypeSchema.optional(),
 	[ApiParams.decisionMachineKind]: nativeEnum(DecisionMachineKind).optional(),
 	[ApiParams.dapp]: boundedString(INPUT_LIMITS.ID).optional(),
+}).superRefine((body, ctx) => {
+	const schema =
+		body[ApiParams.decisionMachineRuntime] === DecisionMachineRuntime.Wasm
+			? WasmMachineSource
+			: JavaScriptMachineSource;
+	const parsed = schema.safeParse(body[ApiParams.decisionMachineSource]);
+	if (parsed.success) return;
+	for (const issue of parsed.error.issues) {
+		ctx.addIssue({
+			...issue,
+			path: [ApiParams.decisionMachineSource, ...issue.path],
+		});
+	}
 });
 
 export const GetDecisionMachineBody = object({
@@ -949,7 +1276,7 @@ export const DecisionMachineSummarySchema = object({
 	language: nativeEnum(DecisionMachineLanguage).nullish(),
 	name: string().nullish(),
 	version: string().nullish(),
-	captchaType: DecisionMachineCaptchaTypeSchema.nullish(),
+	captchaType: ChallengeCaptchaTypeSchema.nullish(),
 	createdAt: string(),
 	updatedAt: string(),
 });
@@ -996,6 +1323,54 @@ export const RemoveAllDecisionMachinesResponse = object({
 export type RemoveAllDecisionMachinesResponseType = z.infer<
 	typeof RemoveAllDecisionMachinesResponse
 >;
+
+export const UpdateDecisionMachineModuleBody = object({
+	name: safeLine(INPUT_LIMITS.NAME).min(1),
+	version: boundedString(INPUT_LIMITS.ID).min(1),
+	wasm: string()
+		.min(1)
+		.max(INPUT_LIMITS.WASM_MODULE)
+		.regex(BASE64, "must be base64"),
+});
+
+export type UpdateDecisionMachineModuleBodyType = z.infer<
+	typeof UpdateDecisionMachineModuleBody
+>;
+
+export const GetAllDecisionMachineModulesBody = object({});
+
+export const RemoveDecisionMachineModuleBody = object({
+	name: safeLine(INPUT_LIMITS.NAME).min(1),
+});
+
+export const DecisionMachineModuleSummarySchema = object({
+	name: string(),
+	version: string(),
+	sha256: string(),
+	bytes: number(),
+	createdAt: string(),
+	updatedAt: string(),
+});
+
+export type DecisionMachineModuleSummary = z.infer<
+	typeof DecisionMachineModuleSummarySchema
+>;
+
+export const UpdateDecisionMachineModuleResponse =
+	DecisionMachineModuleSummarySchema.omit({ createdAt: true });
+
+export type UpdateDecisionMachineModuleResponseType = z.infer<
+	typeof UpdateDecisionMachineModuleResponse
+>;
+
+export const GetAllDecisionMachineModulesResponse = array(
+	DecisionMachineModuleSummarySchema,
+);
+
+export const RemoveDecisionMachineModuleResponse = object({
+	success: boolean(),
+	name: string(),
+});
 
 export const ToggleMaintenanceModeBody = object({
 	[ApiParams.enabled]: boolean(),
@@ -1059,6 +1434,11 @@ export type ProsopoCaptchaCountConfigSchemaInput = input<
 export type ProsopoCaptchaCountConfigSchemaOutput = output<
 	typeof ProsopoCaptchaCountConfigSchema
 >;
+
+export enum BlockRuleType {
+	ipAddress = "ipAddress",
+	userAccount = "userAccount",
+}
 
 const BlockRuleTypeSpec = nativeEnum(BlockRuleType);
 

@@ -19,9 +19,10 @@ import {
 	type IUserData,
 	type IUserSettings,
 	MAX_PAD_BYTES,
+	ModeEnum,
+	SiteverifyTimeoutAction,
 	type Timestamp,
 	TrafficFilterAction,
-	abuseScoreThresholdDefault,
 	abuseScoreThresholdExceedActionDefault,
 	captchaTypeDefault,
 	cityChangeActionDefault,
@@ -34,11 +35,12 @@ import {
 	imageMaxRoundsDefault,
 	imageMinRoundsDefault,
 	imageThresholdDefault,
+	ipValidationReputationScoreThresholdDefault,
 	ispChangeActionDefault,
 	powDifficultyDefault,
 	puzzleMaxDifficultyMax,
 	requireAllConditionsDefault,
-	trafficFilterAbuserScoreThresholdDefault,
+	trafficFilterReputationScoreThresholdDefault,
 } from "@prosopo/types";
 import type mongoose from "mongoose";
 import { Schema as MongooseSchema, Schema } from "mongoose";
@@ -82,10 +84,17 @@ export const IPValidationRulesSchema = new Schema({
 		default: distanceThresholdKmDefault,
 	},
 
+	// Deprecated: no longer read for decisions; see reputationScoreThreshold.
 	abuseScoreThreshold: {
 		type: Number,
 		min: 0,
-		default: abuseScoreThresholdDefault,
+	},
+
+	reputationScoreThreshold: {
+		type: Number,
+		min: 0,
+		max: 1,
+		default: ipValidationReputationScoreThresholdDefault,
 	},
 
 	requireAllConditions: {
@@ -110,6 +119,7 @@ export const IPValidationRulesSchema = new Schema({
 			},
 			distanceThresholdKm: { type: Number, min: 0 },
 			abuseScoreThreshold: { type: Number, min: 0 },
+			reputationScoreThreshold: { type: Number, min: 0, max: 1 },
 			requireAllConditions: { type: Boolean },
 		}),
 		default: undefined,
@@ -133,6 +143,7 @@ export const PuzzleRenderSettingsSchema = new Schema(
 		decoyBodyBrightness: { type: Number, min: -20, max: 20, required: false },
 		decoyHoleDarken: { type: Number, min: 0, max: 1, required: false },
 		holeDarken: { type: Number, min: 0, max: 1, required: false },
+		lookalikeDecoys: { type: Number, min: 0, max: 200, required: false },
 		pieceScale: {
 			type: new Schema(
 				{
@@ -167,7 +178,7 @@ const SELECTABLE_CAPTCHA_TYPES: CaptchaType[] = Object.values(
 
 // Sub-schema for one trafficFilter category's policy. `_id: false` prevents
 // Mongoose from stamping an implicit ObjectId onto each subdoc.
-export const TrafficCategoryPolicySchema = new Schema(
+const TrafficCategoryActionSchema = new Schema(
 	{
 		action: {
 			type: String,
@@ -200,6 +211,35 @@ export const TrafficCategoryPolicySchema = new Schema(
 	{ _id: false },
 );
 
+const TrafficCategoryExceptionSchema = TrafficCategoryActionSchema.clone().add({
+	countries: { type: [String], default: undefined, required: false },
+	inMarket: { type: Boolean, required: false },
+	// Deprecated: see minReputationScore.
+	minAbuserScore: { type: Number, min: 0, max: 1, required: false },
+	minReputationScore: { type: Number, min: 0, max: 1, required: false },
+	mobile: { type: Boolean, required: false },
+	isp: { type: Boolean, required: false },
+});
+
+export const TrafficCategoryPolicySchema =
+	TrafficCategoryActionSchema.clone().add({
+		exceptions: {
+			type: [TrafficCategoryExceptionSchema],
+			default: undefined,
+			required: false,
+		},
+		nameAllowlist: { type: [String], default: undefined, required: false },
+		nameDenylist: { type: [String], default: undefined, required: false },
+	});
+
+const CaptchaTypeTimeoutsSchema = new Schema(
+	{
+		solutionTimeout: { type: Number, required: false },
+		verifiedTimeout: { type: Number, required: false },
+	},
+	{ _id: false },
+);
+
 export const UserSettingsSchema = new Schema({
 	captchaType: {
 		type: String,
@@ -213,6 +253,21 @@ export const UserSettingsSchema = new Schema({
 	solutionTimeout: {
 		type: Number,
 		default: DEFAULT_POW_CAPTCHA_SOLUTION_TIMEOUT,
+	},
+	// Declared for the same reason as `frictionlessTypes` below: mongoose is
+	// strict, so an undeclared field is dropped on write.
+	captchaTimeouts: {
+		type: new Schema(
+			{
+				pow: { type: CaptchaTypeTimeoutsSchema, required: false },
+				image: { type: CaptchaTypeTimeoutsSchema, required: false },
+				puzzle: { type: CaptchaTypeTimeoutsSchema, required: false },
+				iconOrder: { type: CaptchaTypeTimeoutsSchema, required: false },
+				audio: { type: CaptchaTypeTimeoutsSchema, required: false },
+			},
+			{ _id: false },
+		),
+		required: false,
 	},
 	// The score ladder. Declared `Mixed` rather than as a nested schema
 	// because the field used to hold a bare number and unmigrated documents
@@ -261,6 +316,34 @@ export const UserSettingsSchema = new Schema({
 		type: new Schema(
 			{
 				puzzleImageSwitch: { type: Boolean, required: false },
+			},
+			{ _id: false },
+		),
+		required: false,
+	},
+	// No default: most sites never save one, and the widget's own default
+	// look applies when it is absent.
+	appearance: {
+		type: new Schema(
+			{
+				theme: { type: String, required: false },
+				shape: { type: String, required: false },
+				font: { type: String, required: false },
+				palette: {
+					type: new Schema(
+						{
+							primary: { type: String, required: false },
+							surface: { type: String, required: false },
+							background: { type: String, required: false },
+							text: { type: String, required: false },
+							textSecondary: { type: String, required: false },
+							border: { type: String, required: false },
+							error: { type: String, required: false },
+						},
+						{ _id: false },
+					),
+					required: false,
+				},
 			},
 			{ _id: false },
 		),
@@ -335,6 +418,12 @@ export const UserSettingsSchema = new Schema({
 		min: 0,
 		required: false,
 	},
+	ipDetectorRiskWeight: {
+		type: Number,
+		min: 0,
+		max: 1,
+		required: false,
+	},
 	spamFilter: {
 		enabled: { type: Boolean, default: false },
 		emailRules: {
@@ -351,11 +440,17 @@ export const UserSettingsSchema = new Schema({
 		proxy: { type: TrafficCategoryPolicySchema, required: false },
 		tor: { type: TrafficCategoryPolicySchema, required: false },
 		abuser: { type: TrafficCategoryPolicySchema, required: false },
+		// Deprecated: no longer read for decisions; see reputationScoreThreshold.
 		abuserScoreThreshold: {
 			type: Number,
 			min: 0,
 			max: 1,
-			default: trafficFilterAbuserScoreThresholdDefault,
+		},
+		reputationScoreThreshold: {
+			type: Number,
+			min: 0,
+			max: 1,
+			default: trafficFilterReputationScoreThresholdDefault,
 		},
 		datacenter: { type: TrafficCategoryPolicySchema, required: false },
 		datacenterNameAllowlist: { type: [String], required: false },
@@ -364,10 +459,31 @@ export const UserSettingsSchema = new Schema({
 		mobile: { type: TrafficCategoryPolicySchema, required: false },
 		satellite: { type: TrafficCategoryPolicySchema, required: false },
 		crawler: { type: TrafficCategoryPolicySchema, required: false },
+		marketCountries: { type: [String], default: undefined, required: false },
 	},
 	storeMetadata: {
 		type: Boolean,
 		default: false,
+		required: false,
+	},
+	alwaysPass: { type: Boolean, required: false },
+	redactedUrlParameters: {
+		type: [String],
+		default: undefined,
+		required: false,
+	},
+	siteverify: {
+		type: new Schema(
+			{
+				onTimeout: {
+					type: String,
+					enum: Object.values(SiteverifyTimeoutAction),
+					required: false,
+				},
+				budgetMs: { type: Number, required: false },
+			},
+			{ _id: false },
+		),
 		required: false,
 	},
 	honeypot: {
@@ -381,7 +497,11 @@ export const UserSettingsSchema = new Schema({
 	},
 	allowAgents: { type: Boolean, required: false },
 	assetOrigin: { type: String, required: false },
+	mode: { type: String, enum: Object.values(ModeEnum), required: false },
+	siteProfile: { type: Schema.Types.Mixed, required: false },
+	detectionRuleActions: { type: Schema.Types.Mixed, required: false },
 	clientUrl: { type: String, required: false },
+	datasetId: { type: String, required: false },
 });
 
 export const UserDataSchema: mongoose.Schema<UserDataRecord> = new Schema({
@@ -415,7 +535,9 @@ type AccountRecord = mongoose.Document & {
 	signupEmail: string;
 	tier: string;
 	tierRequestQuota: number;
+	marketCountries?: string[];
 	marketingPreferences: boolean;
+	accountDisabled?: boolean;
 	users: User[];
 	sites: {
 		name: string;
@@ -436,7 +558,9 @@ export const AccountSchema = new Schema<AccountRecord>({
 	signupEmail: String,
 	tier: String,
 	tierRequestQuota: Number,
+	marketCountries: { type: [String], default: undefined },
 	marketingPreferences: Boolean,
+	accountDisabled: Boolean,
 	users: [
 		{
 			email: String,
@@ -460,6 +584,7 @@ export const AccountSchema = new Schema<AccountRecord>({
 				frictionlessTypes: MongooseSchema.Types.Mixed,
 				captchaTypeFeatureFlags: MongooseSchema.Types.Mixed,
 				widgetFeatureFlags: MongooseSchema.Types.Mixed,
+				appearance: MongooseSchema.Types.Mixed,
 				ipValidationRules: IPValidationRulesSchema,
 			},
 			createdAt: Number,
@@ -479,4 +604,5 @@ export interface IClientDatabase extends IDatabase {
 	// Plain objects built from the portal's account documents, not mongoose
 	// Documents — `IUserDataSlim` is what this actually returns.
 	getUpdatedClients(updatedAtTimestamp: Timestamp): Promise<IUserDataSlim[]>;
+	getRevokedSiteKeys(): Promise<string[]>;
 }

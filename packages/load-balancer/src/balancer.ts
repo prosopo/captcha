@@ -11,8 +11,9 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-import { ProsopoEnvError } from "@prosopo/common";
+import { ProsopoError } from "@prosopo/common";
 import type { EnvironmentTypes } from "@prosopo/types";
+import { stripTrailingSlashes } from "@prosopo/util";
 import { getDevelopmentProviderUrl } from "./developmentProviderUrl.js";
 import { readProviderListOverride } from "./providerUrlOverride.js";
 
@@ -21,6 +22,9 @@ export interface HardcodedProvider {
 	url: string;
 	datasetId: string;
 	weight: number;
+	// Data-residency region the node is in, when the list says. Read by the
+	// region-held error fallback in `getRandomProviderFromList`.
+	region?: string;
 }
 
 /**
@@ -36,7 +40,8 @@ const parseHardcodedProvider = (value: unknown): HardcodedProvider => {
 		typeof entry.address !== "string" ||
 		typeof entry.url !== "string" ||
 		typeof entry.datasetId !== "string" ||
-		(entry.weight !== undefined && typeof entry.weight !== "number")
+		(entry.weight !== undefined && typeof entry.weight !== "number") ||
+		(entry.region !== undefined && typeof entry.region !== "string")
 	) {
 		// A plain Error, as before: zod threw an untranslated ZodError here,
 		// and a malformed provider list is a deployment fault rather than
@@ -52,6 +57,7 @@ const parseHardcodedProvider = (value: unknown): HardcodedProvider => {
 		datasetId: entry.datasetId,
 		// weight coerced to int 1-100
 		weight: Math.max(1, Math.min(100, Math.round(entry.weight ?? 1))),
+		...(typeof entry.region === "string" ? { region: entry.region } : {}),
 	};
 };
 
@@ -100,12 +106,10 @@ export const getProviderHostname = (provider: HardcodedProvider): string =>
 const SELF_HOSTED_ADDRESS = "self-hosted";
 const SELF_HOSTED_DATASET_ID = "";
 
-const stripTrailingSlash = (url: string): string => url.replace(/\/$/, "");
-
 const providersFromUrlList = (raw: string): HardcodedProvider[] =>
 	raw
 		.split(",")
-		.map((url) => stripTrailingSlash(url.trim()))
+		.map((url) => stripTrailingSlashes(url.trim()))
 		.filter((url) => url.length > 0)
 		.map((url) => ({
 			address: SELF_HOSTED_ADDRESS,
@@ -146,7 +150,7 @@ export const getProviderListOverride = (
 		return convertHostedProvider(JSON.parse(trimmed), ipMode).map(
 			(provider) => ({
 				...provider,
-				url: stripTrailingSlash(provider.url),
+				url: stripTrailingSlashes(provider.url),
 			}),
 		);
 	} catch {
@@ -161,7 +165,10 @@ export const getLoadBalancerUrl = (environment: EnvironmentTypes): string => {
 	if (environment === "staging") {
 		return "https://provider-list.prosopo.io/staging.json";
 	}
-	throw new ProsopoEnvError("CONFIG.UNKNOWN_ENVIRONMENT", {
+	throw new ProsopoError({
+		code: "CONFIG_INVALID",
+		errorSite: "LBAL-1",
+		message: "Unknown environment requested",
 		context: { environment },
 	});
 };

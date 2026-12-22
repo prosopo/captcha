@@ -12,7 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { RedisWriteQueue } from "@prosopo/database";
+import {
+	type RedisWriteQueue,
+	mergeSubmitDetectorData,
+} from "@prosopo/database";
 import type { TranslateFn, TranslationKey } from "@prosopo/locale";
 import { type Logger, getLogger } from "@prosopo/logger";
 import {
@@ -23,6 +26,7 @@ import {
 	type IPInfoResponse,
 	type ITrafficFilter,
 	type KeyringPair,
+	type OpenDetectorFormat,
 	type ProsopoConfigOutput,
 	type RequestHeaders,
 	ResultReason,
@@ -30,7 +34,9 @@ import {
 	type SimdReadingsStage,
 	Tier,
 	TrafficFilterAction,
+	type VerificationResponse,
 	isCaptchaTypeFeatureEnabled,
+	resolveSiteverifyPolicy,
 } from "@prosopo/types";
 import type {
 	ClientRecord,
@@ -44,10 +50,9 @@ import {
 	AccessPolicyType,
 	type AccessRule,
 	type AccessRulesStorage,
-	type UserScope,
-	type UserScopeRecord,
 } from "@prosopo/user-access-policy";
 import {
+	type GetPrioritisedAccessRuleArgs,
 	getPrioritisedAccessRule,
 	getRequestUserScope,
 	normalizeHeadersForMatching,
@@ -61,6 +66,7 @@ import { getDetectorBundlePool } from "./detection/bundlePool.js";
 import type { BehavioralDataResult } from "./detection/decodeBehavior.js";
 import type { SimdReadingsResult } from "./detection/decodeSimd.js";
 import { decode } from "./detection/decoderPool.js";
+import { sanitiseDetectorData } from "./detection/getBotScore.js";
 import { extraIpInfosFromEnrichedDnsEvent } from "./dnsEvent/enrichDnsEvent.js";
 import { checkSpamEmail as checkSpamEmailFn } from "./spam/checkSpamEmail.js";
 import {
@@ -77,7 +83,10 @@ import {
  */
 export interface PoolBundleDecrypt {
 	key: string;
-	innerConfig: string;
+	// Absent on open-format bundles, which carry no inner layer and produce no
+	// SIMD or behavioural payloads.
+	innerConfig?: string;
+	format?: OpenDetectorFormat;
 	/**
 	 * Opaque per-bundle decode parameter from the bundle's `{id}.json`. Only
 	 * meaningful to the decoder, and only alongside the bundle it was built
@@ -125,8 +134,31 @@ export interface HardBlockRecordView {
 	dappAccount: string;
 	ipAddress: CompositeIpAddress;
 	ja4: string;
-	sessionId?: string;
 }
+
+export interface VerificationResponseArgs {
+	verified: boolean;
+	clientRecord: ClientRecord;
+	translateFn: TranslateFn;
+	score?: number;
+	reason?: string;
+	sessionId?: string;
+	hostname?: string;
+}
+
+export type CaptchaManagerDeps = {
+	db: IProviderDatabase;
+	pair: KeyringPair;
+	config: ProsopoConfigOutput;
+	logger?: Logger;
+	writeQueue?: RedisWriteQueue | null;
+};
+
+/** `dSubmit` merged over `d`; the session itself when nothing came at submit. */
+const withSubmitDetectorData = (session: ProjectedSession): ProjectedSession =>
+	session.dSubmit
+		? { ...session, d: mergeSubmitDetectorData(session.d, session.dSubmit) }
+		: session;
 
 export class CaptchaManager {
 	pair: KeyringPair;
@@ -135,13 +167,7 @@ export class CaptchaManager {
 	logger: Logger;
 	writeQueue: RedisWriteQueue | null;
 
-	constructor(
-		db: IProviderDatabase,
-		pair: KeyringPair,
-		config: ProsopoConfigOutput,
-		logger?: Logger,
-		writeQueue?: RedisWriteQueue | null,
-	) {
+	constructor({ db, pair, config, logger, writeQueue }: CaptchaManagerDeps) {
 		this.pair = pair;
 		this.db = db;
 		this.config = config;
@@ -200,8 +226,8 @@ export class CaptchaManager {
 	 * Read a session and, if it's an escalation missing one of the
 	 * inherently-origin-populated fields, walk to `originSessionId` and fill
 	 * the gap. Intended for the decision-machine input read path only —
-	 * `simdReadings`, `dnsEvent` and the detector bag are
-	 * populated on the origin session (SIMD via pow-submit's fire-and-forget
+	 * `simdReadings`, `dnsEvent`, `fingerprintSummary` and the detector bag
+	 * are populated on the origin session (SIMD via pow-submit's fire-and-forget
 	 * attach; DNS via the sidecar's origin-TLS-scoped patch) and don't
 	 * automatically end up on the escalation record because
 	 * `buildEscalation` reads the origin from Mongo before the async writes
@@ -223,7 +249,7 @@ export class CaptchaManager {
 	): Promise<ProjectedSession | undefined> {
 		const session = await this.db.getSessionRecordBySessionId(sessionId);
 		if (!session) return undefined;
-		if (!session.originSessionId) return session;
+		if (!session.originSessionId) return withSubmitDetectorData(session);
 
 		const needsSimd =
 			session.simdReadings === undefined || session.simdReadings === null;
@@ -235,26 +261,31 @@ export class CaptchaManager {
 		// the escalation copied it. The escalation's own keys always win.
 		const escalationData = session.d ?? {};
 		const needsData = session.d === undefined;
+		const needsFingerprint = session.fingerprintSummary === undefined;
 
-		if (!needsSimd && !needsDns && !needsData) {
-			return session;
+		if (!needsSimd && !needsDns && !needsData && !needsFingerprint) {
+			return withSubmitDetectorData(session);
 		}
 
 		const origin = await this.db.getSessionRecordBySessionId(
 			session.originSessionId,
 		);
-		if (!origin) return session;
+		if (!origin) return withSubmitDetectorData(session);
 
 		const mergedData =
 			origin.d === undefined ? session.d : { ...origin.d, ...escalationData };
 
-		return {
+		return withSubmitDetectorData({
 			...session,
 			...(needsSimd &&
 				origin.simdReadings && { simdReadings: origin.simdReadings }),
 			...(needsDns && origin.dnsEvent && { dnsEvent: origin.dnsEvent }),
 			...(mergedData !== undefined && { d: mergedData }),
-		};
+			...(needsFingerprint &&
+				origin.fingerprintSummary && {
+					fingerprintSummary: origin.fingerprintSummary,
+				}),
+		});
 	}
 
 	/**
@@ -329,10 +360,36 @@ export class CaptchaManager {
 			),
 		]);
 
+		await this.recordSubmitDetectorData(sessionId, decodedBehavioural?.l);
+
 		return {
 			...(decodedBehavioural && { behavioural: decodedBehavioural }),
 			...(decodedSimd && { simd: decodedSimd }),
 		};
+	}
+
+	/**
+	 * Store the detector data a submission's behaviour payload carried, for
+	 * verify to read through {@link getSessionRecordWithOriginFallback}. A
+	 * failure is logged and swallowed: the solution is still worth judging on
+	 * what detection reported at load.
+	 */
+	private async recordSubmitDetectorData(
+		sessionId: string | undefined,
+		submitted: unknown,
+	): Promise<void> {
+		if (!sessionId) return;
+		const data = sanitiseDetectorData(submitted);
+		if (!data || Object.keys(data).length === 0) return;
+		try {
+			await this.db.mergeSessionSubmitDetectorData(sessionId, data);
+		} catch (err) {
+			this.logger?.warn(() => ({
+				msg: "Failed to store detector data from a submission",
+				data: { sessionId },
+				err,
+			}));
+		}
 	}
 
 	/**
@@ -433,14 +490,21 @@ export class CaptchaManager {
 		return { valid: true };
 	}
 
-	async isValidRequest(
-		clientSettings: ClientRecord | IUserDataSlim,
-		requestedCaptchaType: CaptchaType,
-		env: ProviderEnvironment,
-		sessionId?: string,
-		userAccessPolicy?: AccessPolicy,
-		currentIP?: string,
-	): Promise<{
+	async isValidRequest({
+		clientSettings,
+		requestedCaptchaType,
+		env,
+		sessionId,
+		userAccessPolicy,
+		currentIP,
+	}: {
+		clientSettings: ClientRecord | IUserDataSlim;
+		requestedCaptchaType: CaptchaType;
+		env: ProviderEnvironment;
+		sessionId?: string;
+		userAccessPolicy?: AccessPolicy;
+		currentIP?: string;
+	}): Promise<{
 		valid: boolean;
 		reason?: TranslationKey;
 		sessionId?: string;
@@ -470,6 +534,7 @@ export class CaptchaManager {
 				: isCaptchaTypeFeatureEnabled(
 						requestedCaptchaType,
 						clientSettings.settings?.captchaTypeFeatureFlags,
+						clientSettings.tier,
 					);
 		if (!typeEnabled) {
 			this.logger.warn(() => ({
@@ -548,7 +613,7 @@ export class CaptchaManager {
 				// puzzle from postPow. Real-world widgets and dapps that
 				// don't fully wire `onEscalate` keep calling /captcha/*
 				// with the original sessionId — without this fallback they
-				// see CAPTCHA.NO_SESSION_FOUND and the user lands on the
+				// see NO_SESSION_FOUND and the user lands on the
 				// FAQ page.
 				const escalationSessionId =
 					await this.writeQueue.getCachedSessionEscalation(sessionId);
@@ -811,14 +876,15 @@ export class CaptchaManager {
 		return { valid: true, type: requestedCaptchaType };
 	}
 
-	getVerificationResponse(
-		verified: boolean,
-		clientRecord: ClientRecord,
-		translateFn: TranslateFn,
-		score?: number,
-		reason?: string,
-		sessionId?: string,
-	) {
+	getVerificationResponse({
+		verified,
+		clientRecord,
+		translateFn,
+		score,
+		reason,
+		sessionId,
+		hostname,
+	}: VerificationResponseArgs): VerificationResponse {
 		return {
 			status: translateFn(
 				verified ? "API.USER_VERIFIED" : "API.USER_NOT_VERIFIED",
@@ -834,35 +900,19 @@ export class CaptchaManager {
 				}),
 			// Not tier-gated — a log correlation handle, not a scoring signal.
 			...(sessionId && { [ApiParams.sessionId]: sessionId }),
+			...(verified && hostname && { [ApiParams.hostname]: hostname }),
+			[ApiParams.siteverifyPolicy]: resolveSiteverifyPolicy(
+				clientRecord.settings?.siteverify,
+			),
 		};
 	}
 
 	async getPrioritisedAccessPolicies(
-		userAccessRulesStorage: AccessRulesStorage,
-		clientId: string,
-		userScope: UserScope | UserScopeRecord,
-		// Raw request headers for header-restriction rules — see
-		// getPrioritisedAccessRule for why this has no default.
-		requestHeaders: Record<string, string>,
-		options?: {
-			blockOnly?: boolean;
-			// Widen a blockOnly pool to admit deferred rules of any type
-			// — see AccessRulesFilter.includeDeferred.
-			includeDeferred?: boolean;
-			// When a caller has an Express request in scope (e.g. the
-			// verify handler), passing it here shares the per-request memo
-			// with the block middleware — a duplicate lookup within one
-			// request collapses to zero extra Redis round-trips.
-			requestMemoHost?: object;
+		args: Omit<GetPrioritisedAccessRuleArgs, "skipCache"> & {
+			clientId: string;
 		},
 	) {
-		return getPrioritisedAccessRule(
-			userAccessRulesStorage,
-			userScope,
-			clientId,
-			requestHeaders,
-			options,
-		);
+		return getPrioritisedAccessRule(args);
 	}
 
 	/**
@@ -877,7 +927,8 @@ export class CaptchaManager {
 		return bundle
 			? {
 					key: bundle.privateKey,
-					innerConfig: bundle.innerConfig,
+					...(bundle.innerConfig && { innerConfig: bundle.innerConfig }),
+					...(bundle.format && { format: bundle.format }),
 					...(bundle.payloadLayout && {
 						payloadLayout: bundle.payloadLayout,
 					}),
@@ -973,6 +1024,7 @@ export class CaptchaManager {
 			}));
 			return null;
 		}
+		if (!bundle.innerConfig) return null;
 		try {
 			return await decode<SimdReadingsResult>("simd", [
 				encryptedData,
@@ -998,6 +1050,7 @@ export class CaptchaManager {
 			}));
 			return null;
 		}
+		if (!bundle.innerConfig) return null;
 		try {
 			const result = await decode<BehavioralDataResult>("behaviour", [
 				encryptedData,
@@ -1030,27 +1083,29 @@ export class CaptchaManager {
 	 *
 	 * @returns The blocking policy if user should be blocked, undefined otherwise
 	 */
-	async checkForHardBlock(
-		userAccessRulesStorage: AccessRulesStorage,
-		challengeRecord: HardBlockRecordView,
-		userAccount: string,
-		headers: RequestHeaders,
-		coords?: [number, number][][],
-		countryCode?: string,
-		asn?: number,
-		// Returns the whole rule, not just its policy half: callers persist
-		// the matched rule (scope fields included) onto the record they
-		// disapprove, so the audit page can name the exact policy.
-	): Promise<AccessRule | undefined> {
-		// Get headHash from session record if available
-		let headHash: string | undefined;
-		if (challengeRecord.sessionId) {
-			const sessionRecord = await this.db.getSessionRecordBySessionId(
-				challengeRecord.sessionId,
-			);
-			headHash = sessionRecord?.decryptedHeadHash;
-		}
-
+	// Returns the whole rule, not just its policy half: callers persist
+	// the matched rule (scope fields included) onto the record they
+	// disapprove, so the audit page can name the exact policy.
+	async checkForHardBlock({
+		userAccessRulesStorage,
+		challengeRecord,
+		userAccount,
+		headers,
+		headHash,
+		coords,
+		countryCode,
+		asn,
+	}: {
+		userAccessRulesStorage: AccessRulesStorage;
+		challengeRecord: HardBlockRecordView;
+		userAccount: string;
+		headers: RequestHeaders;
+		/** From the session the caller has already read for its own checks. */
+		headHash?: string;
+		coords?: [number, number][][];
+		countryCode?: string;
+		asn?: number;
+	}): Promise<AccessRule | undefined> {
 		// Serialize coords to string for querying
 		const coordsString = coords ? JSON.stringify(coords) : undefined;
 
@@ -1058,38 +1113,25 @@ export class CaptchaManager {
 			challengeRecord.ipAddress,
 		);
 
-		const userScope = getRequestUserScope(
-			headers,
-			challengeRecord.ja4,
-			ipAddressRecord.address,
-			userAccount,
+		const userScope = getRequestUserScope({
+			requestHeaders: headers,
+			ja4: challengeRecord.ja4,
+			ip: ipAddressRecord.address,
+			user: userAccount,
 			headHash,
-			coordsString,
+			coords: coordsString,
 			countryCode,
 			asn,
-		);
+		});
 
-		const accessPolicies = await this.getPrioritisedAccessPolicies(
+		const accessPolicies = await this.getPrioritisedAccessPolicies({
 			userAccessRulesStorage,
-			challengeRecord.dappAccount,
+			clientId: challengeRecord.dappAccount,
 			userScope,
-			// Raw headers for the in-code header-condition check. Available
-			// on the verify path too, so header rules fire there (e.g. an
-			// allow-list rule marked deferToVerify).
-			normalizeHeadersForMatching(headers),
-			// Hard-block lookup only — restrict the Redis-side candidate
-			// pool so the SERVER_SIDE_RANK_TOP_N cap can't crowd a
-			// hard-block out of the top-N with routing-Block
-			// (captchaType-scoped) or plain Restrict entries.
-			//
-			// `includeDeferred` widens that pool to
-			// `(@type:{block} | @deferToVerify:{true})`. A deferred rule
-			// is skipped at request time and enforced here, so it is a
-			// valid hard block whatever its type — findHardBlockPolicy
-			// below already accepts one (case c), but a Block-only pool
-			// meant a deferred Restrict was never fetched to be found.
-			{ blockOnly: true, includeDeferred: true },
-		);
+			requestHeaders: normalizeHeadersForMatching(headers),
+			blockOnly: true,
+			includeDeferred: true,
+		});
 
 		return findHardBlockPolicy(accessPolicies);
 	}
@@ -1113,8 +1155,9 @@ export class CaptchaManager {
 	 *   time (ipInfoMiddleware → storeXxxRecord), so by default we reuse it
 	 *   instead of hitting the sidecar again.
 	 * - If the dapp's server passed up the end user's current IP via the
-	 *   verify call, look that up fresh — it's the "now" IP for filtering
-	 *   and may differ from the IP that originally requested the captcha.
+	 *   verify call, the caller looks that up fresh and passes the result as
+	 *   `currentIpInfo` — it's the "now" IP for filtering and may differ from
+	 *   the IP that originally requested the captcha.
 	 * - When the session carries a `dnsEvent`, its `peerIp` and `resolverIp`
 	 *   are enriched and passed alongside the primary IP.
 	 * - The abuser category defaults to `{action:"block"}` so abusive
@@ -1127,13 +1170,17 @@ export class CaptchaManager {
 	 * updates record / session state differently); this helper just returns
 	 * the verdict.
 	 */
-	async resolveTrafficFilterCheck(
-		env: ProviderEnvironment,
-		recordIpInfo: IPInfoResponse | undefined,
-		trafficFilter: Partial<ITrafficFilter> | undefined,
-		currentIp?: string,
-		enrichedDnsEvent?: EnrichedDnsEvent,
-	): Promise<TrafficCheckResult> {
+	async resolveTrafficFilterCheck({
+		recordIpInfo,
+		trafficFilter,
+		currentIpInfo,
+		enrichedDnsEvent,
+	}: {
+		recordIpInfo?: IPInfoResponse;
+		trafficFilter?: Partial<ITrafficFilter>;
+		currentIpInfo?: IPInfoResponse;
+		enrichedDnsEvent?: EnrichedDnsEvent;
+	}): Promise<TrafficCheckResult> {
 		const effective: Partial<ITrafficFilter> = {
 			abuser: { action: TrafficFilterAction.Block },
 			...trafficFilter,
@@ -1151,16 +1198,12 @@ export class CaptchaManager {
 			return { isBlocked: false, matches: [] };
 		}
 
-		const ipInfo = currentIp
-			? await env.ipInfoService.lookup(currentIp)
-			: recordIpInfo;
-
-		return checkTrafficFilter(
-			ipInfo,
-			effective,
-			extraIpInfosFromEnrichedDnsEvent(enrichedDnsEvent),
-			enrichedDnsEvent?.pathValid,
-		);
+		return checkTrafficFilter({
+			ipInfo: currentIpInfo ?? recordIpInfo,
+			trafficFilter: effective,
+			extraIpInfos: extraIpInfosFromEnrichedDnsEvent(enrichedDnsEvent),
+			dnsPathValid: enrichedDnsEvent?.pathValid,
+		});
 	}
 
 	/**

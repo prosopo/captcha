@@ -12,35 +12,48 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { createPrivateKey } from "node:crypto";
-import { ProsopoApiError } from "@prosopo/common";
+import { createHash, createPrivateKey } from "node:crypto";
+import { ProsopoError } from "@prosopo/common";
 import { CaptchaDatabase, ClientDatabase } from "@prosopo/database";
 import type { Logger } from "@prosopo/logger";
 import {
+	CaptchaType,
 	type DecisionMachineCaptchaType,
 	type DecisionMachineKind,
 	type DecisionMachineLanguage,
-	type DecisionMachineRuntime,
+	type DecisionMachineModuleSummary,
+	DecisionMachineRuntime,
 	DecisionMachineScope,
 	type IUserSettings,
-	type PoWCaptchaStored,
 	type ProsopoConfigOutput,
 	ScheduledTaskNames,
 	ScheduledTaskStatus,
 	type Tier,
-	type UserCommitment,
+	type UpdateDecisionMachineModuleResponseType,
 } from "@prosopo/types";
 import type {
+	AudioCaptchaRecord,
 	ClientRecord,
+	DecisionMachineTarget,
 	IProviderDatabase,
-	SessionRecord,
+	IconOrderCaptchaRecord,
+	PuzzleCaptchaRecord,
 } from "@prosopo/types-database";
 import { parseUrl } from "@prosopo/util";
+import { CLOCK_SKEW_LEEWAY_SECONDS } from "@prosopo/util-crypto";
 import { validateSiteKey } from "../../api/validateAddress.js";
 import {
 	invalidateAllDecisionMachineArtifactCaches,
 	invalidateDecisionMachineScriptCache,
 } from "../decisionMachine/decisionMachineRunner.js";
+import { wasmMachineProblem } from "../decisionMachine/wasmMachine.js";
+
+/**
+ * How far back the sweep looks for interactive captcha records the streamer
+ * failed to land. Older pending records were streamed at least once and age
+ * out of the provider DB on their own.
+ */
+const INTERACTIVE_RESYNC_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 const isValidPrivateKey = (privateKeyString: string) => {
 	const privateKey = Buffer.from(privateKeyString, "base64").toString("ascii");
@@ -84,6 +97,69 @@ export const matchesGlob = (pattern: string, text: string): boolean => {
 	return p === pattern.length;
 };
 
+export const toDecisionMachineTarget = (
+	scope: DecisionMachineScope,
+	dappAccount?: string,
+): DecisionMachineTarget => {
+	if (scope === DecisionMachineScope.Global) {
+		return { scope, dappAccount };
+	}
+	if (!dappAccount) {
+		throw new ProsopoError({
+			code: "INVALID_REQUEST",
+			errorSite: "PROV-52",
+			message: "BadRequest",
+			context: { scope, dappAccount },
+		});
+	}
+	return { scope, dappAccount };
+};
+
+interface RecordTimestamps {
+	lastUpdatedTimestamp?: Date;
+	storedAtTimestamp?: Date;
+}
+
+// lastUpdatedTimestamp and storedAtTimestamp are stamped by different machines;
+// counting an update within the skew of the store as new only re-saves a record
+// (idempotent), whereas a missed one would never be synced.
+export const isRecordUpdated = (record: RecordTimestamps): boolean => {
+	const { lastUpdatedTimestamp, storedAtTimestamp } = record;
+	return (
+		!lastUpdatedTimestamp ||
+		!storedAtTimestamp ||
+		lastUpdatedTimestamp.getTime() >
+			storedAtTimestamp.getTime() - CLOCK_SKEW_LEEWAY_SECONDS * 1000
+	);
+};
+
+const REQUIRED_MODULE_EXPORTS: ReadonlyArray<
+	[string, WebAssembly.ImportExportKind]
+> = [
+	["memory", "memory"],
+	["dm_alloc", "function"],
+	["dm_evaluate", "function"],
+	["dm_free", "function"],
+];
+
+/** Why a module can't be called by machines, or undefined if it can. */
+const missingModuleExports = (bytes: Uint8Array): string | undefined => {
+	let compiled: WebAssembly.Module;
+	try {
+		compiled = new WebAssembly.Module(bytes);
+	} catch (error) {
+		return error instanceof Error ? error.message : String(error);
+	}
+	const exported = WebAssembly.Module.exports(compiled);
+	const missing = REQUIRED_MODULE_EXPORTS.filter(
+		([name, kind]) =>
+			!exported.some((entry) => entry.name === name && entry.kind === kind),
+	).map(([name]) => name);
+	return missing.length > 0
+		? `Missing exports: ${missing.join(", ")}`
+		: undefined;
+};
+
 export class ClientTaskManager {
 	config: ProsopoConfigOutput;
 	logger: Logger;
@@ -120,9 +196,12 @@ export class ClientTaskManager {
 
 	/**
 	 * @description Store commitments externally in the database (Sends image captcha data to the big Mongo Cloud DB)
+	 * @param signal Aborted when the run has outlived its time limit; the sweep
+	 * then stops, records the run as failed and drops its central DB client so
+	 * an operation stuck on it is interrupted.
 	 * @returns Promise<void>
 	 */
-	async storeCommitmentsExternal(): Promise<void> {
+	async storeCommitmentsExternal(signal?: AbortSignal): Promise<void> {
 		if (!this.config.mongoCaptchaUri) {
 			this.logger.info(() => ({ msg: "Mongo env not set" }));
 			return;
@@ -138,6 +217,31 @@ export class ClientTaskManager {
 			ScheduledTaskStatus.Running,
 		);
 
+		const abandon = () => {
+			this.logger.error(() => ({
+				err: signal?.reason,
+				msg: "Abandoning the external captcha storage sweep",
+			}));
+			this.captchaDB?.close().catch((err: unknown) => {
+				this.logger.error(() => ({
+					err,
+					msg: "Failed to close the central DB client of an abandoned sweep",
+				}));
+			});
+			this.captchaDB = undefined;
+			this.providerDB
+				.updateScheduledTaskStatus(taskID, ScheduledTaskStatus.Failed, {
+					error: String(signal?.reason),
+				})
+				.catch((err: unknown) => {
+					this.logger.error(() => ({
+						err,
+						msg: "Failed to record an abandoned sweep as failed",
+					}));
+				});
+		};
+		signal?.addEventListener("abort", abandon, { once: true });
+
 		try {
 			const BATCH_SIZE = 1000;
 			const captchaDB = this.getCaptchaDB(this.config.mongoCaptchaUri);
@@ -151,10 +255,10 @@ export class ClientTaskManager {
 
 			await this.processBatchesWithCursor(
 				async (afterId?: unknown) =>
-					await this.providerDB.getUnstoredDappUserCommitments(
-						BATCH_SIZE,
+					await this.providerDB.getUnstoredDappUserCommitments({
+						limit: BATCH_SIZE,
 						afterId,
-					),
+					}),
 				async (batch) => {
 					const filteredBatch = (
 						lastTask?.updated
@@ -171,7 +275,7 @@ export class ClientTaskManager {
 					// empty-id document on the node (~100K rows).
 
 					if (filteredBatch.length > 0) {
-						await captchaDB.saveCaptchas([], filteredBatch, []);
+						await captchaDB.saveCaptchas({ imageCaptchaEvents: filteredBatch });
 						await this.providerDB.markDappUserCommitmentsStored(
 							filteredBatch.map((commitment) => commitment.id),
 							sweepStartedAt,
@@ -180,23 +284,25 @@ export class ClientTaskManager {
 					processedCommitments += filteredBatch.length;
 				},
 				(row) => (row as { _id?: unknown })._id,
+				BATCH_SIZE,
+				signal,
 			);
 
 			// Process PoW records with cursor
 			let processedPowRecords = 0;
 			await this.processBatchesWithCursor(
 				async (afterId?: unknown) =>
-					await this.providerDB.getUnstoredDappUserPoWCommitments(
-						BATCH_SIZE,
+					await this.providerDB.getUnstoredDappUserPoWCommitments({
+						limit: BATCH_SIZE,
 						afterId,
-					),
+					}),
 				async (batch) => {
 					const filteredBatch = lastTask?.updated
 						? batch.filter((record) => this.isRecordUpdated(record))
 						: batch;
 
 					if (filteredBatch.length > 0) {
-						await captchaDB.saveCaptchas([], [], filteredBatch);
+						await captchaDB.saveCaptchas({ powCaptchaEvents: filteredBatch });
 						await this.providerDB.markDappUserPoWCommitmentsStored(
 							filteredBatch.map((record) => record.challenge),
 							sweepStartedAt,
@@ -205,20 +311,25 @@ export class ClientTaskManager {
 					processedPowRecords += filteredBatch.length;
 				},
 				(row) => (row as { _id?: unknown })._id,
+				BATCH_SIZE,
+				signal,
 			);
 
 			// process session records with cursor
 			let processedSessionRecords = 0;
 			await this.processBatchesWithCursor(
 				async (afterId?: unknown) =>
-					await this.providerDB.getUnstoredSessionRecords(BATCH_SIZE, afterId),
+					await this.providerDB.getUnstoredSessionRecords({
+						limit: BATCH_SIZE,
+						afterId,
+					}),
 				async (batch) => {
 					const filteredBatch = lastTask?.updated
 						? batch.filter((record) => this.isRecordUpdated(record))
 						: batch;
 
 					if (filteredBatch.length > 0) {
-						await captchaDB.saveCaptchas(filteredBatch, [], []);
+						await captchaDB.saveCaptchas({ sessionEvents: filteredBatch });
 						await this.providerDB.markSessionRecordsStored(
 							filteredBatch.map((record) => record.sessionId),
 							sweepStartedAt,
@@ -227,7 +338,57 @@ export class ClientTaskManager {
 					processedSessionRecords += filteredBatch.length;
 				},
 				(row) => (row as { _id?: unknown })._id,
+				BATCH_SIZE,
+				signal,
 			);
+
+			const interactiveSince = new Date(
+				sweepStartedAt.getTime() - INTERACTIVE_RESYNC_WINDOW_MS,
+			);
+			const onlyUpdated = Boolean(lastTask?.updated);
+			const processedPuzzleRecords = await this.resyncInteractiveRecords({
+				captchaType: CaptchaType.puzzle,
+				fetchBatch: (afterId) =>
+					this.providerDB.getUnstoredPuzzleCaptchaRecords({
+						limit: BATCH_SIZE,
+						afterId,
+						since: interactiveSince,
+					}),
+				save: (batch) => captchaDB.saveCaptchas({ puzzleCaptchaEvents: batch }),
+				sweepStartedAt,
+				onlyUpdated,
+				batchSize: BATCH_SIZE,
+				signal,
+			});
+			const processedIconOrderRecords = await this.resyncInteractiveRecords({
+				captchaType: CaptchaType.iconOrder,
+				fetchBatch: (afterId) =>
+					this.providerDB.getUnstoredIconOrderCaptchaRecords({
+						limit: BATCH_SIZE,
+						afterId,
+						since: interactiveSince,
+					}),
+				save: (batch) =>
+					captchaDB.saveCaptchas({ iconOrderCaptchaEvents: batch }),
+				sweepStartedAt,
+				onlyUpdated,
+				batchSize: BATCH_SIZE,
+				signal,
+			});
+			const processedAudioRecords = await this.resyncInteractiveRecords({
+				captchaType: CaptchaType.audio,
+				fetchBatch: (afterId) =>
+					this.providerDB.getUnstoredAudioCaptchaRecords({
+						limit: BATCH_SIZE,
+						afterId,
+						since: interactiveSince,
+					}),
+				save: (batch) => captchaDB.saveCaptchas({ audioCaptchaEvents: batch }),
+				sweepStartedAt,
+				onlyUpdated,
+				batchSize: BATCH_SIZE,
+				signal,
+			});
 
 			await this.providerDB.updateScheduledTaskStatus(
 				taskID,
@@ -237,11 +398,17 @@ export class ClientTaskManager {
 						processedSessionRecords,
 						processedCommitments,
 						processedPowRecords,
+						processedPuzzleRecords,
+						processedIconOrderRecords,
+						processedAudioRecords,
 					},
 				},
 			);
 			this.captchaDB?.close();
 		} catch (e: unknown) {
+			if (signal?.aborted) {
+				return;
+			}
 			this.logger.error(() => ({
 				err: e,
 				msg: "Error processing client tasks",
@@ -252,6 +419,8 @@ export class ClientTaskManager {
 				ScheduledTaskStatus.Failed,
 				{ error: String(e) },
 			);
+		} finally {
+			signal?.removeEventListener("abort", abandon);
 		}
 	}
 
@@ -307,19 +476,25 @@ export class ClientTaskManager {
 				await this.providerDB.updateClientRecords(newClientRecords);
 			}
 
+			const revokedSiteKeys = await clientDB.getRevokedSiteKeys();
+			await this.providerDB.removeClientRecords(revokedSiteKeys);
+
 			await this.providerDB.updateScheduledTaskStatus(
 				taskID,
 				ScheduledTaskStatus.Completed,
 				{
 					data: {
 						clientRecords: newClientRecords.length,
+						revokedClientRecords: revokedSiteKeys.length,
 					},
 				},
 			);
 		} catch (e: unknown) {
-			const getClientListError = new ProsopoApiError("DATABASE.UNKNOWN", {
-				context: { error: e },
-				logger: this.logger,
+			const getClientListError = new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "PROV-51",
+				message: "Unknown database error",
+				cause: e,
 			});
 			this.logger.error(() => ({
 				err: getClientListError,
@@ -377,29 +552,44 @@ export class ClientTaskManager {
 		await this.providerDB.removeClientRecords(accounts);
 	}
 
-	async updateDecisionMachine(
-		scope: DecisionMachineScope,
-		runtime: DecisionMachineRuntime,
-		source: string,
-		dappAccount?: string,
-		language?: DecisionMachineLanguage,
-		name?: string,
-		version?: string,
-		captchaType?: DecisionMachineCaptchaType,
-		kind?: DecisionMachineKind,
-	): Promise<{
+	async updateDecisionMachine({
+		scope,
+		dappAccount,
+		runtime,
+		source,
+		language,
+		name,
+		version,
+		captchaType,
+		kind,
+	}: DecisionMachineTarget & {
+		runtime: DecisionMachineRuntime;
+		source: string;
+		language?: DecisionMachineLanguage;
+		name?: string;
+		version?: string;
+		captchaType?: DecisionMachineCaptchaType;
+		kind?: DecisionMachineKind;
+	}): Promise<{
 		scope: DecisionMachineScope;
 		dappAccount?: string;
 		kind?: DecisionMachineKind;
 		updatedAt: string;
 	}> {
-		if (scope === DecisionMachineScope.Dapp && !dappAccount) {
-			throw new ProsopoApiError("API.BAD_REQUEST", {
-				context: { scope, dappAccount },
-				logger: this.logger,
-			});
+		if (runtime === DecisionMachineRuntime.Wasm) {
+			const problem = wasmMachineProblem(
+				new Uint8Array(Buffer.from(source, "base64")),
+				kind,
+			);
+			if (problem !== undefined) {
+				throw new ProsopoError({
+					code: "INVALID_REQUEST",
+					errorSite: "PROV-105",
+					message: "BadRequest",
+					context: { scope, dappAccount, message: problem },
+				});
+			}
 		}
-
 		const now = new Date();
 		await this.providerDB.upsertDecisionMachineArtifact({
 			scope,
@@ -481,9 +671,11 @@ export class ClientTaskManager {
 	}> {
 		const artifact = await this.providerDB.getDecisionMachineArtifactById(id);
 		if (!artifact) {
-			throw new ProsopoApiError("API.BAD_REQUEST", {
+			throw new ProsopoError({
+				code: "INVALID_REQUEST",
+				errorSite: "PROV-53",
+				message: "BadRequest",
 				context: { id },
-				logger: this.logger,
 			});
 		}
 		return {
@@ -508,15 +700,80 @@ export class ClientTaskManager {
 	}> {
 		const success = await this.providerDB.removeDecisionMachineArtifact(id);
 		if (!success) {
-			throw new ProsopoApiError("API.BAD_REQUEST", {
+			throw new ProsopoError({
+				code: "INVALID_REQUEST",
+				errorSite: "PROV-54",
+				message: "BadRequest",
 				context: { id, message: "Decision machine not found" },
-				logger: this.logger,
 			});
 		}
+		invalidateAllDecisionMachineArtifactCaches();
+		invalidateDecisionMachineScriptCache();
 		return {
 			success,
 			deletedId: id,
 		};
+	}
+
+	async updateDecisionMachineModule({
+		name,
+		version,
+		wasm,
+	}: {
+		name: string;
+		version: string;
+		wasm: string;
+	}): Promise<UpdateDecisionMachineModuleResponseType> {
+		const bytes = new Uint8Array(Buffer.from(wasm, "base64"));
+		const missing = missingModuleExports(bytes);
+		if (missing !== undefined) {
+			throw new ProsopoError({
+				code: "INVALID_REQUEST",
+				errorSite: "PROV-104",
+				message: "BadRequest",
+				context: { name, message: missing },
+			});
+		}
+		const sha256 = createHash("sha256").update(bytes).digest("hex");
+		await this.providerDB.upsertDecisionMachineModule({
+			name,
+			version,
+			sha256,
+			wasm: bytes,
+		});
+		invalidateAllDecisionMachineArtifactCaches();
+		return {
+			name,
+			version,
+			sha256,
+			bytes: bytes.byteLength,
+			updatedAt: new Date().toISOString(),
+		};
+	}
+
+	async getAllDecisionMachineModules(): Promise<
+		DecisionMachineModuleSummary[]
+	> {
+		const modules = await this.providerDB.getAllDecisionMachineModules();
+		return modules.map(
+			({ name, version, sha256, wasm, createdAt, updatedAt }) => ({
+				name,
+				version,
+				sha256,
+				bytes: wasm.byteLength,
+				createdAt: createdAt.toISOString(),
+				updatedAt: updatedAt.toISOString(),
+			}),
+		);
+	}
+
+	async removeDecisionMachineModule(name: string): Promise<{
+		success: boolean;
+		name: string;
+	}> {
+		const success = await this.providerDB.removeDecisionMachineModule(name);
+		invalidateAllDecisionMachineArtifactCaches();
+		return { success, name };
 	}
 
 	async removeAllDecisionMachines(): Promise<{
@@ -525,6 +782,8 @@ export class ClientTaskManager {
 	}> {
 		const deletedCount =
 			await this.providerDB.removeAllDecisionMachineArtifacts();
+		invalidateAllDecisionMachineArtifactCaches();
+		invalidateDecisionMachineScriptCache();
 		return {
 			success: true,
 			deletedCount,
@@ -578,15 +837,56 @@ export class ClientTaskManager {
 		}
 	}
 
-	private isRecordUpdated(
-		record: UserCommitment | PoWCaptchaStored | SessionRecord,
-	): boolean {
-		const { lastUpdatedTimestamp, storedAtTimestamp } = record;
-		return (
-			!lastUpdatedTimestamp ||
-			!storedAtTimestamp ||
-			lastUpdatedTimestamp.getTime() > storedAtTimestamp.getTime()
+	/**
+	 * Re-send pending interactive captcha records to the central DB. These
+	 * phases run last: they only catch what the streamer missed, so they must
+	 * not starve the phases above.
+	 */
+	private async resyncInteractiveRecords<
+		T extends PuzzleCaptchaRecord | IconOrderCaptchaRecord | AudioCaptchaRecord,
+	>({
+		captchaType,
+		fetchBatch,
+		save,
+		sweepStartedAt,
+		onlyUpdated,
+		batchSize,
+		signal,
+	}: {
+		captchaType: CaptchaType.puzzle | CaptchaType.iconOrder | CaptchaType.audio;
+		fetchBatch: (afterId?: unknown) => Promise<T[]>;
+		save: (batch: T[]) => Promise<void>;
+		sweepStartedAt: Date;
+		onlyUpdated: boolean;
+		batchSize: number;
+		signal?: AbortSignal;
+	}): Promise<number> {
+		let processed = 0;
+		await this.processBatchesWithCursor(
+			fetchBatch,
+			async (batch) => {
+				const filteredBatch = onlyUpdated
+					? batch.filter((record) => this.isRecordUpdated(record))
+					: batch;
+				if (filteredBatch.length > 0) {
+					await save(filteredBatch);
+					await this.providerDB.markInteractiveCaptchaRecordsStored(
+						captchaType,
+						filteredBatch.map((record) => record.challenge),
+						sweepStartedAt,
+					);
+				}
+				processed += filteredBatch.length;
+			},
+			(row) => (row as { _id?: unknown })._id,
+			batchSize,
+			signal,
 		);
+		return processed;
+	}
+
+	private isRecordUpdated(record: RecordTimestamps): boolean {
+		return isRecordUpdated(record);
 	}
 
 	/**
@@ -597,18 +897,29 @@ export class ClientTaskManager {
 	 * a batch row; both `PoWCaptchaRecord` and `UserCommitmentRecord` are
 	 * `mongoose.Document` subtypes so `_id` is always present at runtime
 	 * even though our stored types don't spell it out.
+	 *
+	 * A short page means the sweep has reached the tail, so it stops there.
+	 * Rows keep joining the tail while the sweep runs (new records, and
+	 * records re-flagged by an update a second after they were streamed).
+	 * Chasing them one tiny batch at a time, each paying a full round trip
+	 * to the central DB, can keep one phase running for over an hour on a
+	 * busy node and starve the phases after it. The next sweep picks them up.
 	 */
 	private async processBatchesWithCursor<T>(
 		fetchBatch: (afterId?: unknown) => Promise<T[]>,
 		processBatch: (batch: T[]) => Promise<void>,
 		getLastId: (row: T) => unknown,
+		batchSize: number,
+		signal?: AbortSignal,
 	): Promise<void> {
 		let afterId: unknown | undefined;
 		while (true) {
+			signal?.throwIfAborted();
 			const batch = await fetchBatch(afterId);
 			if (!batch.length) break;
 
 			await processBatch(batch);
+			if (batch.length < batchSize) break;
 			const last = batch[batch.length - 1];
 			if (last === undefined) break;
 			const nextId = getLastId(last);

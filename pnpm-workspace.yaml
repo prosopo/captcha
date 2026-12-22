@@ -3,9 +3,33 @@ packages:
   - packages/*
   - demos/*
   - integration/*
+  # The framework wrappers under integration/frameworks are npm-managed and
+  # stay out; the Better Auth plugin is a plain workspace package.
+  - integration/frameworks/better-auth/*
+  # Compose bundles, versioned so deploys can pin them. Not docker/*: the
+  # docker/images wrappers stay out of the workspace (see docker/bake.mjs),
+  # except vector, whose config tests run in CI via `pnpm run test:all`.
+  - docker/provider
+  - docker/provider-mock
+  - docker/oo
+  - docker/client-example-server
+  - docker/redis
+  - docker/mongo
+  - docker/images/vector
 
 overrides:
-  "@types/express-serve-static-core": 4.19.6
+  "@types/express-serve-static-core": 5.1.3
+  # GHSA-qmhq-mh7j-xr7c: the mongodb driver below 7.8.0 can follow an SRV
+  # record to a host outside the expected domain. Critical, and mongoose and
+  # mongodb-memory-server pin vulnerable drivers, so it fails the audit gate.
+  "mongodb@<7.8.0": 7.8.0
+  # GHSA-ghv9-86vm-4v8m
+  "cross-spawn@<6.0.7": 6.0.10
+  "cross-spawn@>=7.0.0 <7.1.0": 7.1.2
+  # GHSA-p4f5-76q4-ffq7: a network-exposed vite dev server allows remote code
+  # execution. Critical in both majors the workspace resolves.
+  "vite@<6.4.6": 6.4.6
+  "vite@>=8.0.0 <8.1.7": 8.1.7
 
 allowBuilds:
   "@biomejs/biome": true
@@ -34,6 +58,10 @@ verifyDepsBeforeRun: false
 # import it and `lint:refs` rightly rejects a dependency nothing imports.
 publicHoistPattern:
   - "sharp"
+  # packages/cli/vite.config.ts resolves the napi binaries to copy them beside
+  # the bundle, but only @prosopo/provider depends on them, so they have to be
+  # reachable from the cli too.
+  - "@prosopo/native-*"
 
 savePrefix: ""
 maxSockets: 10
@@ -47,9 +75,14 @@ fetchRetryFactor: 2
 # publish provenance than an earlier release of the same package.
 blockExoticSubdeps: true
 minimumReleaseAge: 10080
-# Already-locked versions that fall within the window at the time of writing.
+# Our own releases are consumed straight after publishing; the rest are
+# already-locked versions that fall within the window at the time of writing.
 minimumReleaseAgeExclude:
+  - "@prosopo/native-bundle-payload@0.2.0"
+  - "@prosopo/result@0.1.0"
   - "undici@6.29.0"
+  - "cross-spawn@6.0.10"
+  - "cross-spawn@7.1.2"
 trustPolicy: no-downgrade
 # Published before these packages started attaching provenance, so they read
 # as downgrades against later releases; they are not takeovers.

@@ -19,6 +19,7 @@ import {
 	type ProsopoConfigOutput,
 	Tier,
 	iconOrderToleranceDefault,
+	ipDetectorRiskWeightDefault,
 	puzzleMaxDifficultyDefault,
 } from "@prosopo/types";
 import type { ClientRecord, IProviderDatabase } from "@prosopo/types-database";
@@ -79,6 +80,7 @@ describe("apiRegisterSiteKeyEndpoint", () => {
 				puzzleTolerance: 15,
 				iconOrderTolerance: iconOrderToleranceDefault,
 				puzzleMaxDifficulty: puzzleMaxDifficultyDefault,
+				ipDetectorRiskWeight: ipDetectorRiskWeightDefault,
 				audioAccessibilityEnabled: false,
 				disallowWebView: false,
 			},
@@ -118,6 +120,7 @@ describe("apiRegisterSiteKeyEndpoint", () => {
 				puzzleTolerance: 15,
 				iconOrderTolerance: iconOrderToleranceDefault,
 				puzzleMaxDifficulty: puzzleMaxDifficultyDefault,
+				ipDetectorRiskWeight: ipDetectorRiskWeightDefault,
 				audioAccessibilityEnabled: false,
 				disallowWebView: false,
 			},
@@ -126,6 +129,8 @@ describe("apiRegisterSiteKeyEndpoint", () => {
 
 		const registerPromise = registerSiteKey(db, record);
 
-		await expect(registerPromise).rejects.toThrowError("API.INVALID_SITE_KEY");
+		await expect(registerPromise).rejects.toMatchObject({
+			code: "SITE_KEY_INVALID",
+		});
 	});
 });

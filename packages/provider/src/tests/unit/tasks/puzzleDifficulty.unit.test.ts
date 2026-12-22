@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import {
+	MAX_HOLE_DARKEN,
 	MIN_DECOY_HOLE_DARKEN_MARGIN,
 	PUZZLE_DIFFICULTY_LEVELS,
 } from "@prosopo/captcha-severity";
@@ -24,6 +25,7 @@ import {
 	puzzleDecoyCountFieldSchema,
 	puzzleDecoyEdgeDarknessFieldSchema,
 	puzzleDecoyHoleDarkenFieldSchema,
+	puzzleLookalikeDecoysFieldSchema,
 	puzzlePieceScaleFieldSchema,
 	puzzleToleranceFieldSchema,
 } from "@prosopo/types";
@@ -60,6 +62,11 @@ describe("PUZZLE_DIFFICULTY_LEVELS table", () => {
 			for (const v of [band.pieceScale.min, band.pieceScale.max]) {
 				expect(puzzlePieceScaleFieldSchema.safeParse(v).success).toBe(true);
 			}
+			for (const v of [band.lookalikeDecoys.min, band.lookalikeDecoys.max]) {
+				expect(puzzleLookalikeDecoysFieldSchema.safeParse(v).success).toBe(
+					true,
+				);
+			}
 		}
 	});
 });
@@ -79,6 +86,12 @@ describe("samplePuzzleDifficulty", () => {
 				expect(s.tolerance).toBeLessThanOrEqual(band.tolerance.max);
 				expect(s.puzzle.decoyCount).toBeGreaterThanOrEqual(band.decoyCount.min);
 				expect(s.puzzle.decoyCount).toBeLessThanOrEqual(band.decoyCount.max);
+				expect(s.puzzle.lookalikeDecoys).toBeGreaterThanOrEqual(
+					band.lookalikeDecoys.min,
+				);
+				expect(s.puzzle.lookalikeDecoys).toBeLessThanOrEqual(
+					band.lookalikeDecoys.max,
+				);
 			}
 		}
 	});
@@ -134,6 +147,18 @@ describe("resolvePuzzleRenderSettings invariant enforcement", () => {
 		expect(resolved.decoyHoleDarken).toBeGreaterThanOrEqual(
 			resolved.holeDarken + MIN_DECOY_HOLE_DARKEN_MARGIN,
 		);
+	});
+
+	it("keeps the margin when holeDarken leaves no room above it", () => {
+		const resolved: PuzzleRenderSettings = resolvePuzzleRenderSettings({
+			holeDarken: 1,
+			decoyHoleDarken: 0.8,
+		});
+		expect(resolved.holeDarken).toBe(MAX_HOLE_DARKEN);
+		expect(resolved.decoyHoleDarken).toBeLessThanOrEqual(1);
+		expect(
+			resolved.decoyHoleDarken - resolved.holeDarken,
+		).toBeGreaterThanOrEqual(MIN_DECOY_HOLE_DARKEN_MARGIN - 1e-9);
 	});
 
 	it("leaves a valid pair untouched", () => {

@@ -17,7 +17,10 @@ import {
 	type TranslateOptions,
 	createUntranslatedI18n,
 } from "@prosopo/locale";
-import type { Component } from "@prosopo/procaptcha-common";
+import type {
+	Component,
+	SolutionSubmitOutcome,
+} from "@prosopo/procaptcha-common";
 import {
 	type AudioEvent,
 	type GetAudioCaptchaResponse,
@@ -58,7 +61,7 @@ const mocks = vi.hoisted(() => {
 				answer: string,
 				replays: number,
 				events: AudioEvent[],
-			) => Promise<boolean>
+			) => Promise<SolutionSubmitOutcome>
 		>();
 	const resetState = vi.fn<() => void>();
 	const dispose = vi.fn<() => void>();
@@ -157,7 +160,7 @@ const i18nStub = (
 // has loaded; lookups follow i18nFrontend.ts: catalogue, then defaultValue.
 const germanI18n = (): Ti18n => {
 	const catalogue: Record<string, string> = {
-		"API.INVALID_SITE_KEY": "Ungültiger Site-Schlüssel",
+		"ERRORS.SITE_KEY_INVALID": "Ungültiger Site-Schlüssel",
 	};
 	return {
 		language: "de",
@@ -194,7 +197,7 @@ beforeEach(() => {
 	mocks.translatorI18n.current = undefined;
 	mocks.playerProps.current = undefined;
 	mocks.start.mockResolvedValue(challengeResponse());
-	mocks.submitSolution.mockResolvedValue(true);
+	mocks.submitSolution.mockResolvedValue("verified");
 	mocks.loadI18next.mockResolvedValue(undefined);
 	widget = undefined;
 	mounted = mount();
@@ -499,7 +502,7 @@ describe("answering the challenge", () => {
 	});
 
 	test("a wrong answer gets a fresh clip rather than the one just spent", async () => {
-		mocks.submitSolution.mockResolvedValue(false);
+		mocks.submitSolution.mockResolvedValue("failed");
 		const retryChallenge = challengeResponse({
 			clip: "data:audio/wav;base64,cmV0cnk=",
 			characterCount: 6,
@@ -520,7 +523,7 @@ describe("answering the challenge", () => {
 
 	test("delegates the retry to the wrapper when it offered one", async () => {
 		const onReload = vi.fn<NonNullable<ProcaptchaProps["onReload"]>>();
-		mocks.submitSolution.mockResolvedValue(false);
+		mocks.submitSolution.mockResolvedValue("failed");
 		await openPlayer(props({ onReload }));
 		await complete();
 		expect(mocks.start).toHaveBeenCalledTimes(1);
@@ -529,7 +532,7 @@ describe("answering the challenge", () => {
 
 	test("keeps the spent clip frozen while the wrapper re-mints", async () => {
 		const onReload = vi.fn<NonNullable<ProcaptchaProps["onReload"]>>();
-		mocks.submitSolution.mockResolvedValue(false);
+		mocks.submitSolution.mockResolvedValue("failed");
 		await openPlayer(props({ onReload }));
 		await complete();
 		expect(mocks.playerProps.current).toMatchObject({
@@ -557,7 +560,7 @@ describe("answering the challenge", () => {
 	});
 
 	test("a wrong answer with no replacement challenge closes the player", async () => {
-		mocks.submitSolution.mockResolvedValue(false);
+		mocks.submitSolution.mockResolvedValue("failed");
 		mocks.start
 			.mockResolvedValueOnce(challengeResponse())
 			.mockResolvedValue(undefined);
@@ -567,7 +570,7 @@ describe("answering the challenge", () => {
 	});
 
 	test("a wrong answer whose retry throws closes the player", async () => {
-		mocks.submitSolution.mockResolvedValue(false);
+		mocks.submitSolution.mockResolvedValue("failed");
 		mocks.start
 			.mockResolvedValueOnce(challengeResponse())
 			.mockRejectedValue(new Error("provider down"));
@@ -594,14 +597,14 @@ describe("answering the challenge", () => {
 	});
 
 	test("the player is frozen while the answer is in flight", async () => {
-		const { promise, release } = deferred<boolean>();
+		const { promise, release } = deferred<SolutionSubmitOutcome>();
 		mocks.submitSolution.mockReturnValue(promise);
 		await openPlayer();
 		void mocks.playerProps.current?.onComplete("96475", 0, []);
 		await settle();
 		expect(mocks.playerProps.current?.submitting).toBe(true);
 		expect(spinner()).not.toBeNull();
-		release(true);
+		release("verified");
 		await settle();
 	});
 
@@ -698,17 +701,19 @@ describe("invisible mode", () => {
 
 describe("an invalidated session", () => {
 	const invalidate = async (
-		key = "CAPTCHA.NO_SESSION_FOUND",
+		code = "NO_SESSION_FOUND",
 		message = "session gone",
 	): Promise<void> => {
-		mocks.constructions[0]?.updateState({ error: { message, key } });
+		mocks.constructions[0]?.updateState({
+			error: { code, errorId: `${code}:PROV-1`, message },
+		});
 		await settle();
 	};
 
 	test("the error is shown on the checkbox and the player is torn down", async () => {
 		render(props());
 		await click();
-		await invalidate("API.UNKNOWN_ERROR", "something broke");
+		await invalidate("BACKEND_ERROR", "something broke");
 		expect(mounted.container.textContent).toContain("something broke");
 		expect(player()).toBeNull();
 		expect(spinner()).toBeNull();
@@ -726,8 +731,8 @@ describe("an invalidated session", () => {
 		const onSessionInvalidated = vi.fn<(x?: number, y?: number) => void>();
 		render(props({ onSessionInvalidated }));
 		await click();
-		await invalidate("CAPTCHA.NO_SESSION_FOUND", "gone");
-		await invalidate("CAPTCHA.NO_SESSION_FOUND", "gone again");
+		await invalidate("NO_SESSION_FOUND", "gone");
+		await invalidate("NO_SESSION_FOUND", "gone again");
 		expect(onSessionInvalidated).toHaveBeenCalledTimes(1);
 	});
 
@@ -769,7 +774,7 @@ describe("an invalidated session", () => {
 	test("the error is shown in the widget's language, not the provider's", async () => {
 		mocks.translatorI18n.current = germanI18n();
 		render(props());
-		await invalidate("API.INVALID_SITE_KEY", "Invalid site key");
+		await invalidate("SITE_KEY_INVALID", "Invalid site key");
 		expect(mounted.container.textContent).toContain(
 			"Ungültiger Site-Schlüssel",
 		);

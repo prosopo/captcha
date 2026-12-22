@@ -1,5 +1,1558 @@
 # @prosopo/provider
 
+## 5.40.1
+### Patch Changes
+
+- 016e6ba: Rebuild the payload decoder.
+
+## 5.40.0
+### Minor Changes
+
+- 7737f83: Providers run `wasm` decision machines and report which runtimes they support.
+
+### Patch Changes
+
+- Updated dependencies [7737f83]
+  - @prosopo/types@5.40.0
+  - @prosopo/api@4.13.0
+  - @prosopo/api-express-router@3.3.39
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.8.2
+  - @prosopo/datasets@3.2.46
+  - @prosopo/env@3.7.16
+  - @prosopo/fingerprint@2.8.38
+  - @prosopo/ipinfo@0.7.24
+  - @prosopo/keyring@2.10.46
+  - @prosopo/load-balancer@2.13.2
+  - @prosopo/types-database@5.26.1
+  - @prosopo/types-env@2.12.25
+  - @prosopo/user-access-policy@3.17.19
+
+## 5.39.0
+### Minor Changes
+
+- f5d1c3d: A solve that sends its input as a batch stores only the batch, no longer the c1–c4 behavioural streams beside it. Wherever the provider hands a stored solve to code that reads c1–c4 (decision machines, post-PoW escalation, puzzle retries), it works them out from the batch with the new `legacyCollectors` in `@prosopo/types`. Solves stored before the batch keep their c1–c4 and are read as before.
+- 9aca715: Store a solve's input batch beside its behavioural data.
+  
+  The behaviour decoder can now return the solve's input as one batch (`InputBatch`: pointer, touch and scroll paths, and discrete events). When it does, the provider stores it as `input` on the PoW, image and interactive captcha records, next to `behavioralDataPacked`, and passes it to the decision machines and post-solve routing. A decoder result without one, or with something that is not a batch, is stored as before.
+
+### Patch Changes
+
+- a7b2c42: The spam email domain sync can now run against any store with a small read/write interface (`syncSpamEmailDomains` and `SpamEmailDomainSyncStore`), and the Mongo read and write it uses are exported (`readSpamEmailDomains`, `writeSpamEmailDomainChanges`), as are the default allowlist URLs (`SPAM_EMAIL_DOMAINS_DEFAULT_ALLOWLIST_URLS`).
+- 9aca715: Raise vite to 8.1.7, and pin any vite 6 the workspace resolves to 6.4.6, for GHSA-p4f5-76q4-ffq7 (a network-exposed dev server allowed remote code execution). The audit gate fails on it.
+- Updated dependencies [262ec41]
+- Updated dependencies [a7b2c42]
+- Updated dependencies [f5d1c3d]
+- Updated dependencies [9aca715]
+  - @prosopo/database@4.8.1
+  - @prosopo/types-database@5.26.0
+  - @prosopo/types@5.39.0
+  - @prosopo/env@3.7.15
+  - @prosopo/types-env@2.12.24
+  - @prosopo/api@4.12.1
+  - @prosopo/api-express-router@3.3.38
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.45
+  - @prosopo/fingerprint@2.8.37
+  - @prosopo/ipinfo@0.7.23
+  - @prosopo/keyring@2.10.45
+  - @prosopo/load-balancer@2.13.1
+  - @prosopo/user-access-policy@3.17.18
+
+## 5.38.0
+### Minor Changes
+
+- cd7675f: Decision machines can call WebAssembly modules uploaded through the admin API.
+- 555198b: Traffic filter exceptions can match on the `isp` network type.
+
+### Patch Changes
+
+- dab9014: Fix the device reading on the frictionless request.
+- Updated dependencies [cd7675f]
+- Updated dependencies [dab9014]
+- Updated dependencies [0d590bc]
+- Updated dependencies [555198b]
+- Updated dependencies [7c8754d]
+  - @prosopo/types@5.38.0
+  - @prosopo/types-database@5.25.0
+  - @prosopo/database@4.8.0
+  - @prosopo/api@4.12.0
+  - @prosopo/load-balancer@2.13.0
+  - @prosopo/api-express-router@3.3.37
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.44
+  - @prosopo/env@3.7.14
+  - @prosopo/fingerprint@2.8.36
+  - @prosopo/ipinfo@0.7.22
+  - @prosopo/keyring@2.10.44
+  - @prosopo/types-env@2.12.23
+  - @prosopo/user-access-policy@3.17.17
+
+## 5.37.4
+### Patch Changes
+
+- Updated dependencies [a030b7b]
+  - @prosopo/fingerprint@2.8.35
+
+## 5.37.3
+### Patch Changes
+
+- 42f074e: Force every copy of the MongoDB driver to 7.8.0. Versions below it can follow an SRV DNS record to a host outside the expected domain (GHSA-qmhq-mh7j-xr7c, critical). mongoose and mongodb-memory-server pin older drivers, so this fails `pnpm audit` on every PR until it's overridden.
+- 256d73d: Add a `redactedUrlParameters` client setting that empties the named query parameters in the stored referer.
+- Updated dependencies [0e26426]
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [4e10911]
+- Updated dependencies [d313dc4]
+  - @prosopo/puzzle-assets@0.3.2
+  - @prosopo/icon-order-assets@0.2.9
+  - @prosopo/types@5.37.0
+  - @prosopo/util@3.8.2
+  - @prosopo/types-database@5.24.0
+  - @prosopo/audio-assets@0.2.9
+  - @prosopo/api@4.11.14
+  - @prosopo/api-express-router@3.3.36
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.7.3
+  - @prosopo/datasets@3.2.43
+  - @prosopo/env@3.7.13
+  - @prosopo/fingerprint@2.8.34
+  - @prosopo/ipinfo@0.7.21
+  - @prosopo/keyring@2.10.43
+  - @prosopo/load-balancer@2.12.4
+  - @prosopo/types-env@2.12.22
+  - @prosopo/user-access-policy@3.17.16
+  - @prosopo/locale@3.14.8
+  - @prosopo/logger@2.1.16
+  - @prosopo/web-bot-auth@0.1.15
+  - @prosopo/api-route@2.6.76
+  - @prosopo/redis-client@1.0.53
+
+## 5.37.2
+### Patch Changes
+
+- ec95232: The spam-email check (`POST /v1/prosopo/provider/client/spam/email`) now takes the site key as `siteKey`, matching the rest of the API. `dapp` is still accepted so existing callers keep working. A request that sends both with different values is refused.
+
+## 5.37.1
+### Patch Changes
+
+- fbf5921: Scheduled provider tasks now have a 30 minute time limit. Before, a run that never finished kept renewing its lease, so every later run skipped and the task silently stopped for good. Now, when the limit passes, the run is abandoned and its lease released, so the next run can start. The external captcha storage sweep also stops between batches, marks its run as failed and drops its central database client, which interrupts any operation still stuck on it. A large backlog is still fully sent: each run carries on from where the last one stopped.
+  
+  The provider details endpoint now reports `externalStoreCompletedAt`: when the node last finished sending its records to the central database, or null if it never has. Nodes that send no records centrally leave it out, so monitoring can alert when a node falls behind.
+- 4f0039f: The spam-email check (`POST /v1/prosopo/provider/client/spam/email`) now accepts the site's secret key as `secret`, alongside `email` and `dapp`. A request whose secret does not belong to the site key is refused with `SITE_KEY_INVALID`. Requests without a secret are still answered for now and are logged, so existing callers can add it before it becomes required. The secret check is shared with `/siteverify`, including its acceptance of the legacy `//1` secret.
+- 4f0039f: The spam-email check follows an email domain's HTTPS redirect. It now refuses to connect when the domain resolves to a private or reserved address. Before, only the domain name itself was checked, so a public domain pointing at an internal address was still requested. `@prosopo/util` exports `isReservedIPAddress` for this check.
+- 663539c: A request with a verified Web Bot Auth signature now keeps its signer on the session whatever happens to it next, not only when an Allow rule lets it straight through. Before, a signed agent that a site had set to be challenged lost its signer as soon as the rules had been checked, so the checks at verify time could not tell it apart from an unsigned bot.
+  
+  Verify-time decision machines now receive two new optional inputs: `webBotAuthAgent`, the verified signer, and `matchedRule`, the access rule that routed the session. Both are also read back from the session at verify and carried onto escalated sessions. A machine can now see when a session came from a signed agent that the site asked to challenge rather than block.
+- Updated dependencies [175bdf0]
+- Updated dependencies [fbf5921]
+- Updated dependencies [4f0039f]
+- Updated dependencies [663539c]
+  - @prosopo/fingerprint@2.8.33
+  - @prosopo/types@5.36.0
+  - @prosopo/util@3.8.1
+  - @prosopo/types-database@5.23.1
+  - @prosopo/api@4.11.13
+  - @prosopo/api-express-router@3.3.35
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.7.2
+  - @prosopo/datasets@3.2.42
+  - @prosopo/env@3.7.12
+  - @prosopo/ipinfo@0.7.20
+  - @prosopo/keyring@2.10.42
+  - @prosopo/load-balancer@2.12.3
+  - @prosopo/types-env@2.12.21
+  - @prosopo/user-access-policy@3.17.15
+  - @prosopo/locale@3.14.7
+  - @prosopo/logger@2.1.15
+  - @prosopo/web-bot-auth@0.1.14
+  - @prosopo/api-route@2.6.75
+  - @prosopo/redis-client@1.0.52
+
+## 5.37.0
+### Minor Changes
+
+- 91be3de: Verified responses now include `hostname`, the host of the page the captcha was solved on, and test site key responses include `testKey: true`.
+- acdbc58: New per-site `siteverify` setting: what siteverify answers when the provider does not reply in time (`onTimeout`: `approve` or `reject`) and how long it waits (`budgetMs`, 2000–8000). Defaults are unchanged: approve after 5000 ms. A rejected timeout answers `verified: false, timedOut: true, score: 0`. Verify replies now carry the site's policy for siteverify to apply, and the provider's own `/siteverify` uses it.
+
+### Patch Changes
+
+- c4b5647: JWT verification now allows 5 seconds of clock skew on `nbf`, `iat` and `exp` (exported as `CLOCK_SKEW_LEEWAY_SECONDS`), so a token from a machine whose clock is slightly ahead or behind is no longer rejected. The provider's client record sync also tolerates that skew. The 30 second allowance for future-dated captcha tokens is kept for now under a named constant, and drops to the shared value once a fleet clock-drift alert exists.
+- eb6ed17: Give every service in the deployable provider, mongo and redis compose files a CPU weight, disk IO weight and OOM score by role: datastores are protected most, serving services next, and background services (vector, cadvisor, redis-exporter) yield first, so a busy host starves background work before it starves the datastore or request serving.
+- 1e3f6c3: A traffic-filter puzzle tolerance is now kept within the difficulty ladder's limits for the site and device, and puzzle tolerance settings below 6 are rejected.
+- def6204: Provider scheduled jobs (commitment storage, client list, spam email domains) now take a lease in the node's Mongo before running. Only one container on a node runs each job at a time, a crashed run frees the job after two minutes, and a long run keeps its lease. Replaces `checkIfTaskIsRunning`, which let two containers start the same job together.
+- Updated dependencies [c4b5647]
+- Updated dependencies [1e3f6c3]
+- Updated dependencies [def6204]
+- Updated dependencies [91be3de]
+- Updated dependencies [acdbc58]
+- Updated dependencies [db707a9]
+  - @prosopo/util-crypto@13.7.0
+  - @prosopo/types@5.35.0
+  - @prosopo/captcha-severity@1.5.3
+  - @prosopo/types-database@5.23.0
+  - @prosopo/database@4.7.1
+  - @prosopo/util@3.8.0
+  - @prosopo/api-express-router@3.3.34
+  - @prosopo/datasets@3.2.41
+  - @prosopo/env@3.7.11
+  - @prosopo/fingerprint@2.8.32
+  - @prosopo/keyring@2.10.41
+  - @prosopo/user-access-policy@3.17.14
+  - @prosopo/api@4.11.12
+  - @prosopo/common@3.3.2
+  - @prosopo/ipinfo@0.7.19
+  - @prosopo/load-balancer@2.12.2
+  - @prosopo/types-env@2.12.20
+  - @prosopo/locale@3.14.6
+  - @prosopo/logger@2.1.14
+  - @prosopo/web-bot-auth@0.1.13
+  - @prosopo/api-route@2.6.74
+  - @prosopo/redis-client@1.0.51
+
+## 5.36.0
+### Minor Changes
+
+- 5998160: Adds a `fullPathReferer` detection rule action (off, shadow or challenge; off by default). Routing machines now also get the site's `siteProfile` when a challenge is issued.
+- 793fe2a: The spam email domain sync now records which lists carry each domain. A domain no list has carried for 14 days (`SPAM_EMAIL_DOMAINS_EXPIRY_DAYS`) is removed, and domains on the allowlists (`SPAM_EMAIL_DOMAINS_ALLOWLIST_URLS`, plus rows marked `allow`) are never flagged. If a list shrinks by more than half, nothing expires that run. Hand-added domains are left alone. Two new CLI options: `update_spam_email_domains --dryRun` and `spam_email_domain_set --domain <d> --kind block|allow`.
+
+### Patch Changes
+
+- b1c88ca: The Protect challenge-page Referer check is now a per-site detection rule action (`detectionRuleActions.protectChallengeReferer`) instead of a hard 401 for every site. By default it only records the match on the session as a shadow rule; a site can set it to off, challenge (the site's hardest image captcha) or deny. Shadow matches saved when a challenge is issued are kept when verify adds its own.
+- efd8f27: Add a per-site `detectionRuleActions` setting that decision machines read at routing and verify time. Rules a site has in shadow mode are saved on the session as `shadowRules`. The stored WebRTC signal now also keeps the network name of the leaked address.
+- aacd5a8: Use `@prosopo/native-bundle-payload` 0.2.0, so self-hosted providers can open the newer sealed-data format.
+- 897fcb3: Rebuild the three payload decoders so they open the newer sealed-data format alongside the current one. Data sealed for one purpose no longer decodes as another.
+- 45944f7: Default API rate limits are doubled. They are now counted once per node rather than once per container, so this keeps the allowance clients had before. Verify and siteverify limits count against a site key only once the request's signature or secret proves it belongs to that site, and against the caller's IP otherwise.
+- bb76442: The spam-email check route is now served alongside the verify routes, as it is called server-to-server.
+- Updated dependencies [b1c88ca]
+- Updated dependencies [efd8f27]
+- Updated dependencies [1f0cf4f]
+- Updated dependencies [45944f7]
+- Updated dependencies [5998160]
+- Updated dependencies [793fe2a]
+- Updated dependencies [05c784b]
+  - @prosopo/types@5.34.0
+  - @prosopo/types-database@5.22.0
+  - @prosopo/user-access-policy@3.17.13
+  - @prosopo/database@4.7.0
+  - @prosopo/util@3.7.2
+  - @prosopo/api@4.11.11
+  - @prosopo/api-express-router@3.3.33
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.40
+  - @prosopo/env@3.7.10
+  - @prosopo/fingerprint@2.8.31
+  - @prosopo/ipinfo@0.7.18
+  - @prosopo/keyring@2.10.40
+  - @prosopo/load-balancer@2.12.1
+  - @prosopo/types-env@2.12.19
+  - @prosopo/locale@3.14.5
+  - @prosopo/logger@2.1.13
+  - @prosopo/web-bot-auth@0.1.12
+  - @prosopo/api-route@2.6.73
+  - @prosopo/redis-client@1.0.50
+
+## 5.35.0
+### Minor Changes
+
+- 8ae0d52: Adds an `alwaysPass` client setting. When it is on, every submit and verify for that site key reports a pass, with no score, reason or escalation. The real result is still recorded, and verify only applies the setting after the site key's signature checks out. Forced passes are logged and counted under the `always_pass` verify metrics source.
+
+### Patch Changes
+
+- 2259e3a: Blocks frictionless requests whose Referer is a full Protect challenge page URL. They are recorded with the new `PROTECT_CHALLENGE_REFERER` reason.
+- 02eed08: API rate limits are now counted in Redis, so containers sharing a Redis share one allowance per client. If Redis is unavailable or slow, each container falls back to counting in memory.
+- 32fe779: `isVerified` still answers `verified: false` when the provider or the provider list times out, and now also sets `timedOut: true` so a caller that fails open on an unanswered verify can tell a timeout from a rejection. A new optional `providerListTimeoutMs` server setting bounds the provider-list fetch, and `findProvider` / `getProviders` accept a timeout for it.
+  
+  The self-hosted `/siteverify` now answers a timed-out verify with `timedOut: true` and a neutral score of 0.5 (`TIMED_OUT_VERIFY_SCORE`) instead of 0, which read as a confident human.
+- Updated dependencies [8ae0d52]
+- Updated dependencies [2259e3a]
+- Updated dependencies [32fe779]
+- Updated dependencies [2d029db]
+  - @prosopo/types@5.33.0
+  - @prosopo/types-database@5.21.0
+  - @prosopo/load-balancer@2.12.0
+  - @prosopo/api@4.11.10
+  - @prosopo/api-express-router@3.3.32
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.6.20
+  - @prosopo/datasets@3.2.39
+  - @prosopo/env@3.7.9
+  - @prosopo/fingerprint@2.8.30
+  - @prosopo/ipinfo@0.7.17
+  - @prosopo/keyring@2.10.39
+  - @prosopo/types-env@2.12.18
+  - @prosopo/user-access-policy@3.17.12
+
+## 5.34.0
+### Minor Changes
+
+- 7b76735: Self-hosted providers can answer `POST /siteverify` with the same `{token, secret}` request and response as the hosted siteverify API, so a site can verify tokens against its own provider without `@prosopo/server`. The secret is the site key's private key and must belong to the token's site key. Like the hosted endpoint, it answers an unreadable token as not verified, accepts the legacy `//1` secret, honours the reserved test site keys and answers verified if verification takes longer than 5 seconds. It is rate-limited and off unless `PROSOPO_SITEVERIFY_ENABLED=1`, which the self-hosted compose file sets. Supersedes #3648.
+
+## 5.33.9
+### Patch Changes
+
+- 78b2cf1: Image captcha verification now refuses a token whose solved captcha belongs to a different site or user than the one asking. Before, a captcha solved on one site could be verified on any other site. The token is marked as used on its first verify whatever the outcome, so it cannot be tried at one site after another.
+- Updated dependencies [820cfb4]
+  - @prosopo/types@5.32.7
+  - @prosopo/api@4.11.9
+  - @prosopo/api-express-router@3.3.31
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.6.19
+  - @prosopo/datasets@3.2.38
+  - @prosopo/env@3.7.8
+  - @prosopo/fingerprint@2.8.29
+  - @prosopo/ipinfo@0.7.16
+  - @prosopo/keyring@2.10.38
+  - @prosopo/load-balancer@2.11.42
+  - @prosopo/types-database@5.20.9
+  - @prosopo/types-env@2.12.17
+  - @prosopo/user-access-policy@3.17.11
+
+## 5.33.8
+### Patch Changes
+
+- 869afe9: Decision machines now receive the site's profile when a PoW solve is verified, and the routing pass after a PoW solve now receives the solve's clicks, whether the widget was framed, and the site's profile.
+- 3bf430f: Keep the real puzzle hole darker than the decoys when `holeDarken` is set at or near 1. The provider now lowers `holeDarken` to `MAX_HOLE_DARKEN` (1 minus the decoy margin) instead of letting both values meet at 1, which made the real hole and the decoys look the same.
+- Updated dependencies [869afe9]
+- Updated dependencies [3bf430f]
+  - @prosopo/types@5.32.6
+  - @prosopo/captcha-severity@1.5.2
+  - @prosopo/api@4.11.8
+  - @prosopo/api-express-router@3.3.30
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.6.18
+  - @prosopo/datasets@3.2.37
+  - @prosopo/env@3.7.7
+  - @prosopo/fingerprint@2.8.28
+  - @prosopo/ipinfo@0.7.15
+  - @prosopo/keyring@2.10.37
+  - @prosopo/load-balancer@2.11.41
+  - @prosopo/types-database@5.20.8
+  - @prosopo/types-env@2.12.16
+  - @prosopo/user-access-policy@3.17.10
+
+## 5.33.7
+### Patch Changes
+
+- Updated dependencies [4cea38c]
+  - @prosopo/database@4.6.17
+  - @prosopo/env@3.7.6
+  - @prosopo/api-express-router@3.3.29
+
+## 5.33.6
+### Patch Changes
+
+- 39f7f5d: Decision machines now receive an icon-order solve's clicks at verify time.
+- 72a65e0: A site can now set its own `solutionTimeout` and `verifiedTimeout` for each captcha type, under the new `captchaTimeouts` setting (keys `pow`, `image`, `puzzle`, `iconOrder`, `audio`). A type left out keeps the site-wide values, so existing sites behave as before. For image, which has no site-wide window today, the values cap the time allowed by the images themselves and by the `maxVerifiedTime` the site's server sends.
+- Updated dependencies [39f7f5d]
+- Updated dependencies [72a65e0]
+  - @prosopo/types@5.32.5
+  - @prosopo/types-database@5.20.7
+  - @prosopo/api@4.11.7
+  - @prosopo/api-express-router@3.3.28
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.6.16
+  - @prosopo/datasets@3.2.36
+  - @prosopo/env@3.7.5
+  - @prosopo/fingerprint@2.8.27
+  - @prosopo/ipinfo@0.7.14
+  - @prosopo/keyring@2.10.36
+  - @prosopo/load-balancer@2.11.40
+  - @prosopo/types-env@2.12.15
+  - @prosopo/user-access-policy@3.17.9
+
+## 5.33.5
+### Patch Changes
+
+- 70f698c: A traffic filter category set to challenge with icon order now serves icon order in the frictionless flow. Before, it was ignored and the visitor got whatever the normal scoring picked, which could be an easier PoW.
+
+## 5.33.4
+### Patch Changes
+
+- 50cf56e: Authenticated tokens, minted when an Allow access rule matches, now treat the forwarded IP the same way as pow, image and puzzle tokens. The IP is optional at `/client/authenticated/verify` and is only compared with the issuing IP when the site has IP validation enabled, using that site's rules. Before, the IP was required and had to match exactly whatever the site's settings were. An integration that verified every other token type without problems was rejected as soon as one of its Allow rules matched, and the widget showed "Trusted request" on a form that could not be submitted. A rejected verify on this route is now logged with its status.
+- 84cc501: Client settings can carry a site profile, which decision machines receive at verify.
+- Updated dependencies [84cc501]
+- Updated dependencies [73f2e14]
+  - @prosopo/types@5.32.4
+  - @prosopo/types-database@5.20.6
+  - @prosopo/api@4.11.6
+  - @prosopo/api-express-router@3.3.27
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.6.15
+  - @prosopo/datasets@3.2.35
+  - @prosopo/env@3.7.4
+  - @prosopo/fingerprint@2.8.26
+  - @prosopo/ipinfo@0.7.13
+  - @prosopo/keyring@2.10.35
+  - @prosopo/load-balancer@2.11.39
+  - @prosopo/types-env@2.12.14
+  - @prosopo/user-access-policy@3.17.8
+
+## 5.33.3
+### Patch Changes
+
+- 2fa0548: Client settings can record the widget mode a site renders, and routing receives it with the request's mode.
+- 1a51d8b: A correct image, puzzle or audio solve can now be escalated to another captcha type by the routing machine, as PoW and icon order solves already could. The provider runs a second routing pass on the new `postImage`, `postPuzzle` and `postAudio` phases, and the widget hands the user on to the follow-up challenge instead of issuing a token. Audio is judged against the visual type of the session it was served on.
+  
+  Escalations are capped at two in a row per visit (`escalationDepth` on the session), so a machine cannot bounce a user between two types for as long as they keep solving.
+- Updated dependencies [2fa0548]
+- Updated dependencies [1a51d8b]
+  - @prosopo/types@5.32.3
+  - @prosopo/types-database@5.20.5
+  - @prosopo/api@4.11.5
+  - @prosopo/api-express-router@3.3.26
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.6.14
+  - @prosopo/datasets@3.2.34
+  - @prosopo/env@3.7.3
+  - @prosopo/fingerprint@2.8.25
+  - @prosopo/ipinfo@0.7.12
+  - @prosopo/keyring@2.10.34
+  - @prosopo/load-balancer@2.11.38
+  - @prosopo/types-env@2.12.13
+  - @prosopo/user-access-policy@3.17.7
+
+## 5.33.2
+### Patch Changes
+
+- da603f4: Extend the WebRTC session signal.
+- Updated dependencies [da603f4]
+  - @prosopo/types@5.32.2
+  - @prosopo/types-database@5.20.4
+  - @prosopo/api@4.11.4
+  - @prosopo/api-express-router@3.3.25
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.6.13
+  - @prosopo/datasets@3.2.33
+  - @prosopo/env@3.7.2
+  - @prosopo/fingerprint@2.8.24
+  - @prosopo/ipinfo@0.7.11
+  - @prosopo/keyring@2.10.33
+  - @prosopo/load-balancer@2.11.37
+  - @prosopo/types-env@2.12.12
+  - @prosopo/user-access-policy@3.17.6
+
+## 5.33.1
+### Patch Changes
+
+- a06ca60: Decision machines can now read the session's WebRTC signal: routing machines as `raw.webrtc`, and verify-time decide rules as `webrtc`. The post-solve routing pass and escalated sessions carry it from the session where it was gathered.
+- Updated dependencies [a06ca60]
+  - @prosopo/types@5.32.1
+  - @prosopo/types-database@5.20.3
+  - @prosopo/api@4.11.3
+  - @prosopo/api-express-router@3.3.24
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.6.12
+  - @prosopo/datasets@3.2.32
+  - @prosopo/env@3.7.1
+  - @prosopo/fingerprint@2.8.23
+  - @prosopo/ipinfo@0.7.10
+  - @prosopo/keyring@2.10.32
+  - @prosopo/load-balancer@2.11.36
+  - @prosopo/types-env@2.12.11
+  - @prosopo/user-access-policy@3.17.5
+
+## 5.33.0
+### Minor Changes
+
+- 55da81f: Site keys can name their own image dataset, and the provider's default dataset can be pinned with `PROSOPO_DEFAULT_DATASET_ID`.
+
+### Patch Changes
+
+- Updated dependencies [55da81f]
+  - @prosopo/types@5.32.0
+  - @prosopo/types-database@5.20.2
+  - @prosopo/env@3.7.0
+  - @prosopo/api@4.11.2
+  - @prosopo/api-express-router@3.3.23
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.6.11
+  - @prosopo/datasets@3.2.31
+  - @prosopo/fingerprint@2.8.22
+  - @prosopo/ipinfo@0.7.9
+  - @prosopo/keyring@2.10.31
+  - @prosopo/load-balancer@2.11.35
+  - @prosopo/types-env@2.12.10
+  - @prosopo/user-access-policy@3.17.4
+
+## 5.32.0
+### Minor Changes
+
+- 1f29d99: Let the routing machine escalate a correct icon order solve to a follow-up challenge, the same way it can escalate a PoW solve.
+  
+  After a correct icon order submission, the provider runs the site's routing machine again with the new `postIconOrder` phase. The machine sees the pointer trail, the clicks and the behavioural data (`raw.iconOrderEvents`, `raw.iconOrderClicks`, `raw.deviceCapability`). If it routes to image or puzzle, the provider creates the follow-up session and answers `{ verified: false, escalation: { captchaType, sessionId } }`. The icon order record is disapproved with `CAPTCHA_DECISION_MACHINE_DENIED`, so its token can never verify. The session is not marked blocked, because the user is still being challenged.
+  
+  The icon order widget hands an escalation to the frictionless wrapper's `onEscalate`, which opens the follow-up challenge straight away. `submitSolution` now returns `"verified"`, `"escalated"` or `"failed"`. Without a wrapper, an escalation fails like a rejected solve.
+  
+  A machine that doesn't handle the new phase returns its baseline, so nothing changes until a machine opts in. Session minting for escalations moved out of the PoW handler into `mintEscalation`, which PoW and icon order share.
+
+### Patch Changes
+
+- adabe50: Store detector data sent with a solution submission and merge it into the session's detector bag on read.
+- Updated dependencies [1f29d99]
+- Updated dependencies [adabe50]
+  - @prosopo/types@5.31.0
+  - @prosopo/types-database@5.20.1
+  - @prosopo/database@4.6.10
+  - @prosopo/api@4.11.1
+  - @prosopo/api-express-router@3.3.22
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.30
+  - @prosopo/env@3.6.99
+  - @prosopo/fingerprint@2.8.21
+  - @prosopo/ipinfo@0.7.8
+  - @prosopo/keyring@2.10.30
+  - @prosopo/load-balancer@2.11.34
+  - @prosopo/types-env@2.12.9
+  - @prosopo/user-access-policy@3.17.3
+
+## 5.31.0
+### Minor Changes
+
+- b877bd4: Check where a browser's WebRTC traffic comes from. When a provider runs the stun-probe sidecar, it gives the widget a STUN address. The widget gathers WebRTC candidates while detection runs and sends them with the frictionless request. The provider asks stun-probe whether the STUN request really arrived and from which address, and stores the result on the session. A mismatch with the HTTP address means the HTTP traffic went through a proxy that the UDP traffic skipped. Only the outcome and the leaked address's network are stored, never the address. Nothing routes on it yet.
+
+### Patch Changes
+
+- 2df0139: Send Timing-Allow-Origin on the detector bundle response.
+- a7a60f4: Accept the tcp-probe v2 record as the probe actually sends it. The schema expected `syn.ip_options` to be a hex string, but tcp-probe sends a boolean (whether the IP header had options; the bytes are in `raw`). So every record with a saved SYN failed validation and was dropped, and no session ever stored `tcpProbe`.
+- a7a60f4: Keep the TCP stack signals (MSS, TTL, window, options and the rest) on two kinds of session that were dropping them.
+  
+  The first is sessions on sites pinned to one captcha type, and the empty-pool fallback. They kept the raw tcp-probe record but not the fields the routing rules read, so every TCP rule was blind for those sites. The second is the record written when an access policy blocks a request. It had no TCP or TLS fields at all, so blocked traffic could not be compared with allowed traffic on its network stack.
+- Updated dependencies [a7a60f4]
+- Updated dependencies [b877bd4]
+  - @prosopo/types@5.30.0
+  - @prosopo/types-database@5.20.0
+  - @prosopo/api@4.11.0
+  - @prosopo/api-express-router@3.3.21
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.6.9
+  - @prosopo/datasets@3.2.29
+  - @prosopo/env@3.6.98
+  - @prosopo/fingerprint@2.8.20
+  - @prosopo/ipinfo@0.7.7
+  - @prosopo/keyring@2.10.29
+  - @prosopo/load-balancer@2.11.33
+  - @prosopo/types-env@2.12.8
+  - @prosopo/user-access-policy@3.17.2
+
+## 5.30.2
+### Patch Changes
+
+- 0f600c3: Give every provider process the same puzzle key, and send older widgets a separate puzzle piece again.
+
+## 5.30.1
+### Patch Changes
+
+- 93620d4: Make the puzzle easier for people to read, and make how many decoys copy the real hole's outline depend on the difficulty level.
+  
+  A new puzzle setting, `lookalikeDecoys`, sets how many decoys copy the real hole's outline; the rest each have their own shape. At the default and at levels 0 and 1 there are none, so the piece fits only the real hole. From level 2 a few decoys copy it (1-2 at level 2, 2-3 at level 3, 3-5 at level 4), and among those the real hole is the darkest. The value is stored with each puzzle so it replays as it was shown.
+  
+  Look-alike decoys keep clear of the real hole and of each other, so they no longer pile into a dark patch that looks deeper than the real hole, and no decoy covers the real hole. The default puzzle and levels 0 and 1 use fewer, lighter decoys with softer edges, and decoys at levels 2 and 3 are a little lighter than before.
+  
+  The decoy cap no longer raises a small decoy count up to its minimum; it only ever lowers it.
+  
+  Boards vary much more. Six new patterns join the existing ones: wavy stripes, sawtooth stripes, tangent stripes, stripes shaped by a random polynomial drawn for each puzzle, a mosaic of tinted cells, and marble veining. Each board now gets one to three patterns, never two of the same family, and the stripe styles together are picked no more often than any other family, so boards no longer come out mostly ruled. The stripe and dot patterns can be bolder than before.
+- Updated dependencies [93620d4]
+  - @prosopo/puzzle-assets@0.3.1
+  - @prosopo/captcha-severity@1.5.1
+  - @prosopo/types@5.29.1
+  - @prosopo/types-database@5.19.1
+  - @prosopo/audio-assets@0.2.8
+  - @prosopo/icon-order-assets@0.2.8
+  - @prosopo/api@4.10.4
+  - @prosopo/api-express-router@3.3.20
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.6.8
+  - @prosopo/datasets@3.2.28
+  - @prosopo/env@3.6.97
+  - @prosopo/fingerprint@2.8.19
+  - @prosopo/ipinfo@0.7.6
+  - @prosopo/keyring@2.10.28
+  - @prosopo/load-balancer@2.11.32
+  - @prosopo/types-env@2.12.7
+  - @prosopo/user-access-policy@3.17.1
+
+## 5.30.0
+### Minor Changes
+
+- c677fb6: Read the new X-TCP-Probe header from chaddy and save the whole record on the Session as `tcpProbe`. This adds IPv6 connections and the packets sent after the first handshake to what we store. The older X-TLS-* signals keep working.
+
+### Patch Changes
+
+- 31ba8be: An access rule that names a captcha type now always gets that type. Before, the routing machine ran after the rule and could swap it, so a rule set to image could serve a puzzle while the session still recorded the image rule as the match. The enabled-type check and the user's own switches still apply after the rule. A reused session that matches such a rule is no longer evicted just because the routing machine would pick a different type.
+- 051d218: Access rules have a new `severity` field that sets how hard a puzzle rule's puzzle is. Puzzle rules used to carry this in `solvedImagesCount`, an image round count, which read like a mistake on a puzzle rule. The provider and the rule ranking now read `severity` first and fall back to `solvedImagesCount`, so rules already stored keep working. Block rules reject `severity`, as they already reject `solvedImagesCount`.
+- 391182a: `findRules` takes its `matchingFieldsOnly` and `skipEmptyUserScopes` flags as one options object instead of two positional booleans. The internal Redis aggregation helpers take one object argument.
+- ed81f2a: Admin route rate limits now only use the token's subject as the counter key once the token's signature has been checked against an admin key. Requests with a token that does not verify are counted against their IP. Before, the subject was read from the token without checking it, so a caller could pick a new subject on every request and never hit the limit. `getUserFromJWT` is removed; it read the subject without verifying it and had no other users.
+- 9b460b4: Image URLs signed with `PROSOPO_ASSET_TOKEN_BIND_IP` turned on are now bound to the client's IP address. They were bound to the text "[object Object]", so the image host rejected every image.
+- d30aaea: `renderAudioChallenge` and `renderIconOrder` take one optional object (`{ settings, sampleRate }` and `{ geometry, settings, seed }`) instead of several optional positional arguments.
+- 1b71105: Request-time access rules scoped to a user or a site key now also apply when the request carries those ids only in the `Prosopo-User` and `Prosopo-Site-Key` headers. The check looked the headers up by their capitalised names, but Node lower-cases header names, so it only ever saw ids sent in the request body. The body still takes precedence when it has them.
+- 6c07dfe: `getConfig` (exported as `defaultConfig`), `start` and `authMiddleware` take one object argument instead of several optional positional ones. CLI flags are unchanged.
+- f9540f2: The scheduled client sync no longer brings back site keys from disabled accounts or deleted sites. It used to copy any recently edited site to the provider, so disabling an account or deleting a site shortly after an edit was undone on the next run. The sync now skips those sites and removes their keys from the provider on every run, so a disabled account stays off even if the direct removal call failed. Removing keys that are not stored no longer empties the client record cache.
+- 88aa878: The detector decoder can now report how many triggered-detector ids it dropped because they fall outside the detector catalogue (`outOfRangeDetectorIds` on `DetectorResult`). The provider counts them in a new `detector_out_of_range_ids_total` metric and logs a warning, so a client sending a malformed bitfield shows up instead of passing unnoticed.
+- 32075aa: `saveCaptchas`, the `getUnstored*` paging methods, `disapproveDappUserCommitment` and `getDecisionMachineArtifact` now take a single object argument instead of several optional positional ones.
+- 8e1ce57: The database methods that store and update captcha records (PoW, puzzle, audio, icon order, pending image commitments) now take one named-field object instead of long positional parameter lists. Stored data is unchanged.
+- 821743e: When a dataset is loaded, a captcha with an empty solution now counts as unsolved in the checks for enough solved and unsolved captchas. Parsing fills a missing solution with `[]`, which counted as solved, so the solved check always passed and the unsolved check failed whenever unsolved captchas were required. Storing the dataset already treated an empty solution as unsolved; the checks now agree with it.
+- 66f512b: A puzzle served after a PoW solve now records the difficulty level it was drawn from, as puzzles served directly already do.
+- 89c3078: The widget now sends the behavioural readings it has already gathered with the frictionless request, not only with the solution. The provider reads them with the same detector bundle it uses at submit and stores the device readings on the session, so a phone's first puzzle gets the touch sizing instead of waiting for a solve to report the touch screen. Readings that are missing or cannot be read leave the session as it was, and never fail the request.
+- eb5b4ae: Image captcha requests that point at a record that is not there now get a clean "not verified" instead of a 500 error:
+  
+  - A server verify naming a commitment id that does not exist answers `verified: false` with `API.USER_NOT_VERIFIED_NO_SOLUTION`.
+  - Submitting a solution to an image request that was already answered (a double click or a network retry), or that never existed, answers `verified: false`.
+  
+  `getPendingImageCommitment` now returns `undefined` when no pending request matches, instead of throwing.
+- 70eeb41: Puzzle, audio and icon-order requests now update and invalidate the cached session the same way PoW and image requests do, so the cache no longer disagrees with the database after these challenges are issued or solved.
+- 14e524b: The `lRules` language score now only counts languages that are actually listed in the config. A language tag that happens to match a built-in object property (for example `constructor` or `__proto__`) used to be looked up on the object's prototype, which turned the score into a string and made the request fail; such tags now score 0 like any other unlisted language.
+- 8e1ce57: `getPrioritisedAccessRule`, `getPrioritisedAccessPolicies` and the interactive record resync now take one object. The access rule lookup options (`blockOnly`, `includeDeferred`, `requestMemoHost`, `skipCache`) sit beside the storage, scope, client id and headers instead of in a trailing optional argument.
+- 8e1ce57: `createAuthenticatedSession` now takes one object instead of eight positional arguments.
+- 8e1ce57: The captcha manager classes (base, frictionless, PoW, image and the interactive ones) now take one dependencies object in their constructors instead of a long list of positional, mostly optional arguments.
+- 8e1ce57: `CaptchaManager.isValidRequest`, `getVerificationResponse`, `checkForHardBlock` and `resolveTrafficFilterCheck` now take one named-argument object. The image captcha version of `getVerificationResponse` adds `commitmentId` as a named field, instead of slotting it into the middle of the argument list. HTTP requests and responses are unchanged.
+- 8e1ce57: `updateDecisionMachine` now takes one object. Its type requires a dapp account whenever the scope is dapp, so that check now happens when the request is parsed instead of inside the method.
+- 8e1ce57: `getBotScore`, `applyRouter`, `deepValidateIpAddress` and `buildAllWindowIncrements` now take one object instead of a list of positional arguments, several of them optional.
+- 8e1ce57: The provider's image captcha methods (`dappUserSolution`, `verifyImageCaptchaSolution`, `getRandomCaptchasAndRequestHash`) now take one named-argument object instead of long positional argument lists. `verifyImageCaptchaSolution` takes the site's settings as a single `settings` object. HTTP requests and responses are unchanged.
+- d89de6c: A request whose body is malformed JSON, too large, or in an unsupported encoding now gets the API's normal JSON error (`{ error: { code, message, ... } }`) with the same status as before (400, 413, 415). Before, these errors skipped every router's error handler and reached Express's default handler, which answered with an HTML page (including a stack trace outside production).
+- 8e1ce57: `getRequestUserScope` and `BlacklistRequestInspector.shouldAbortRequest` now take one named-argument object instead of 9–10 positional arguments. Callers no longer pass `undefined` placeholders to reach later values. Request handling is unchanged.
+- 8e1ce57: `checkTrafficFilter`, `buildEscalation`, `resolveRefreshLineage`, `renderPuzzleImages`, `validatePuzzleSolution`, `capDecoyCountForCoverage`, the detector bundle pool loaders and the interactive submission recorder now take one object. Several of these took runs of same-typed numbers or trailing optional values that were easy to pass in the wrong order.
+- cfba6f9: The provider's captcha verify methods (PoW, puzzle, icon order, audio and the server-side verify calls) now take one named-argument object instead of a long list of positional, mostly optional arguments. Unused `headers` arguments are gone. HTTP requests and responses are unchanged.
+- 502ec6e: `createBackground`, `renderPuzzle`, `renderPuzzleToRgba`, `createPuzzle`, `cutNotch`, `paintDecoys` and `paintDecoyPiece` take one object argument instead of a long list of positional ones.
+- 2e606df: Puzzle records now store where the piece was dropped (`finalX`, `finalY`) and its distance from the target, so a rejected solve shows how far off it was.
+- f7e7ea0: Add puzzle renderer version 2, record the renderer version on each puzzle, and deliver the puzzle piece inside the board image.
+- c8f0b16: A puzzle challenge now takes its one submission with an atomic database update, as audio and icon-order challenges already do, so two answers sent at the same time cannot both be graded.
+- 06d1e89: Registering a single site key through the admin API without `settings` now works and uses the same default settings as the bulk endpoint (`domains: ["localhost"]`). Before, it tried to build defaults without the required `domains` field, so every such request failed with a vague "Unknown API error" and the site key was not registered.
+- 8c68a26: Reject a detector pool push that contains no bundles.
+  
+  The admin endpoint that replaces a provider's detector pool accepted `{"bundles": {}}`. It then emptied the pool in memory, deleted every bundle file on disk, and answered with success. The node was left with no detector bundles, which also survived a restart, until someone pushed a good pool. The request schema now requires at least one bundle, so an empty push is refused with a validation error and the existing pool stays as it was.
+- 21877ba: Server verification of a PoW or puzzle token whose challenge was never approved now answers `verified: false` instead of a 500 error. Before, the user failing the captcha looked like a provider outage, and integrations that retry on 5xx kept retrying.
+  
+  A verify whose score is exactly 0 now includes `score: 0` for tiers that receive scores. Before, the PoW, puzzle and image verify paths dropped a score of 0, so the cleanest sessions came back with no score at all.
+- 818c669: A provider verifying a token it issued itself no longer fetches the provider list first. That fetch was only needed to decide whether to forward the request elsewhere, and when the list endpoint was slow every such verify waited for the full fetch timeout.
+  
+  Once the provider list has loaded, callers no longer wait on it again. An expired list is refreshed in the background while the previous one keeps being served, and a failed refresh keeps serving the previous list and tries again 30 seconds later, instead of discarding it so the next caller has to fetch from scratch.
+- Updated dependencies [051d218]
+- Updated dependencies [391182a]
+- Updated dependencies [8473b14]
+- Updated dependencies [d30aaea]
+- Updated dependencies [0b6e928]
+- Updated dependencies [6c07dfe]
+- Updated dependencies [f9540f2]
+- Updated dependencies [45ddb28]
+- Updated dependencies [88aa878]
+- Updated dependencies [39eeef9]
+- Updated dependencies [32075aa]
+- Updated dependencies [8e1ce57]
+- Updated dependencies [a676f91]
+- Updated dependencies [768c8f8]
+- Updated dependencies [89c3078]
+- Updated dependencies [eb5b4ae]
+- Updated dependencies [898f642]
+- Updated dependencies [96e1295]
+- Updated dependencies [f868427]
+- Updated dependencies [206235c]
+- Updated dependencies [5345619]
+- Updated dependencies [502ec6e]
+- Updated dependencies [2e606df]
+- Updated dependencies [f7e7ea0]
+- Updated dependencies [c8f0b16]
+- Updated dependencies [8c68a26]
+- Updated dependencies [c677fb6]
+- Updated dependencies [818c669]
+- Updated dependencies [12c3097]
+  - @prosopo/user-access-policy@3.17.0
+  - @prosopo/captcha-severity@1.5.0
+  - @prosopo/api-express-router@3.3.19
+  - @prosopo/util-crypto@13.6.6
+  - @prosopo/audio-assets@0.2.7
+  - @prosopo/icon-order-assets@0.2.7
+  - @prosopo/database@4.6.7
+  - @prosopo/types-database@5.19.0
+  - @prosopo/types@5.29.0
+  - @prosopo/api@4.10.3
+  - @prosopo/keyring@2.10.27
+  - @prosopo/logger@2.1.12
+  - @prosopo/util@3.7.1
+  - @prosopo/puzzle-assets@0.3.0
+  - @prosopo/native-puzzle@0.2.0
+  - @prosopo/load-balancer@2.11.31
+  - @prosopo/web-bot-auth@0.1.11
+  - @prosopo/datasets@3.2.27
+  - @prosopo/env@3.6.96
+  - @prosopo/fingerprint@2.8.18
+  - @prosopo/types-env@2.12.6
+  - @prosopo/common@3.3.2
+  - @prosopo/ipinfo@0.7.5
+  - @prosopo/api-route@2.6.72
+  - @prosopo/locale@3.14.4
+  - @prosopo/redis-client@1.0.49
+
+## 5.29.2
+### Patch Changes
+
+- 7a4767d: Stop puzzle, icon-order and audio records in the central DB getting stuck at Pending after they were graded. A provider streams the record to the central DB after every write without waiting for the last one to land. If a copy taken before the result was written landed last, it replaced the graded copy. About 2.7% of icon-order submissions on 5–9 Nov ended up like this. The provider's own record and the session were always right, so users and siteverify were not affected. Only the portal and reports read the stale copy.
+  
+  - The central write now only applies a copy that is at least as new as the stored one.
+  - The provider now reads `lastUpdatedTimestamp` back when it streams an update and bumps it on every update. Updates now clear `pendingStage` once they land. Before, every interactive record kept it.
+  - The batch sweep now also resends interactive records that are still pending, as it already does for image, PoW and sessions. It only looks at records from the last 48 hours, so it doesn't resend the backlog older releases left flagged.
+- 624db1a: Puzzle, icon-order and audio challenges are no longer padded.
+- Updated dependencies [7a4767d]
+- Updated dependencies [624db1a]
+  - @prosopo/database@4.6.6
+  - @prosopo/types-database@5.18.4
+  - @prosopo/types@5.28.2
+  - @prosopo/env@3.6.95
+  - @prosopo/types-env@2.12.5
+  - @prosopo/api@4.10.2
+  - @prosopo/api-express-router@3.3.18
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.26
+  - @prosopo/fingerprint@2.8.17
+  - @prosopo/ipinfo@0.7.4
+  - @prosopo/keyring@2.10.26
+  - @prosopo/load-balancer@2.11.30
+  - @prosopo/user-access-policy@3.16.2
+
+## 5.29.1
+### Patch Changes
+
+- b2e3f27: Accept behavioural data up to 512 KB on captcha answers. The cap was 128 KB. A visitor who moves around the page for a while fills the widget's behaviour buffers, and the encrypted data then goes over 128 KB. Their image answer was rejected with a 400, and the widget started a new challenge straight away. They could not get past the captcha. On 9 Nov, 502 of the 537 rejected image answers in 24 hours were over the old cap. A full buffer is about 340 KB, so the new cap leaves room to spare.
+  
+  The provider now also logs refused captcha answers at info, with the error site and the length of each field, so the next cause like this shows up in the logs.
+- Updated dependencies [b2e3f27]
+  - @prosopo/types@5.28.1
+  - @prosopo/api@4.10.1
+  - @prosopo/api-express-router@3.3.17
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.6.5
+  - @prosopo/datasets@3.2.25
+  - @prosopo/env@3.6.94
+  - @prosopo/fingerprint@2.8.16
+  - @prosopo/ipinfo@0.7.3
+  - @prosopo/keyring@2.10.25
+  - @prosopo/load-balancer@2.11.29
+  - @prosopo/types-database@5.18.3
+  - @prosopo/types-env@2.12.4
+  - @prosopo/user-access-policy@3.16.1
+
+## 5.29.0
+### Minor Changes
+
+- fc89f02: Site bypass keys: a browser carrying a site's bypass key skips the CAPTCHA on that site.
+  
+  The widget reads a `prosopo_bypass_key` cookie from the page and sends it with the frictionless request. The provider
+  hashes it (SHA-256) and adds the hash to the request's user scope as `bypassKeyHash`, a new access-rule field. A
+  site-scoped Allow rule carrying that hash then takes the existing authenticated fast path, so the visitor gets an
+  `authenticated` token without a challenge, and verification still requires the visitor's IP. Rules only ever hold the
+  hash, never the key.
+  
+  A reused frictionless session is now also evicted when an Allow rule matches and the cached session is not already
+  authenticated, so a visitor who loaded the page before adding a key, or before an IP Allow rule was created, is not
+  left on the old challenge.
+
+### Patch Changes
+
+- 2732f63: Traffic filter name lists now match provider names whatever their punctuation, spacing or accents. An allowlist entry of `Example Hosting,Inc.` used to miss IPs that upstream reports as `Example Hosting , Inc.`, so users on one range of a provider were let through while users on another range of the same provider were still blocked. Names are now reduced to their letters and digits before comparing, with accents and full-width characters folded, so both spellings match. Names in non-Latin scripts still compare as before.
+  
+  `@prosopo/util` now exports `normaliseForMatching`, the helper that does this, so other code that compares free-text names can use the same rules.
+- 196f2c0: IP validation no longer rejects real users whose address changes in two common, harmless ways between solving the captcha and the site verifying the token.
+  
+  A neighbouring address on the same network is now treated as a match: the same /64 for IPv6 (privacy addresses rotate inside it) or the same /24 for IPv4 (carrier NAT pools hand out neighbouring addresses). Before, any such change was rejected whenever the address's reputation score was at or above the threshold.
+  
+  An IPv4 address and an IPv6 address in the same country, with neither side a datacenter, VPN or proxy, now skip the ISP, city and distance rules. In some markets the IPv6 leg of a home connection is run by a different operator on a different ASN and geolocates to that operator's hub, so one user looked like an ISP change hundreds of kilometres away. The country and reputation rules still apply to these pairs.
+- 6b8a477: Stop the job that copies captcha records to the central database from getting stuck on busy nodes.
+  
+  Each part of the job now stops when it reaches the end of the records waiting at that moment, instead of chasing new ones as they arrive. On a busy node it could spend over an hour on proof-of-work records and never reach sessions, so session results stopped reaching the central database.
+  
+  The job also no longer starts a second copy while the first is still running in the same process. The two copies shared one connection and closed it under each other, so most runs failed.
+- Updated dependencies [2732f63]
+- Updated dependencies [ef8cd40]
+- Updated dependencies [fc89f02]
+  - @prosopo/util@3.7.0
+  - @prosopo/native-merkle@0.0.10
+  - @prosopo/native-puzzle@0.1.6
+  - @prosopo/user-access-policy@3.16.0
+  - @prosopo/types@5.28.0
+  - @prosopo/api@4.10.0
+  - @prosopo/api-express-router@3.3.16
+  - @prosopo/database@4.6.4
+  - @prosopo/datasets@3.2.24
+  - @prosopo/keyring@2.10.24
+  - @prosopo/load-balancer@2.11.28
+  - @prosopo/locale@3.14.3
+  - @prosopo/logger@2.1.11
+  - @prosopo/web-bot-auth@0.1.10
+  - @prosopo/types-database@5.18.2
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.93
+  - @prosopo/fingerprint@2.8.15
+  - @prosopo/ipinfo@0.7.2
+  - @prosopo/types-env@2.12.3
+  - @prosopo/api-route@2.6.71
+  - @prosopo/redis-client@1.0.48
+
+## 5.28.1
+### Patch Changes
+
+- e1cb7f4: Icon order challenges can now be redrawn exactly, the way puzzle challenges already can.
+  
+  - The provider saves what it needs to redraw each icon order challenge on its record: the render seed, the frame geometry and the render settings (`render`).
+  - `@prosopo/icon-order-assets/browser` is a new entry that rebuilds a challenge from those inputs without `sharp`, so the portal can show the image a visitor was served. It returns the frame and the target strip as SVG plus the grain to lay over the frame. Rasterised the same way, the frame matches the served one byte for byte.
+  - `@prosopo/puzzle-assets/browser` also exports `hslToRgb` and the `Prng` type, which the new entry uses.
+  
+  The seed regenerates the answer too, so like the puzzle seeds it is never sent to a client.
+- 213678a: A routing machine that sends a user from PoW to icon-order now actually serves them icon-order. Before, the provider dropped that escalation and let the PoW solve pass on its own, and the PoW widget ignored an icon-order escalation if one arrived. A site without the icon-order flag gets puzzle (or image) instead, as with any other disabled type.
+  
+  The missing-click and changed-IP checks also no longer replace a routed icon-order challenge with an image one.
+- 7caad4c: Routing machines can now see which tier a site is on, and free-tier sites can be served icon order.
+  
+  - `RoutingMachineInput` has a `tier` field: the tier of the account that owns the site key. Machines get it on both the first request and after a PoW solve.
+  - On free-tier sites, icon order counts as allowed unless the site's `captchaTypeFeatureFlags.iconOrder` is explicitly off. Paid sites keep it off unless the flag is on. Nothing serves icon order unless something asks for it, such as a routing rule or the site owner choosing it, so this changes nothing for a free site on its own.
+  
+  Together these let a routing rule send a share of free-tier traffic to icon order without turning the flag on for each site.
+- 6b96e77: Name the captcha-type sets, and serve or verify each type from one table.
+  
+  `@prosopo/types` now exports three named sets in place of the unions that were
+  spelled out by hand across the codebase:
+  
+  - `ChallengeCaptchaType`: pow, image, puzzle, icon-order and audio. Anything a
+    user can be asked to solve.
+  - `ConcreteCaptchaType`: the same minus audio. What a session can be minted
+    as (moved here from the provider).
+  - `InteractiveCaptchaType`: image, puzzle and icon-order. What a PoW solve can
+    escalate into.
+  
+  Each has a constant array, a schema and an `is…` guard.
+  `DecisionMachineCaptchaTypeSchema` and `DecisionMachineCaptchaType` stay as
+  aliases.
+  
+  The provider serves a chosen type through one `sendChallenge` table, used by
+  the configured-type short-circuit and the access-policy handler. The server
+  verifies through one table keyed on `ChallengeCaptchaType`. A new type that is
+  missing from either table is a compile error.
+  
+  Behaviour changes:
+  
+  - An access rule that pins icon-order now serves icon-order. Before, the
+    access-policy handler only knew image, pow and puzzle, so the rule was
+    ignored and the request fell through to the decision machine.
+  - A blocked session is recorded against the type the request would have been
+    served instead of always `image`. Per-type session counts already exclude
+    blocked sessions, so traffic figures do not move.
+  
+  Sessions also store `challengeParams`, the type-specific knobs grouped under
+  the type the session was minted as. It is written alongside the existing flat
+  fields, which stay the source of truth, so no reader or backfill changes are
+  needed.
+- a191c21: Move TODO and FIXME comments into GitHub issues. Comments that still help a reader now state the fact plainly and link the issue; lint suppressions give a real reason. No behaviour changes.
+- Updated dependencies [e1cb7f4]
+- Updated dependencies [7caad4c]
+- Updated dependencies [6b96e77]
+- Updated dependencies [a191c21]
+  - @prosopo/icon-order-assets@0.2.6
+  - @prosopo/puzzle-assets@0.2.7
+  - @prosopo/types@5.27.0
+  - @prosopo/types-database@5.18.1
+  - @prosopo/database@4.6.3
+  - @prosopo/util@3.6.1
+  - @prosopo/util-crypto@13.6.5
+  - @prosopo/audio-assets@0.2.6
+  - @prosopo/api@4.9.2
+  - @prosopo/api-express-router@3.3.15
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.23
+  - @prosopo/env@3.6.92
+  - @prosopo/fingerprint@2.8.14
+  - @prosopo/ipinfo@0.7.1
+  - @prosopo/keyring@2.10.23
+  - @prosopo/load-balancer@2.11.27
+  - @prosopo/types-env@2.12.2
+  - @prosopo/user-access-policy@3.15.19
+  - @prosopo/locale@3.14.2
+  - @prosopo/logger@2.1.10
+  - @prosopo/web-bot-auth@0.1.9
+  - @prosopo/api-route@2.6.70
+  - @prosopo/captcha-severity@1.4.0
+  - @prosopo/redis-client@1.0.47
+
+## 5.28.0
+### Minor Changes
+
+- d9520ea: The traffic filter's `abuser` category, its exceptions, the DNS-path signal and the IP validation rules now use the IP lookup's reputation score.
+  
+  - The IP lookup carries `reputationScore` and `reputationBand`. An address without a score never meets a threshold.
+  - New settings: `trafficFilter.reputationScoreThreshold`, exception `minReputationScore`, and `ipValidationRules.reputationScoreThreshold`.
+  - `abuserScoreThreshold`, `minAbuserScore` and `ipValidationRules.abuseScoreThreshold` are deprecated. Stored records still parse, and an exception that has only `minAbuserScore` keeps its current behaviour until it is updated.
+
+### Patch Changes
+
+- 65d87f2: Run decision machines in worker threads. A slow machine no longer holds up other requests, and the time limit now actually stops a machine that overruns.
+- 1ba238e: Add `joinUrl` and `stripTrailingSlashes` to `@prosopo/util` and use them instead of each package's own slash handling, so a base URL ending in `/` no longer produces a `//` path.
+- Updated dependencies [a85559d]
+- Updated dependencies [d9520ea]
+- Updated dependencies [1ba238e]
+  - @prosopo/database@4.6.2
+  - @prosopo/types-database@5.18.0
+  - @prosopo/types@5.26.0
+  - @prosopo/ipinfo@0.7.0
+  - @prosopo/util@3.6.0
+  - @prosopo/api@4.9.1
+  - @prosopo/load-balancer@2.11.26
+  - @prosopo/user-access-policy@3.15.18
+  - @prosopo/web-bot-auth@0.1.8
+  - @prosopo/env@3.6.91
+  - @prosopo/types-env@2.12.1
+  - @prosopo/api-express-router@3.3.14
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.22
+  - @prosopo/fingerprint@2.8.13
+  - @prosopo/keyring@2.10.22
+  - @prosopo/locale@3.14.1
+  - @prosopo/logger@2.1.9
+  - @prosopo/api-route@2.6.69
+  - @prosopo/redis-client@1.0.46
+
+## 5.27.0
+### Minor Changes
+
+- b80b627: Decision machines can now act on repeated wild guesses at an interactive captcha.
+  
+  - Usage counters gain a `farMiss` kind. It is written per user account and per address when a puzzle answer lands well away from the slot, as opposed to a near miss.
+  - A decision machine can export `requiredDecideCounters()` (named apart from the routing `requiredCounters()`, since one bundle serves both) and `requiresAccountSighting()`. At verification the provider reads what it asked for into `input.counters` and `input.accountSighting`. Anything that cannot be read is left out rather than passed as zero.
+  - The reputation DB client reads `reputation.shared_reason` onto `IPInfoResult.sharedReason`. `IIpInfoService` gains `accountSighting(siteKey, account)`, which reads `GET /v1/account/{siteKey}/{account}` and has no answer for an unknown account, a 404 or an error.
+
+### Patch Changes
+
+- 007f43c: A puzzle served after a wrong answer is now judged on the device the failed solve showed, and an escalation's solve readings are no longer dropped.
+  
+  - After a wrong puzzle answer, the widget names the failed challenge in a new `retryOf` field on the next `/frictionless` request. `BotDetectionFunction` and `ProviderApi.getFrictionlessCaptcha` take it as a new trailing argument.
+  - The provider carries the failed solve's device readings onto the new session only when its own record of that puzzle shows the same client: same site, user account and exact IP address, identical user agent and TLS fingerprint, and a solve that was submitted and failed. The readings come from that solve's own behavioural payload, and each failed puzzle can be followed once (`claimPuzzleCaptchaRetry`). Anything else is ignored.
+  - `createSession` now persists `solveDevice`. It was missing from the session's field list, so a PoW escalation's solve readings never reached the challenge they were meant to size.
+- ec54f21: The scheduled spam email domain sync now only writes domains that are not already stored. It used to upsert the whole list (about 225k domains) on every run, which rewrote every row and held Mongo write locks for around 8 seconds per batch on every provider at the same time, slowing requests on the hour. It now reads the stored domains with an index-only scan and upserts just the new ones.
+  
+  `bulkUpdateSpamEmailDomains` on the provider database is replaced by `insertMissingSpamEmailDomains(domains)`, which returns how many domains were added. The task records that count as `domainsAdded` alongside `domainsProcessed`. Domains that drop off the source lists are still kept, as before.
+- Updated dependencies [b80b627]
+- Updated dependencies [007f43c]
+- Updated dependencies [ec54f21]
+  - @prosopo/types@5.25.0
+  - @prosopo/ipinfo@0.6.0
+  - @prosopo/types-env@2.12.0
+  - @prosopo/database@4.6.1
+  - @prosopo/types-database@5.17.0
+  - @prosopo/api@4.9.0
+  - @prosopo/api-express-router@3.3.13
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.21
+  - @prosopo/env@3.6.90
+  - @prosopo/fingerprint@2.8.12
+  - @prosopo/keyring@2.10.21
+  - @prosopo/load-balancer@2.11.25
+  - @prosopo/user-access-policy@3.15.17
+
+## 5.26.2
+### Patch Changes
+
+- 91ef450: Decision machines checking a puzzle solve now receive the puzzle's start point (`puzzleOrigin`), target (`puzzleTarget`) and tolerance (`puzzleTolerance`), alongside the drag events they already get. Before, a rule could see the drag but not where it was meant to go.
+- 04b6f70: The provider now decodes sealed detector payloads with
+  `@prosopo/native-bundle-payload`, a compiled Rust module published to npm. It
+  is the same code Prosopo's own servers use to read these payloads, and the
+  provider has stopped carrying its own TypeScript copy. It accepts and rejects
+  exactly the payloads the old decoder did, and a payload it cannot read still
+  counts as "decryption failed".
+  
+  - `decodePayload.js` has been regenerated. It is about half its old size, and a
+    full decode takes about 1.2 ms instead of 3.8 ms.
+  - `@prosopo/provider` depends on `@prosopo/native-bundle-payload` 0.1.0, a
+    prebuilt linux-x64 binary, so you don't need Rust to install it.
+  - The CLI bundle copies the binary beside `decodePayload.js`, as it already
+    does for the other native modules, so the Docker image needs no
+    `node_modules`. `@prosopo/native-*` packages are now hoisted so the CLI build
+    can find them.
+  - Open-format payloads (`open-v1`) are unchanged.
+- 7c58be4: Finish the puzzle refresh and switch-to-image work.
+  
+  - A user who switched their puzzle to an image now keeps the image when they refresh it. Before, a plain refresh handed the puzzle straight back.
+  - That image now has a puzzle-piece button to go back to the puzzle. It is only offered on an image the user chose themselves, and only while going back would not run into the three-refresh limit. Going back only drops the user's choice: if routing would serve an image anyway, they still get the image.
+  - A refresh only extends a chain started by the same user, IP and site, so nobody can borrow someone else's refresh count or switch.
+  - Sites pinned to puzzle now record refreshes too. The three-refresh switch to image applies to them only when the superadmin puzzle-to-image switch is on, since they chose puzzle on purpose.
+  - Routing machines now receive `input.refresh` (`count` and `afterMs`) on a refresh, so rules can act on how often and how fast a user refreshes.
+  - New widget string `WIDGET.SWITCH_TO_PUZZLE`, translated into every locale. The puzzle's switch button is now a shared `mountChallengeSwitchButton` with an image or puzzle icon.
+- cdea91f: Stop malformed input from turning into silent wrong values or unhandled throws. Numbers from env vars, headers, request fields and CLI flags are now parsed strictly: "12abc" is no longer read as 12, and an empty string is no longer read as 0. A bad request timestamp now gets a 400 response instead of a 500 or NaN. JSON reads name the file or source that was bad, and JSON writes no longer throw on bigints. Composite IP addresses and dates that cannot be read are now rejected instead of crashing or slipping through as an Invalid Date.
+- f679760: Store the TLS handshake round trip on each session as `tlsHandshakeRttUs`.
+  
+  chaddy now sends `X-TLS-Handshake-Rtt-Us`: the time from the server's handshake reply to the client's answer, in microseconds. The provider reads it with the other raw TLS signals, saves it on the session and passes it to decision machines. Until now we only had the TCP round trip (`synackNs` to `ackNs`), which can come from a different machine to the one that does TLS.
+  
+  The old `chelloToHandshakeUs` is not a handshake time. chaddy takes it when each request arrives, so on a reused connection it is really the connection's age (median about 2 seconds). This change leaves it as it is.
+- cf9a1bb: Add a `pass` action to the traffic filter, so a policy can act on only part of a category.
+  
+  `pass` takes no decision: the IP is treated as if its category had no policy, and the site's own settings decide the captcha. It can be a category's action or an exception's. It's the least harsh action, so any other matching exception wins over it, whatever their order. Like a missing policy, a category on `pass` still owns the IP, so lower categories are not consulted.
+  
+  Two examples:
+  
+  - `proxy: pass` with an exception `inMarket: false → challenge (puzzle)`: proxies outside the market get the puzzle, and the rest are left to the site's settings.
+  - `proxy: block` with an exception `mobile: true → pass`: proxies are blocked except on carrier networks, which are left to the site's settings.
+  
+  Protect's traffic filter gains the same action, so both products take the same inputs.
+  
+  Tests: five new cases in `checkTrafficFilter.unit.test.ts` cover `pass` as a category action, a matching exception winning over it, `pass` as an exception, losing to another matching exception regardless of order, and a lower category not being consulted.
+- Updated dependencies [91ef450]
+- Updated dependencies [f31105a]
+- Updated dependencies [7c58be4]
+- Updated dependencies [c12d199]
+- Updated dependencies [cdea91f]
+- Updated dependencies [f679760]
+- Updated dependencies [cf9a1bb]
+- Updated dependencies [cdea91f]
+- Updated dependencies [ec4ed10]
+  - @prosopo/types@5.24.0
+  - @prosopo/database@4.6.0
+  - @prosopo/api@4.8.7
+  - @prosopo/locale@3.14.0
+  - @prosopo/audio-assets@0.2.5
+  - @prosopo/datasets@3.2.20
+  - @prosopo/ipinfo@0.5.3
+  - @prosopo/logger@2.1.8
+  - @prosopo/puzzle-assets@0.2.6
+  - @prosopo/user-access-policy@3.15.16
+  - @prosopo/util-crypto@13.6.4
+  - @prosopo/web-bot-auth@0.1.7
+  - @prosopo/types-database@5.16.2
+  - @prosopo/util@3.5.0
+  - @prosopo/api-express-router@3.3.12
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.6.89
+  - @prosopo/fingerprint@2.8.11
+  - @prosopo/keyring@2.10.20
+  - @prosopo/load-balancer@2.11.24
+  - @prosopo/types-env@2.11.35
+  - @prosopo/api-route@2.6.68
+  - @prosopo/redis-client@1.0.45
+  - @prosopo/icon-order-assets@0.2.5
+
+## 5.26.1
+### Patch Changes
+
+- bea67d6: Decide whether a visitor is on a phone in one place, from the same inputs, wherever the provider needs to know.
+  
+  Frictionless routing, post-PoW routing, the decision machines, puzzle sizing on escalation and puzzle issuance each built that verdict themselves, and fed it different evidence. Post-PoW routing judged the device before the solve was decrypted, so the touch readings the solve carried never counted, while the escalation that followed judged it again with them included. They now share `deriveDevice`, which takes the user agent, client hints, IP lookup, packet size, in-app flag and, wherever a solve exists, what that solve said about the input device. Post-PoW routing computes it once and the escalation reuses it. An escalated session keeps the solve's two device readings, so a puzzle issued for it judges the same device.
+  
+  An iPad that sends a Mac user agent but taps with a finger can now be recognised from its taps after a solve. The weighing itself is unchanged: a touchscreen laptop, or a phone browser asking for the desktop site, still counts as a desktop.
+- Updated dependencies [bea67d6]
+  - @prosopo/types@5.23.1
+  - @prosopo/types-database@5.16.1
+  - @prosopo/api@4.8.6
+  - @prosopo/api-express-router@3.3.11
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.5.1
+  - @prosopo/datasets@3.2.19
+  - @prosopo/env@3.6.88
+  - @prosopo/fingerprint@2.8.10
+  - @prosopo/ipinfo@0.5.2
+  - @prosopo/keyring@2.10.19
+  - @prosopo/load-balancer@2.11.23
+  - @prosopo/types-env@2.11.34
+  - @prosopo/user-access-policy@3.15.15
+
+## 5.26.0
+### Minor Changes
+
+- ae0fc8d: The frictionless response carries a second observation URL, `dns_asset_url`, on the same per-session host as `dns_url`. The widget loads it as an image after sending the existing `dns_url` request.
+  
+  The DNS sidecar reports the hit like any other. The provider recognises the asset URL's path and records `dnsEvent.assetSeen: true` on the session, leaving the main beacon's `peerIp` and `pathValid` untouched. The sidecar needs no change.
+  
+  The two beacon requests now go through one function in the widget, instead of the same `fetch` being copied in two places.
+
+### Patch Changes
+
+- Updated dependencies [ae0fc8d]
+- Updated dependencies [77fdb57]
+  - @prosopo/types@5.23.0
+  - @prosopo/types-database@5.16.0
+  - @prosopo/database@4.5.0
+  - @prosopo/api@4.8.5
+  - @prosopo/api-express-router@3.3.10
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.18
+  - @prosopo/env@3.6.87
+  - @prosopo/fingerprint@2.8.9
+  - @prosopo/ipinfo@0.5.1
+  - @prosopo/keyring@2.10.18
+  - @prosopo/load-balancer@2.11.22
+  - @prosopo/types-env@2.11.33
+  - @prosopo/user-access-policy@3.15.14
+
+## 5.25.0
+### Minor Changes
+
+- 8bf0957: The IP lookup now reads a detector risk for the address (a number from 0 to 1, or nothing when there is no evidence) and keeps it on the lookup result, so it is saved with the session's IP info and written to the frictionless decision log next to the session's own bot score.
+  
+  Sites get a new setting, `ipDetectorRiskWeight` (0 to 1, default 0). When it is above 0, the frictionless flow adds weight × risk to the bot score, capped at 1, before comparing it with the site's thresholds. It can only change which challenge is served; it never blocks. The amount added is recorded in the session's score components, and the log shows the score before and after. At the default of 0 nothing changes.
+
+### Patch Changes
+
+- Updated dependencies [e6b2206]
+- Updated dependencies [8bf0957]
+- Updated dependencies [11a38cc]
+  - @prosopo/user-access-policy@3.15.13
+  - @prosopo/types@5.22.0
+  - @prosopo/types-database@5.15.0
+  - @prosopo/ipinfo@0.5.0
+  - @prosopo/database@4.4.4
+  - @prosopo/api@4.8.4
+  - @prosopo/api-express-router@3.3.9
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.17
+  - @prosopo/env@3.6.86
+  - @prosopo/fingerprint@2.8.8
+  - @prosopo/keyring@2.10.17
+  - @prosopo/load-balancer@2.11.21
+  - @prosopo/types-env@2.11.32
+
+## 5.24.0
+### Minor Changes
+
+- b18a733: Routing machines now see which detectors fired, as `raw.triggeredDetectors`.
+  
+  The provider already stored the triggered detectors on the session but never passed them to the routing machine, so a routing rule could not act on a single detector. They are now passed on the first request, on the post-PoW route and on the dedup replay. On the last two they come from the stored session.
+- fb7e3ec: A traffic-filter exception can now be conditioned on whether the IP is on a mobile network (`mobile: true` or `mobile: false`). This lets a site block high-scoring proxies everywhere except on carrier networks, where one shared address carries real phones alongside the rented SIMs that put it on proxy lists.
+- 25a151e: Every traffic-filter category (VPN, proxy, Tor, abuser, datacenter, mobile, satellite, crawler) now has the same two name lists. `nameAllowlist` takes a matching network out of that category, for example letting "VPN by Google" past a VPN block. `nameDenylist` keeps a matching network in that category even when it would otherwise be let out. Until now only the datacenter category had these lists. The old top-level `datacenterNameAllowlist` and `datacenterNameDenylist` still work and count as the datacenter category's lists. iCloud Private Relay is let through by every category except Tor unless a site denylists it.
+
+### Patch Changes
+
+- 3815778: iCloud Private Relay users are no longer blocked by a site's VPN or proxy rule. Our IP data provider has started marking some Private Relay addresses as VPNs, so sites that block VPNs were turning away ordinary iPhone users. Private Relay addresses are now exempt from every traffic-filter category except Tor, unless the site owner names Private Relay in `datacenterNameDenylist`.
+- Updated dependencies [b18a733]
+- Updated dependencies [fb7e3ec]
+- Updated dependencies [25a151e]
+  - @prosopo/types@5.21.0
+  - @prosopo/types-database@5.14.0
+  - @prosopo/api@4.8.3
+  - @prosopo/api-express-router@3.3.8
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.4.3
+  - @prosopo/datasets@3.2.16
+  - @prosopo/env@3.6.85
+  - @prosopo/fingerprint@2.8.7
+  - @prosopo/ipinfo@0.4.29
+  - @prosopo/keyring@2.10.16
+  - @prosopo/load-balancer@2.11.20
+  - @prosopo/types-env@2.11.31
+  - @prosopo/user-access-policy@3.15.12
+
+## 5.23.2
+### Patch Changes
+
+- Updated dependencies [23ef59a]
+- Updated dependencies [b52263f]
+  - @prosopo/types@5.20.2
+  - @prosopo/api-express-router@3.3.7
+  - @prosopo/api@4.8.2
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.4.2
+  - @prosopo/datasets@3.2.15
+  - @prosopo/env@3.6.84
+  - @prosopo/fingerprint@2.8.6
+  - @prosopo/ipinfo@0.4.28
+  - @prosopo/keyring@2.10.15
+  - @prosopo/load-balancer@2.11.19
+  - @prosopo/types-database@5.13.2
+  - @prosopo/types-env@2.11.30
+  - @prosopo/user-access-policy@3.15.11
+  - @prosopo/api-route@2.6.67
+  - @prosopo/audio-assets@0.2.4
+  - @prosopo/captcha-severity@1.4.0
+  - @prosopo/icon-order-assets@0.2.4
+  - @prosopo/locale@3.13.2
+  - @prosopo/logger@2.1.7
+  - @prosopo/puzzle-assets@0.2.5
+  - @prosopo/redis-client@1.0.44
+  - @prosopo/util@3.4.0
+  - @prosopo/util-crypto@13.6.3
+  - @prosopo/web-bot-auth@0.1.6
+
+## 5.23.1
+### Patch Changes
+
+- Updated dependencies [f019ec4]
+  - @prosopo/types@5.20.1
+  - @prosopo/api@4.8.1
+  - @prosopo/api-express-router@3.3.6
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.4.1
+  - @prosopo/datasets@3.2.14
+  - @prosopo/env@3.6.83
+  - @prosopo/fingerprint@2.8.5
+  - @prosopo/ipinfo@0.4.27
+  - @prosopo/keyring@2.10.14
+  - @prosopo/load-balancer@2.11.18
+  - @prosopo/types-database@5.13.1
+  - @prosopo/types-env@2.11.29
+  - @prosopo/user-access-policy@3.15.10
+
+## 5.23.0
+### Minor Changes
+
+- 78107d9: Record the fingerprint summary, and with it the device bucket, for every captcha type rather than only PoW.
+  
+  The proof of fingerprint was only built by the PoW widget and only read when a PoW solution was submitted, so sessions served a puzzle or an image never had a bucket. About half of puzzle drags could only be given one by finding a PoW the same account had solved.
+  
+  The widget now sends the proof with the frictionless request, best-effort and capped at a second so it never delays the captcha. The provider verifies and summarises it once, stores the summary on the session, and the PoW, puzzle and image records copy it from there. Escalation sessions inherit it. A proof sent with a PoW solution still replaces the one from the frictionless request.
+  
+  The summary is only recorded at the frictionless step, not passed to the routing machine there, so existing `deviceBucket` counter rules keep firing where they did before.
+
+### Patch Changes
+
+- 736e988: Client captcha requests are now refused when the site key in the request body differs from the `prosopo-site-key` header. The allowed-domain check reads the header, but the captcha handlers act on the site key in the body, so a page on one site could send its own site key in the header and another site's key in the body and get that other site's challenges without its domain being allowed. The same gap let the reserved test site keys, which skip the domain check, carry any site's key in the body.
+- ab3c124: Bump undici from 8.12.0 to 8.12.2
+- 1966fc1: Bump the npm-minor-and-patch group across 1 directory with 15 updates
+- c69b636: Decision machines now get `dnsSidecarHealthy`. It is `true` when the provider got an authenticated DNS event batch in the last 5 minutes. Rules that deny on a missing `dnsEvent` can check it first, so a broken DNS sidecar (e.g. an expired admin JWT) no longer denies every real user.
+- d6cc6fe: Pages with more than one widget no longer make every widget after the first fail with `No session found`. The provider hands the same live session to every /frictionless call from one user, IP and site key, and the first challenge used it up, so each later widget got a 400 and had to fetch a new session; clicking several at once could run a widget out of retries and reset it. Each widget now sends a slot number (0, 1, 2, … in page order, capped at 15) and the provider keeps one session per slot. The first widget keeps the old dedup key, so single-widget pages are unchanged, and a reload still reuses each widget's own session.
+- 7cabc96: IP validation no longer reports an ISP change when the two addresses share an ASN. Dual-stack users whose IPv6 is delivered by a wholesaler under a different company name (e.g. KDDI customers in Japan, whose IPv6 block is named "Japan Internet Xing") were being rejected with `FAILED_IP_VALIDATION` on sites with `ispChangeAction: reject`. A matching provider name still counts as the same ISP, so operators that use separate ASNs for IPv4 and IPv6 keep passing.
+- 3473baf: Add a robustness fuzzer for the provider's client and verify API at `packages/provider/src/tests/fuzz/apiFuzz.ts`. Point it at a disposable provider and it sends every endpoint malformed bodies: wrong types, numeric extremes, NUL and lone-surrogate strings, prototype keys, Mongo operators, 4000-deep nesting and arrays that fill the 1MB body limit. It then replays the heaviest of those in concurrent bursts. While it runs it times `/healthz` to catch event-loop stalls and samples the provider's memory to spot steady growth. It exits non-zero if any request gets a 5xx or no response.
+- 77bd891: The provider accepts an `x-prosopo-integration` request header, which names the platform that embedded the widget (e.g. `mc4wp`). It is saved on the session with the other request headers and added to the provider's request logs as `integration`. The widget does not send it yet; this has to be deployed to providers first, because browsers block a header the provider does not allow.
+- cb7db6c: Accept the Web Bot Auth signatures that ChatGPT and Google's agents actually send. ChatGPT signs `@method` as well as `@authority`, and Google signs `@target-uri`, `@method` and one member of its `Signature-Agent` dictionary (`"signature-agent";key="g"`). The verifier only knew `@authority` and the whole `signature-agent` header, so every request from both was rejected as `bad-signature` — about 1,300 in the week to 2026-10-27 — and went through the ordinary captcha instead of the site's agent rules.
+  
+  The verifier now handles `@method`, `@target-uri`, `@path` and the `key` parameter. A signature covering anything else is rejected as `unsupported-component` rather than `bad-signature`, so the log says which it was.
+- 76b6edd: The widget now tells the provider which bundle it is and where it was loaded from, on every request:
+  
+  - `X-Prosopo-Bundle-Version`: the release the bundle was built from, or `dev` for a local build.
+  - `X-Prosopo-Bundle-Origin`: the origin the widget's code came from. `https://js.prosopo.io` is the hosted bundle. Anything else is a site serving its own copy, or building our npm packages into its app.
+  
+  Providers store request headers on the session and in the request logs, so together with the site key these show which sites self-host and which version each one runs.
+  
+  The provider now allows both headers in CORS. Every provider must run this version before the new bundle is published to the CDN: a widget sending these headers to an older provider fails the browser's preflight check and cannot load a captcha.
+- Updated dependencies [1966fc1]
+- Updated dependencies [c69b636]
+- Updated dependencies [78107d9]
+- Updated dependencies [d6cc6fe]
+- Updated dependencies [f13677e]
+- Updated dependencies [77bd891]
+- Updated dependencies [cb7db6c]
+- Updated dependencies [76b6edd]
+  - @prosopo/api-express-router@3.3.5
+  - @prosopo/api-route@2.6.67
+  - @prosopo/audio-assets@0.2.4
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.13
+  - @prosopo/fingerprint@2.8.4
+  - @prosopo/icon-order-assets@0.2.4
+  - @prosopo/keyring@2.10.13
+  - @prosopo/load-balancer@2.11.17
+  - @prosopo/locale@3.13.2
+  - @prosopo/logger@2.1.7
+  - @prosopo/puzzle-assets@0.2.5
+  - @prosopo/redis-client@1.0.44
+  - @prosopo/types@5.20.0
+  - @prosopo/types-database@5.13.0
+  - @prosopo/user-access-policy@3.15.9
+  - @prosopo/util@3.4.0
+  - @prosopo/util-crypto@13.6.3
+  - @prosopo/database@4.4.0
+  - @prosopo/api@4.8.0
+  - @prosopo/web-bot-auth@0.1.6
+  - @prosopo/env@3.6.82
+  - @prosopo/captcha-severity@1.4.0
+  - @prosopo/ipinfo@0.4.26
+  - @prosopo/types-env@2.11.28
+
+## 5.22.0
+### Minor Changes
+
+- 915f30b: Traffic filter categories can now have exceptions. An exception matches visitors by country, by whether their country is inside or outside the account's market, by a minimum abuser score, or any mix of these. It then replaces the category's block or challenge action. When several exceptions match, the harshest wins: a block beats any challenge, and a stricter captcha beats a milder one. So the order of the list does not matter. For example, block proxies, but challenge those from the account's market unless their abuser score is at least 0.5.
+  
+  The account's market countries now travel to providers inside each site's traffic filter, including when a provider pulls updated sites from the portal database. An exception that depends on the market never matches while the account has no market set.
+  
+  `@prosopo/captcha-severity` gains `policyHarshness` and `harshestPolicy`. They rank a policy that may block, and the access rules now use them too, with the same ordering as before.
+
+### Patch Changes
+
+- 870fab7: An image challenge request now has its captcha type checked before its `datasetId`. Since 3.9.1 the unknown-dataset check (`INVALID_REQUEST:PROV-94`) ran first, so a site key that serves another captcha type got "Unknown dataset" instead of `INCORRECT_CAPTCHA_TYPE` whenever it sent an unknown `datasetId`. That broke the demo monitor, which uses exactly that answer to tell which captcha type a key serves, and it has reported every demo as broken since the 3.9.1 deploy.
+- 2086040: Each kind of build now writes to its own folder under dist: dist/esm (vite ESM), dist/cjs (vite CommonJS), dist/types (declarations), dist/tsc (plain tsc), dist/bundle and dist/bundle-webpack (bundles) and dist/native (the Rust addons). Turbo caches each folder separately, so building one variant no longer overwrites or invalidates another. Package exports point at the new folders; anything importing a file from dist by path has to add the variant folder.
+  
+  The Rust addons are no longer committed. They are built into dist/native, in debug for development and tests and fully optimised when NODE_ENV=production, so building them now needs a Rust toolchain.
+  
+  Code that found the repo root or its certificates by climbing a fixed number of folders up from its own file now starts from its package's folder instead (new `packageDir` in @prosopo/util/node). The fixed count stopped working once the build output moved one folder deeper.
+- Updated dependencies [f9c3fc3]
+- Updated dependencies [2086040]
+- Updated dependencies [915f30b]
+  - @prosopo/native-ja4@0.0.10
+  - @prosopo/native-merkle@0.0.9
+  - @prosopo/native-puzzle@0.1.5
+  - @prosopo/api-express-router@3.3.4
+  - @prosopo/api@4.7.7
+  - @prosopo/api-route@2.6.66
+  - @prosopo/audio-assets@0.2.3
+  - @prosopo/captcha-severity@1.4.0
+  - @prosopo/common@3.3.1
+  - @prosopo/database@4.3.0
+  - @prosopo/datasets@3.2.12
+  - @prosopo/env@3.6.81
+  - @prosopo/fingerprint@2.8.3
+  - @prosopo/icon-order-assets@0.2.3
+  - @prosopo/ipinfo@0.4.25
+  - @prosopo/keyring@2.10.12
+  - @prosopo/load-balancer@2.11.16
+  - @prosopo/locale@3.13.1
+  - @prosopo/logger@2.1.6
+  - @prosopo/puzzle-assets@0.2.4
+  - @prosopo/redis-client@1.0.43
+  - @prosopo/types-database@5.12.0
+  - @prosopo/types-env@2.11.27
+  - @prosopo/types@5.19.0
+  - @prosopo/user-access-policy@3.15.8
+  - @prosopo/util-crypto@13.6.2
+  - @prosopo/util@3.3.17
+  - @prosopo/web-bot-auth@0.1.5
+
+## 5.21.1
+### Patch Changes
+
+- 5c9792b: Stop the puzzle burying the background under decoys, especially on phones.
+  
+  The difficulty ladder draws `decoyCount` and `pieceScale` from a band independently — one in `samplePuzzleDifficulty`, the other in the renderer's own piece-size draw — so nothing tied how many decoys there were to how big they were. Ten decoys against a 126px piece is a different puzzle from ten against a 42px one, and a level was not monotonic in what the user actually saw: at the current bands a level-0 render could be crowded roughly seven times harder than a level-3 one.
+  
+  Touch was worse rather than better. `easePieceScaleForTouch` raises the piece-scale floor so a finger cannot hide the piece, but it left the decoy count alone — bigger decoys in the same number is strictly more crowding. At level 4 the *minimum* coverage on a touch device was 1.56x the background area, so every render was a pile of overlapping pieces no one could read.
+  
+  The decoy count is now trimmed against the piece size actually drawn, so the decoys cannot cover more of the background than a ceiling allows. Touch takes a lower ceiling than desktop, which is what makes easing for touch help instead of hurt. The cap only ever reduces the count, so no render becomes harder than the ladder intended, and a count already inside the ceiling is untouched — a render drawn near the middle of any level is unaffected and only the crowded corner is trimmed.
+  
+  The trimmed count is what gets rendered *and* what is written to `render.settings.decoyCount` on the challenge record, so a replay reproduces the puzzle the user saw. The browser renderer takes the count as an input rather than deriving it, so the node and JS paths stay in step without a change to `@prosopo/puzzle-assets`.
+- 4201cf0: The provider now logs `Detector bundle assigned` with the `bundleId`, its `release` and the `detectorSessionId` every time `detector/assign` hands out a bundle. Before this nothing recorded which bundle went out, so after a harvest we could only estimate how much of the pool had leaked.
+
+## 5.21.0
+### Minor Changes
+
+- 159766a: Let a self-hosted provider run a detector you built yourself, and ship a working example built on BotD.
+  
+  Until now the only detector a provider could load was ours. Its output can only be read by the closed decoder in the
+  provider, so a self-hosted node with any other detector had nothing to score visitors with.
+  
+  **Open detector format.** A pool bundle can now be marked `format: "open-v1"`. The provider reads those bundles with a
+  short, documented decoder: an AES-256-GCM payload whose key is wrapped with the bundle's RSA-OAEP public key, carrying
+  `{ score, timestamp, userId, userAgent, headHash, d }`. The same checks apply as for our detector — the token must
+  match this visitor's account, user agent and page, and be under ten minutes old — and `d` reaches decision and routing
+  machines as `input.d`. Open bundles are only loaded when `PROSOPO_DETECTOR_OPEN_FORMAT=1`; the hosted fleet never sets
+  it, so nothing changes there.
+  
+  **`demos/detector-botd`.** A detector built on BotD that scores automated browsers as 1 and everything else as 0, plus a
+  `pool` script that builds the bundles with a fresh keypair each. Writing your own detector means replacing one function;
+  the encryption is done for you.
+  
+  **`detector_pool_set` CLI command.** Writes a pool read from stdin into the provider's pool directory. Stdin rather than a
+  file because the provider image runs as a non-root user and cannot read a file copied in as root.
+  
+  **Self-hosted compose and image.** The image now creates its pool directory owned by the runtime user, and the
+  self-hosted compose file mounts a `detector_pool` volume there and turns the open format on. The compose file no longer
+  defaults to provider 3.8.19, which it had silently stayed on for nineteen releases: `generateSelfHostedEnv.ts` writes
+  the version of the checkout it runs from.
+  
+  `SELF_HOSTING.md` gains a "Bring your own detector" section and now loads the widget with `type="module"`, which the
+  bundle has needed since it was split into chunks.
+  
+  Tested end to end on a stack built from this branch: stock headless Chromium was flagged by BotD and served a puzzle,
+  headed Chromium passed with proof of work, the detector's signals were stored on the session, and a provider without
+  the flag rejected the pool.
+
+### Patch Changes
+
+- d02b3bc: The image challenge endpoint now answers 400 `INVALID_REQUEST` when the caller sends a `datasetId` that is not a stored dataset: an unknown hex id, a non-hex string or a byte array. Before, the id was only looked up once challenge generation had started, so a bad id came back as a 500. The response does not echo the id. If looking up the dataset fails for another reason, such as the database being unreachable, the endpoint still returns 500. Requests that leave `datasetId` out still use the provider's default dataset.
+  
+  `getDatasetDetails` now throws `RECORD_NOT_FOUND` rather than `DB_QUERY_FAILED` when no dataset matches, so a missing dataset can be told apart from a failed query.
+- Updated dependencies [d02b3bc]
+- Updated dependencies [b460b0b]
+- Updated dependencies [937f441]
+- Updated dependencies [159766a]
+  - @prosopo/database@4.2.10
+  - @prosopo/locale@3.13.0
+  - @prosopo/native-puzzle@0.1.4
+  - @prosopo/types@5.18.0
+  - @prosopo/env@3.6.80
+  - @prosopo/api-express-router@3.3.3
+  - @prosopo/types-database@5.11.2
+  - @prosopo/api@4.7.6
+  - @prosopo/common@3.3.0
+  - @prosopo/datasets@3.2.11
+  - @prosopo/fingerprint@2.8.2
+  - @prosopo/ipinfo@0.4.24
+  - @prosopo/keyring@2.10.11
+  - @prosopo/load-balancer@2.11.15
+  - @prosopo/types-env@2.11.26
+  - @prosopo/user-access-policy@3.15.7
+
+## 5.20.2
+### Patch Changes
+
+- 749fe8a: Finish holding express at 4, and build `@prosopo/fingerprint` before the
+  provider that imports it.
+  
+  v3.8.37 pinned `@prosopo/locale` back to express 4 because the i18next
+  middleware has no express 5 typings, but left `provider`, `cli`,
+  `api-express-router` and the two demos on express 5. That split the workspace:
+  `provider` takes the middleware handler from `locale`, which is now typed for
+  express 4, and hands it to its own express 5 `app.use`, which does not accept
+  it. All six are on express 4 now.
+  
+  Separately, `packages/provider` gained a dependency on `@prosopo/fingerprint`
+  without a matching tsconfig project reference, so `tsc --build` did not build
+  it first. A full build hid this because something else built fingerprint
+  earlier; a partial build of just the packages a consumer needs did not, and
+  failed with "Cannot find module '@prosopo/fingerprint/summary'". The reference
+  is now declared.
+  
+  Lift the express pins together with the dependabot ignore once the middleware
+  ships express 5 typings.
+- Updated dependencies [749fe8a]
+  - @prosopo/api-express-router@3.3.2
+
+## 5.20.1
+### Patch Changes
+
+- Updated dependencies [49892fc]
+  - @prosopo/locale@3.12.1
+  - @prosopo/api-express-router@3.3.1
+  - @prosopo/types@5.17.1
+  - @prosopo/types-database@5.11.1
+  - @prosopo/api@4.7.5
+  - @prosopo/common@3.3.0
+  - @prosopo/database@4.2.9
+  - @prosopo/datasets@3.2.10
+  - @prosopo/env@3.6.79
+  - @prosopo/fingerprint@2.8.1
+  - @prosopo/ipinfo@0.4.23
+  - @prosopo/keyring@2.10.10
+  - @prosopo/load-balancer@2.11.14
+  - @prosopo/types-env@2.11.25
+  - @prosopo/user-access-policy@3.15.6
+
+## 5.20.0
+### Minor Changes
+
+- 2bcf2fe: Store a compact summary of each verified proof of fingerprint on the PoW record,
+  and add a device grouping value to the proof.
+  
+  Until now the proof was checked and discarded, so nothing it disclosed survived
+  the request. `summariseFingerprintProof` reduces a proof to its commitment root,
+  the values it disclosed, and a hash over the subset of those values listed in
+  `GROUP_KEYS`, and the provider writes that onto the captcha record.
+  
+  The proof now also discloses `deviceBucket`, a new component from
+  `@prosopo/fingerprintjs`. It is a 128 bit hash of the device traits that stay the
+  same between sessions: platform, screen resolution, colour depth, core count and
+  installed fonts. Disclosing it lets us tell that two visits came from the same
+  kind of device without being told the platform, the screen size or the font list,
+  which disclosing those values individually would have done. It is stored as
+  `bucketId`.
+  
+  `deviceBucket` is excluded from the visitorId. The account address is a pure
+  function of the visitorId, so folding a new component in would rotate every
+  account on record and orphan its sighting history. `forIdentity` drops it before
+  hashing, and there is a test asserting the visitorId does not move.
+  
+  The summary reaches the decision machines as well as the database. It is
+  computed once, at the provider boundary, and handed to both, so the machine and
+  the stored record cannot disagree about what a proof disclosed, and a 7.8KB
+  proof is parsed and Merkle-checked once per submission instead of twice. Rules
+  read it as `input.raw.fingerprintSummary`.
+  
+  There is also a new counter dimension, `deviceBucket`. One bucket on its own
+  says nothing, so counting is the whole point: a rule can now ask how much
+  traffic a kind of device has produced in a window, which no per-request field
+  can answer. The solve hook writes the counter whenever a proof disclosed a
+  bucket, and a rule naming the dimension on a request that disclosed none is
+  skipped rather than read as zero, so an `lte` clause does not match every
+  client that proved nothing.
+  
+  The proof itself is still not stored. Each disclosure carries a full Merkle path,
+  which is large and spent once verified: at current traffic, retaining proofs
+  would add roughly 70GB over the collection's one-month TTL against under 3GB for
+  the summary.
+  
+  A summary is only produced for a proof that passes structural verification, so
+  every stored value is one that hashes to the committed root. Bounding what those
+  values may be is separate and unchanged.
+  
+  `@prosopo/fingerprint` gains a `./summary` entry point so server-side callers can
+  import this without the browser-only fingerprinting sources. The new field is
+  declared on the Mongoose schema: `strict: true` silently drops undeclared paths,
+  so omitting it would mean writing the field and never storing it.
+
+### Patch Changes
+
+- 46b97b7: Roll up the open Dependabot updates: express 5 (with `@types/express` 5), dotenv 18, undici 8, geolib 4, vitest 5, vite 8.1.6 everywhere, 17 minor and patch bumps (Babel, mongoose, i18next, ip-address, turbo and others), `@angular/router` in the Angular demo, and a GitHub Actions bump.
+  
+  The whole vitest family moves to 5.0.4, including `@vitest/coverage-v8`, because `@vitest/browser-playwright` 5 only works with vitest 5. The `@types/express-serve-static-core` override moves to 5.1.3 to match `@types/express` 5.
+  
+  `@prosopo/dotenv` now loads env files with `quiet: true`. Since dotenv 17, every load prints an "injected env" line to stderr unless told not to.
+- d2148c8: Errors now carry a fixed code and a site instead of a translation key.
+  
+  Every error is a `ProsopoError` with a `code` from one list in
+  `@prosopo/common` (`ERROR_CODES`) and an `errorSite` such as `PROV-12`, which
+  names the one place it was thrown. Together they make the `errorId`, e.g.
+  `SITE_KEY_INVALID:PROV-31`, which the widget shows after the message so a
+  screenshot is enough to find the throw.
+  
+  What a client sees:
+  
+  - A public error (bad site key, blocked network, and so on) sends its code,
+    English message, data and errorId.
+  - Anything else sends only `BACKEND_ERROR:<site>` (or `FRONTEND_ERROR:<site>`
+    from the widget) and a status. Internal details never leave the server.
+  
+  The provider no longer translates errors. The widget looks up
+  `ERRORS.<CODE>` in its catalogue and falls back to the English message. The
+  old error classes (`ProsopoApiError`, `ProsopoEnvError` and the rest), the
+  `key`/`messageEn` fields and `localiseErrorMessage` are gone.
+  
+  Other changes in behaviour:
+  
+  - An error with no specific code is a hidden 500.
+  - Errors no longer log themselves when they are created. The server logs each
+    unhandled one once: 5xx as errors, 4xx at debug.
+  - An invalid PoW signature is a 401 instead of a 500.
+  - `stringifyBigInts` returns a copy instead of changing its input, so frozen
+    error context can be logged.
+  - The provider's last hand-written error replies now use the same error body.
+    These were the missing-header 401s, the access-policy block, autoBan, the
+    metrics 401/403 and the rate limiter. The rate limiter answers with a new
+    public `RATE_LIMITED` (429) code.
+- 22f0721: The image, PoW and puzzle solution-submit endpoints now answer 401 `UNAUTHORIZED` when the user or provider signature in the body is empty, not hex, the wrong length, or signed by the wrong key. Before, a signature that could not be decoded threw inside the signature check, and the handlers wrapped every error, including the 401 for a wrong signer, in a 500. Anyone could send these and inflate the provider's 500 rate. Any other client error raised while handling a submission now keeps its own 4xx status too; genuine server faults still return 500 and are still logged.
+- 860948c: Server-side verify (what siteverify calls) now does far less waiting. A PoW verify used to make about 19 database and ip-lookup calls one after another; it now makes about 6, and a rejected verify fewer. Changes:
+  
+  - The ip lookup that runs on every request is skipped on verify routes. Nothing on verify used it, and the caller there is the site's server, not the user.
+  - The session record is read once instead of twice, and the client record once instead of twice.
+  - DNS enrichment and the user's ip lookup run alongside the access-rule check instead of after it. The ip lookup is skipped once a check has already failed.
+  - The verify answers without waiting for its two bookkeeping writes, unless 500 are already waiting, so a slow database cannot pile them up in memory. The single-use claim is still made before anything else, so a token still verifies only once.
+  - Decision-machine artifacts are cached per process. They were cached per request, so every verify read them from Mongo. Saving or deleting a machine clears the cache.
+  - Client records are cached for 30 seconds and the cache is cleared by every client-record write in the process.
+  - Successful ip lookups are cached for 10 minutes, so an address is not looked up twice in one verify, or again at verify after the challenge looked it up.
+- Updated dependencies [5bc4eba]
+- Updated dependencies [46b97b7]
+- Updated dependencies [d2148c8]
+- Updated dependencies [2bcf2fe]
+- Updated dependencies [860948c]
+  - @prosopo/web-bot-auth@0.1.4
+  - @prosopo/api@4.7.4
+  - @prosopo/api-express-router@3.3.0
+  - @prosopo/api-route@2.6.65
+  - @prosopo/audio-assets@0.2.2
+  - @prosopo/captcha-severity@1.3.3
+  - @prosopo/common@3.3.0
+  - @prosopo/database@4.2.8
+  - @prosopo/datasets@3.2.9
+  - @prosopo/env@3.6.78
+  - @prosopo/fingerprint@2.8.0
+  - @prosopo/icon-order-assets@0.2.2
+  - @prosopo/ipinfo@0.4.22
+  - @prosopo/keyring@2.10.9
+  - @prosopo/load-balancer@2.11.13
+  - @prosopo/locale@3.12.0
+  - @prosopo/logger@2.1.5
+  - @prosopo/native-ja4@0.0.9
+  - @prosopo/native-merkle@0.0.8
+  - @prosopo/native-puzzle@0.1.3
+  - @prosopo/puzzle-assets@0.2.3
+  - @prosopo/redis-client@1.0.42
+  - @prosopo/types@5.17.0
+  - @prosopo/types-database@5.11.0
+  - @prosopo/types-env@2.11.24
+  - @prosopo/user-access-policy@3.15.5
+  - @prosopo/util@3.3.16
+  - @prosopo/util-crypto@13.6.1
+
 ## 5.19.4
 ### Patch Changes
 

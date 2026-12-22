@@ -13,7 +13,6 @@
 // limitations under the License.
 
 import { u8aToHex } from "@polkadot/util";
-import { ProsopoEnvError } from "@prosopo/common";
 import {
 	compareCaptchaSolutions,
 	computePendingRequestHash,
@@ -35,15 +34,35 @@ import {
 	ResultReason,
 	type Session,
 	type UserCommitment,
+	WebRtcClientStatus,
+	WebRtcOutcome,
+	type WebRtcSignal,
 } from "@prosopo/types";
 import type { IProviderDatabase } from "@prosopo/types-database";
 import type { ProviderEnvironment } from "@prosopo/types-env";
+import type { AccessRulesStorage } from "@prosopo/user-access-policy";
 import { embedData, getIPAddress } from "@prosopo/util";
 import { randomAsHex, signatureVerify } from "@prosopo/util-crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { applyRouter } from "../../../../tasks/frictionless/routingMachine.js";
 import { ImgCaptchaManager } from "../../../../tasks/imgCaptcha/imgCaptchaTasks.js";
 import { buildTreeAndGetCommitmentId } from "../../../../tasks/imgCaptcha/imgCaptchaTasksUtils.js";
+import type {
+	PostSolveRequest,
+	PostSolveRouting,
+} from "../../../../tasks/postSolveRouting.js";
 import { shuffleArray } from "../../../../util.js";
+
+const WEBRTC_MISMATCH: WebRtcSignal = {
+	outcome: WebRtcOutcome.mismatch,
+	clientStatus: WebRtcClientStatus.gathered,
+	gatherMs: 120,
+	srflxCount: 1,
+	hostMdnsCount: 1,
+	hostRawCount: 0,
+	requestIpSeen: false,
+	leaked: { asnNumber: 5089, countryCode: "GB", isProxy: false },
+};
 
 const loggerOuter = getLogger("info", "test:img-captcha-tasks");
 
@@ -69,6 +88,9 @@ vi.mock("../../../../util.js", async (importOriginal) => {
 });
 vi.mock("../../../../tasks/imgCaptcha/imgCaptchaTasksUtils.js", () => ({
 	buildTreeAndGetCommitmentId: vi.fn(),
+}));
+vi.mock("../../../../tasks/frictionless/routingMachine.js", () => ({
+	applyRouter: vi.fn(),
 }));
 
 const mockCaptchas = [
@@ -215,7 +237,12 @@ describe("ImgCaptchaManager", () => {
 			unsolved: { count: 4 },
 		};
 
-		imgCaptchaManager = new ImgCaptchaManager(db, pair, captchaConfig, logger);
+		imgCaptchaManager = new ImgCaptchaManager({
+			db,
+			pair,
+			config: captchaConfig,
+			logger,
+		});
 
 		mockEnv = {
 			config: {
@@ -281,16 +308,11 @@ describe("ImgCaptchaManager", () => {
 
 			await expect(
 				imgCaptchaManager.getCaptchaWithProof(datasetId, solved, size),
-			).rejects.toThrow(
-				new ProsopoEnvError("DATABASE.CAPTCHA_GET_FAILED", {
-					context: {
-						failedFuncName: "getCaptchaWithProof",
-						datasetId,
-						solved,
-						size,
-					},
-				}),
-			);
+			).rejects.toMatchObject({
+				code: "DB_QUERY_FAILED",
+				errorId: "DB_QUERY_FAILED:PROV-59",
+				message: "Failed to get captcha",
+			});
 		});
 
 		it("should getCaptchaWithProof of specific size", async () => {
@@ -331,13 +353,13 @@ describe("ImgCaptchaManager", () => {
 			(u8aToHex as any).mockReturnValue("hexSignedRequestHash"); // biome-ignore lint/suspicious/noExplicitAny: tests
 			(shuffleArray as any).mockReturnValue([]);
 
-			const result = await imgCaptchaManager.getRandomCaptchasAndRequestHash(
+			const result = await imgCaptchaManager.getRandomCaptchasAndRequestHash({
 				datasetId,
 				userAccount,
 				ipAddress,
 				captchaConfig,
-				0.8,
-			);
+				threshold: 0.8,
+			});
 
 			expect(result).toEqual({
 				captchas: [],
@@ -357,22 +379,18 @@ describe("ImgCaptchaManager", () => {
 			(db.getDatasetDetails as any).mockResolvedValue(null);
 
 			await expect(
-				imgCaptchaManager.getRandomCaptchasAndRequestHash(
+				imgCaptchaManager.getRandomCaptchasAndRequestHash({
 					datasetId,
 					userAccount,
 					ipAddress,
-					{ solved: { count: 1 }, unsolved: { count: 1 } },
-					0.8,
-				),
-			).rejects.toThrow(
-				new ProsopoEnvError("DATABASE.DATASET_GET_FAILED", {
-					context: {
-						failedFuncName: "getRandomCaptchasAndRequestHash",
-						dataset: null,
-						datasetId,
-					},
+					captchaConfig: { solved: { count: 1 }, unsolved: { count: 1 } },
+					threshold: 0.8,
 				}),
-			);
+			).rejects.toMatchObject({
+				code: "DB_QUERY_FAILED",
+				errorId: "DB_QUERY_FAILED:PROV-60",
+				message: "Failed to get dataset",
+			});
 		});
 	});
 
@@ -415,14 +433,11 @@ describe("ImgCaptchaManager", () => {
 
 		await expect(
 			imgCaptchaManager.validateReceivedCaptchasAgainstStoredCaptchas(captchas),
-		).rejects.toThrow(
-			new ProsopoEnvError("CAPTCHA.INVALID_CAPTCHA_ID", {
-				context: {
-					failedFuncName: "validateReceivedCaptchasAgainstStoredCaptchas",
-					captchas,
-				},
-			}),
-		);
+		).rejects.toMatchObject({
+			code: "INVALID_DATA",
+			errorId: "INVALID_DATA:PROV-66",
+			message: "Invalid captcha id",
+		});
 	});
 
 	it("should validate dapp user solution request is pending", async () => {
@@ -550,18 +565,18 @@ describe("ImgCaptchaManager", () => {
 			// The user selected the wrong images: the comparison fails.
 			vi.mocked(compareCaptchaSolutions).mockReturnValue(false);
 
-			const result = await imgCaptchaManager.dappUserSolution(
+			const result = await imgCaptchaManager.dappUserSolution({
 				userAccount,
 				dappAccount,
 				requestHash,
 				captchas,
-				"userTimestampSignature",
+				userTimestampSignature: "userTimestampSignature",
 				timestamp,
-				"providerRequestHashSignature",
+				providerRequestHashSignature: "providerRequestHashSignature",
 				ipAddress,
 				headers,
-				"ja4",
-			);
+				ja4: "ja4",
+			});
 			return result;
 		};
 
@@ -570,11 +585,11 @@ describe("ImgCaptchaManager", () => {
 
 			expect(result.verified).toBe(false);
 			expect(compareCaptchaSolutions).toHaveBeenCalled();
-			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith(
-				"commitmentId",
-				"CAPTCHA.INVALID_SOLUTION",
-				expect.anything(),
-			);
+			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith({
+				commitmentId: "commitmentId",
+				reason: "CAPTCHA.INVALID_SOLUTION",
+				coords: expect.anything(),
+			});
 			expect(db.approveDappUserCommitment).not.toHaveBeenCalled();
 		});
 
@@ -624,16 +639,126 @@ describe("ImgCaptchaManager", () => {
 			vi.mocked(db.getDappUserCommitmentById).mockResolvedValue(commitment);
 			vi.mocked(db.markDappUserCommitmentsChecked).mockResolvedValue(0);
 
-			const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-				"userAccount",
-				"dappAccount",
+			const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+				settings: {},
+				user: "userAccount",
+				dappAccount: "dappAccount",
 				commitmentId,
-				mockEnv,
-			);
+				env: mockEnv,
+			});
 
 			expect(result.verified).toBe(false);
 			expect(result.status).toBe("API.USER_ALREADY_VERIFIED");
 			expect(db.approveDappUserCommitment).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("verifyImageCaptchaSolution binds the commitment to its site and user", () => {
+		const approvedCommitment = (): UserCommitment => ({
+			id: "commitmentIdBound",
+			userAccount: "userAccount",
+			dappAccount: "dappAccount",
+			providerAccount: "providerAccount",
+			datasetId: "datasetId",
+			result: { status: CaptchaStatus.approved },
+			userSignature: "",
+			userSubmitted: true,
+			serverChecked: false,
+			requestedAtTimestamp: new Date(),
+			submittedAtTimestamp: new Date(),
+			ipAddress: {
+				lower: getIPAddress("1.1.1.1").bigInt(),
+				upper: 0n,
+				type: IpAddressType.v4,
+			},
+			headers: { a: "1" },
+			ja4: "ja4",
+			lastUpdatedTimestamp: new Date(),
+			pending: false,
+			salt: "0x00",
+			requestHash: "requestHash",
+			threshold: 0.8,
+			deadlineTimestamp: new Date(),
+		});
+
+		it.each([
+			{ name: "site", user: "userAccount", dappAccount: "otherDapp" },
+			{ name: "user", user: "otherUser", dappAccount: "dappAccount" },
+		])(
+			"consumes and refuses a commitment solved for another $name",
+			async ({ user, dappAccount }: { user: string; dappAccount: string }) => {
+				vi.mocked(db.getDappUserCommitmentById).mockResolvedValue(
+					approvedCommitment(),
+				);
+				vi.mocked(db.markDappUserCommitmentsChecked).mockResolvedValue(1);
+
+				const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+					settings: {},
+					user,
+					dappAccount,
+					commitmentId: "commitmentIdBound",
+					env: mockEnv,
+				});
+
+				expect(result).toEqual({
+					status: "API.USER_NOT_VERIFIED_NO_SOLUTION",
+					verified: false,
+				});
+				expect(db.markDappUserCommitmentsChecked).toHaveBeenCalledWith([
+					"commitmentIdBound",
+				]);
+				expect(db.approveDappUserCommitment).not.toHaveBeenCalled();
+			},
+		);
+
+		it.each([
+			{ name: "already checked", serverChecked: true, claimed: 0 },
+			{ name: "claimed concurrently", serverChecked: false, claimed: 0 },
+		])(
+			"gives another site the same answer for a commitment $name",
+			async ({
+				serverChecked,
+				claimed,
+			}: { serverChecked: boolean; claimed: number }) => {
+				vi.mocked(db.getDappUserCommitmentById).mockResolvedValue({
+					...approvedCommitment(),
+					serverChecked,
+					sessionId: "sessionId",
+				});
+				vi.mocked(db.markDappUserCommitmentsChecked).mockResolvedValue(claimed);
+
+				const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+					settings: {},
+					user: "userAccount",
+					dappAccount: "otherDapp",
+					commitmentId: "commitmentIdBound",
+					env: mockEnv,
+				});
+
+				expect(result).toEqual({
+					status: "API.USER_NOT_VERIFIED_NO_SOLUTION",
+					verified: false,
+				});
+			},
+		);
+
+		it("claims the commitment when the site and user match", async () => {
+			vi.mocked(db.getDappUserCommitmentById).mockResolvedValue(
+				approvedCommitment(),
+			);
+			vi.mocked(db.markDappUserCommitmentsChecked).mockResolvedValue(0);
+
+			await imgCaptchaManager.verifyImageCaptchaSolution({
+				settings: {},
+				user: "userAccount",
+				dappAccount: "dappAccount",
+				commitmentId: "commitmentIdBound",
+				env: mockEnv,
+			});
+
+			expect(db.markDappUserCommitmentsChecked).toHaveBeenCalledWith([
+				"commitmentIdBound",
+			]);
 		});
 	});
 
@@ -673,6 +798,7 @@ describe("ImgCaptchaManager", () => {
 				salt: "0x00",
 				threshold: 0.8,
 				deadlineTimestamp: new Date(Date.now() + 10_000),
+				sessionId: "session-1",
 			} as unknown as PendingImageCaptchaRequest);
 			vi.spyOn(
 				imgCaptchaManager,
@@ -705,18 +831,18 @@ describe("ImgCaptchaManager", () => {
 			} as unknown as Awaited<ReturnType<typeof db.getSolutionByCaptchaId>>);
 			vi.mocked(compareCaptchaSolutions).mockReturnValue(true);
 
-			return imgCaptchaManager.dappUserSolution(
-				"userAccount",
-				"dappAccount",
-				"requestHash",
+			return imgCaptchaManager.dappUserSolution({
+				userAccount: "userAccount",
+				dappAccount: "dappAccount",
+				requestHash: "requestHash",
 				captchas,
-				"userTimestampSignature",
-				Date.now(),
-				"providerRequestHashSignature",
-				getIPAddress("1.1.1.1"),
-				{},
-				"ja4",
-			);
+				userTimestampSignature: "userTimestampSignature",
+				timestamp: Date.now(),
+				providerRequestHashSignature: "providerRequestHashSignature",
+				ipAddress: getIPAddress("1.1.1.1"),
+				headers: {},
+				ja4: "ja4",
+			});
 		};
 
 		const storedCommitment = (): UserCommitment | undefined =>
@@ -770,15 +896,43 @@ describe("ImgCaptchaManager", () => {
 			expect(storedCommitment()?.inputMethods).toBeUndefined();
 		});
 
+		it("copies the session's fingerprint summary onto the commitment", async () => {
+			const fingerprintSummary = {
+				root: "0xroot",
+				groupHash: "0xgroup",
+				bucketId: "9f1c3a0e7b2d4c6a8e0f1a2b3c4d5e6f",
+			};
+			vi.mocked(db.getSessionRecordBySessionId).mockResolvedValue({
+				sessionId: "session-1",
+				fingerprintSummary,
+			} as unknown as Awaited<
+				ReturnType<typeof db.getSessionRecordBySessionId>
+			>);
+
+			await submit({ coords: [3, 4, 15, 25] }, { coords: [16, 26] });
+
+			expect(db.getSessionRecordBySessionId).toHaveBeenCalledWith("session-1");
+			expect(storedCommitment()?.fingerprintSummary).toStrictEqual(
+				fingerprintSummary,
+			);
+		});
+
+		it("stores no fingerprint summary when the session has none", async () => {
+			await submit({ coords: [3, 4, 15, 25] }, { coords: [16, 26] });
+
+			expect(storedCommitment()).toBeDefined();
+			expect(storedCommitment()).not.toHaveProperty("fingerprintSummary");
+		});
+
 		it("still rejects repeated (0, 0) from a widget that does not declare input methods", async () => {
 			const result = await submit({ coords: [0, 0, 0, 0] }, { coords: [0, 0] });
 
 			expect(result.verified).toBe(false);
-			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith(
-				"commitmentId",
-				"CAPTCHA.INVALID_SOLUTION",
-				expect.anything(),
-			);
+			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith({
+				commitmentId: "commitmentId",
+				reason: "CAPTCHA.INVALID_SOLUTION",
+				coords: expect.anything(),
+			});
 			expect(compareCaptchaSolutions).not.toHaveBeenCalled();
 		});
 
@@ -816,6 +970,38 @@ describe("ImgCaptchaManager", () => {
 
 			expect(result.verified).toBe(false);
 			expect(db.approveDappUserCommitment).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("dappUserSolution — no pending request", () => {
+		it("answers not verified when the request was already answered or never existed", async () => {
+			const captchas = [
+				{ captchaId: "captcha1", solution: ["a"], salt: "0x00" },
+			] as unknown as CaptchaSolution[];
+			vi.mocked(signatureVerify).mockReturnValue({
+				crypto: "sr25519",
+				isValid: true,
+				isWrapped: false,
+				publicKey: new Uint8Array(),
+			});
+			vi.mocked(db.getPendingImageCommitment).mockResolvedValue(undefined);
+
+			const result = await imgCaptchaManager.dappUserSolution({
+				userAccount: "userAccount",
+				dappAccount: "dappAccount",
+				requestHash: "0xanswered",
+				captchas,
+				userTimestampSignature: "userTimestampSignature",
+				timestamp: Date.now(),
+				providerRequestHashSignature: "providerRequestHashSignature",
+				ipAddress: getIPAddress("1.1.1.1"),
+				headers: { a: "1" },
+				ja4: "ja4",
+			});
+
+			expect(result).toEqual({ captchas: [], verified: false });
+			expect(db.updatePendingImageCommitmentStatus).not.toHaveBeenCalled();
+			expect(db.storeUserImageCaptchaSolution).not.toHaveBeenCalled();
 		});
 	});
 
@@ -870,18 +1056,18 @@ describe("ImgCaptchaManager", () => {
 			} as unknown as Awaited<ReturnType<typeof db.getSolutionByCaptchaId>>);
 			vi.mocked(compareCaptchaSolutions).mockReturnValue(true);
 
-			const result = await imgCaptchaManager.dappUserSolution(
-				"userAccount",
-				"dappAccount",
-				"requestHash",
+			const result = await imgCaptchaManager.dappUserSolution({
+				userAccount: "userAccount",
+				dappAccount: "dappAccount",
+				requestHash: "requestHash",
 				captchas,
-				"userTimestampSignature",
+				userTimestampSignature: "userTimestampSignature",
 				timestamp,
-				"providerRequestHashSignature",
-				getIPAddress("1.1.1.1"),
-				{ a: "1" },
-				"ja4",
-			);
+				providerRequestHashSignature: "providerRequestHashSignature",
+				ipAddress: getIPAddress("1.1.1.1"),
+				headers: { a: "1" },
+				ja4: "ja4",
+			});
 
 			expect(result.verified).toBe(true);
 			expect(proof.mock.calls).toEqual([["leaf1"], ["leaf2"]]);
@@ -892,53 +1078,171 @@ describe("ImgCaptchaManager", () => {
 		});
 	});
 
-	it("should get dapp user commitment by ID", async () => {
-		const commitmentId = "commitmentId";
-		const dappUserCommitment: Partial<UserCommitment> = {
-			id: "commitmentId",
-			userAccount: "userAccount",
-			dappAccount: "dappAccount",
-			providerAccount: "providerAccount",
-			datasetId: "datasetId",
-			result: { status: CaptchaStatus.approved },
-			userSignature: "",
-			userSubmitted: true,
-			serverChecked: false,
-			requestedAtTimestamp: new Date(0),
-			submittedAtTimestamp: new Date(),
-			ipAddress: {
-				lower: getIPAddress("1.1.1.1").bigInt(),
-				upper: 0n,
-				type: IpAddressType.v4,
+	describe("dappUserSolution — post-solve routing", () => {
+		const SESSION_ID = "session-1";
+		const ESCALATION = {
+			captchaType: CaptchaType.puzzle,
+			sessionId: "escalated-session",
+		} as const;
+		const escalate = vi.fn<PostSolveRouting["escalate"]>();
+		const postSolve: PostSolveRequest = {
+			context: {
+				ip: "1.1.1.1",
+				device: { userAgent: "Mozilla/5.0", headers: {} },
+				raw: { headers: {}, userAgent: "Mozilla/5.0" },
 			},
-			headers: { a: "1", b: "2", c: "3" },
-			ja4: "ja4",
-			lastUpdatedTimestamp: new Date(),
+			escalate,
 		};
-		// biome-ignore lint/suspicious/noExplicitAny: tests
-		(db.getDappUserCommitmentById as any).mockResolvedValue(dappUserCommitment);
 
-		const result =
-			await imgCaptchaManager.getDappUserCommitmentById(commitmentId);
+		const submit = async (correct: boolean) => {
+			const captchas = [
+				{ captchaId: "captcha1", solution: ["a"], salt: "0x00" },
+			] as unknown as CaptchaSolution[];
+			const timestamp = Date.now();
+			vi.mocked(signatureVerify).mockReturnValue({
+				crypto: "sr25519",
+				isValid: true,
+				isWrapped: false,
+				publicKey: new Uint8Array(),
+			});
+			vi.mocked(db.getPendingImageCommitment).mockResolvedValue({
+				requestHash: "requestHash",
+				salt: "0x00",
+				threshold: 0.8,
+				deadlineTimestamp: new Date(timestamp + 10_000),
+				sessionId: SESSION_ID,
+			} as unknown as PendingImageCaptchaRequest);
+			vi.mocked(db.getSessionRecordBySessionId).mockResolvedValue({
+				sessionId: SESSION_ID,
+				captchaType: CaptchaType.image,
+				solvedImagesCount: 2,
+				scoreComponents: { baseScore: 0 },
+				webView: false,
+			} as unknown as Awaited<
+				ReturnType<typeof db.getSessionRecordBySessionId>
+			>);
+			vi.spyOn(
+				imgCaptchaManager,
+				"validateDappUserSolutionRequestIsPending",
+			).mockResolvedValue(true);
+			vi.spyOn(
+				imgCaptchaManager,
+				"validateReceivedCaptchasAgainstStoredCaptchas",
+			).mockResolvedValue({
+				storedCaptchas: [
+					{ captchaId: "captcha1", datasetId: "datasetId", items: [{}, {}] },
+				] as unknown as Captcha[],
+				receivedCaptchas: captchas,
+				captchaIds: ["captcha1"],
+			});
+			vi.mocked(buildTreeAndGetCommitmentId).mockReturnValue({
+				tree: {
+					leaves: [{ hash: "leaf1" }],
+					proof: vi.fn((): string[][] => [["leaf1"]]),
+				},
+				commitmentId: "commitmentId",
+			} as unknown as ReturnType<typeof buildTreeAndGetCommitmentId>);
+			vi.mocked(db.getSolutionByCaptchaId).mockResolvedValue({
+				captchaId: "captcha1",
+				solution: ["a"],
+			} as unknown as Awaited<ReturnType<typeof db.getSolutionByCaptchaId>>);
+			vi.mocked(compareCaptchaSolutions).mockReturnValue(correct);
 
-		expect(result).toEqual(dappUserCommitment);
+			return imgCaptchaManager.dappUserSolution({
+				userAccount: "userAccount",
+				dappAccount: "dappAccount",
+				requestHash: "requestHash",
+				captchas,
+				userTimestampSignature: "userTimestampSignature",
+				timestamp,
+				providerRequestHashSignature: "providerRequestHashSignature",
+				ipAddress: getIPAddress("1.1.1.1"),
+				headers: { a: "1" },
+				ja4: "ja4",
+				postSolve,
+			});
+		};
+
+		beforeEach(() => {
+			escalate.mockResolvedValue(ESCALATION);
+		});
+
+		it("escalates a correct solve the routing machine sends on, and never approves its commitment", async () => {
+			vi.mocked(applyRouter).mockResolvedValue({
+				captchaType: CaptchaType.puzzle,
+			});
+
+			const result = await submit(true);
+
+			expect(result.verified).toBe(false);
+			expect(result.escalation).toEqual(ESCALATION);
+			expect(vi.mocked(applyRouter).mock.calls[0]?.[0]).toMatchObject({
+				phase: "postImage",
+				baseline: { captchaType: CaptchaType.image, solvedImagesCount: 2 },
+				ctx: { dappAccount: "dappAccount", userAccount: "userAccount" },
+			});
+			expect(escalate.mock.calls[0]?.[0].origin).toMatchObject({
+				sessionId: SESSION_ID,
+				captchaType: CaptchaType.image,
+			});
+			expect(db.approveDappUserCommitment).not.toHaveBeenCalled();
+			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith(
+				expect.objectContaining({
+					commitmentId: "commitmentId",
+					reason: ResultReason.CAPTCHA_DECISION_MACHINE_DENIED,
+				}),
+			);
+		});
+
+		it("approves a correct solve the machine keeps on image", async () => {
+			vi.mocked(applyRouter).mockResolvedValue({
+				captchaType: CaptchaType.image,
+			});
+
+			const result = await submit(true);
+
+			expect(result.verified).toBe(true);
+			expect(result.escalation).toBeUndefined();
+			expect(escalate).not.toHaveBeenCalled();
+			expect(db.approveDappUserCommitment).toHaveBeenCalled();
+		});
+
+		it("approves the solve when the site cannot serve the escalation", async () => {
+			vi.mocked(applyRouter).mockResolvedValue({
+				captchaType: CaptchaType.puzzle,
+			});
+			escalate.mockResolvedValue(undefined);
+
+			const result = await submit(true);
+
+			expect(result.verified).toBe(true);
+			expect(db.approveDappUserCommitment).toHaveBeenCalled();
+		});
+
+		it("never asks the machine about a wrong answer", async () => {
+			const result = await submit(false);
+
+			expect(result.verified).toBe(false);
+			expect(applyRouter).not.toHaveBeenCalled();
+		});
 	});
 
-	it("should throw an error if dapp user commitment is not found by ID", async () => {
-		const commitmentId = "commitmentId";
-		// biome-ignore lint/suspicious/noExplicitAny: tests
-		(db.getDappUserCommitmentById as any).mockResolvedValue(null);
+	it("answers not verified for a commitment id that does not exist", async () => {
+		vi.mocked(db.getDappUserCommitmentById).mockResolvedValue(undefined);
 
-		await expect(
-			imgCaptchaManager.getDappUserCommitmentById(commitmentId),
-		).rejects.toThrow(
-			new ProsopoEnvError("CAPTCHA.DAPP_USER_SOLUTION_NOT_FOUND", {
-				context: {
-					failedFuncName: "getDappUserCommitmentById",
-					commitmentId: commitmentId,
-				},
-			}),
-		);
+		const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+			settings: {},
+			user: "userAccount",
+			dappAccount: "dappAccount",
+			commitmentId: "0xunknown",
+			env: mockEnv,
+		});
+
+		expect(result).toEqual({
+			status: "API.USER_NOT_VERIFIED_NO_SOLUTION",
+			verified: false,
+		});
+		expect(db.markDappUserCommitmentsChecked).not.toHaveBeenCalled();
 	});
 
 	// Regression seen in production: image captchas produced
@@ -950,26 +1254,24 @@ describe("ImgCaptchaManager", () => {
 	// wrong record, so the session correlation compared a live id against the
 	// `undefined` on some earlier visit's commitment.
 	it("should not verify when the token carries no commitmentId", async () => {
-		const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-			"userAccount",
-			"dappAccount",
-			undefined,
-			// biome-ignore lint/suspicious/noExplicitAny: tests
-			{} as any,
-		);
+		const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+			settings: {},
+			user: "userAccount",
+			dappAccount: "dappAccount",
+			env: {} as ProviderEnvironment,
+		});
 
 		expect(result.verified).toBe(false);
 		expect(result.status).toBe("API.USER_NOT_VERIFIED_NO_SOLUTION");
 	});
 
 	it("should never search the account's history when no commitmentId is given", async () => {
-		await imgCaptchaManager.verifyImageCaptchaSolution(
-			"userAccount",
-			"dappAccount",
-			undefined,
-			// biome-ignore lint/suspicious/noExplicitAny: tests
-			{} as any,
-		);
+		await imgCaptchaManager.verifyImageCaptchaSolution({
+			settings: {},
+			user: "userAccount",
+			dappAccount: "dappAccount",
+			env: {} as ProviderEnvironment,
+		});
 
 		expect(db.getDappUserCommitmentByAccount).not.toHaveBeenCalled();
 	});
@@ -1024,22 +1326,23 @@ describe("ImgCaptchaManager", () => {
 					tags: ["suspicious"],
 				});
 
-			const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-				userAccount,
+			const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+				settings: {},
+				user: userAccount,
 				dappAccount,
 				commitmentId,
-				mockEnv,
-			);
+				env: mockEnv,
+			});
 
 			// Verify result is not verified
 			expect(result.verified).toBe(false);
 			expect(result.status).toBe("Suspicious behavior detected");
 
 			// Verify commitment was disapproved via streaming-aware method
-			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith(
+			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith({
 				commitmentId,
-				expect.stringContaining("Suspicious behavior"),
-			);
+				reason: expect.stringContaining("Suspicious behavior"),
+			});
 
 			// Restore original decision machine
 			// biome-ignore lint/suspicious/noExplicitAny: tests
@@ -1088,12 +1391,13 @@ describe("ImgCaptchaManager", () => {
 				.fn()
 				.mockRejectedValue(new Error("Decision machine error"));
 
-			const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-				userAccount,
+			const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+				settings: {},
+				user: userAccount,
 				dappAccount,
 				commitmentId,
-				mockEnv,
-			);
+				env: mockEnv,
+			});
 
 			// Should still be verified (fail-safe behavior)
 			expect(result.verified).toBe(true);
@@ -1150,12 +1454,13 @@ describe("ImgCaptchaManager", () => {
 					score: 95,
 				});
 
-			const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-				userAccount,
+			const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+				settings: {},
+				user: userAccount,
 				dappAccount,
 				commitmentId,
-				mockEnv,
-			);
+				env: mockEnv,
+			});
 
 			// Should be verified
 			expect(result.verified).toBe(true);
@@ -1235,6 +1540,7 @@ describe("ImgCaptchaManager", () => {
 				iFrame: true,
 				currentUrl: "https://example.com/checkout",
 				iframeUrl: "https://embed.example.org/captcha/abc",
+				webrtc: WEBRTC_MISMATCH,
 				decryptedHeadHash: "h".repeat(16),
 				userSitekeyIpHash: "ush",
 				reason: FrictionlessReason.BOT_SCORE_ABOVE_THRESHOLD,
@@ -1266,12 +1572,13 @@ describe("ImgCaptchaManager", () => {
 			(imgCaptchaManager as any).decisionMachineRunner.decide = decideSpy;
 
 			try {
-				await imgCaptchaManager.verifyImageCaptchaSolution(
-					userAccount,
+				await imgCaptchaManager.verifyImageCaptchaSolution({
+					settings: {},
+					user: userAccount,
 					dappAccount,
 					commitmentId,
-					mockEnv,
-				);
+					env: mockEnv,
+				});
 
 				expect(decideSpy).toHaveBeenCalledOnce();
 				const input = decideSpy.mock.calls[0]?.[0];
@@ -1287,12 +1594,78 @@ describe("ImgCaptchaManager", () => {
 				expect(input.iFrame).toBe(sessionRecord.iFrame);
 				expect(input.currentUrl).toBe(sessionRecord.currentUrl);
 				expect(input.iframeUrl).toBe(sessionRecord.iframeUrl);
+				expect(input.webrtc).toEqual(sessionRecord.webrtc);
 				expect(typeof input.score).toBe("number");
 			} finally {
 				// biome-ignore lint/suspicious/noExplicitAny: tests
 				(imgCaptchaManager as any).decisionMachineRunner.decide =
 					originalDecide;
 			}
+		});
+	});
+
+	describe("verifyImageCaptchaSolution score", () => {
+		it("returns a score of exactly 0 rather than dropping it", async () => {
+			const commitmentId = "zeroScoreCommitmentId";
+			const sessionId = "zero-score-session";
+			const ipAddress = getIPAddress("1.1.1.1");
+			const commitment: Partial<UserCommitment> = {
+				id: commitmentId,
+				userAccount: "userAccount",
+				dappAccount: "dappAccount",
+				providerAccount: "providerAccount",
+				datasetId: "datasetId",
+				result: { status: CaptchaStatus.approved },
+				userSignature: "",
+				userSubmitted: true,
+				serverChecked: false,
+				requestedAtTimestamp: new Date(),
+				submittedAtTimestamp: new Date(),
+				ipAddress: {
+					lower: ipAddress.bigInt(),
+					upper: 0n,
+					type: IpAddressType.v4,
+				},
+				headers: { a: "1" },
+				ja4: "ja4",
+				lastUpdatedTimestamp: new Date(),
+				sessionId,
+			};
+			const sessionRecord: Session = {
+				sessionId,
+				createdAt: new Date(),
+				token: "test-token",
+				score: 0,
+				threshold: 0.5,
+				scoreComponents: { baseScore: 0 },
+				ipAddress: {
+					lower: ipAddress.bigInt(),
+					upper: 0n,
+					type: IpAddressType.v4,
+				},
+				captchaType: CaptchaType.image,
+				webView: false,
+				iFrame: false,
+				decryptedHeadHash: "h".repeat(16),
+			};
+			vi.mocked(db.getDappUserCommitmentById).mockResolvedValue(
+				commitment as UserCommitment,
+			);
+			vi.mocked(db.getSessionRecordBySessionId).mockResolvedValue(
+				sessionRecord,
+			);
+
+			const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+				settings: {},
+				user: "userAccount",
+				dappAccount: "dappAccount",
+				commitmentId,
+				env: mockEnv,
+			});
+
+			expect(result).toEqual(
+				expect.objectContaining({ verified: true, score: 0, sessionId }),
+			);
 		});
 	});
 
@@ -1340,12 +1713,13 @@ describe("ImgCaptchaManager", () => {
 				.fn()
 				.mockResolvedValue({ decision: "allow" });
 
-			const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-				userAccount,
+			const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+				settings: {},
+				user: userAccount,
 				dappAccount,
 				commitmentId,
-				mockEnv,
-			);
+				env: mockEnv,
+			});
 
 			expect(result.verified).toBe(true);
 			expect(db.updateSessionRecord).toHaveBeenCalledWith(
@@ -1405,12 +1779,13 @@ describe("ImgCaptchaManager", () => {
 					reason: "Suspicious",
 				});
 
-			const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-				userAccount,
+			const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+				settings: {},
+				user: userAccount,
 				dappAccount,
 				commitmentId,
-				mockEnv,
-			);
+				env: mockEnv,
+			});
 
 			expect(result.verified).toBe(false);
 			expect(db.updateSessionRecord).toHaveBeenCalledWith(
@@ -1467,12 +1842,13 @@ describe("ImgCaptchaManager", () => {
 				.fn()
 				.mockResolvedValue({ decision: "allow" });
 
-			const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-				userAccount,
+			const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+				settings: {},
+				user: userAccount,
 				dappAccount,
 				commitmentId,
-				mockEnv,
-			);
+				env: mockEnv,
+			});
 
 			expect(result.verified).toBe(true);
 			expect(db.updateSessionRecord).not.toHaveBeenCalled();
@@ -1523,19 +1899,14 @@ describe("ImgCaptchaManager", () => {
 			});
 
 			try {
-				const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-					userAccount,
+				const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+					settings: {},
+					user: userAccount,
 					dappAccount,
 					commitmentId,
-					mockEnv,
-					undefined, // maxVerifiedTime
-					undefined, // ip
-					undefined, // disallowWebView
-					// Truthy storage triggers the checkForHardBlock branch;
-					// the stub above ignores whatever's passed here.
-					// biome-ignore lint/suspicious/noExplicitAny: test stub
-					{} as any,
-				);
+					env: mockEnv,
+					userAccessRulesStorage: {} as AccessRulesStorage,
+				});
 
 				expect(result.verified).toBe(false);
 				expect(db.updateSessionRecord).toHaveBeenCalledWith(
@@ -1600,26 +1971,22 @@ describe("ImgCaptchaManager", () => {
 			// biome-ignore lint/suspicious/noExplicitAny: tests
 			(db.disapproveDappUserCommitment as any).mockResolvedValue(undefined);
 
-			const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-				userAccount,
+			const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+				user: userAccount,
 				dappAccount,
 				commitmentId,
-				mockEnv,
-				undefined,
-				undefined,
-				undefined,
-				undefined,
-				spamEmail,
-				true,
-			);
+				settings: { spamEmailDomainCheckEnabled: true },
+				env: mockEnv,
+				email: spamEmail,
+			});
 
 			expect(result.verified).toBe(false);
 			expect(result.status).toBe("API.SPAM_EMAIL_DOMAIN");
 			expect(db.getSpamEmailDomain).toHaveBeenCalledWith("spammydomain.com");
-			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith(
+			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith({
 				commitmentId,
-				"API.SPAM_EMAIL_DOMAIN",
-			);
+				reason: "API.SPAM_EMAIL_DOMAIN",
+			});
 		});
 
 		it("should allow when email domain is not in spam list", async () => {
@@ -1679,18 +2046,14 @@ describe("ImgCaptchaManager", () => {
 				});
 
 			try {
-				const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-					userAccount,
+				const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+					user: userAccount,
 					dappAccount,
 					commitmentId,
-					mockEnv,
-					undefined,
-					undefined,
-					undefined,
-					undefined,
-					legitimateEmail,
-					true,
-				);
+					settings: { spamEmailDomainCheckEnabled: true },
+					env: mockEnv,
+					email: legitimateEmail,
+				});
 
 				expect(result.verified).toBe(true);
 				expect(result.status).toBe("API.USER_VERIFIED");
@@ -1756,18 +2119,13 @@ describe("ImgCaptchaManager", () => {
 				});
 
 			try {
-				const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-					userAccount,
+				const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+					user: userAccount,
 					dappAccount,
 					commitmentId,
-					mockEnv,
-					undefined,
-					undefined,
-					undefined,
-					undefined,
-					undefined, // No email provided
-					true,
-				);
+					settings: { spamEmailDomainCheckEnabled: true },
+					env: mockEnv,
+				});
 
 				expect(result.verified).toBe(true);
 				expect(result.status).toBe("API.USER_VERIFIED");
@@ -1822,26 +2180,22 @@ describe("ImgCaptchaManager", () => {
 			// biome-ignore lint/suspicious/noExplicitAny: tests
 			(db.disapproveDappUserCommitment as any).mockResolvedValue(undefined);
 
-			const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-				userAccount,
+			const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+				user: userAccount,
 				dappAccount,
 				commitmentId,
-				mockEnv,
-				undefined,
-				undefined,
-				undefined,
-				undefined,
-				atDomainEmail,
-				true,
-			);
+				settings: { spamEmailDomainCheckEnabled: true },
+				env: mockEnv,
+				email: atDomainEmail,
+			});
 
 			expect(result.verified).toBe(false);
 			expect(result.status).toBe("API.SPAM_EMAIL_DOMAIN");
 			expect(db.getSpamEmailDomain).toHaveBeenCalledWith("spammydomain.com");
-			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith(
+			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith({
 				commitmentId,
-				"API.SPAM_EMAIL_DOMAIN",
-			);
+				reason: "API.SPAM_EMAIL_DOMAIN",
+			});
 		});
 
 		it("should handle domain-only format correctly", async () => {
@@ -1886,18 +2240,14 @@ describe("ImgCaptchaManager", () => {
 			// biome-ignore lint/suspicious/noExplicitAny: tests
 			(db.disapproveDappUserCommitment as any).mockResolvedValue(undefined);
 
-			const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-				userAccount,
+			const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+				user: userAccount,
 				dappAccount,
 				commitmentId,
-				mockEnv,
-				undefined,
-				undefined,
-				undefined,
-				undefined,
-				domainOnly,
-				true,
-			);
+				settings: { spamEmailDomainCheckEnabled: true },
+				env: mockEnv,
+				email: domainOnly,
+			});
 
 			expect(result.verified).toBe(false);
 			expect(result.status).toBe("API.SPAM_EMAIL_DOMAIN");
@@ -1959,18 +2309,14 @@ describe("ImgCaptchaManager", () => {
 				});
 
 			try {
-				const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-					userAccount,
+				const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+					user: userAccount,
 					dappAccount,
 					commitmentId,
-					mockEnv,
-					undefined,
-					undefined,
-					undefined,
-					undefined,
+					settings: { spamEmailDomainCheckEnabled: true },
+					env: mockEnv,
 					email,
-					true,
-				);
+				});
 
 				// Should continue and verify successfully despite spam check error
 				expect(result.verified).toBe(true);
@@ -2029,18 +2375,13 @@ describe("ImgCaptchaManager", () => {
 				// biome-ignore lint/suspicious/noExplicitAny: tests
 				.mockResolvedValue(undefined) as any;
 
-			const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-				userAccount,
+			const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+				user: userAccount,
 				dappAccount,
-				undefined, // No commitmentId
-				mockEnv,
-				undefined,
-				undefined,
-				undefined,
-				undefined,
-				spamEmail,
-				true,
-			);
+				env: mockEnv,
+				settings: { spamEmailDomainCheckEnabled: true },
+				email: spamEmail,
+			});
 
 			expect(result.verified).toBe(false);
 			// Was API.SPAM_EMAIL_DOMAIN: without a commitmentId this used to
@@ -2103,22 +2444,20 @@ describe("ImgCaptchaManager", () => {
 			// biome-ignore lint/suspicious/noExplicitAny: tests
 			(db.disapproveDappUserCommitment as any).mockResolvedValue(undefined);
 
-			const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-				"userAccount",
-				"dappAccount",
+			const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+				user: "userAccount",
+				dappAccount: "dappAccount",
 				commitmentId,
-				mockEnv,
-				undefined,
-				undefined,
-				true, // disallowWebView
-			);
+				settings: { disallowWebView: true },
+				env: mockEnv,
+			});
 
 			expect(result.verified).toBe(false);
 			expect(result.status).toBe("API.DISALLOWED_WEBVIEW");
-			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith(
+			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith({
 				commitmentId,
-				"API.DISALLOWED_WEBVIEW",
-			);
+				reason: "API.DISALLOWED_WEBVIEW",
+			});
 			expect(db.updateSessionRecord).toHaveBeenCalledWith(
 				sessionId,
 				{
@@ -2157,22 +2496,20 @@ describe("ImgCaptchaManager", () => {
 			// biome-ignore lint/suspicious/noExplicitAny: tests
 			(db.disapproveDappUserCommitment as any).mockResolvedValue(undefined);
 
-			const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-				"userAccount",
-				"dappAccount",
+			const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+				user: "userAccount",
+				dappAccount: "dappAccount",
 				commitmentId,
-				mockEnv,
-				undefined,
-				undefined,
-				true, // disallowWebView
-			);
+				settings: { disallowWebView: true },
+				env: mockEnv,
+			});
 
 			expect(result.verified).toBe(false);
 			expect(result.status).toBe("API.DISALLOWED_WEBVIEW");
-			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith(
+			expect(db.disapproveDappUserCommitment).toHaveBeenCalledWith({
 				commitmentId,
-				"API.DISALLOWED_WEBVIEW",
-			);
+				reason: "API.DISALLOWED_WEBVIEW",
+			});
 		});
 
 		it("should not block when disallowWebView is false even if webview is detected", async () => {
@@ -2200,15 +2537,13 @@ describe("ImgCaptchaManager", () => {
 				.mockResolvedValue({ decision: "allow" });
 
 			try {
-				const result = await imgCaptchaManager.verifyImageCaptchaSolution(
-					"userAccount",
-					"dappAccount",
+				const result = await imgCaptchaManager.verifyImageCaptchaSolution({
+					user: "userAccount",
+					dappAccount: "dappAccount",
 					commitmentId,
-					mockEnv,
-					undefined,
-					undefined,
-					false, // disallowWebView
-				);
+					settings: { disallowWebView: false },
+					env: mockEnv,
+				});
 
 				expect(result.verified).toBe(true);
 				expect(result.status).toBe("API.USER_VERIFIED");
@@ -2237,32 +2572,30 @@ describe("ImgCaptchaManager", () => {
 			storeMetadata: boolean;
 			commitmentId: string;
 		}) =>
-			imgCaptchaManager.verifyImageCaptchaSolution(
-				"userAccount",
-				"dappAccount",
+			imgCaptchaManager.verifyImageCaptchaSolution({
+				user: "userAccount",
+				dappAccount: "dappAccount",
 				commitmentId,
-				mockEnv,
-				undefined, // maxVerifiedTime
-				undefined, // ip
-				undefined, // disallowWebView
-				undefined, // userAccessRulesStorage
+				settings: {
+					spamEmailDomainCheckEnabled: false,
+					spamFilter:
+						maxEmailSubmissionCount !== undefined
+							? {
+									enabled: true,
+									emailRules: {
+										enabled: true,
+										maxEmailSubmissionCount,
+										normaliseGmail: false,
+										useDefaultPatterns: false,
+										customRegexBlocklist: [],
+									},
+								}
+							: undefined,
+					storeMetadata,
+				},
+				env: mockEnv,
 				email,
-				false, // spamEmailDomainCheckingEnabled — off, isolates the count check
-				maxEmailSubmissionCount !== undefined
-					? {
-							enabled: true,
-							emailRules: {
-								enabled: true,
-								maxEmailSubmissionCount,
-								normaliseGmail: false,
-								useDefaultPatterns: false,
-								customRegexBlocklist: [],
-							},
-						}
-					: undefined,
-				undefined, // trafficFilter
-				storeMetadata,
-			);
+			});
 
 		// Seeds a solved-image commitment in-memory. The count-check block
 		// runs before the decisionMachine, so it fires regardless of
@@ -2395,22 +2728,14 @@ describe("ImgCaptchaManager", () => {
 			commitmentId: string,
 			clientSessionId: string | undefined,
 		) =>
-			imgCaptchaManager.verifyImageCaptchaSolution(
-				"userAccount",
-				"dappAccount",
+			imgCaptchaManager.verifyImageCaptchaSolution({
+				user: "userAccount",
+				dappAccount: "dappAccount",
 				commitmentId,
-				mockEnv,
-				undefined, // maxVerifiedTime
-				undefined, // ip
-				undefined, // disallowWebView
-				undefined, // userAccessRulesStorage
-				undefined, // email
-				false, // spamEmailDomainCheckingEnabled
-				undefined, // spamFilter
-				undefined, // trafficFilter
-				false, // storeMetadata
+				settings: { spamEmailDomainCheckEnabled: false, storeMetadata: false },
+				env: mockEnv,
 				clientSessionId,
-			);
+			});
 
 		const seedApprovedCommitment = (
 			commitmentId: string,

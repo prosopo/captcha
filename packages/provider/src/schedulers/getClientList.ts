@@ -17,7 +17,7 @@ import type { KeyringPair } from "@prosopo/types";
 import { type ProsopoConfigOutput, ScheduledTaskNames } from "@prosopo/types";
 import { CronJob } from "cron";
 import { Tasks } from "../tasks/tasks.js";
-import { checkIfTaskIsRunning } from "../util.js";
+import { runUnderScheduledTaskLease } from "./scheduledTaskLease.js";
 
 /**
  * Get the list of registered clients that have access to the product on a schedule.
@@ -36,26 +36,18 @@ export async function getClientList(
 	const tasks = new Tasks(env);
 
 	const job = new CronJob(cronSchedule, async () => {
-		const taskRunning = await checkIfTaskIsRunning(
-			ScheduledTaskNames.GetClientList,
+		await runUnderScheduledTaskLease(
 			env.getDb(),
+			env.logger,
+			ScheduledTaskNames.GetClientList,
+			() =>
+				tasks.clientTaskManager.getClientList().catch((err) => {
+					env.logger.error(() => ({
+						err,
+						msg: "Error getting client list",
+					}));
+				}),
 		);
-		env.logger.info(() => ({
-			msg: `${ScheduledTaskNames.GetClientList} task running: ${taskRunning}`,
-			data: { taskRunning },
-		}));
-		if (!taskRunning) {
-			env.logger.info(() => ({
-				msg: `${ScheduledTaskNames.GetClientList} task....`,
-				data: {},
-			}));
-			await tasks.clientTaskManager.getClientList().catch((err) => {
-				env.logger.error(() => ({
-					err,
-					msg: "Error getting client list",
-				}));
-			});
-		}
 	});
 
 	job.start();

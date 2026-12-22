@@ -12,15 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ProsopoContractError, ProsopoEnvError } from "@prosopo/common";
-import { ScheduledTaskNames, ScheduledTaskStatus } from "@prosopo/types";
-import type {
-	IProviderDatabase,
-	ScheduledTaskRecord,
-} from "@prosopo/types-database";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ProsopoError } from "@prosopo/common";
+import { describe, expect, it } from "vitest";
 import {
-	checkIfTaskIsRunning,
 	encodeStringAddress,
 	getIPAddress,
 	getIPAddressFromBigInt,
@@ -44,13 +38,11 @@ describe("encodeStringAddress", () => {
 		expect(typeof result).toBe("string");
 	});
 
-	it("should throw ProsopoContractError for invalid address", () => {
+	it("should throw ProsopoError for invalid address", () => {
 		const invalidAddress = "invalid-address";
+		expect(() => encodeStringAddress(invalidAddress)).toThrow(ProsopoError);
 		expect(() => encodeStringAddress(invalidAddress)).toThrow(
-			ProsopoContractError,
-		);
-		expect(() => encodeStringAddress(invalidAddress)).toThrow(
-			"CONTRACT.INVALID_ADDRESS",
+			expect.objectContaining({ errorId: "INVALID_DATA:PROV-77" }),
 		);
 	});
 });
@@ -97,96 +89,6 @@ describe("shuffleArray", () => {
 	});
 });
 
-describe("checkIfTaskIsRunning", () => {
-	let mockDb: IProviderDatabase;
-
-	beforeEach(() => {
-		mockDb = {
-			getLastScheduledTaskStatus: vi.fn(),
-			getScheduledTaskStatus: vi.fn(),
-		} as unknown as IProviderDatabase;
-	});
-
-	it("should return false when no running task exists", async () => {
-		vi.mocked(mockDb.getLastScheduledTaskStatus).mockResolvedValue(undefined);
-
-		const result = await checkIfTaskIsRunning(
-			ScheduledTaskNames.StoreCommitmentsExternal,
-			mockDb,
-		);
-
-		expect(result).toBe(false);
-		expect(mockDb.getLastScheduledTaskStatus).toHaveBeenCalledWith(
-			ScheduledTaskNames.StoreCommitmentsExternal,
-			ScheduledTaskStatus.Running,
-		);
-	});
-
-	it("should return false when running task is older than 2 minutes", async () => {
-		const oldTask = {
-			_id: "task-id",
-			datetime: new Date(Date.now() - 1000 * 60 * 3), // 3 minutes ago
-		} as unknown as ScheduledTaskRecord;
-
-		vi.mocked(mockDb.getLastScheduledTaskStatus).mockResolvedValue(oldTask);
-
-		const result = await checkIfTaskIsRunning(
-			ScheduledTaskNames.StoreCommitmentsExternal,
-			mockDb,
-		);
-
-		expect(result).toBe(false);
-		expect(mockDb.getLastScheduledTaskStatus).toHaveBeenCalledTimes(1);
-		expect(mockDb.getScheduledTaskStatus).not.toHaveBeenCalled();
-	});
-
-	it("should return true when running task exists and is not completed", async () => {
-		const recentTask = {
-			_id: "task-id",
-			datetime: new Date(Date.now() - 1000 * 60), // 1 minute ago
-		} as unknown as ScheduledTaskRecord;
-
-		vi.mocked(mockDb.getLastScheduledTaskStatus).mockResolvedValue(recentTask);
-		vi.mocked(mockDb.getScheduledTaskStatus).mockResolvedValue(undefined); // Not completed
-
-		const result = await checkIfTaskIsRunning(
-			ScheduledTaskNames.StoreCommitmentsExternal,
-			mockDb,
-		);
-
-		expect(result).toBe(true);
-		expect(mockDb.getScheduledTaskStatus).toHaveBeenCalledWith(
-			recentTask._id,
-			ScheduledTaskStatus.Completed,
-		);
-	});
-
-	it("should return false when running task exists and is completed", async () => {
-		const recentTask = {
-			_id: "task-id",
-			datetime: new Date(Date.now() - 1000 * 30), // 30 seconds ago
-		} as unknown as ScheduledTaskRecord;
-		const completedTask = {
-			_id: "completed-id",
-			status: ScheduledTaskStatus.Completed,
-		} as unknown as ScheduledTaskRecord;
-
-		vi.mocked(mockDb.getLastScheduledTaskStatus).mockResolvedValue(recentTask);
-		vi.mocked(mockDb.getScheduledTaskStatus).mockResolvedValue(completedTask);
-
-		const result = await checkIfTaskIsRunning(
-			ScheduledTaskNames.StoreCommitmentsExternal,
-			mockDb,
-		);
-
-		expect(result).toBe(false);
-		expect(mockDb.getScheduledTaskStatus).toHaveBeenCalledWith(
-			recentTask._id,
-			ScheduledTaskStatus.Completed,
-		);
-	});
-});
-
 describe("getIPAddress", () => {
 	it("should parse valid IPv4 address", () => {
 		const ipv4 = "192.168.1.1";
@@ -206,11 +108,13 @@ describe("getIPAddress", () => {
 		expect(result.v4).toBe(false);
 	});
 
-	it("should throw ProsopoEnvError for invalid IP address", () => {
+	it("should throw ProsopoError for invalid IP address", () => {
 		const invalidIP = "invalid-ip-address";
 
-		expect(() => getIPAddress(invalidIP)).toThrow(ProsopoEnvError);
-		expect(() => getIPAddress(invalidIP)).toThrow("API.INVALID_IP");
+		expect(() => getIPAddress(invalidIP)).toThrow(ProsopoError);
+		expect(() => getIPAddress(invalidIP)).toThrow(
+			expect.objectContaining({ errorId: "INVALID_IP:PROV-78" }),
+		);
 	});
 
 	it("should handle IPv4 loopback", () => {

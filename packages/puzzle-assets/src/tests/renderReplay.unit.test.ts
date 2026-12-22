@@ -12,7 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { renderPuzzleToRgba } from "../browser.js";
 import {
 	DEFAULT_GEOMETRY,
 	DEFAULT_RENDER_SETTINGS,
@@ -23,6 +25,7 @@ import type {
 	NotchPlacement,
 	PuzzleGeometry,
 	PuzzleRenderSettings,
+	PuzzleRendererVersion,
 	RenderedPuzzle,
 } from "../types.js";
 
@@ -47,15 +50,22 @@ const render = (overrides: {
 	placement?: NotchPlacement;
 	geometry?: PuzzleGeometry;
 	settings?: PuzzleRenderSettings;
+	rendererVersion?: PuzzleRendererVersion;
 }): Promise<RenderedPuzzle> => {
 	const geometry = overrides.geometry ?? DEFAULT_GEOMETRY;
-	return renderPuzzle(
-		createBackground(geometry, overrides.backgroundSeed ?? BACKGROUND_SEED),
-		overrides.placement ?? PLACEMENT,
+	return renderPuzzle({
+		background: createBackground({
+			geometry,
+			seed: overrides.backgroundSeed ?? BACKGROUND_SEED,
+		}),
+		placement: overrides.placement ?? PLACEMENT,
 		geometry,
-		overrides.settings ?? DEFAULT_RENDER_SETTINGS,
-		overrides.renderSeed ?? RENDER_SEED,
-	);
+		settings: overrides.settings ?? DEFAULT_RENDER_SETTINGS,
+		seed: overrides.renderSeed ?? RENDER_SEED,
+		...(overrides.rendererVersion && {
+			rendererVersion: overrides.rendererVersion,
+		}),
+	});
 };
 
 describe("render replay from the stored record", () => {
@@ -68,20 +78,67 @@ describe("render replay from the stored record", () => {
 		expect(replayed.pieceSize).toBe(served.pieceSize);
 	});
 
+	it("returns the renderer version it drew with, so the record can store it", async () => {
+		expect((await render({ rendererVersion: 1 })).rendererVersion).toBe(1);
+		expect((await render({ rendererVersion: 2 })).rendererVersion).toBe(2);
+	});
+
+	it("changes the imagery when only the renderer version differs", async () => {
+		const first = await render({ rendererVersion: 1 });
+		const second = await render({ rendererVersion: 2 });
+		expect(second.background.equals(first.background)).toBe(false);
+		expect(second.piece.equals(first.piece)).toBe(false);
+	});
+
+	// Pins renderer 1 to the pixels it produced before renderer 2 existed, so
+	// records stored without a version still replay as they were served. The
+	// settings are the defaults of that time; a replay reads them off the record.
+	it("redraws renderer 1 puzzles pixel for pixel", () => {
+		const geometry: PuzzleGeometry = { ...DEFAULT_GEOMETRY, pieceSize: 61 };
+		const renderer1Settings: PuzzleRenderSettings = {
+			decoyCount: 5,
+			decoyEdgeDarkness: 20,
+			decoyBodyBrightness: 4,
+			holeDarken: 0.55,
+			decoyHoleDarken: 0.7,
+		};
+		const { background, piece } = renderPuzzleToRgba({
+			background: createBackground({ geometry, seed: BACKGROUND_SEED }),
+			placement: PLACEMENT,
+			geometry,
+			settings: renderer1Settings,
+			seed: RENDER_SEED,
+			rendererVersion: 1,
+		});
+		const digest = createHash("sha256")
+			.update(background.data)
+			.update(piece.data)
+			.digest("hex");
+		expect(digest).toBe(
+			"54bbed14ffcc8a9d3f161f6e9f3f3922794389ae946649fd62ca8e16312f391b",
+		);
+	});
+
 	it("returns the render seed it was given, so the record can store it", async () => {
 		const served = await render({});
 		expect(served.seed.equals(RENDER_SEED)).toBe(true);
 	});
 
 	it("mints a fresh render seed when none is supplied", async () => {
-		const first = await renderPuzzle(
-			createBackground(DEFAULT_GEOMETRY, BACKGROUND_SEED),
-			PLACEMENT,
-		);
-		const second = await renderPuzzle(
-			createBackground(DEFAULT_GEOMETRY, BACKGROUND_SEED),
-			PLACEMENT,
-		);
+		const first = await renderPuzzle({
+			background: createBackground({
+				geometry: DEFAULT_GEOMETRY,
+				seed: BACKGROUND_SEED,
+			}),
+			placement: PLACEMENT,
+		});
+		const second = await renderPuzzle({
+			background: createBackground({
+				geometry: DEFAULT_GEOMETRY,
+				seed: BACKGROUND_SEED,
+			}),
+			placement: PLACEMENT,
+		});
 		expect(first.seed.equals(second.seed)).toBe(false);
 		// Same background, different decoys and notch shape.
 		expect(first.background.equals(second.background)).toBe(false);
@@ -134,6 +191,7 @@ describe("render replay from the stored record", () => {
 		{ name: "decoyBodyBrightness", value: 40 },
 		{ name: "holeDarken", value: 0.2 },
 		{ name: "decoyHoleDarken", value: 0.95 },
+		{ name: "lookalikeDecoys", value: 2 },
 	];
 
 	for (const { name, value } of settingCases) {

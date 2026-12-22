@@ -16,6 +16,7 @@ import type { EnvironmentTypes } from "@prosopo/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HardcodedProvider, IpMode } from "../balancer.js";
 import {
+	PROVIDER_LIST_FAILED_REFRESH_RETRY_MS,
 	PROVIDER_LIST_MISS_RELOAD_MS,
 	PROVIDER_LIST_TTL_MS,
 	_resetHealthzRetryPolicy,
@@ -63,6 +64,8 @@ let clock = CLOCK_START;
 const advanceClock = (ms: number) => {
 	clock += ms;
 };
+const flushBackgroundRefresh = (): Promise<void> =>
+	new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
 	_resetPinCache();
@@ -215,6 +218,54 @@ describe("getRandomActiveProvider (single stack ipMode)", () => {
 	});
 });
 
+describe("getRandomActiveProvider (region)", () => {
+	it("hits the region's own name for /healthz and pins to the node it names", async () => {
+		const mocked = mockHealthzFetch("pronode15.prosopo.io");
+		const result = await getRandomActiveProvider("production", undefined, "eu");
+		expect(result.provider.url).toBe("https://pronode15.prosopo.io");
+		expect(mocked).toHaveBeenCalledWith(
+			"https://eu.pronode.prosopo.io/healthz",
+			expect.any(Object),
+		);
+	});
+
+	it("puts the ip-mode label in front of the region's name", async () => {
+		const mocked = mockHealthzFetch("pronode16.prosopo.io");
+		const result = await getRandomActiveProvider("production", "ipv4", "eu");
+		expect(result.provider.url).toBe("https://ipv4.pronode16.prosopo.io");
+		expect(mocked).toHaveBeenCalledWith(
+			"https://ipv4.eu.pronode.prosopo.io/healthz",
+			expect.any(Object),
+		);
+	});
+
+	it("does not share a pin between the region and the whole network", async () => {
+		const mocked = mockHealthzFetch("pronode15.prosopo.io");
+		await getRandomActiveProvider("production");
+		await getRandomActiveProvider("production", undefined, "eu");
+		await getRandomActiveProvider("production");
+		await getRandomActiveProvider("production", undefined, "eu");
+		expect(mocked).toHaveBeenCalledTimes(2);
+		expect(mocked).toHaveBeenCalledWith(
+			"https://pronode.prosopo.io/healthz",
+			expect.any(Object),
+		);
+		expect(mocked).toHaveBeenCalledWith(
+			"https://eu.pronode.prosopo.io/healthz",
+			expect.any(Object),
+		);
+	});
+
+	it("keeps the usual endpoint outside production, which has no regional names", async () => {
+		const mocked = mockHealthzFetch("staging-pronode2.prosopo.io");
+		await getRandomActiveProvider("staging", undefined, "eu");
+		expect(mocked).toHaveBeenCalledWith(
+			"https://staging.pronode.prosopo.io/healthz",
+			expect.any(Object),
+		);
+	});
+});
+
 describe("getProviders", () => {
 	beforeEach(() => {
 		_resetProviderListCache();
@@ -285,11 +336,15 @@ describe("getProviders", () => {
 		expect(await getProviders("production", "ipv4")).toBe(v4);
 
 		expect(loadBalancer).toHaveBeenCalledTimes(2);
-		expect(loadBalancer).toHaveBeenCalledWith("production", undefined);
-		expect(loadBalancer).toHaveBeenCalledWith("production", "ipv4");
+		expect(loadBalancer).toHaveBeenCalledWith(
+			"production",
+			undefined,
+			undefined,
+		);
+		expect(loadBalancer).toHaveBeenCalledWith("production", "ipv4", undefined);
 	});
 
-	it("reloads once the cached list is older than the TTL", async () => {
+	it("refreshes an expired list in the background while serving the old one", async () => {
 		const first: HardcodedProvider[] = [
 			{ address: "5A", url: "https://p1", datasetId: "0x0", weight: 1 },
 		];
@@ -301,9 +356,59 @@ describe("getProviders", () => {
 		expect(await getProviders("production")).toBe(first);
 		advanceClock(PROVIDER_LIST_TTL_MS - 1);
 		expect(await getProviders("production")).toBe(first);
+		expect(loadBalancer).toHaveBeenCalledTimes(1);
 		advanceClock(1);
+		expect(await getProviders("production")).toBe(first);
+		expect(loadBalancer).toHaveBeenCalledTimes(2);
+		await flushBackgroundRefresh();
 		expect(await getProviders("production")).toBe(second);
 		expect(loadBalancer).toHaveBeenCalledTimes(2);
+	});
+
+	it("never makes a caller wait on a refresh once a list has loaded", async () => {
+		const first: HardcodedProvider[] = [
+			{ address: "5A", url: "https://p1", datasetId: "0x0", weight: 1 },
+		];
+		loadBalancer
+			.mockResolvedValueOnce(first)
+			.mockReturnValueOnce(new Promise<HardcodedProvider[]>(() => {}));
+
+		await getProviders("production");
+		advanceClock(PROVIDER_LIST_TTL_MS);
+
+		expect(await getProviders("production")).toBe(first);
+		expect(await getProviders("production")).toBe(first);
+		expect(loadBalancer).toHaveBeenCalledTimes(2);
+	});
+
+	it("keeps serving the last good list after a failed refresh, without refetching per call", async () => {
+		const first: HardcodedProvider[] = [
+			{ address: "5A", url: "https://p1", datasetId: "0x0", weight: 1 },
+		];
+		const second: HardcodedProvider[] = [
+			{ address: "5B", url: "https://p2", datasetId: "0x0", weight: 1 },
+		];
+		loadBalancer
+			.mockResolvedValueOnce(first)
+			.mockRejectedValueOnce(new Error("timeout"))
+			.mockResolvedValueOnce(second);
+
+		await getProviders("production");
+		advanceClock(PROVIDER_LIST_TTL_MS);
+		expect(await getProviders("production")).toBe(first);
+		expect(loadBalancer).toHaveBeenCalledTimes(2);
+
+		await flushBackgroundRefresh();
+		expect(await getProviders("production")).toBe(first);
+		advanceClock(PROVIDER_LIST_FAILED_REFRESH_RETRY_MS - 1);
+		expect(await getProviders("production")).toBe(first);
+		expect(loadBalancer).toHaveBeenCalledTimes(2);
+
+		advanceClock(1);
+		expect(await getProviders("production")).toBe(first);
+		expect(loadBalancer).toHaveBeenCalledTimes(3);
+		await flushBackgroundRefresh();
+		expect(await getProviders("production")).toBe(second);
 	});
 });
 
@@ -335,6 +440,28 @@ describe("findProvider", () => {
 		await findProvider("production", "https://pronode1.io");
 
 		expect(loadBalancer).toHaveBeenCalledTimes(1);
+	});
+
+	it("bounds the list fetch by the caller's timeout", async () => {
+		loadBalancer.mockResolvedValue(providers);
+
+		await findProvider("production", "https://pronode1.io", undefined, 1_500);
+
+		expect(loadBalancer).toHaveBeenCalledWith("production", undefined, 1_500);
+	});
+
+	it("bounds a miss-triggered reload by the caller's timeout", async () => {
+		loadBalancer.mockResolvedValue(providers);
+		await findProvider("production", "https://pronode1.io");
+		advanceClock(PROVIDER_LIST_MISS_RELOAD_MS);
+
+		await findProvider("production", "https://pronode3.io", undefined, 1_500);
+
+		expect(loadBalancer).toHaveBeenLastCalledWith(
+			"production",
+			undefined,
+			1_500,
+		);
 	});
 
 	it("looks in the ipMode section the token was minted against", async () => {
@@ -399,6 +526,23 @@ describe("findProvider", () => {
 			undefined,
 		);
 
+		expect(loadBalancer).toHaveBeenCalledTimes(2);
+	});
+
+	it("falls back to the last good list when the miss reload fails", async () => {
+		loadBalancer
+			.mockResolvedValueOnce(providers)
+			.mockRejectedValueOnce(new Error("timeout"));
+
+		await findProvider("production", "https://pronode1.io");
+		advanceClock(PROVIDER_LIST_MISS_RELOAD_MS);
+
+		expect(await findProvider("production", "https://pronode3.io")).toBe(
+			undefined,
+		);
+		expect(
+			(await findProvider("production", "https://pronode2.io"))?.address,
+		).toBe("5B");
 		expect(loadBalancer).toHaveBeenCalledTimes(2);
 	});
 
@@ -521,6 +665,67 @@ describe("getRandomProviderFromList", () => {
 			() => 0.5,
 		);
 		expect(result.provider.url).toBe("https://b.io");
+	});
+
+	it("only picks providers tagged with the requested region", async () => {
+		loadBalancer.mockResolvedValue([
+			...providerList,
+			{
+				address: "5EU",
+				url: "https://provider-eu.io",
+				datasetId: "0x0",
+				weight: 1,
+				region: "eu",
+			},
+		]);
+		for (const draw of [0, 0.4, 0.99]) {
+			const result = await getRandomProviderFromList(
+				"production",
+				undefined,
+				undefined,
+				() => draw,
+				"eu",
+			);
+			expect(result.provider.url).toBe("https://provider-eu.io");
+		}
+	});
+
+	it("keeps a regional retry on the same node rather than leaving the region", async () => {
+		loadBalancer.mockResolvedValue([
+			...providerList,
+			{
+				address: "5EU",
+				url: "https://provider-eu.io",
+				datasetId: "0x0",
+				weight: 1,
+				region: "eu",
+			},
+		]);
+		const result = await getRandomProviderFromList(
+			"production",
+			undefined,
+			"https://provider-eu.io",
+			() => 0,
+			"eu",
+		);
+		expect(result.provider.url).toBe("https://provider-eu.io");
+	});
+
+	it("goes back to the region's DNS name when no listed provider is in the region", async () => {
+		loadBalancer.mockResolvedValue(providerList);
+		const mocked = mockHealthzFetch("pronode16.prosopo.io");
+		const result = await getRandomProviderFromList(
+			"production",
+			undefined,
+			undefined,
+			() => 0,
+			"eu",
+		);
+		expect(result.provider.url).toBe("https://pronode16.prosopo.io");
+		expect(mocked).toHaveBeenCalledWith(
+			"https://eu.pronode.prosopo.io/healthz",
+			expect.any(Object),
+		);
 	});
 
 	it("falls back to the DNS-routed endpoint when the list is empty", async () => {

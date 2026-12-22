@@ -18,6 +18,7 @@ import {
 	getRestartDelayMs,
 	getRetryDelayMs,
 	pickIpMode,
+	pickRegion,
 	providerRetry,
 } from "../providers.js";
 
@@ -62,6 +63,7 @@ describe("providers", () => {
 			expect(getRandomActiveProvider).toHaveBeenCalledWith(
 				"production",
 				undefined,
+				undefined,
 			);
 			expect(result.provider.url).toBe("https://pronode.prosopo.io");
 		});
@@ -76,6 +78,47 @@ describe("providers", () => {
 			expect(getRandomActiveProvider).toHaveBeenCalledWith(
 				"production",
 				"ipv4",
+				undefined,
+			);
+		});
+
+		it("forwards the region to the DNS-routed resolver", async () => {
+			const { getRandomActiveProvider } = await import(
+				"@prosopo/load-balancer"
+			);
+
+			await getProcaptchaRandomActiveProvider(
+				"production",
+				undefined,
+				undefined,
+				"eu",
+			);
+
+			expect(getRandomActiveProvider).toHaveBeenCalledWith(
+				"production",
+				undefined,
+				"eu",
+			);
+		});
+
+		it("keeps the region on a retry from the list", async () => {
+			const { getRandomProviderFromList } = await import(
+				"@prosopo/load-balancer"
+			);
+
+			await getProcaptchaRandomActiveProvider(
+				"production",
+				undefined,
+				{ attempt: 2, excludeUrl: "https://pronode15.prosopo.io" },
+				"eu",
+			);
+
+			expect(getRandomProviderFromList).toHaveBeenCalledWith(
+				"production",
+				undefined,
+				"https://pronode15.prosopo.io",
+				undefined,
+				"eu",
 			);
 		});
 
@@ -109,6 +152,8 @@ describe("providers", () => {
 				"production",
 				"ipv4",
 				"https://pronode.prosopo.io",
+				undefined,
+				undefined,
 			);
 			// The mock returns a different url when an excludeUrl is supplied.
 			expect(result.provider.url).toBe("https://provider-from-list-b.io");
@@ -176,6 +221,17 @@ describe("providers", () => {
 
 		it("returns ipv6 when only ipv6 is set", () => {
 			expect(pickIpMode({ ipv6: true })).toBe("ipv6");
+		});
+	});
+
+	describe("pickRegion", () => {
+		it("returns the configured region", () => {
+			expect(pickRegion({ region: "eu" })).toBe("eu");
+		});
+
+		it("returns undefined when no region is set", () => {
+			expect(pickRegion({})).toBeUndefined();
+			expect(pickRegion(undefined)).toBeUndefined();
 		});
 	});
 

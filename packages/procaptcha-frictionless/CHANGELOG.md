@@ -1,5 +1,915 @@
 # @prosopo/procaptcha-frictionless
 
+## 2.26.23
+### Patch Changes
+
+- Updated dependencies [8ca5d33]
+- Updated dependencies [b97a415]
+  - @prosopo/procaptcha-common@2.24.3
+  - @prosopo/procaptcha-puzzle@2.18.32
+  - @prosopo/procaptcha-icon-order@0.4.22
+  - @prosopo/procaptcha-audio@0.3.32
+  - @prosopo/procaptcha-pow@2.14.40
+  - @prosopo/procaptcha-react@2.14.51
+
+## 2.26.22
+### Patch Changes
+
+- Updated dependencies [7737f83]
+  - @prosopo/types@5.40.0
+  - @prosopo/api@4.13.0
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.38
+  - @prosopo/procaptcha-audio@0.3.31
+  - @prosopo/procaptcha-common@2.24.2
+  - @prosopo/procaptcha-icon-order@0.4.21
+  - @prosopo/procaptcha-pow@2.14.39
+  - @prosopo/procaptcha-puzzle@2.18.31
+  - @prosopo/procaptcha-react@2.14.50
+  - @prosopo/widget-skeleton@2.11.7
+
+## 2.26.21
+### Patch Changes
+
+- Updated dependencies [a7b2c42]
+- Updated dependencies [f5d1c3d]
+- Updated dependencies [9aca715]
+  - @prosopo/types@5.39.0
+  - @prosopo/api@4.12.1
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.37
+  - @prosopo/procaptcha-audio@0.3.30
+  - @prosopo/procaptcha-common@2.24.1
+  - @prosopo/procaptcha-icon-order@0.4.20
+  - @prosopo/procaptcha-pow@2.14.38
+  - @prosopo/procaptcha-puzzle@2.18.30
+  - @prosopo/procaptcha-react@2.14.49
+  - @prosopo/widget-skeleton@2.11.6
+
+## 2.26.20
+### Patch Changes
+
+- 7c8754d: Add a `region` widget option (`data-region="eu"`) that keeps a site's captcha traffic on provider nodes in one region.
+  
+  With `region: "eu"` the widget finds its provider through `eu.pronode.prosopo.io`, which only resolves to EU nodes, and a retry after an error picks only from providers the provider list marks as EU. If the list marks none, the retry goes back to the EU name rather than the whole network. The detector prefetch follows the same rule. Without the option nothing changes.
+- Updated dependencies [cd7675f]
+- Updated dependencies [dab9014]
+- Updated dependencies [0d590bc]
+- Updated dependencies [555198b]
+- Updated dependencies [7c8754d]
+  - @prosopo/types@5.38.0
+  - @prosopo/api@4.12.0
+  - @prosopo/procaptcha-puzzle@2.18.29
+  - @prosopo/procaptcha-common@2.24.0
+  - @prosopo/procaptcha-pow@2.14.37
+  - @prosopo/procaptcha-icon-order@0.4.19
+  - @prosopo/procaptcha-audio@0.3.29
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.36
+  - @prosopo/procaptcha-react@2.14.48
+  - @prosopo/widget-skeleton@2.11.5
+
+## 2.26.19
+### Patch Changes
+
+- Updated dependencies [a030b7b]
+  - @prosopo/fingerprint@2.8.35
+  - @prosopo/procaptcha-pow@2.14.36
+  - @prosopo/procaptcha-common@2.23.28
+  - @prosopo/procaptcha-audio@0.3.28
+  - @prosopo/procaptcha-icon-order@0.4.18
+  - @prosopo/procaptcha-puzzle@2.18.28
+  - @prosopo/procaptcha-react@2.14.47
+
+## 2.26.18
+### Patch Changes
+
+- Updated dependencies [7735f1b]
+- Updated dependencies [26150e5]
+- Updated dependencies [256d73d]
+- Updated dependencies [4e10911]
+  - @prosopo/procaptcha-common@2.23.27
+  - @prosopo/types@5.37.0
+  - @prosopo/widget-skeleton@2.11.4
+  - @prosopo/procaptcha-audio@0.3.27
+  - @prosopo/procaptcha-icon-order@0.4.17
+  - @prosopo/procaptcha-pow@2.14.35
+  - @prosopo/procaptcha-puzzle@2.18.27
+  - @prosopo/procaptcha-react@2.14.46
+  - @prosopo/api@4.11.14
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.34
+  - @prosopo/locale@3.14.8
+
+## 2.26.17
+### Patch Changes
+
+- Updated dependencies [175bdf0]
+- Updated dependencies [fbf5921]
+- Updated dependencies [663539c]
+  - @prosopo/fingerprint@2.8.33
+  - @prosopo/types@5.36.0
+  - @prosopo/procaptcha-pow@2.14.34
+  - @prosopo/api@4.11.13
+  - @prosopo/common@3.3.2
+  - @prosopo/procaptcha-audio@0.3.26
+  - @prosopo/procaptcha-common@2.23.26
+  - @prosopo/procaptcha-icon-order@0.4.16
+  - @prosopo/procaptcha-puzzle@2.18.26
+  - @prosopo/procaptcha-react@2.14.45
+  - @prosopo/widget-skeleton@2.11.3
+  - @prosopo/locale@3.14.7
+
+## 2.26.16
+### Patch Changes
+
+- Updated dependencies [121fe70]
+- Updated dependencies [1e3f6c3]
+- Updated dependencies [91be3de]
+- Updated dependencies [acdbc58]
+- Updated dependencies [db707a9]
+  - @prosopo/widget-skeleton@2.11.2
+  - @prosopo/types@5.35.0
+  - @prosopo/fingerprint@2.8.32
+  - @prosopo/procaptcha-audio@0.3.25
+  - @prosopo/procaptcha-icon-order@0.4.15
+  - @prosopo/procaptcha-pow@2.14.33
+  - @prosopo/procaptcha-puzzle@2.18.25
+  - @prosopo/procaptcha-common@2.23.25
+  - @prosopo/procaptcha-react@2.14.44
+  - @prosopo/api@4.11.12
+  - @prosopo/common@3.3.2
+  - @prosopo/locale@3.14.6
+
+## 2.26.15
+### Patch Changes
+
+- ce42739: After the widget is reset, the next solve now includes what the visitor did on the page before the reset. The widget also stops the previous detector's listeners when it starts a new one.
+- Updated dependencies [b1c88ca]
+- Updated dependencies [efd8f27]
+- Updated dependencies [1f0cf4f]
+- Updated dependencies [45944f7]
+- Updated dependencies [5998160]
+- Updated dependencies [793fe2a]
+- Updated dependencies [ce42739]
+  - @prosopo/types@5.34.0
+  - @prosopo/procaptcha-common@2.23.24
+  - @prosopo/api@4.11.11
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.31
+  - @prosopo/procaptcha-audio@0.3.24
+  - @prosopo/procaptcha-icon-order@0.4.14
+  - @prosopo/procaptcha-pow@2.14.32
+  - @prosopo/procaptcha-puzzle@2.18.24
+  - @prosopo/procaptcha-react@2.14.43
+  - @prosopo/widget-skeleton@2.11.1
+  - @prosopo/locale@3.14.5
+
+## 2.26.14
+### Patch Changes
+
+- 2d029db: Sites can now style the widget with their own colours, square or rounded corners, and their own font. Set `palette`, `shape` and `font` in the render options, or use the `data-palette-*` (for example `data-palette-primary`), `data-shape` and `data-font` attributes. All the other colours the widget needs are worked out from the primary colour. Colours that are not hex and fonts that could break the stylesheet are ignored, and the default look is used instead. The Prosopo logo changes to a shade of purple that is easy to read on the chosen background, or to black or white if no purple is.
+- Updated dependencies [8ae0d52]
+- Updated dependencies [2259e3a]
+- Updated dependencies [32fe779]
+- Updated dependencies [2d029db]
+  - @prosopo/types@5.33.0
+  - @prosopo/widget-skeleton@2.11.0
+  - @prosopo/procaptcha-common@2.23.23
+  - @prosopo/procaptcha-react@2.14.42
+  - @prosopo/procaptcha-puzzle@2.18.23
+  - @prosopo/procaptcha-pow@2.14.31
+  - @prosopo/procaptcha-icon-order@0.4.13
+  - @prosopo/procaptcha-audio@0.3.23
+  - @prosopo/api@4.11.10
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.30
+
+## 2.26.13
+### Patch Changes
+
+- 820cfb4: The widget now works on sites whose Content Security Policy only allows stylesheets carrying a nonce. Pass the nonce as `nonce` in the render options or as `data-nonce` on the widget element; if neither is set, the widget uses the nonce from a script on the page. Before, such a policy blocked the widget's styles and it rendered unstyled.
+- Updated dependencies [820cfb4]
+  - @prosopo/types@5.32.7
+  - @prosopo/widget-skeleton@2.10.7
+  - @prosopo/procaptcha-common@2.23.22
+  - @prosopo/procaptcha-pow@2.14.30
+  - @prosopo/procaptcha-react@2.14.41
+  - @prosopo/procaptcha-puzzle@2.18.22
+  - @prosopo/procaptcha-icon-order@0.4.12
+  - @prosopo/procaptcha-audio@0.3.22
+  - @prosopo/api@4.11.9
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.29
+
+## 2.26.12
+### Patch Changes
+
+- Updated dependencies [869afe9]
+  - @prosopo/types@5.32.6
+  - @prosopo/api@4.11.8
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.28
+  - @prosopo/procaptcha-audio@0.3.21
+  - @prosopo/procaptcha-common@2.23.21
+  - @prosopo/procaptcha-icon-order@0.4.11
+  - @prosopo/procaptcha-pow@2.14.29
+  - @prosopo/procaptcha-puzzle@2.18.21
+  - @prosopo/procaptcha-react@2.14.40
+
+## 2.26.11
+### Patch Changes
+
+- Updated dependencies [39f7f5d]
+- Updated dependencies [72a65e0]
+  - @prosopo/types@5.32.5
+  - @prosopo/api@4.11.7
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.27
+  - @prosopo/procaptcha-audio@0.3.20
+  - @prosopo/procaptcha-common@2.23.20
+  - @prosopo/procaptcha-icon-order@0.4.10
+  - @prosopo/procaptcha-pow@2.14.28
+  - @prosopo/procaptcha-puzzle@2.18.20
+  - @prosopo/procaptcha-react@2.14.39
+
+## 2.26.10
+### Patch Changes
+
+- Updated dependencies [4d2a7fc]
+- Updated dependencies [84cc501]
+- Updated dependencies [73f2e14]
+  - @prosopo/procaptcha-common@2.23.19
+  - @prosopo/types@5.32.4
+  - @prosopo/procaptcha-audio@0.3.19
+  - @prosopo/procaptcha-icon-order@0.4.9
+  - @prosopo/procaptcha-pow@2.14.27
+  - @prosopo/procaptcha-puzzle@2.18.19
+  - @prosopo/procaptcha-react@2.14.38
+  - @prosopo/api@4.11.6
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.26
+
+## 2.26.9
+### Patch Changes
+
+- Updated dependencies [b4e427e]
+  - @prosopo/procaptcha-common@2.23.18
+  - @prosopo/procaptcha-audio@0.3.18
+  - @prosopo/procaptcha-icon-order@0.4.8
+  - @prosopo/procaptcha-pow@2.14.26
+  - @prosopo/procaptcha-puzzle@2.18.18
+  - @prosopo/procaptcha-react@2.14.37
+
+## 2.26.8
+### Patch Changes
+
+- Updated dependencies [3162109]
+- Updated dependencies [2fa0548]
+- Updated dependencies [1a51d8b]
+  - @prosopo/procaptcha-common@2.23.17
+  - @prosopo/types@5.32.3
+  - @prosopo/procaptcha-react@2.14.36
+  - @prosopo/procaptcha-puzzle@2.18.17
+  - @prosopo/procaptcha-audio@0.3.17
+  - @prosopo/procaptcha-icon-order@0.4.7
+  - @prosopo/procaptcha-pow@2.14.25
+  - @prosopo/api@4.11.5
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.25
+
+## 2.26.7
+### Patch Changes
+
+- Updated dependencies [b0d6c75]
+  - @prosopo/procaptcha-common@2.23.16
+  - @prosopo/procaptcha-audio@0.3.16
+  - @prosopo/procaptcha-icon-order@0.4.6
+  - @prosopo/procaptcha-pow@2.14.24
+  - @prosopo/procaptcha-puzzle@2.18.16
+  - @prosopo/procaptcha-react@2.14.35
+
+## 2.26.6
+### Patch Changes
+
+- b818c48: The widget logo links to prosopo.io/captcha-help/, and the logo and error links carry the site's hostname, site key, language and which one was clicked.
+- Updated dependencies [b818c48]
+  - @prosopo/widget-skeleton@2.10.6
+  - @prosopo/procaptcha-common@2.23.15
+  - @prosopo/procaptcha-pow@2.14.23
+  - @prosopo/procaptcha-react@2.14.34
+  - @prosopo/procaptcha-audio@0.3.15
+  - @prosopo/procaptcha-icon-order@0.4.5
+  - @prosopo/procaptcha-puzzle@2.18.15
+
+## 2.26.5
+### Patch Changes
+
+- Updated dependencies [da603f4]
+  - @prosopo/types@5.32.2
+  - @prosopo/api@4.11.4
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.24
+  - @prosopo/procaptcha-audio@0.3.14
+  - @prosopo/procaptcha-common@2.23.14
+  - @prosopo/procaptcha-icon-order@0.4.4
+  - @prosopo/procaptcha-pow@2.14.22
+  - @prosopo/procaptcha-puzzle@2.18.14
+  - @prosopo/procaptcha-react@2.14.33
+
+## 2.26.4
+### Patch Changes
+
+- Updated dependencies [a06ca60]
+  - @prosopo/types@5.32.1
+  - @prosopo/api@4.11.3
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.23
+  - @prosopo/procaptcha-audio@0.3.13
+  - @prosopo/procaptcha-common@2.23.13
+  - @prosopo/procaptcha-icon-order@0.4.3
+  - @prosopo/procaptcha-pow@2.14.21
+  - @prosopo/procaptcha-puzzle@2.18.13
+  - @prosopo/procaptcha-react@2.14.32
+
+## 2.26.3
+### Patch Changes
+
+- Updated dependencies [aa3afc2]
+  - @prosopo/procaptcha-common@2.23.12
+  - @prosopo/procaptcha-audio@0.3.12
+  - @prosopo/procaptcha-icon-order@0.4.2
+  - @prosopo/procaptcha-pow@2.14.20
+  - @prosopo/procaptcha-puzzle@2.18.12
+  - @prosopo/procaptcha-react@2.14.31
+
+## 2.26.2
+### Patch Changes
+
+- Updated dependencies [55da81f]
+  - @prosopo/types@5.32.0
+  - @prosopo/api@4.11.2
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.22
+  - @prosopo/procaptcha-audio@0.3.11
+  - @prosopo/procaptcha-common@2.23.11
+  - @prosopo/procaptcha-icon-order@0.4.1
+  - @prosopo/procaptcha-pow@2.14.19
+  - @prosopo/procaptcha-puzzle@2.18.11
+  - @prosopo/procaptcha-react@2.14.30
+
+## 2.26.1
+### Patch Changes
+
+- 43aa3df: The checkbox reports where and how it was activated instead of passing on the raw event.
+- 43aa3df: Optionally draw the widget checkbox in a frame served beside the bundle (build flag PROSOPO_FRAMED_CHECKBOX).
+- 1f29d99: Let the routing machine escalate a correct icon order solve to a follow-up challenge, the same way it can escalate a PoW solve.
+  
+  After a correct icon order submission, the provider runs the site's routing machine again with the new `postIconOrder` phase. The machine sees the pointer trail, the clicks and the behavioural data (`raw.iconOrderEvents`, `raw.iconOrderClicks`, `raw.deviceCapability`). If it routes to image or puzzle, the provider creates the follow-up session and answers `{ verified: false, escalation: { captchaType, sessionId } }`. The icon order record is disapproved with `CAPTCHA_DECISION_MACHINE_DENIED`, so its token can never verify. The session is not marked blocked, because the user is still being challenged.
+  
+  The icon order widget hands an escalation to the frictionless wrapper's `onEscalate`, which opens the follow-up challenge straight away. `submitSolution` now returns `"verified"`, `"escalated"` or `"failed"`. Without a wrapper, an escalation fails like a rejected solve.
+  
+  A machine that doesn't handle the new phase returns its baseline, so nothing changes until a machine opts in. Session minting for escalations moved out of the PoW handler into `mintEscalation`, which PoW and icon order share.
+- Updated dependencies [43aa3df]
+- Updated dependencies [43aa3df]
+- Updated dependencies [1f29d99]
+- Updated dependencies [adabe50]
+  - @prosopo/procaptcha-common@2.23.10
+  - @prosopo/procaptcha-pow@2.14.18
+  - @prosopo/procaptcha-puzzle@2.18.10
+  - @prosopo/procaptcha-icon-order@0.4.0
+  - @prosopo/procaptcha-audio@0.3.10
+  - @prosopo/procaptcha-react@2.14.29
+  - @prosopo/types@5.31.0
+  - @prosopo/api@4.11.1
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.21
+
+## 2.26.0
+### Minor Changes
+
+- b877bd4: Check where a browser's WebRTC traffic comes from. When a provider runs the stun-probe sidecar, it gives the widget a STUN address. The widget gathers WebRTC candidates while detection runs and sends them with the frictionless request. The provider asks stun-probe whether the STUN request really arrived and from which address, and stores the result on the session. A mismatch with the HTTP address means the HTTP traffic went through a proxy that the UDP traffic skipped. Only the outcome and the leaked address's network are stored, never the address. Nothing routes on it yet.
+
+### Patch Changes
+
+- Updated dependencies [a7a60f4]
+- Updated dependencies [b877bd4]
+  - @prosopo/types@5.30.0
+  - @prosopo/api@4.11.0
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.20
+  - @prosopo/procaptcha-audio@0.3.9
+  - @prosopo/procaptcha-common@2.23.9
+  - @prosopo/procaptcha-icon-order@0.3.9
+  - @prosopo/procaptcha-pow@2.14.17
+  - @prosopo/procaptcha-puzzle@2.18.9
+  - @prosopo/procaptcha-react@2.14.28
+
+## 2.25.4
+### Patch Changes
+
+- Updated dependencies [93620d4]
+  - @prosopo/types@5.29.1
+  - @prosopo/api@4.10.4
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.19
+  - @prosopo/procaptcha-audio@0.3.8
+  - @prosopo/procaptcha-common@2.23.8
+  - @prosopo/procaptcha-icon-order@0.3.8
+  - @prosopo/procaptcha-pow@2.14.16
+  - @prosopo/procaptcha-puzzle@2.18.8
+  - @prosopo/procaptcha-react@2.14.27
+
+## 2.25.3
+### Patch Changes
+
+- 89c3078: The widget now sends the behavioural readings it has already gathered with the frictionless request, not only with the solution. The provider reads them with the same detector bundle it uses at submit and stores the device readings on the session, so a phone's first puzzle gets the touch sizing instead of waiting for a solve to report the touch screen. Readings that are missing or cannot be read leave the session as it was, and never fail the request.
+- f7e7ea0: Add puzzle renderer version 2, record the renderer version on each puzzle, and deliver the puzzle piece inside the board image.
+- Updated dependencies [fe27353]
+- Updated dependencies [88aa878]
+- Updated dependencies [41af027]
+- Updated dependencies [89c3078]
+- Updated dependencies [5345619]
+- Updated dependencies [2e606df]
+- Updated dependencies [f7e7ea0]
+- Updated dependencies [8c68a26]
+- Updated dependencies [c677fb6]
+  - @prosopo/procaptcha-react@2.14.26
+  - @prosopo/types@5.29.0
+  - @prosopo/procaptcha-common@2.23.7
+  - @prosopo/api@4.10.3
+  - @prosopo/procaptcha-puzzle@2.18.7
+  - @prosopo/fingerprint@2.8.18
+  - @prosopo/procaptcha-audio@0.3.7
+  - @prosopo/procaptcha-icon-order@0.3.7
+  - @prosopo/procaptcha-pow@2.14.15
+  - @prosopo/common@3.3.2
+  - @prosopo/locale@3.14.4
+  - @prosopo/widget-skeleton@2.10.5
+
+## 2.25.2
+### Patch Changes
+
+- Updated dependencies [624db1a]
+  - @prosopo/types@5.28.2
+  - @prosopo/api@4.10.2
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.17
+  - @prosopo/procaptcha-audio@0.3.6
+  - @prosopo/procaptcha-common@2.23.6
+  - @prosopo/procaptcha-icon-order@0.3.6
+  - @prosopo/procaptcha-pow@2.14.14
+  - @prosopo/procaptcha-puzzle@2.18.6
+  - @prosopo/procaptcha-react@2.14.25
+
+## 2.25.1
+### Patch Changes
+
+- Updated dependencies [b2e3f27]
+  - @prosopo/types@5.28.1
+  - @prosopo/api@4.10.1
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.16
+  - @prosopo/procaptcha-audio@0.3.5
+  - @prosopo/procaptcha-common@2.23.5
+  - @prosopo/procaptcha-icon-order@0.3.5
+  - @prosopo/procaptcha-pow@2.14.13
+  - @prosopo/procaptcha-puzzle@2.18.5
+  - @prosopo/procaptcha-react@2.14.24
+
+## 2.25.0
+### Minor Changes
+
+- fc89f02: Site bypass keys: a browser carrying a site's bypass key skips the CAPTCHA on that site.
+  
+  The widget reads a `prosopo_bypass_key` cookie from the page and sends it with the frictionless request. The provider
+  hashes it (SHA-256) and adds the hash to the request's user scope as `bypassKeyHash`, a new access-rule field. A
+  site-scoped Allow rule carrying that hash then takes the existing authenticated fast path, so the visitor gets an
+  `authenticated` token without a challenge, and verification still requires the visitor's IP. Rules only ever hold the
+  hash, never the key.
+  
+  A reused frictionless session is now also evicted when an Allow rule matches and the cached session is not already
+  authenticated, so a visitor who loaded the page before adding a key, or before an IP Allow rule was created, is not
+  left on the old challenge.
+
+### Patch Changes
+
+- Updated dependencies [fc89f02]
+  - @prosopo/types@5.28.0
+  - @prosopo/api@4.10.0
+  - @prosopo/locale@3.14.3
+  - @prosopo/procaptcha-audio@0.3.4
+  - @prosopo/procaptcha-common@2.23.4
+  - @prosopo/procaptcha-icon-order@0.3.4
+  - @prosopo/procaptcha-pow@2.14.12
+  - @prosopo/procaptcha-puzzle@2.18.4
+  - @prosopo/procaptcha-react@2.14.23
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.15
+
+## 2.24.3
+### Patch Changes
+
+- Updated dependencies [e1cb7f4]
+- Updated dependencies [213678a]
+- Updated dependencies [7caad4c]
+- Updated dependencies [6b96e77]
+  - @prosopo/types@5.27.0
+  - @prosopo/procaptcha-pow@2.14.11
+  - @prosopo/api@4.9.2
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.14
+  - @prosopo/procaptcha-audio@0.3.3
+  - @prosopo/procaptcha-common@2.23.3
+  - @prosopo/procaptcha-icon-order@0.3.3
+  - @prosopo/procaptcha-puzzle@2.18.3
+  - @prosopo/procaptcha-react@2.14.22
+  - @prosopo/locale@3.14.2
+  - @prosopo/widget-skeleton@2.10.5
+
+## 2.24.2
+### Patch Changes
+
+- Updated dependencies [d9520ea]
+- Updated dependencies [1ba238e]
+  - @prosopo/types@5.26.0
+  - @prosopo/api@4.9.1
+  - @prosopo/procaptcha-common@2.23.2
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.13
+  - @prosopo/procaptcha-audio@0.3.2
+  - @prosopo/procaptcha-icon-order@0.3.2
+  - @prosopo/procaptcha-pow@2.14.10
+  - @prosopo/procaptcha-puzzle@2.18.2
+  - @prosopo/procaptcha-react@2.14.21
+  - @prosopo/locale@3.14.1
+
+## 2.24.1
+### Patch Changes
+
+- 007f43c: A puzzle served after a wrong answer is now judged on the device the failed solve showed, and an escalation's solve readings are no longer dropped.
+  
+  - After a wrong puzzle answer, the widget names the failed challenge in a new `retryOf` field on the next `/frictionless` request. `BotDetectionFunction` and `ProviderApi.getFrictionlessCaptcha` take it as a new trailing argument.
+  - The provider carries the failed solve's device readings onto the new session only when its own record of that puzzle shows the same client: same site, user account and exact IP address, identical user agent and TLS fingerprint, and a solve that was submitted and failed. The readings come from that solve's own behavioural payload, and each failed puzzle can be followed once (`claimPuzzleCaptchaRetry`). Anything else is ignored.
+  - `createSession` now persists `solveDevice`. It was missing from the session's field list, so a PoW escalation's solve readings never reached the challenge they were meant to size.
+- Updated dependencies [b80b627]
+- Updated dependencies [007f43c]
+  - @prosopo/types@5.25.0
+  - @prosopo/api@4.9.0
+  - @prosopo/procaptcha-puzzle@2.18.1
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.12
+  - @prosopo/procaptcha-audio@0.3.1
+  - @prosopo/procaptcha-common@2.23.1
+  - @prosopo/procaptcha-icon-order@0.3.1
+  - @prosopo/procaptcha-pow@2.14.9
+  - @prosopo/procaptcha-react@2.14.20
+
+## 2.24.0
+### Minor Changes
+
+- ec4ed10: A site's error-callback now gets an Error that also has `code` and `errorId`, so sites can branch on the code and log the id. `message` still works as before.
+
+### Patch Changes
+
+- 7c58be4: Finish the puzzle refresh and switch-to-image work.
+  
+  - A user who switched their puzzle to an image now keeps the image when they refresh it. Before, a plain refresh handed the puzzle straight back.
+  - That image now has a puzzle-piece button to go back to the puzzle. It is only offered on an image the user chose themselves, and only while going back would not run into the three-refresh limit. Going back only drops the user's choice: if routing would serve an image anyway, they still get the image.
+  - A refresh only extends a chain started by the same user, IP and site, so nobody can borrow someone else's refresh count or switch.
+  - Sites pinned to puzzle now record refreshes too. The three-refresh switch to image applies to them only when the superadmin puzzle-to-image switch is on, since they chose puzzle on purpose.
+  - Routing machines now receive `input.refresh` (`count` and `afterMs`) on a refresh, so rules can act on how often and how fast a user refreshes.
+  - New widget string `WIDGET.SWITCH_TO_PUZZLE`, translated into every locale. The puzzle's switch button is now a shared `mountChallengeSwitchButton` with an image or puzzle icon.
+- Updated dependencies [91ef450]
+- Updated dependencies [7c58be4]
+- Updated dependencies [cdea91f]
+- Updated dependencies [f679760]
+- Updated dependencies [cf9a1bb]
+- Updated dependencies [ec4ed10]
+  - @prosopo/types@5.24.0
+  - @prosopo/api@4.8.7
+  - @prosopo/procaptcha-common@2.23.0
+  - @prosopo/procaptcha-puzzle@2.18.0
+  - @prosopo/procaptcha-react@2.14.19
+  - @prosopo/locale@3.14.0
+  - @prosopo/procaptcha-audio@0.3.0
+  - @prosopo/procaptcha-icon-order@0.3.0
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.11
+  - @prosopo/procaptcha-pow@2.14.8
+
+## 2.23.2
+### Patch Changes
+
+- Updated dependencies [bea67d6]
+  - @prosopo/types@5.23.1
+  - @prosopo/api@4.8.6
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.10
+  - @prosopo/procaptcha-audio@0.2.18
+  - @prosopo/procaptcha-common@2.22.5
+  - @prosopo/procaptcha-icon-order@0.2.18
+  - @prosopo/procaptcha-pow@2.14.7
+  - @prosopo/procaptcha-puzzle@2.17.17
+  - @prosopo/procaptcha-react@2.14.18
+
+## 2.23.1
+### Patch Changes
+
+- 186debd: Record what the visitor does on the page from the moment the procaptcha script loads, and add it to the behavioural data sent with each solve.
+  
+  The detector's trackers only start once a widget renders. On sites that render it late, everything before that was missing. A checkout that mounts the widget when Buy is pressed, for example, loses the visitor's scroll down the page and the tap on Buy. A quick tap on the checkbox before detection finished was lost too. Those visitors were then judged on one or two stray events, or none at all, and sent to an image or puzzle challenge. The script now records mouse, touch, press and scroll events until detection finishes, then puts them in front of the detector's own data, dropping any event both recorded.
+- Updated dependencies [186debd]
+  - @prosopo/procaptcha-common@2.22.4
+  - @prosopo/procaptcha-audio@0.2.17
+  - @prosopo/procaptcha-icon-order@0.2.17
+  - @prosopo/procaptcha-pow@2.14.6
+  - @prosopo/procaptcha-puzzle@2.17.16
+  - @prosopo/procaptcha-react@2.14.17
+
+## 2.23.0
+### Minor Changes
+
+- ae0fc8d: The frictionless response carries a second observation URL, `dns_asset_url`, on the same per-session host as `dns_url`. The widget loads it as an image after sending the existing `dns_url` request.
+  
+  The DNS sidecar reports the hit like any other. The provider recognises the asset URL's path and records `dnsEvent.assetSeen: true` on the session, leaving the main beacon's `peerIp` and `pathValid` untouched. The sidecar needs no change.
+  
+  The two beacon requests now go through one function in the widget, instead of the same `fetch` being copied in two places.
+
+### Patch Changes
+
+- Updated dependencies [ae0fc8d]
+- Updated dependencies [77fdb57]
+  - @prosopo/types@5.23.0
+  - @prosopo/api@4.8.5
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.9
+  - @prosopo/procaptcha-audio@0.2.16
+  - @prosopo/procaptcha-common@2.22.3
+  - @prosopo/procaptcha-icon-order@0.2.16
+  - @prosopo/procaptcha-pow@2.14.5
+  - @prosopo/procaptcha-puzzle@2.17.15
+  - @prosopo/procaptcha-react@2.14.16
+
+## 2.22.4
+### Patch Changes
+
+- Updated dependencies [8bf0957]
+  - @prosopo/types@5.22.0
+  - @prosopo/api@4.8.4
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.8
+  - @prosopo/procaptcha-audio@0.2.15
+  - @prosopo/procaptcha-common@2.22.2
+  - @prosopo/procaptcha-icon-order@0.2.15
+  - @prosopo/procaptcha-pow@2.14.4
+  - @prosopo/procaptcha-puzzle@2.17.14
+  - @prosopo/procaptcha-react@2.14.15
+
+## 2.22.3
+### Patch Changes
+
+- Updated dependencies [b18a733]
+- Updated dependencies [fb7e3ec]
+- Updated dependencies [25a151e]
+  - @prosopo/types@5.21.0
+  - @prosopo/api@4.8.3
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.7
+  - @prosopo/procaptcha-audio@0.2.14
+  - @prosopo/procaptcha-common@2.22.1
+  - @prosopo/procaptcha-icon-order@0.2.14
+  - @prosopo/procaptcha-pow@2.14.3
+  - @prosopo/procaptcha-puzzle@2.17.13
+  - @prosopo/procaptcha-react@2.14.14
+
+## 2.22.2
+### Patch Changes
+
+- Updated dependencies [23ef59a]
+- Updated dependencies [b52263f]
+- Updated dependencies [f53d027]
+  - @prosopo/types@5.20.2
+  - @prosopo/procaptcha-common@2.22.0
+  - @prosopo/api@4.8.2
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.6
+  - @prosopo/procaptcha-audio@0.2.13
+  - @prosopo/procaptcha-icon-order@0.2.13
+  - @prosopo/procaptcha-pow@2.14.2
+  - @prosopo/procaptcha-puzzle@2.17.12
+  - @prosopo/procaptcha-react@2.14.13
+  - @prosopo/locale@3.13.2
+  - @prosopo/widget-skeleton@2.10.5
+
+## 2.22.1
+### Patch Changes
+
+- f019ec4: The widget now tells the provider which platform embedded it, in an `x-prosopo-integration` header. It reports `mc4wp` for Mailchimp for WordPress and `procaptcha-wordpress` for the Procaptcha WordPress plugin, recognised from the markup each one renders the widget into, so existing installs report without an update. Other sites can name themselves with the `integration` render option or a `data-integration` attribute.
+- Updated dependencies [6fa6155]
+- Updated dependencies [f019ec4]
+  - @prosopo/procaptcha-common@2.21.11
+  - @prosopo/types@5.20.1
+  - @prosopo/procaptcha-pow@2.14.1
+  - @prosopo/procaptcha-puzzle@2.17.11
+  - @prosopo/procaptcha-audio@0.2.12
+  - @prosopo/procaptcha-icon-order@0.2.12
+  - @prosopo/procaptcha-react@2.14.12
+  - @prosopo/api@4.8.1
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.5
+
+## 2.22.0
+### Minor Changes
+
+- 78107d9: Record the fingerprint summary, and with it the device bucket, for every captcha type rather than only PoW.
+  
+  The proof of fingerprint was only built by the PoW widget and only read when a PoW solution was submitted, so sessions served a puzzle or an image never had a bucket. About half of puzzle drags could only be given one by finding a PoW the same account had solved.
+  
+  The widget now sends the proof with the frictionless request, best-effort and capped at a second so it never delays the captcha. The provider verifies and summarises it once, stores the summary on the session, and the PoW, puzzle and image records copy it from there. Escalation sessions inherit it. A proof sent with a PoW solution still replaces the one from the frictionless request.
+  
+  The summary is only recorded at the frictionless step, not passed to the routing machine there, so existing `deviceBucket` counter rules keep firing where they did before.
+
+### Patch Changes
+
+- 1966fc1: Bump the npm-minor-and-patch group across 1 directory with 15 updates
+- d6cc6fe: Pages with more than one widget no longer make every widget after the first fail with `No session found`. The provider hands the same live session to every /frictionless call from one user, IP and site key, and the first challenge used it up, so each later widget got a 400 and had to fetch a new session; clicking several at once could run a widget out of retries and reset it. Each widget now sends a slot number (0, 1, 2, … in page order, capped at 15) and the provider keeps one session per slot. The first widget keeps the old dedup key, so single-widget pages are unchanged, and a reload still reuses each widget's own session.
+- b2ee10d: Removing or resetting a frictionless widget while its bot-detection request is still running no longer lets that request finish the job. Before, a detection that came back after the widget was gone could still mount the Web Bot Auth badge and call `onHuman` with a token, call `onError`, keep retrying against other providers, or schedule a restart timer that nothing could cancel and that later called `onReset`. The widget now stops as soon as it is destroyed.
+- 0e4bc70: Let every widget on a page share one detector-bundle assignment instead of only the first.
+  
+  `takePrefetchedDetector` removed the in-flight entry on claim, so on a page carrying several widgets the first claimed the prefetch and every other widget issued its own provider resolve plus `assignDetectorBundle`. One production integration mounts a widget per form — eight on a property page — so a single page view cost eight assign calls rather than one, enough on its own to push ordinary visitors past a per-IP rate detector.
+  
+  Sharing is sound: `detectorSessionId` binds to a `bundleId` in Redis purely so the provider can resolve which cipher keys decrypt that widget's SIMD readings. Widgets sharing an assignment run the same bundle, so those are the right keys — it is a lookup, not a one-shot token.
+  
+  The guarantee the removal existed for is kept by two narrower mechanisms: a prefetch that rejects drops itself from the map, so no later widget inherits a failed pin, and entries go stale after 60s, so a widget rendered much later starts a fresh prefetch rather than reusing an aged provider pin. Retries were never affected either way — `customDetectBot` only claims on a first attempt.
+- 76b6edd: The widget now tells the provider which bundle it is and where it was loaded from, on every request:
+  
+  - `X-Prosopo-Bundle-Version`: the release the bundle was built from, or `dev` for a local build.
+  - `X-Prosopo-Bundle-Origin`: the origin the widget's code came from. `https://js.prosopo.io` is the hosted bundle. Anything else is a site serving its own copy, or building our npm packages into its app.
+  
+  Providers store request headers on the session and in the request logs, so together with the site key these show which sites self-host and which version each one runs.
+  
+  The provider now allows both headers in CORS. Every provider must run this version before the new bundle is published to the CDN: a widget sending these headers to an older provider fails the browser's preflight check and cannot load a captcha.
+- Updated dependencies [1966fc1]
+- Updated dependencies [c69b636]
+- Updated dependencies [78107d9]
+- Updated dependencies [d6cc6fe]
+- Updated dependencies [f13677e]
+- Updated dependencies [77bd891]
+- Updated dependencies [76b6edd]
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.4
+  - @prosopo/locale@3.13.2
+  - @prosopo/procaptcha-common@2.21.10
+  - @prosopo/types@5.20.0
+  - @prosopo/widget-skeleton@2.10.5
+  - @prosopo/api@4.8.0
+  - @prosopo/procaptcha-pow@2.14.0
+  - @prosopo/procaptcha-puzzle@2.17.10
+  - @prosopo/procaptcha-audio@0.2.11
+  - @prosopo/procaptcha-icon-order@0.2.11
+  - @prosopo/procaptcha-react@2.14.11
+
+## 2.21.9
+### Patch Changes
+
+- 2086040: Each kind of build now writes to its own folder under dist: dist/esm (vite ESM), dist/cjs (vite CommonJS), dist/types (declarations), dist/tsc (plain tsc), dist/bundle and dist/bundle-webpack (bundles) and dist/native (the Rust addons). Turbo caches each folder separately, so building one variant no longer overwrites or invalidates another. Package exports point at the new folders; anything importing a file from dist by path has to add the variant folder.
+  
+  The Rust addons are no longer committed. They are built into dist/native, in debug for development and tests and fully optimised when NODE_ENV=production, so building them now needs a Rust toolchain.
+  
+  Code that found the repo root or its certificates by climbing a fixed number of folders up from its own file now starts from its package's folder instead (new `packageDir` in @prosopo/util/node). The fixed count stopped working once the build output moved one folder deeper.
+- Updated dependencies [2086040]
+- Updated dependencies [915f30b]
+  - @prosopo/api@4.7.7
+  - @prosopo/common@3.3.1
+  - @prosopo/locale@3.13.1
+  - @prosopo/procaptcha-audio@0.2.10
+  - @prosopo/procaptcha-common@2.21.9
+  - @prosopo/procaptcha-icon-order@0.2.10
+  - @prosopo/procaptcha-pow@2.13.19
+  - @prosopo/procaptcha-puzzle@2.17.9
+  - @prosopo/procaptcha-react@2.14.10
+  - @prosopo/types@5.19.0
+  - @prosopo/widget-skeleton@2.10.4
+
+## 2.21.8
+### Patch Changes
+
+- 159766a: Let a self-hosted provider run a detector you built yourself, and ship a working example built on BotD.
+  
+  Until now the only detector a provider could load was ours. Its output can only be read by the closed decoder in the
+  provider, so a self-hosted node with any other detector had nothing to score visitors with.
+  
+  **Open detector format.** A pool bundle can now be marked `format: "open-v1"`. The provider reads those bundles with a
+  short, documented decoder: an AES-256-GCM payload whose key is wrapped with the bundle's RSA-OAEP public key, carrying
+  `{ score, timestamp, userId, userAgent, headHash, d }`. The same checks apply as for our detector — the token must
+  match this visitor's account, user agent and page, and be under ten minutes old — and `d` reaches decision and routing
+  machines as `input.d`. Open bundles are only loaded when `PROSOPO_DETECTOR_OPEN_FORMAT=1`; the hosted fleet never sets
+  it, so nothing changes there.
+  
+  **`demos/detector-botd`.** A detector built on BotD that scores automated browsers as 1 and everything else as 0, plus a
+  `pool` script that builds the bundles with a fresh keypair each. Writing your own detector means replacing one function;
+  the encryption is done for you.
+  
+  **`detector_pool_set` CLI command.** Writes a pool read from stdin into the provider's pool directory. Stdin rather than a
+  file because the provider image runs as a non-root user and cannot read a file copied in as root.
+  
+  **Self-hosted compose and image.** The image now creates its pool directory owned by the runtime user, and the
+  self-hosted compose file mounts a `detector_pool` volume there and turns the open format on. The compose file no longer
+  defaults to provider 3.8.19, which it had silently stayed on for nineteen releases: `generateSelfHostedEnv.ts` writes
+  the version of the checkout it runs from.
+  
+  `SELF_HOSTING.md` gains a "Bring your own detector" section and now loads the widget with `type="module"`, which the
+  bundle has needed since it was split into chunks.
+  
+  Tested end to end on a stack built from this branch: stock headless Chromium was flagged by BotD and served a puzzle,
+  headed Chromium passed with proof of work, the detector's signals were stored on the session, and a provider without
+  the flag rejected the pool.
+- Updated dependencies [b460b0b]
+- Updated dependencies [159766a]
+- Updated dependencies [96dbf9a]
+  - @prosopo/locale@3.13.0
+  - @prosopo/types@5.18.0
+  - @prosopo/procaptcha-common@2.21.8
+  - @prosopo/procaptcha-react@2.14.9
+  - @prosopo/procaptcha-audio@0.2.9
+  - @prosopo/procaptcha-icon-order@0.2.9
+  - @prosopo/procaptcha-pow@2.13.18
+  - @prosopo/procaptcha-puzzle@2.17.8
+  - @prosopo/api@4.7.6
+  - @prosopo/common@3.3.0
+
+## 2.21.7
+### Patch Changes
+
+- Updated dependencies [49892fc]
+  - @prosopo/locale@3.12.1
+  - @prosopo/procaptcha-audio@0.2.8
+  - @prosopo/procaptcha-icon-order@0.2.8
+  - @prosopo/procaptcha-pow@2.13.17
+  - @prosopo/procaptcha-puzzle@2.17.7
+  - @prosopo/procaptcha-react@2.14.8
+  - @prosopo/types@5.17.1
+  - @prosopo/api@4.7.5
+  - @prosopo/common@3.3.0
+  - @prosopo/procaptcha-common@2.21.7
+
+## 2.21.6
+### Patch Changes
+
+- 46b97b7: Roll up the open Dependabot updates: express 5 (with `@types/express` 5), dotenv 18, undici 8, geolib 4, vitest 5, vite 8.1.6 everywhere, 17 minor and patch bumps (Babel, mongoose, i18next, ip-address, turbo and others), `@angular/router` in the Angular demo, and a GitHub Actions bump.
+  
+  The whole vitest family moves to 5.0.4, including `@vitest/coverage-v8`, because `@vitest/browser-playwright` 5 only works with vitest 5. The `@types/express-serve-static-core` override moves to 5.1.3 to match `@types/express` 5.
+  
+  `@prosopo/dotenv` now loads env files with `quiet: true`. Since dotenv 17, every load prints an "injected env" line to stderr unless told not to.
+- d2148c8: Errors now carry a fixed code and a site instead of a translation key.
+  
+  Every error is a `ProsopoError` with a `code` from one list in
+  `@prosopo/common` (`ERROR_CODES`) and an `errorSite` such as `PROV-12`, which
+  names the one place it was thrown. Together they make the `errorId`, e.g.
+  `SITE_KEY_INVALID:PROV-31`, which the widget shows after the message so a
+  screenshot is enough to find the throw.
+  
+  What a client sees:
+  
+  - A public error (bad site key, blocked network, and so on) sends its code,
+    English message, data and errorId.
+  - Anything else sends only `BACKEND_ERROR:<site>` (or `FRONTEND_ERROR:<site>`
+    from the widget) and a status. Internal details never leave the server.
+  
+  The provider no longer translates errors. The widget looks up
+  `ERRORS.<CODE>` in its catalogue and falls back to the English message. The
+  old error classes (`ProsopoApiError`, `ProsopoEnvError` and the rest), the
+  `key`/`messageEn` fields and `localiseErrorMessage` are gone.
+  
+  Other changes in behaviour:
+  
+  - An error with no specific code is a hidden 500.
+  - Errors no longer log themselves when they are created. The server logs each
+    unhandled one once: 5xx as errors, 4xx at debug.
+  - An invalid PoW signature is a 401 instead of a 500.
+  - `stringifyBigInts` returns a copy instead of changing its input, so frozen
+    error context can be logged.
+  - The provider's last hand-written error replies now use the same error body.
+    These were the missing-header 401s, the access-policy block, autoBan, the
+    metrics 401/403 and the rate limiter. The rate limiter answers with a new
+    public `RATE_LIMITED` (429) code.
+- Updated dependencies [f31f0d5]
+- Updated dependencies [46b97b7]
+- Updated dependencies [d2148c8]
+- Updated dependencies [2bcf2fe]
+  - @prosopo/widget-skeleton@2.10.3
+  - @prosopo/api@4.7.4
+  - @prosopo/common@3.3.0
+  - @prosopo/locale@3.12.0
+  - @prosopo/procaptcha-audio@0.2.7
+  - @prosopo/procaptcha-common@2.21.6
+  - @prosopo/procaptcha-icon-order@0.2.7
+  - @prosopo/procaptcha-pow@2.13.16
+  - @prosopo/procaptcha-puzzle@2.17.6
+  - @prosopo/procaptcha-react@2.14.7
+  - @prosopo/types@5.17.0
+
 ## 2.21.5
 ### Patch Changes
 

@@ -14,10 +14,11 @@
 
 import { stringToHex } from "@polkadot/util/string";
 import { ProviderApi } from "@prosopo/api";
-import { ProsopoEnvError } from "@prosopo/common";
-import { widgetLanguageHeaders } from "@prosopo/locale";
+import { ProsopoError, toPublicError } from "@prosopo/common";
+import { toCallbackError } from "@prosopo/locale";
 import {
 	ExtensionLoader,
+	type SolutionSubmitOutcome,
 	buildClientMetaData,
 	buildUpdateState,
 	createManagerLifecycle,
@@ -26,8 +27,11 @@ import {
 	getDefaultEvents,
 	getProcaptchaRandomActiveProvider,
 	getSimdReadingsForSubmit,
+	handOffEscalation,
 	pickIpMode,
+	pickRegion,
 	providerRetry,
+	widgetRequestHeaders,
 } from "@prosopo/procaptcha-common";
 import {
 	type Account,
@@ -39,6 +43,7 @@ import {
 	type ProcaptchaCallbacks,
 	type ProcaptchaClientConfigInput,
 	ProcaptchaConfigSchema,
+	type ProcaptchaEscalationHandler,
 	type ProcaptchaState,
 	type ProcaptchaStateUpdateFn,
 	encodeProcaptchaOutput,
@@ -55,7 +60,7 @@ interface AudioManagerHandle {
 		answer: string,
 		replays: number,
 		audioEvents: AudioEvent[],
-	) => Promise<boolean>;
+	) => Promise<SolutionSubmitOutcome>;
 	resetState: (frictionlessRestart?: () => void) => void;
 	dispose: () => void;
 }
@@ -69,6 +74,7 @@ export const Manager = (
 	getHoneypotValue?: () => string | undefined,
 	/** Asks the frictionless wrapper to mint a fresh session and re-mount the widget. */
 	onReloadRequest?: (x?: number, y?: number) => void,
+	onEscalate?: ProcaptchaEscalationHandler,
 ): AudioManagerHandle => {
 	const events = getDefaultEvents(callbacks);
 
@@ -123,7 +129,9 @@ export const Manager = (
 
 	const getAccount = () => {
 		if (!state.account) {
-			throw new ProsopoEnvError("GENERAL.ACCOUNT_NOT_FOUND", {
+			throw new ProsopoError({
+				code: "ACCOUNT_NOT_FOUND",
+				errorSite: "AUDI-1",
 				context: { error: "Account not loaded" },
 			});
 		}
@@ -133,7 +141,7 @@ export const Manager = (
 
 	const getDappAccount = () => {
 		if (!state.dappAccount) {
-			throw new ProsopoEnvError("GENERAL.SITE_KEY_MISSING");
+			throw new ProsopoError({ code: "SITE_KEY_MISSING", errorSite: "AUDI-2" });
 		}
 
 		const dappAccount: string = state.dappAccount;
@@ -216,7 +224,9 @@ export const Manager = (
 				await sleep(100);
 
 				if (!config.web2 && !config.userAccountAddress) {
-					throw new ProsopoEnvError("GENERAL.ACCOUNT_NOT_FOUND", {
+					throw new ProsopoError({
+						code: "ACCOUNT_NOT_FOUND",
+						errorSite: "AUDI-3",
 						context: {
 							error: "Account address has not been set for web3 mode",
 						},
@@ -233,6 +243,7 @@ export const Manager = (
 						currentConfig.defaultEnvironment,
 						pickIpMode(currentConfig),
 						{ attempt: state.attemptCount, excludeUrl: previousProviderUrl },
+						pickRegion(currentConfig),
 					);
 				}
 
@@ -243,21 +254,22 @@ export const Manager = (
 					providerUrl,
 					getDappAccount(),
 					undefined,
-					widgetLanguageHeaders(getConfig().language),
+					widgetRequestHeaders(getConfig().language, getConfig().integration),
 				);
 
 				// The provider would reject a spent session, so go straight to the
 				// re-mint recovery the wrapper listens for.
 				const challengeSessionId = frictionlessState?.sessionId;
 				if (spentSession.isSpent(challengeSessionId)) {
-					updateState({
-						loading: false,
-						error: {
-							message: "No session found",
-							key: "CAPTCHA.NO_SESSION_FOUND",
-						},
-					});
-					events.onError(new Error("No session found"));
+					const error = toPublicError(
+						new ProsopoError({
+							code: "NO_SESSION_FOUND",
+							errorSite: "AUDI-6",
+						}),
+						"FRONTEND_ERROR",
+					);
+					updateState({ loading: false, error });
+					events.onError(toCallbackError(undefined, error));
 					return;
 				}
 
@@ -279,10 +291,7 @@ export const Manager = (
 				if (challenge.error) {
 					updateState({
 						loading: false,
-						error: {
-							message: challenge.error.message,
-							key: challenge.error.key || "API.UNKNOWN_ERROR",
-						},
+						error: challenge.error,
 					});
 					return;
 				}
@@ -315,14 +324,16 @@ export const Manager = (
 		answer: string,
 		replays: number,
 		audioEvents: AudioEvent[],
-	): Promise<boolean> => {
+	): Promise<SolutionSubmitOutcome> => {
 		if (
 			!storedChallengeResponse ||
 			!storedProviderApi ||
 			!storedProviderUrl ||
 			!storedUser
 		) {
-			throw new ProsopoEnvError("GENERAL.ACCOUNT_NOT_FOUND", {
+			throw new ProsopoError({
+				code: "ACCOUNT_NOT_FOUND",
+				errorSite: "AUDI-4",
 				context: { error: "No challenge data available. Call start() first." },
 			});
 		}
@@ -338,7 +349,10 @@ export const Manager = (
 			const signer = user.extension?.signer;
 
 			if (!signer || !signer.signRaw) {
-				throw new ProsopoEnvError("GENERAL.CANT_FIND_KEYRINGPAIR", {
+				throw new ProsopoError({
+					code: "CONFIG_INVALID",
+					errorSite: "AUDI-5",
+					message: "Can't find the keyringpair for {{address}}",
 					context: {
 						error:
 							"Signer is not defined, cannot sign message to prove account ownership",
@@ -384,7 +398,19 @@ export const Manager = (
 				simdReadings,
 				clientMetaData,
 			);
-			if (lifecycle.isDisposed()) return false;
+			if (lifecycle.isDisposed()) return "failed";
+
+			if (
+				handOffEscalation(
+					verifiedSolution[ApiParams.escalation],
+					onEscalate,
+					storedClickX,
+					storedClickY,
+				)
+			) {
+				updateState({ loading: false });
+				return "escalated";
+			}
 
 			if (verifiedSolution[ApiParams.verified]) {
 				updateState({
@@ -410,7 +436,7 @@ export const Manager = (
 					}),
 				);
 				setValidChallengeTimeout();
-				return true;
+				return "verified";
 			}
 			if (onReloadRequest) {
 				// The provider consumed the session when it issued this clip, so
@@ -422,10 +448,10 @@ export const Manager = (
 				const retryY = storedClickY;
 				resetState();
 				onReloadRequest(retryX, retryY);
-				return false;
+				return "failed";
 			}
 			onFailed();
-			return false;
+			return "failed";
 		} catch (error) {
 			updateState({ loading: false });
 			throw error;

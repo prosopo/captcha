@@ -13,7 +13,12 @@
 // limitations under the License.
 
 import type { Logger } from "@prosopo/logger";
-import { TestSiteKeyMode, getTestSiteKeyMode } from "@prosopo/types";
+import {
+	ApiParams,
+	TestSiteKeyMode,
+	type VerificationResponse,
+	getTestSiteKeyMode,
+} from "@prosopo/types";
 
 // True when the site key is one of the reserved CI test keys. Used by the
 // challenge issuer and domain middleware, which only need to know that a key is
@@ -40,3 +45,11 @@ export const resolveTestSiteKeyVerdict = (
 	}));
 	return mode === TestSiteKeyMode.Pass;
 };
+
+export const testSiteKeyVerificationResponse = (
+	verified: boolean,
+): VerificationResponse => ({
+	[ApiParams.status]: "ok",
+	[ApiParams.verified]: verified,
+	[ApiParams.testKey]: true,
+});

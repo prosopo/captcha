@@ -1,0 +1,315 @@
+// Copyright 2021-2026 Prosopo (UK) Ltd.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import { ProsopoError } from "@prosopo/common";
+import type { Logger } from "@prosopo/logger";
+import {
+	ApiParams,
+	type CaptchaTimeoutOutput,
+	CaptchaTimeoutSchema,
+	CaptchaType,
+	ClientApiPaths,
+	INPUT_LIMITS,
+	type ProcaptchaOutput,
+	SiteverifyPolicyCache,
+	type VerificationResponse,
+	boundedString,
+	decodeProcaptchaOutput,
+	timedOutVerificationResponse,
+} from "@prosopo/types";
+import { parseInteger, u8aToHex } from "@prosopo/util";
+import express, {
+	type NextFunction,
+	type Request,
+	type RequestHandler,
+	type Response,
+} from "express";
+import rateLimit from "express-rate-limit";
+import { number, object } from "zod";
+import { rateLimitHandler } from "./rateLimitHandler.js";
+import { summariseRequestBody } from "./requestBodySummary.js";
+import { pairForSiteKey } from "./siteSecret.js";
+import {
+	resolveTestSiteKeyVerdict,
+	testSiteKeyVerificationResponse,
+} from "./testSiteKey.js";
+import { isRecent } from "./tokenRecency.js";
+import { siteOrIpRateLimitKey } from "./verifyRateLimitKey.js";
+
+export const SITEVERIFY_PATH = "/siteverify";
+
+/**
+ * Self-hosted nodes have no hosted siteverify API in front of them, so they
+ * can opt in to answering the same `{secret, token}` contract themselves.
+ * Off by default: the hosted fleet keeps verification behind the hosted API.
+ */
+export const isSiteverifyEnabled = (): boolean =>
+	process.env.PROSOPO_SITEVERIFY_ENABLED === "1";
+
+// Filled from the policy each verify reply carries, so a site's
+// `siteverify` setting applies here the same way as on the hosted siteverify.
+const policies = new SiteverifyPolicyCache();
+
+const SiteverifyBody = object({
+	[ApiParams.token]: boundedString(INPUT_LIMITS.TOKEN),
+	// Optional so reserved test site keys work without one.
+	[ApiParams.secret]: boundedString(INPUT_LIMITS.TEXT).optional(),
+	[ApiParams.ip]: boundedString(INPUT_LIMITS.ID).nullable().optional(),
+	[ApiParams.email]: boundedString(INPUT_LIMITS.EMAIL).optional(),
+	[ApiParams.clientSessionId]: boundedString(INPUT_LIMITS.ID).optional(),
+	[ApiParams.timeouts]: object({
+		image: object({ cachedTimeout: number().positive().optional() }).optional(),
+	}).optional(),
+});
+
+type VerifyTarget = { path: ClientApiPaths; cachedTimeout: number };
+
+// Same dispatch as @prosopo/server's verifyProvider, including the legacy
+// heuristic for tokens minted before they declared a captchaType.
+const resolveVerifyTarget = (
+	decoded: ProcaptchaOutput,
+	timeouts: CaptchaTimeoutOutput,
+): VerifyTarget => {
+	const { captchaType, challenge } = decoded;
+	switch (captchaType) {
+		case CaptchaType.image:
+			return {
+				path: ClientApiPaths.VerifyImageCaptchaSolutionDapp,
+				cachedTimeout: timeouts.image.cachedTimeout,
+			};
+		case CaptchaType.pow:
+			return {
+				path: ClientApiPaths.VerifyPowCaptchaSolution,
+				cachedTimeout: timeouts.pow.cachedTimeout,
+			};
+		case CaptchaType.puzzle:
+			return {
+				path: ClientApiPaths.VerifyPuzzleCaptchaSolution,
+				cachedTimeout: timeouts.puzzle.cachedTimeout,
+			};
+		case CaptchaType.audio:
+			return {
+				path: ClientApiPaths.VerifyAudioCaptchaSolution,
+				cachedTimeout: timeouts.audio.cachedTimeout,
+			};
+		case CaptchaType.iconOrder:
+			return {
+				path: ClientApiPaths.VerifyIconOrderCaptchaSolution,
+				cachedTimeout: timeouts.iconOrder.cachedTimeout,
+			};
+		case CaptchaType.authenticated:
+			return {
+				path: ClientApiPaths.VerifyAuthenticatedSession,
+				cachedTimeout: timeouts.pow.cachedTimeout,
+			};
+		default:
+			return challenge
+				? {
+						path: ClientApiPaths.VerifyPowCaptchaSolution,
+						cachedTimeout: timeouts.pow.cachedTimeout,
+					}
+				: {
+						path: ClientApiPaths.VerifyImageCaptchaSolutionDapp,
+						cachedTimeout: timeouts.image.cachedTimeout,
+					};
+	}
+};
+
+const answer = (verified: boolean): VerificationResponse => ({
+	[ApiParams.status]: "ok",
+	[ApiParams.verified]: verified,
+});
+
+// The fields the hosted siteverify returns. The provider's own sessionId and
+// translated status are for Prosopo's services, not for sites.
+const publicVerificationResponse = (
+	response: VerificationResponse,
+): VerificationResponse => ({
+	...answer(response[ApiParams.verified]),
+	...(response[ApiParams.score] !== undefined && {
+		[ApiParams.score]: response[ApiParams.score],
+	}),
+	...(response[ApiParams.reason] && {
+		[ApiParams.reason]: response[ApiParams.reason],
+	}),
+	...(response[ApiParams.hostname] && {
+		[ApiParams.hostname]: response[ApiParams.hostname],
+	}),
+	...(response[ApiParams.testKey] && { [ApiParams.testKey]: true }),
+});
+
+const siteverifyHandler =
+	(defaultTimeouts: CaptchaTimeoutOutput) =>
+	(req: Request, res: Response, next: NextFunction) => {
+		const parsed = SiteverifyBody.safeParse(req.body);
+		if (!parsed.success) {
+			return next(
+				new ProsopoError({
+					code: "INVALID_REQUEST",
+					errorSite: "PROV-99",
+					message: "Error parsing siteverify request",
+					cause: parsed.error,
+					context: { body: summariseRequestBody(req) },
+				}),
+			);
+		}
+		const { token, secret, ip, email, clientSessionId, timeouts } = parsed.data;
+
+		// The hosted siteverify answers an unreadable token as not verified.
+		let decoded: ProcaptchaOutput;
+		try {
+			decoded = decodeProcaptchaOutput(token);
+		} catch {
+			return res.json(answer(false));
+		}
+
+		const testVerdict = resolveTestSiteKeyVerdict(decoded.dapp, req.logger);
+		if (testVerdict !== null) {
+			return res.json(testSiteKeyVerificationResponse(testVerdict));
+		}
+
+		if (!secret) {
+			return next(
+				new ProsopoError({
+					code: "INVALID_REQUEST",
+					errorSite: "PROV-100",
+					message: "Missing secret key",
+					context: { siteKey: decoded.dapp },
+				}),
+			);
+		}
+
+		const pair = pairForSiteKey(secret, decoded.dapp);
+		if (!pair) {
+			return next(
+				new ProsopoError({
+					code: "SITE_KEY_INVALID",
+					errorSite: "PROV-101",
+					message: "Secret does not belong to the token's site key",
+					context: { siteKey: decoded.dapp },
+				}),
+			);
+		}
+
+		const timestamp = parseInteger(decoded.timestamp, { min: 0 });
+		if (!timestamp.ok) {
+			return res.json(answer(false));
+		}
+
+		const target = resolveVerifyTarget(decoded, defaultTimeouts);
+		const cachedTimeout =
+			target.path === ClientApiPaths.VerifyImageCaptchaSolutionDapp
+				? (timeouts?.image?.cachedTimeout ?? target.cachedTimeout)
+				: target.cachedTimeout;
+		if (!isRecent(timestamp.value, cachedTimeout)) {
+			return res.json(answer(false));
+		}
+
+		req.body = {
+			[ApiParams.token]: token,
+			[ApiParams.dappSignature]: u8aToHex(pair.sign(decoded.timestamp)),
+			[ApiParams.ip]: ip ?? undefined,
+			[ApiParams.email]: email,
+			[ApiParams.clientSessionId]: clientSessionId,
+			...(target.path === ClientApiPaths.VerifyImageCaptchaSolutionDapp && {
+				[ApiParams.maxVerifiedTime]: cachedTimeout,
+			}),
+		};
+
+		const sendJson = res.json.bind(res);
+		let answered = false;
+		const answerOnce = (body: VerificationResponse): Response => {
+			if (answered) return res;
+			answered = true;
+			clearTimeout(deadline);
+			return sendJson(body);
+		};
+		res.json = (body: VerificationResponse) => {
+			if (res.statusCode >= 300) return answerOnce(body);
+			policies.set(decoded.dapp, body[ApiParams.siteverifyPolicy]);
+			return answerOnce(publicVerificationResponse(body));
+		};
+
+		const policy = policies.get(decoded.dapp);
+		const deadline = setTimeout(() => {
+			req.logger.error(() => ({
+				msg: "siteverify timed out",
+				data: { siteKey: decoded.dapp, policy },
+			}));
+			res.status(200);
+			answerOnce(timedOutVerificationResponse(policy.onTimeout));
+		}, policy.budgetMs);
+		res.on("close", () => clearTimeout(deadline));
+
+		req.url = target.path;
+		return next();
+	};
+
+/**
+ * `POST /siteverify` with `{token, secret, ip?, email?, clientSessionId?}`,
+ * answering exactly as the hosted siteverify API does. The secret is the site
+ * key's private key: it is checked against the token's site key, used to sign
+ * the token's timestamp, and the request is then handed to the ordinary verify
+ * route for the token's captcha type, so every check those routes make still
+ * applies, including forwarding to the issuing provider.
+ *
+ * Must be registered ahead of the verify routes in the same router: it
+ * rewrites `req.url` and calls `next()` to dispatch to them.
+ */
+export const siteverifyHandlers = (): RequestHandler[] => [
+	express.urlencoded({ extended: false, limit: "1mb" }),
+	siteverifyHandler(CaptchaTimeoutSchema.parse(undefined)),
+];
+
+const SITEVERIFY_DEFAULT_WINDOW_MS = 60_000;
+const SITEVERIFY_DEFAULT_LIMIT = 15_000;
+
+const positiveIntegerFromEnv = (name: string, fallback: number): number => {
+	const parsed = parseInteger(process.env[name], { min: 1 });
+	return parsed.ok ? parsed.value : fallback;
+};
+
+const authenticatedSiteKey = (body: unknown): string | undefined => {
+	const parsed = SiteverifyBody.safeParse(body);
+	if (!parsed.success || !parsed.data.secret) return undefined;
+	try {
+		const { dapp } = decodeProcaptchaOutput(parsed.data.token);
+		return pairForSiteKey(parsed.data.secret, dapp) ? dapp : undefined;
+	} catch {
+		return undefined;
+	}
+};
+
+/**
+ * Keyed on the token's site key once the secret proves the caller holds it, so
+ * sites behind a shared egress IP are not limited as one caller; otherwise on
+ * the caller's IP. Parses form bodies itself because it runs ahead of the
+ * route's own parser.
+ */
+export const siteverifyRateLimit = (logger: Logger): RequestHandler[] => [
+	express.urlencoded({ extended: false, limit: "1mb" }),
+	rateLimit({
+		windowMs: positiveIntegerFromEnv(
+			"PROSOPO_SITE_VERIFY_WINDOW",
+			SITEVERIFY_DEFAULT_WINDOW_MS,
+		),
+		limit: positiveIntegerFromEnv(
+			"PROSOPO_SITE_VERIFY_LIMIT",
+			SITEVERIFY_DEFAULT_LIMIT,
+		),
+		handler: rateLimitHandler(logger, SITEVERIFY_PATH),
+		keyGenerator: (req) =>
+			siteOrIpRateLimitKey(authenticatedSiteKey(req.body), req),
+	}),
+];

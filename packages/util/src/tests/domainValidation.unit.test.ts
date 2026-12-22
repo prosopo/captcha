@@ -15,6 +15,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	isDomainSafeForOutboundRequest,
+	isReservedIPAddress,
 	validateDomainForOutboundRequest,
 } from "../domainValidation.js";
 
@@ -326,4 +327,24 @@ describe("isDomainSafeForOutboundRequest", () => {
 		expect(isDomainSafeForOutboundRequest("192.168.1.1")).toBe(false);
 		expect(isDomainSafeForOutboundRequest("server.internal")).toBe(false);
 	});
+});
+
+describe("isReservedIPAddress", () => {
+	it.each([
+		"127.0.0.1",
+		"10.1.2.3",
+		"192.168.0.1",
+		"169.254.169.254",
+		"::1",
+		"fd00::1",
+	])("treats %s as reserved", (address: string) => {
+		expect(isReservedIPAddress(address)).toBe(true);
+	});
+
+	it.each(["1.1.1.1", "2606:4700:4700::1111"])(
+		"treats %s as public",
+		(address: string) => {
+			expect(isReservedIPAddress(address)).toBe(false);
+		},
+	);
 });

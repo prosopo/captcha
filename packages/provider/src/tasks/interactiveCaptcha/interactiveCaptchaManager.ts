@@ -13,40 +13,39 @@
 // limitations under the License.
 
 import { stringToHex, u8aToHex } from "@polkadot/util";
-import { ProsopoApiError, ProsopoEnvError } from "@prosopo/common";
+import { ProsopoError } from "@prosopo/common";
 import type { Logger } from "@prosopo/logger";
 import {
 	ApiParams,
 	type BehavioralDataPacked,
 	type CaptchaResult,
+	type CaptchaSolutionEscalation,
 	CaptchaStatus,
 	type ClientMetaData,
+	DEFAULT_POW_CAPTCHA_VERIFIED_TIMEOUT,
 	type DecisionMachineCaptchaType,
 	DecisionMachineDecision,
 	type DecisionMachineInput,
 	type IPAddress,
-	type ISpamFilterRules,
-	type ITrafficFilter,
+	type InputBatch,
 	type InteractiveCaptchaStored,
-	type KeyringPair,
 	POW_SEPARATOR,
 	type PoWChallengeId,
-	type ProsopoConfigOutput,
 	ResultReason,
+	type RoutingMachineRawSignals,
 	type Session,
 	SimdReadingsStage,
 	isBlockingCaptchaResult,
+	isInputBatch,
+	resolveVerifiedTimeout,
 } from "@prosopo/types";
-import type { IProviderDatabase } from "@prosopo/types-database";
 import type { ProviderEnvironment } from "@prosopo/types-env";
-import {
-	type AccessRulesStorage,
-	describeMatchedRule,
-} from "@prosopo/user-access-policy";
+import { describeMatchedRule } from "@prosopo/user-access-policy";
 import {
 	assertCoordsSafe,
 	at,
 	extractData,
+	parseInteger,
 	verifyRecency,
 } from "@prosopo/util";
 import { rawTlsSignalsFromRecord } from "../../api/rawTlsSignalsMiddleware.js";
@@ -56,6 +55,7 @@ import {
 } from "../../compositeIpAddress.js";
 import { deepValidateIpAddress } from "../../util.js";
 import {
+	type CounterIncrement,
 	type UsageCounters,
 	buildAllWindowIncrements,
 } from "../../util/usageCounters.js";
@@ -64,7 +64,8 @@ import {
 	toStoredClientMetaData,
 } from "../../utils/clientMetaData.js";
 import { deriveTrafficPolicies } from "../../utils/devicePlatform.js";
-import { CaptchaManager } from "../captchaManager.js";
+import { storedBehaviour } from "../../utils/storedBehaviour.js";
+import { CaptchaManager, type CaptchaManagerDeps } from "../captchaManager.js";
 import { DecisionMachineRunner } from "../decisionMachine/decisionMachineRunner.js";
 import {
 	computeDnsAsymmetry,
@@ -72,7 +73,15 @@ import {
 	getIpInfoAsn,
 } from "../dnsEvent/enrichDnsEvent.js";
 import { computeFrictionlessScore } from "../frictionless/frictionlessTasksUtils.js";
+import {
+	ESCALATED_RESULT,
+	type PostSolveRouting,
+	runPostSolveRouting,
+} from "../postSolveRouting.js";
 import { checkPowSignature } from "../powCaptcha/powTasksUtils.js";
+import type { ServerVerifyCaptchaSolutionArgs } from "../serverVerifyArgs.js";
+import { mergeShadowRules } from "../shadowRules.js";
+import { solvedOnHostname } from "../solvedOnHostname.js";
 import { normaliseEmailForMatching } from "../spam/evaluateEmailSpamRules.js";
 
 /** Fields the shared pipeline writes back onto a captcha record. */
@@ -86,6 +95,7 @@ export type InteractiveCaptchaRecordUpdate = Partial<
 		| "providedIp"
 		| "metadata"
 		| "behavioralDataPacked"
+		| "input"
 		| "deviceCapability"
 		| "clientMetaData"
 	>
@@ -98,7 +108,8 @@ export interface MintedChallenge {
 }
 
 /** A user's submission, plus the two steps that differ by captcha type. */
-export interface InteractiveSubmission<TRecord> {
+/** What every interactive captcha submission carries, whatever its answer. */
+export interface InteractiveSolutionSubmission {
 	challenge: PoWChallengeId;
 	providerChallengeSignature: string;
 	/** Milliseconds allowed between issuing the challenge and this submission. */
@@ -109,9 +120,31 @@ export interface InteractiveSubmission<TRecord> {
 	salt?: string;
 	simdReadings?: string;
 	clientMetaData?: ClientMetaData;
+}
+
+export interface InteractiveSubmission<TRecord>
+	extends InteractiveSolutionSubmission {
 	isCorrect: (record: TRecord) => boolean;
+	/**
+	 * Whether a wrong answer landed nowhere near the right one. Types that
+	 * cannot tell leave it out, and their misses are not counted.
+	 */
+	isFarMiss?: (record: TRecord) => boolean;
 	/** Persists the raw interaction trail, whatever the verdict. */
-	persistInteraction: () => Promise<void>;
+	persistInteraction: (record: TRecord) => Promise<void>;
+	/** Set for a type whose correct solves the routing machine judges again. */
+	postSolve?: InteractivePostSolve<TRecord>;
+}
+
+/** A post-solve pass whose solve signals may read the challenge record. */
+export type InteractivePostSolve<TRecord> = Omit<PostSolveRouting, "raw"> & {
+	rawFor: (record: TRecord) => Partial<RoutingMachineRawSignals>;
+};
+
+/** `verified` is false on an escalation: the follow-up must be cleared first. */
+export interface InteractiveSubmissionOutcome {
+	verified: boolean;
+	escalation?: CaptchaSolutionEscalation;
 }
 
 /**
@@ -126,14 +159,14 @@ export abstract class InteractiveCaptchaManager<
 	protected decisionMachineRunner: DecisionMachineRunner;
 	protected readonly usageCounters: UsageCounters | null;
 
-	constructor(
-		db: IProviderDatabase,
-		pair: KeyringPair,
-		config: ProsopoConfigOutput,
-		logger?: Logger,
-		usageCounters?: UsageCounters | null,
-	) {
-		super(db, pair, config, logger);
+	constructor({
+		usageCounters,
+		...deps
+	}: CaptchaManagerDeps & {
+		usageCounters?: UsageCounters | null;
+	}) {
+		super(deps);
+		const { db } = deps;
 		this.POW_SEPARATOR = POW_SEPARATOR;
 		this.decisionMachineRunner = new DecisionMachineRunner(db);
 		this.usageCounters = usageCounters ?? null;
@@ -190,11 +223,11 @@ export abstract class InteractiveCaptchaManager<
 
 	/**
 	 * Grades a user's submission and records the outcome on the captcha and
-	 * session records. Returns whether the solution was correct.
+	 * session records.
 	 */
 	protected async submitInteractiveCaptchaSolution(
 		submission: InteractiveSubmission<TRecord>,
-	): Promise<boolean> {
+	): Promise<InteractiveSubmissionOutcome> {
 		const { challenge, userTimestampSignature, behavioralData, simdReadings } =
 			submission;
 		// Check signatures before doing DB reads to avoid unnecessary network connections
@@ -206,7 +239,22 @@ export abstract class InteractiveCaptchaManager<
 		);
 
 		const challengeSplit = challenge.split(this.POW_SEPARATOR);
-		const timestamp = Number.parseInt(at(challengeSplit, 0));
+		// The challenge is provider-signed, so this only fails if the format
+		// changes; parseInt would turn that into NaN and a confusing signature
+		// error instead.
+		const timestampResult = parseInteger(at(challengeSplit, 0), { min: 0 });
+		if (!timestampResult.ok) {
+			throw new ProsopoError({
+				code: "INVALID_TIMESTAMP",
+				errorSite: "PROV-97",
+				cause: timestampResult.error,
+				context: {
+					failedFuncName: this.submitInteractiveCaptchaSolution.name,
+					challenge,
+				},
+			});
+		}
+		const timestamp = timestampResult.value;
 		const userAccount = at(challengeSplit, 1);
 
 		checkPowSignature(
@@ -222,7 +270,7 @@ export abstract class InteractiveCaptchaManager<
 			this.logger.debug(() => ({
 				msg: `No record of this challenge: ${challenge}`,
 			}));
-			return false;
+			return { verified: false };
 		}
 
 		const { coords, saltDecodeError } = this.decodeSaltCoords(submission.salt);
@@ -233,35 +281,35 @@ export abstract class InteractiveCaptchaManager<
 			this.logger.debug(() => ({
 				msg: `Challenge already submitted: ${challenge}`,
 			}));
-			return false;
+			return { verified: false };
 		}
 
 		if (saltDecodeError) {
-			await this.recordSubmissionResult(
+			await this.recordSubmissionResult({
 				challengeRecord,
-				{
+				result: {
 					status: CaptchaStatus.disapproved,
 					reason: ResultReason.CAPTCHA_INVALID_SALT,
 				},
-				userTimestampSignature,
-				undefined,
-			);
-			return false;
+				userSignature: userTimestampSignature,
+			});
+			return { verified: false };
 		}
 
 		if (!verifyRecency(challenge, submission.timeout)) {
-			await this.recordSubmissionResult(
+			await this.recordSubmissionResult({
 				challengeRecord,
-				{
+				result: {
 					status: CaptchaStatus.disapproved,
 					reason: ResultReason.CAPTCHA_INVALID_TIMESTAMP,
 				},
-				userTimestampSignature,
+				userSignature: userTimestampSignature,
 				coords,
-			);
-			return false;
+			});
+			return { verified: false };
 		}
 
+		const dappAccount = at(challengeSplit, 2);
 		const correct = submission.isCorrect(challengeRecord);
 		const result: CaptchaResult = correct
 			? { status: CaptchaStatus.approved }
@@ -270,29 +318,38 @@ export abstract class InteractiveCaptchaManager<
 					reason: ResultReason.CAPTCHA_INVALID_SOLUTION,
 				};
 
-		// Solved-counter writes: fire-and-forget, only on a correct solve.
-		// Runs before any decision-machine veto.
-		if (correct && this.usageCounters) {
-			this.usageCounters.incrManyAsync(
-				at(challengeSplit, 2),
-				buildAllWindowIncrements(
-					"solved",
-					this.captchaType,
-					submission.ipAddress.address,
-					userAccount,
-				),
-			);
+		// Counter writes: fire-and-forget. Runs before any decision-machine
+		// veto.
+		if (this.usageCounters) {
+			const kind = correct
+				? "solved"
+				: submission.isFarMiss?.(challengeRecord)
+					? "farMiss"
+					: undefined;
+			if (kind) {
+				this.usageCounters.incrManyAsync(
+					dappAccount,
+					buildAllWindowIncrements({
+						kind,
+						captchaType: this.captchaType,
+						ip: submission.ipAddress.address,
+						userAccount,
+					}),
+				);
+			}
 		}
 
 		// Unconditional, so the trail survives when the behavioural payload is
 		// missing or fails to decrypt; the decision machine reads it either way.
-		await submission.persistInteraction();
+		await submission.persistInteraction(challengeRecord);
 
 		const decodedPayloads = await this.decodeSubmissionPayloads(
 			challengeRecord.sessionId,
 			{ behavioural: behavioralData, simd: simdReadings },
 		);
 
+		let behavioralDataPacked: BehavioralDataPacked | undefined;
+		let input: InputBatch | undefined;
 		if (behavioralData) {
 			try {
 				const decryptedData = decodedPayloads.behavioural;
@@ -302,7 +359,7 @@ export abstract class InteractiveCaptchaManager<
 						msg: "Behavioral analysis completed",
 						data: {
 							userAccount,
-							dappAccount: at(challengeSplit, 2),
+							dappAccount,
 							challenge,
 							mouseEventsCount: decryptedData.collector1?.length || 0,
 							touchEventsCount: decryptedData.collector2?.length || 0,
@@ -313,7 +370,7 @@ export abstract class InteractiveCaptchaManager<
 						},
 					}));
 
-					const packedData: BehavioralDataPacked = {
+					behavioralDataPacked = {
 						c1: decryptedData.collector1 || [],
 						c2: decryptedData.collector2 || [],
 						c3: decryptedData.collector3 || [],
@@ -321,8 +378,10 @@ export abstract class InteractiveCaptchaManager<
 						d: decryptedData.deviceCapability,
 					};
 
+					if (isInputBatch(decryptedData.input)) input = decryptedData.input;
+
 					await this.updateRecord(challenge, {
-						behavioralDataPacked: packedData,
+						...(input ? { input } : { behavioralDataPacked }),
 						deviceCapability: decryptedData.deviceCapability,
 					});
 				}
@@ -344,13 +403,44 @@ export abstract class InteractiveCaptchaManager<
 			});
 		}
 
-		await this.recordSubmissionResult(
+		const escalation =
+			correct && submission.postSolve
+				? await runPostSolveRouting({
+						db: this.db,
+						runner: this.decisionMachineRunner,
+						counters: this.usageCounters,
+						logger: this.logger,
+						label: this.logLabel,
+						postSolve: {
+							phase: submission.postSolve.phase,
+							baselineFor: submission.postSolve.baselineFor,
+							context: submission.postSolve.context,
+							escalate: submission.postSolve.escalate,
+							raw: {
+								...(coords && { coords }),
+								...submission.postSolve.rawFor(challengeRecord),
+							},
+						},
+						subject: {
+							challenge,
+							sessionId: challengeRecord.sessionId,
+							dappAccount: challengeRecord.dappAccount,
+							userAccount: challengeRecord.userAccount,
+							solvedType: this.captchaType,
+							behavioralDataPacked,
+							input,
+						},
+					})
+				: undefined;
+
+		await this.recordSubmissionResult({
 			challengeRecord,
-			result,
-			userTimestampSignature,
+			result: escalation ? ESCALATED_RESULT : result,
+			userSignature: userTimestampSignature,
 			coords,
-			storedClientMetaData,
-		);
+			clientMetaData: storedClientMetaData,
+			escalated: escalation !== undefined,
+		});
 
 		if (challengeRecord.sessionId && decodedPayloads.simd) {
 			await this.recordSessionSimdReadingsIfAbsentWithCache(
@@ -360,7 +450,51 @@ export abstract class InteractiveCaptchaManager<
 			);
 		}
 
-		return correct;
+		return escalation ? { verified: false, escalation } : { verified: correct };
+	}
+
+	/**
+	 * The counters and account sighting the site's decision machine asked
+	 * for. Each is left out when it cannot be read, so a machine never mistakes
+	 * a Redis or reputation DB failure for a zero count or an unknown account.
+	 */
+	private async readDecisionMachineRequirements(
+		challengeRecord: TRecord,
+		env: ProviderEnvironment,
+		logger: Logger,
+	): Promise<Pick<DecisionMachineInput, "counters" | "accountSighting">> {
+		const { dappAccount, userAccount } = challengeRecord;
+		const requirements =
+			await this.decisionMachineRunner.getDecisionRequirements(
+				{ dappAccount, userAccount, captchaType: this.captchaType },
+				logger,
+			);
+		const out: Pick<DecisionMachineInput, "counters" | "accountSighting"> = {};
+		if (requirements.counters.length > 0 && this.usageCounters) {
+			const ip = getIpAddressFromComposite(challengeRecord.ipAddress).address;
+			const reads: CounterIncrement[] = [];
+			for (const spec of requirements.counters) {
+				// Only the dimensions this record can answer for.
+				if (spec.dimension === "ip") reads.push({ spec, value: ip });
+				if (spec.dimension === "userAccount") {
+					reads.push({ spec, value: userAccount });
+				}
+			}
+			const counters = await this.usageCounters.batchGet(dappAccount, reads);
+			if (counters) {
+				out.counters = counters;
+			}
+		}
+		if (requirements.accountSighting) {
+			const sighting = await env.ipInfoService.accountSighting(
+				dappAccount,
+				userAccount,
+			);
+			if (sighting) {
+				out.accountSighting = sighting;
+			}
+		}
+		return out;
 	}
 
 	/** Invalid salt disapproves the submission rather than being ignored. */
@@ -391,13 +525,22 @@ export abstract class InteractiveCaptchaManager<
 		}
 	}
 
-	private async recordSubmissionResult(
-		challengeRecord: TRecord,
-		result: CaptchaResult,
-		userSignature: string,
-		coords: [number, number][][] | undefined,
-		clientMetaData?: ClientMetaData,
-	): Promise<void> {
+	private async recordSubmissionResult({
+		challengeRecord,
+		result,
+		userSignature,
+		coords,
+		clientMetaData,
+		escalated = false,
+	}: {
+		challengeRecord: TRecord;
+		result: CaptchaResult;
+		userSignature: string;
+		coords?: [number, number][][];
+		clientMetaData?: ClientMetaData;
+		// An escalation is not a block: the user is still being challenged.
+		escalated?: boolean;
+	}): Promise<void> {
 		await this.updateSubmissionResult(
 			challengeRecord.challenge,
 			result,
@@ -408,9 +551,10 @@ export abstract class InteractiveCaptchaManager<
 			await this.updateSessionRecordWithCache(challengeRecord.sessionId, {
 				userSubmitted: true,
 				result,
-				...(isBlockingCaptchaResult(this.captchaType, result) && {
-					blocked: true,
-				}),
+				...(!escalated &&
+					isBlockingCaptchaResult(this.captchaType, result) && {
+						blocked: true,
+					}),
 				// Mirrored so the session carries the clientSessionId that the
 				// verify call correlates against.
 				...(clientMetaData && { clientMetaData }),
@@ -421,37 +565,37 @@ export abstract class InteractiveCaptchaManager<
 	/**
 	 * The post-solve gate the site's server calls: decides whether the token
 	 * the widget was given is honoured.
-	 *
-	 * @param dappAccount - the dapp that is requesting the captcha
-	 * @param challenge - the challenge string
-	 * @param timeout - milliseconds allowed between submit and verify
-	 * @param env - provider environment
-	 * @param ip - optional IP address for validation
-	 * @param userAccessRulesStorage - storage for querying user access policies
-	 * @param email
-	 * @param spamEmailDomainCheckingEnabled
-	 * @param spamFilter
-	 * @param trafficFilter
-	 * @param storeMetadata - when true, persists the dapp-server-provided
-	 *   `email` on the captcha record for spam-rate analysis.
-	 * @param clientSessionId - the session id the site rendered the widget
-	 *   with. When supplied, the solve must carry the same value in its
-	 *   `clientMetaData` or it is disapproved.
 	 */
-	async serverVerifyInteractiveCaptchaSolution(
-		dappAccount: string,
-		challenge: string,
-		timeout: number,
-		env: ProviderEnvironment,
-		ip?: string,
-		userAccessRulesStorage?: AccessRulesStorage,
-		email?: string,
-		spamEmailDomainCheckingEnabled = false,
-		spamFilter?: ISpamFilterRules,
-		trafficFilter?: ITrafficFilter,
-		storeMetadata = false,
-		clientSessionId?: string,
-	): Promise<{ verified: boolean; score?: number; sessionId?: string }> {
+	async serverVerifyInteractiveCaptchaSolution({
+		dappAccount,
+		challenge,
+		env,
+		settings: {
+			verifiedTimeout,
+			captchaTimeouts,
+			spamEmailDomainCheckEnabled: spamEmailDomainCheckingEnabled = false,
+			spamFilter,
+			trafficFilter,
+			storeMetadata = false,
+			siteProfile,
+			detectionRuleActions,
+		},
+		ip,
+		email,
+		clientSessionId,
+		userAccessRulesStorage,
+	}: ServerVerifyCaptchaSolutionArgs): Promise<{
+		verified: boolean;
+		score?: number;
+		sessionId?: string;
+		hostname?: string;
+	}> {
+		const timeout =
+			resolveVerifiedTimeout(
+				{ verifiedTimeout, captchaTimeouts },
+				this.captchaType,
+			) ?? DEFAULT_POW_CAPTCHA_VERIFIED_TIMEOUT;
+
 		// Shared by every not-verified exit; sessionId is stamped on below
 		// once the record is loaded, so each exit needn't repeat it.
 		const notVerifiedResponse: {
@@ -475,22 +619,19 @@ export abstract class InteractiveCaptchaManager<
 
 		notVerifiedResponse.sessionId = challengeRecord.sessionId;
 
-		if (challengeRecord.result.status !== CaptchaStatus.approved) {
-			throw new ProsopoApiError("CAPTCHA.INVALID_SOLUTION", {
-				context: {
-					code: 400,
-					failedFuncName: this.serverVerifyInteractiveCaptchaSolution.name,
-					challenge,
-				},
-			});
-		}
-
-		if (challengeRecord.serverChecked) return notVerifiedResponse;
+		if (
+			challengeRecord.result.status !== CaptchaStatus.approved ||
+			challengeRecord.serverChecked
+		)
+			return notVerifiedResponse;
 
 		const challengeDappAccount = challengeRecord.dappAccount;
 
 		if (dappAccount !== challengeDappAccount) {
-			throw new ProsopoEnvError("CAPTCHA.DAPP_USER_SOLUTION_NOT_FOUND", {
+			throw new ProsopoError({
+				code: "SOLUTION_NOT_FOUND",
+				errorSite: "PROV-72",
+				message: "Dapp user solution not found",
 				context: {
 					failedFuncName: this.serverVerifyInteractiveCaptchaSolution.name,
 					dappAccount,
@@ -547,22 +688,28 @@ export abstract class InteractiveCaptchaManager<
 			return notVerifiedResponse;
 		}
 
+		// Read before the hard-block check, which needs its head hash.
+		const sessionRecord = challengeRecord.sessionId
+			? await this.getSessionRecordWithOriginFallback(challengeRecord.sessionId)
+			: undefined;
+
 		// Check user access policies for hard blocks
 		if (userAccessRulesStorage) {
 			try {
-				const blockPolicy = await this.checkForHardBlock(
+				const blockPolicy = await this.checkForHardBlock({
 					userAccessRulesStorage,
 					challengeRecord,
-					challengeRecord.userAccount,
-					challengeRecord.headers,
-					challengeRecord.coords,
-					challengeRecord.ipInfo?.isValid
+					userAccount: challengeRecord.userAccount,
+					headers: challengeRecord.headers,
+					headHash: sessionRecord?.decryptedHeadHash,
+					coords: challengeRecord.coords,
+					countryCode: challengeRecord.ipInfo?.isValid
 						? challengeRecord.ipInfo.countryCode
 						: undefined,
-					challengeRecord.ipInfo?.isValid
+					asn: challengeRecord.ipInfo?.isValid
 						? challengeRecord.ipInfo.asnNumber
 						: undefined,
-				);
+				});
 
 				if (blockPolicy) {
 					logger.info(() => ({
@@ -655,10 +802,6 @@ export abstract class InteractiveCaptchaManager<
 			}
 		}
 
-		const sessionRecord = challengeRecord.sessionId
-			? await this.getSessionRecordWithOriginFallback(challengeRecord.sessionId)
-			: undefined;
-
 		const enrichedDnsEvent = await enrichDnsEvent(
 			sessionRecord?.dnsEvent,
 			env.ipInfoService,
@@ -666,13 +809,12 @@ export abstract class InteractiveCaptchaManager<
 		);
 
 		{
-			const check = await this.resolveTrafficFilterCheck(
-				env,
-				challengeRecord.ipInfo,
+			const check = await this.resolveTrafficFilterCheck({
+				recordIpInfo: challengeRecord.ipInfo,
 				trafficFilter,
-				ip,
+				currentIpInfo: ip ? await env.ipInfoService.lookup(ip) : undefined,
 				enrichedDnsEvent,
-			);
+			});
 			if (check.isBlocked) {
 				logger.info(() => ({
 					msg: `Traffic filter rejected request in ${this.logLabel} verification`,
@@ -718,14 +860,14 @@ export abstract class InteractiveCaptchaManager<
 			});
 
 			if (ipValidationRules?.enabled === true) {
-				const ipValidation = await deepValidateIpAddress(
+				const ipValidation = await deepValidateIpAddress({
 					ip,
 					challengeIpAddress,
 					logger,
-					env.ipInfoService,
+					ipInfoService: env.ipInfoService,
 					ipValidationRules,
-					enrichedDnsEvent?.peerIp,
-				);
+					dnsPeerIp: enrichedDnsEvent?.peerIp,
+				});
 
 				if (!ipValidation.isValid) {
 					logger.error(() => ({
@@ -770,6 +912,7 @@ export abstract class InteractiveCaptchaManager<
 			}));
 		}
 
+		let shadowRules: string[] | undefined;
 		// We know solution is correct by this point. Run decision machine evaluation to process additional checks.
 		try {
 			const decisionInput: DecisionMachineInput = {
@@ -778,7 +921,8 @@ export abstract class InteractiveCaptchaManager<
 				captchaResult: "passed",
 				headers: challengeRecord.headers,
 				captchaType: this.captchaType,
-				behavioralDataPacked: challengeRecord.behavioralDataPacked,
+				behavioralDataPacked: storedBehaviour(challengeRecord, sessionRecord),
+				...(challengeRecord.input && { input: challengeRecord.input }),
 				deviceCapability: challengeRecord.deviceCapability,
 				countryCode: challengeRecord.ipInfo?.isValid
 					? challengeRecord.ipInfo.countryCode
@@ -803,17 +947,33 @@ export abstract class InteractiveCaptchaManager<
 				...this.decisionMachineEventFields(challengeRecord),
 				// tcp-probe fields — see powTasks.ts for the reasoning.
 				...rawTlsSignalsFromRecord(sessionRecord),
+				webrtc: sessionRecord?.webrtc,
+				webBotAuthAgent: sessionRecord?.webBotAuthAgent,
+				matchedRule: sessionRecord?.matchedRule,
 				// Which egress categories this site blocks. Gates the
 				// egress-sensitive TCP-stack deny rules — a VPN
 				// concentrator legitimately terminates the handshake, so
 				// on a site that accepts VPN users the observed stack
 				// says nothing about the client.
 				trafficPolicies: deriveTrafficPolicies(trafficFilter),
+				siteProfile,
+				detectionRuleActions,
 			};
 
 			const decision = await this.decisionMachineRunner.decide(
-				decisionInput,
+				{
+					...decisionInput,
+					...(await this.readDecisionMachineRequirements(
+						challengeRecord,
+						env,
+						logger,
+					)),
+				},
 				logger,
+			);
+			shadowRules = mergeShadowRules(
+				sessionRecord?.shadowRules,
+				decision.shadowRules,
 			);
 
 			if (decision.decision === DecisionMachineDecision.Deny) {
@@ -859,15 +1019,21 @@ export abstract class InteractiveCaptchaManager<
 			await this.updateSessionRecordWithCache(challengeRecord.sessionId, {
 				serverChecked: true,
 				result: { status: CaptchaStatus.approved },
+				...(shadowRules && { shadowRules }),
 			});
 		}
 
+		const hostname = solvedOnHostname(
+			sessionRecord?.currentUrl,
+			challengeRecord.headers,
+		);
 		return {
 			verified: true,
-			...(score ? { score } : {}),
+			...(Number.isFinite(score) && { score }),
 			...(challengeRecord.sessionId && {
 				sessionId: challengeRecord.sessionId,
 			}),
+			...(hostname && { hostname }),
 		};
 	}
 

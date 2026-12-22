@@ -14,7 +14,9 @@
 
 import * as dns from "node:dns";
 import * as https from "node:https";
+import type { LookupFunction } from "node:net";
 import { promisify } from "node:util";
+import { isReservedIPAddress } from "@prosopo/util";
 
 /** Default DNS servers to use for lookups (Google and Cloudflare) */
 const DEFAULT_DNS_SERVERS = ["8.8.8.8", "1.1.1.1"];
@@ -71,13 +73,38 @@ export const checkForMXRecord = async (
 	}
 };
 
+// The domain comes from user input, so refuse to connect if it resolves to a
+// private address. Checking here, at connect time, also covers a domain whose
+// records change between an earlier lookup and the request.
+export const publicOnlyLookup: LookupFunction = (
+	hostname,
+	options,
+	callback,
+) => {
+	dns.lookup(hostname, options, (err, address, family) => {
+		if (err) return callback(err, address, family);
+		const addresses = Array.isArray(address) ? address : [{ address, family }];
+		const reserved = addresses.find((a) => isReservedIPAddress(a.address));
+		if (reserved) {
+			return callback(
+				new Error(
+					`Refusing to connect to reserved address ${reserved.address}`,
+				),
+				address,
+				family,
+			);
+		}
+		callback(null, address, family);
+	});
+};
+
 export const checkForRedirect = (
 	url: string,
 	timeoutMs: number = DEFAULT_HTTPS_TIMEOUT_MS,
 ): Promise<{ redirectUrl?: string; tlsError?: boolean; timeout?: boolean }> => {
 	return new Promise((resolve) => {
 		const req = https
-			.get(url, { timeout: timeoutMs }, (res) => {
+			.get(url, { timeout: timeoutMs, lookup: publicOnlyLookup }, (res) => {
 				// Drain the response body to free up resources and prevent socket leaks
 				res.resume();
 

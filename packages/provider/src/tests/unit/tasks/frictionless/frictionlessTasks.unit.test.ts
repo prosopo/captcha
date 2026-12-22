@@ -17,6 +17,8 @@ import {
 	ClientSettingsSchema,
 	type DetectorData,
 	FrictionlessPenalties,
+	type IIPValidationRules,
+	IPValidationRulesSchema,
 	type KeyringPair,
 	type ProsopoConfigOutput,
 	type Session,
@@ -24,6 +26,7 @@ import {
 	imageMaxRoundsDefault,
 } from "@prosopo/types";
 import type { IProviderDatabase } from "@prosopo/types-database";
+import type { IIpInfoService } from "@prosopo/types-env";
 import {
 	type AccessPolicy,
 	AccessPolicyType,
@@ -58,7 +61,7 @@ describe("Frictionless Task Manager", () => {
 			lRules: { en: 1 },
 		} as unknown as ProsopoConfigOutput;
 
-		frictionlessTaskManager = new FrictionlessManager(db, pair, config);
+		frictionlessTaskManager = new FrictionlessManager({ db, pair, config });
 
 		vi.clearAllMocks();
 	});
@@ -275,6 +278,150 @@ describe("Frictionless Task Manager", () => {
 			);
 		});
 
+		it("records the fingerprint summary on the session at issuance", async () => {
+			// The proof now arrives with the frictionless request, so the bucket
+			// exists for every session, not only those that went on to a PoW.
+			vi.mocked(db.storeSessionRecord).mockResolvedValue(undefined);
+			const fingerprintSummary = {
+				root: "0xroot",
+				groupHash: "0xgroup",
+				bucketId: "9f1c3a0e7b2d4c6a8e0f1a2b3c4d5e6f",
+			};
+
+			frictionlessTaskManager.setSessionParams({
+				token: "tok-fp",
+				score: 0.5,
+				threshold: 0.7,
+				scoreComponents: { baseScore: 0.5 },
+				ipAddress: getCompositeIpAddress("1.2.3.4"),
+				webView: false,
+				iFrame: false,
+				decryptedHeadHash: "",
+				siteKey: "siteKey-fp",
+				fingerprintSummary,
+			});
+
+			await frictionlessTaskManager.sendImageCaptcha({
+				solvedImagesCount: 0,
+			});
+
+			expect(db.storeSessionRecord).toHaveBeenCalledWith(
+				expect.objectContaining({ fingerprintSummary }),
+			);
+		});
+
+		it("records the verified Web Bot Auth signer on a challenged session", async () => {
+			vi.mocked(db.storeSessionRecord).mockResolvedValue(undefined);
+			const webBotAuthAgent = "https://chatgpt.com";
+
+			frictionlessTaskManager.setSessionParams({
+				token: "tok-signed",
+				score: 0.5,
+				threshold: 0.7,
+				scoreComponents: { baseScore: 0.5 },
+				ipAddress: getCompositeIpAddress("1.2.3.4"),
+				webView: false,
+				iFrame: false,
+				decryptedHeadHash: "",
+				siteKey: "siteKey-signed",
+				webBotAuthAgent,
+			});
+
+			await frictionlessTaskManager.sendImageCaptcha({
+				solvedImagesCount: 0,
+			});
+
+			expect(db.storeSessionRecord).toHaveBeenCalledWith(
+				expect.objectContaining({ webBotAuthAgent }),
+			);
+			expect(db.storeSessionRecord).toHaveBeenCalledWith(
+				expect.not.objectContaining({ agent: true }),
+			);
+		});
+
+		// The record is built from a fixed list of fields, and `solveDevice` was
+		// missing from it: every escalation dropped its solve readings here, so
+		// its challenge was never sized for touch.
+		it("records the solve readings an escalation passes in", async () => {
+			vi.mocked(db.storeSessionRecord).mockResolvedValue(undefined);
+			const solveDevice = { deviceCapability: "mobile", touchEventCount: 12 };
+
+			const session = await frictionlessTaskManager.createSession({
+				token: "tok-solve",
+				score: 0.5,
+				threshold: 0.7,
+				scoreComponents: { baseScore: 0.5 },
+				ipAddress: getCompositeIpAddress("1.2.3.4"),
+				siteKey: "siteKey-solve",
+				captchaType: CaptchaType.puzzle,
+				isEscalation: true,
+				solveDevice,
+			});
+
+			expect(session.solveDevice).toEqual(solveDevice);
+			expect(db.storeSessionRecord).toHaveBeenCalledWith(
+				expect.objectContaining({ solveDevice }),
+			);
+		});
+
+		it("records a retry's failed puzzle and its readings at issuance", async () => {
+			vi.mocked(db.storeSessionRecord).mockResolvedValue(undefined);
+			const solveDevice = { deviceCapability: "mobile", touchEventCount: 3 };
+
+			frictionlessTaskManager.setSessionParams({
+				token: "tok-retry",
+				score: 0,
+				threshold: 0.7,
+				scoreComponents: { baseScore: 0 },
+				ipAddress: getCompositeIpAddress("1.2.3.4"),
+				webView: false,
+				iFrame: false,
+				decryptedHeadHash: "",
+				siteKey: "siteKey-retry",
+				retryOf: "failed-challenge",
+				solveDevice,
+			});
+
+			await frictionlessTaskManager.sendPuzzleCaptcha();
+
+			expect(db.storeSessionRecord).toHaveBeenCalledWith(
+				expect.objectContaining({ retryOf: "failed-challenge", solveDevice }),
+			);
+		});
+
+		it("leaves retry fields off a session that is not a retry", async () => {
+			vi.mocked(db.storeSessionRecord).mockResolvedValue(undefined);
+
+			const session = await frictionlessTaskManager.createSession({
+				token: "tok-no-retry",
+				score: 0.5,
+				threshold: 0.7,
+				scoreComponents: { baseScore: 0.5 },
+				ipAddress: getCompositeIpAddress("1.2.3.4"),
+				siteKey: "siteKey-no-retry",
+				captchaType: CaptchaType.puzzle,
+			});
+
+			expect(session).not.toHaveProperty("retryOf");
+			expect(session).not.toHaveProperty("solveDevice");
+		});
+
+		it("leaves the fingerprint summary off a session that sent no proof", async () => {
+			vi.mocked(db.storeSessionRecord).mockResolvedValue(undefined);
+
+			const session = await frictionlessTaskManager.createSession({
+				token: "tok-no-fp",
+				score: 0.5,
+				threshold: 0.7,
+				scoreComponents: { baseScore: 0.5 },
+				ipAddress: getCompositeIpAddress("1.2.3.4"),
+				siteKey: "siteKey-no-fp",
+				captchaType: CaptchaType.image,
+			});
+
+			expect(session).not.toHaveProperty("fingerprintSummary");
+		});
+
 		it("leaves clientMetaData off a session the widget reported none for", async () => {
 			// Absent rather than an empty subdocument, so a reader can tell
 			// "no session id" from "session id we failed to record".
@@ -384,12 +531,43 @@ describe("Frictionless Task Manager", () => {
 				ipInfo: stubIpInfo,
 			});
 
-			await frictionlessTaskManager.registerBlockedSession({});
+			await frictionlessTaskManager.registerBlockedSession(
+				CaptchaType.image,
+				{},
+			);
 
 			expect(db.storeSessionRecord).toHaveBeenCalledWith(
 				expect.objectContaining({
 					ipInfo: stubIpInfo,
 					blocked: true,
+				}),
+			);
+		});
+
+		it("records a blocked session against the type it would have served", async () => {
+			// biome-ignore lint/suspicious/noExplicitAny: tests
+			(db.storeSessionRecord as any).mockResolvedValue(undefined);
+			frictionlessTaskManager.setSessionParams({
+				token: "tok-blocked-pow",
+				score: 0.9,
+				threshold: 0.5,
+				scoreComponents: { baseScore: 0.9 },
+				ipAddress: getCompositeIpAddress("1.2.3.4"),
+				webView: false,
+				iFrame: false,
+				decryptedHeadHash: "",
+				siteKey: "siteKey-blocked",
+			});
+
+			await frictionlessTaskManager.registerBlockedSession(CaptchaType.pow, {
+				solvedImagesCount: 6,
+			});
+
+			expect(db.storeSessionRecord).toHaveBeenCalledWith(
+				expect.objectContaining({
+					captchaType: CaptchaType.pow,
+					blocked: true,
+					challengeParams: { type: CaptchaType.pow },
 				}),
 			);
 		});
@@ -422,6 +600,13 @@ describe("Frictionless Task Manager", () => {
 			});
 
 			expect(response).toHaveProperty("captchaType", CaptchaType.image);
+			expect(db.storeSessionRecord).toHaveBeenCalledWith(
+				expect.objectContaining({
+					challengeParams: expect.objectContaining({
+						type: CaptchaType.image,
+					}),
+				}),
+			);
 			expect(response).toHaveProperty("sessionId");
 			expect(response).toHaveProperty("status", "ok");
 		});
@@ -645,6 +830,24 @@ describe("Frictionless Task Manager", () => {
 	describe("verifyAuthenticatedSession", () => {
 		const SESSION_ID = "authenticated-session";
 		const SESSION_IP = "203.0.113.7";
+		const OTHER_IP = "198.51.100.1";
+
+		// Lookups are only reached for a differing IP with forceConsistentIp
+		// off, which no case here exercises.
+		const ipInfoService: IIpInfoService = {
+			initialize: vi.fn<IIpInfoService["initialize"]>(),
+			lookup: vi.fn<IIpInfoService["lookup"]>(),
+			country: vi.fn<IIpInfoService["country"]>(),
+			accountSighting: vi.fn<IIpInfoService["accountSighting"]>(),
+			isAvailable: vi.fn<IIpInfoService["isAvailable"]>(),
+		};
+
+		const strictIpValidation: IIPValidationRules =
+			IPValidationRulesSchema.parse({
+				enabled: true,
+				forceConsistentIp: true,
+				actions: {},
+			});
 
 		const authenticatedSession = (overrides: Partial<Session> = {}): Session =>
 			SessionSchema.parse({
@@ -661,6 +864,19 @@ describe("Frictionless Task Manager", () => {
 				decryptedHeadHash: "",
 				headers: {},
 				...overrides,
+			});
+
+		const verify = (
+			ip: string | undefined,
+			clientSessionId: string | undefined = undefined,
+			ipValidationRules: IIPValidationRules | undefined = undefined,
+		): Promise<{ verified: boolean; status: string; hostname?: string }> =>
+			frictionlessTaskManager.verifyAuthenticatedSession({
+				sessionId: SESSION_ID,
+				ip,
+				clientSessionId,
+				ipValidationRules,
+				ipInfoService,
 			});
 
 		let getSession: Mock<IProviderDatabase["getSessionRecordBySessionId"]>;
@@ -681,34 +897,68 @@ describe("Frictionless Task Manager", () => {
 
 		it("verifies once and marks the session server-checked", async () => {
 			withSession(authenticatedSession());
-			const result = await frictionlessTaskManager.verifyAuthenticatedSession(
-				SESSION_ID,
-				SESSION_IP,
-				undefined,
-			);
+			const result = await verify(SESSION_IP);
 			expect(result).toEqual({ verified: true, status: "API.USER_VERIFIED" });
 			expect(db.claimSessionServerCheck).toHaveBeenCalledWith(SESSION_ID);
 		});
 
-		it("requires the operator to forward the user's IP", async () => {
-			withSession(authenticatedSession());
-			const result = await frictionlessTaskManager.verifyAuthenticatedSession(
-				SESSION_ID,
-				undefined,
-				undefined,
+		it("names the host of the page the session was earned on", async () => {
+			withSession(
+				authenticatedSession({ currentUrl: "https://Shop.Example.com/login" }),
 			);
+			const result = await verify(SESSION_IP);
 			expect(result).toEqual({
-				verified: false,
-				status: "API.AUTHENTICATED_IP_REQUIRED",
+				verified: true,
+				status: "API.USER_VERIFIED",
+				hostname: "shop.example.com",
 			});
-			expect(getSession).not.toHaveBeenCalled();
 		});
 
-		it.each<[string, Session | undefined, string, string | undefined, string]>([
+		// Same contract as pow / image / puzzle: an operator that never forwards
+		// the IP, or forwards a different one, is fine unless the site turned on
+		// IP validation.
+		it.each<[string, string | undefined]>([
+			["no IP is forwarded", undefined],
+			["a different IP is forwarded", OTHER_IP],
+		])(
+			"verifies when %s and IP validation is off",
+			async (_name: string, ip: string | undefined) => {
+				withSession(authenticatedSession());
+				const result = await verify(ip);
+				expect(result).toEqual({
+					verified: true,
+					status: "API.USER_VERIFIED",
+				});
+			},
+		);
+
+		it("verifies without an IP even when IP validation is on", async () => {
+			withSession(authenticatedSession());
+			const result = await verify(undefined, undefined, strictIpValidation);
+			expect(result.verified).toBe(true);
+		});
+
+		it("verifies a matching IP when IP validation is on", async () => {
+			withSession(authenticatedSession());
+			const result = await verify(SESSION_IP, undefined, strictIpValidation);
+			expect(result.verified).toBe(true);
+		});
+
+		it.each<
+			[
+				string,
+				Session | undefined,
+				string,
+				string | undefined,
+				IIPValidationRules | undefined,
+				string,
+			]
+		>([
 			[
 				"an unknown session",
 				undefined,
 				SESSION_IP,
+				undefined,
 				undefined,
 				"API.USER_NOT_VERIFIED_NO_SOLUTION",
 			],
@@ -717,6 +967,7 @@ describe("Frictionless Task Manager", () => {
 				authenticatedSession({ captchaType: CaptchaType.pow }),
 				SESSION_IP,
 				undefined,
+				undefined,
 				"API.INCORRECT_CAPTCHA_TYPE",
 			],
 			[
@@ -724,14 +975,16 @@ describe("Frictionless Task Manager", () => {
 				authenticatedSession({ serverChecked: true }),
 				SESSION_IP,
 				undefined,
+				undefined,
 				"API.USER_ALREADY_VERIFIED",
 			],
 			[
-				"a token presented from another IP",
+				"a token that fails the site's IP validation",
 				authenticatedSession(),
-				"198.51.100.1",
+				OTHER_IP,
 				undefined,
-				"API.AUTHENTICATED_IP_MISMATCH",
+				strictIpValidation,
+				"API.FAILED_IP_VALIDATION",
 			],
 			[
 				"a token from another client session",
@@ -740,6 +993,7 @@ describe("Frictionless Task Manager", () => {
 				}),
 				SESSION_IP,
 				"expected",
+				undefined,
 				"API.CLIENT_SESSION_MISMATCH",
 			],
 			[
@@ -747,6 +1001,7 @@ describe("Frictionless Task Manager", () => {
 				authenticatedSession(),
 				SESSION_IP,
 				"expected",
+				undefined,
 				"API.CLIENT_SESSION_MISMATCH",
 			],
 		])(
@@ -756,16 +1011,14 @@ describe("Frictionless Task Manager", () => {
 				session: Session | undefined,
 				ip: string,
 				clientSessionId: string | undefined,
+				ipValidationRules: IIPValidationRules | undefined,
 				status: string,
 			) => {
 				withSession(session);
-				const result = await frictionlessTaskManager.verifyAuthenticatedSession(
-					SESSION_ID,
-					ip,
-					clientSessionId,
-				);
+				const result = await verify(ip, clientSessionId, ipValidationRules);
 				expect(result).toEqual({ verified: false, status });
 				expect(updateSession).not.toHaveBeenCalled();
+				expect(db.claimSessionServerCheck).not.toHaveBeenCalled();
 			},
 		);
 
@@ -773,11 +1026,7 @@ describe("Frictionless Task Manager", () => {
 			withSession(
 				authenticatedSession({ clientMetaData: { clientSessionId: "abc" } }),
 			);
-			const result = await frictionlessTaskManager.verifyAuthenticatedSession(
-				SESSION_ID,
-				SESSION_IP,
-				"abc",
-			);
+			const result = await verify(SESSION_IP, "abc");
 			expect(result.verified).toBe(true);
 		});
 	});

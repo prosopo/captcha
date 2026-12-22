@@ -99,6 +99,18 @@ export const getRateLimitConfig = () => {
 			windowMs: process.env.PROSOPO_REMOVE_DECISION_MACHINE_WINDOW,
 			limit: process.env.PROSOPO_REMOVE_DECISION_MACHINE_LIMIT,
 		},
+		[AdminApiPaths.UpdateDecisionMachineModule]: {
+			windowMs: process.env.PROSOPO_UPDATE_DECISION_MACHINE_MODULE_WINDOW,
+			limit: process.env.PROSOPO_UPDATE_DECISION_MACHINE_MODULE_LIMIT,
+		},
+		[AdminApiPaths.GetAllDecisionMachineModules]: {
+			windowMs: process.env.PROSOPO_GET_ALL_DECISION_MACHINE_MODULES_WINDOW,
+			limit: process.env.PROSOPO_GET_ALL_DECISION_MACHINE_MODULES_LIMIT,
+		},
+		[AdminApiPaths.RemoveDecisionMachineModule]: {
+			windowMs: process.env.PROSOPO_REMOVE_DECISION_MACHINE_MODULE_WINDOW,
+			limit: process.env.PROSOPO_REMOVE_DECISION_MACHINE_MODULE_LIMIT,
+		},
 		[AdminApiPaths.ClearAllCounters]: {
 			windowMs: process.env.PROSOPO_CLEAR_ALL_COUNTERS_WINDOW,
 			limit: process.env.PROSOPO_CLEAR_ALL_COUNTERS_LIMIT,

@@ -21,6 +21,7 @@ import {
 	type ProcaptchaClientConfigOutput,
 	type ProcaptchaProps,
 	type RandomProvider,
+	type RefreshSwitchTarget,
 } from "@prosopo/types";
 import {
 	type Mock,
@@ -122,7 +123,7 @@ const lastMount = () => {
 	return mount;
 };
 
-/** The inner widget reporting `CAPTCHA.NO_SESSION_FOUND` on its challenge fetch. */
+/** The inner widget reporting `NO_SESSION_FOUND` on its challenge fetch. */
 const reportSessionInvalidated = async (): Promise<void> => {
 	const { onSessionInvalidated } = lastMount().props;
 	onSessionInvalidated?.(120, 340);
@@ -158,7 +159,7 @@ afterEach(() => {
 });
 
 // Production, 2026-09-07: the widget re-sent an already-consumed sessionId to
-// /captcha/image, the provider answered 400 CAPTCHA.NO_SESSION_FOUND, and the
+// /captcha/image, the provider answered 400 NO_SESSION_FOUND, and the
 // user was left staring at a checkbox reading "No session found" with nothing
 // behind it. The outer recovery guard was one-shot per widget lifetime and the
 // inner widget always returns through this handler, so the second failure was
@@ -307,10 +308,46 @@ describe("refreshing the challenge", () => {
 	});
 });
 
-describe("switching the puzzle to an image challenge", () => {
+describe("retrying after a wrong answer", () => {
+	const retryOfOnCall = (call: number): string | undefined =>
+		detectBot.mock.calls[call]?.[7];
+
+	it("tells the next /frictionless run which puzzle the user answered wrongly", async () => {
+		lastMount().props.onReload?.(10, 20, {
+			showRetry: true,
+			retryOf: "failed-challenge",
+		});
+		await settle();
+
+		expect(retryOfOnCall(1)).toBe("failed-challenge");
+	});
+
+	it("does not send a retry with a refresh, which is not a wrong answer", async () => {
+		lastMount().props.onReload?.(10, 20, {
+			refresh: true,
+			retryOf: "failed-challenge",
+		});
+		await settle();
+
+		expect(retryOfOnCall(1)).toBeUndefined();
+	});
+
+	it("does not carry the retry onto a later, unrelated re-mint", async () => {
+		lastMount().props.onReload?.(10, 20, {
+			showRetry: true,
+			retryOf: "failed-challenge",
+		});
+		await settle();
+		await reportSessionInvalidated();
+
+		expect(retryOfOnCall(2)).toBeUndefined();
+	});
+});
+
+describe("switching between the puzzle and an image challenge", () => {
 	const refreshOfOnCall = (call: number): string | undefined =>
 		detectBot.mock.calls[call]?.[4];
-	const switchToImageOnCall = (call: number): boolean | undefined =>
+	const switchToOnCall = (call: number): RefreshSwitchTarget | undefined =>
 		detectBot.mock.calls[call]?.[5];
 
 	it("asks the next /frictionless run for an image challenge", async () => {
@@ -321,14 +358,32 @@ describe("switching the puzzle to an image challenge", () => {
 		await settle();
 
 		expect(refreshOfOnCall(1)).toBe("provider-session-1");
-		expect(switchToImageOnCall(1)).toBe(true);
+		expect(switchToOnCall(1)).toBe(CaptchaType.image);
 	});
 
-	it("does not ask for an image challenge on a plain refresh", async () => {
+	it("asks the next /frictionless run to go back to the puzzle", async () => {
+		lastMount().props.onReload?.(10, 20, {
+			refresh: true,
+			switchToPuzzle: true,
+		});
+		await settle();
+
+		expect(refreshOfOnCall(1)).toBe("provider-session-1");
+		expect(switchToOnCall(1)).toBe(CaptchaType.puzzle);
+	});
+
+	it("asks for no switch on a plain refresh", async () => {
 		lastMount().props.onReload?.(10, 20, { refresh: true });
 		await settle();
 
-		expect(switchToImageOnCall(1)).toBe(false);
+		expect(switchToOnCall(1)).toBeUndefined();
+	});
+
+	it("asks for no switch outside a refresh", async () => {
+		lastMount().props.onReload?.(10, 20, { switchToPuzzle: true });
+		await settle();
+
+		expect(switchToOnCall(1)).toBeUndefined();
 	});
 
 	it("does not carry the switch onto a later refresh", async () => {
@@ -340,7 +395,7 @@ describe("switching the puzzle to an image challenge", () => {
 		lastMount().props.onReload?.(10, 20, { refresh: true });
 		await settle();
 
-		expect(switchToImageOnCall(2)).toBe(false);
+		expect(switchToOnCall(2)).toBeUndefined();
 	});
 });
 

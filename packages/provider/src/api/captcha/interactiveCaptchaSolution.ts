@@ -11,13 +11,21 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-import { ProsopoApiError } from "@prosopo/common";
-import type { PuzzleCaptchaSolutionResponse } from "@prosopo/types";
+import { ProsopoError, isProsopoError, isSevereError } from "@prosopo/common";
+import {
+	type ChallengeCaptchaType,
+	DEFAULT_POW_CAPTCHA_SOLUTION_TIMEOUT,
+	type IconOrderCaptchaSolutionResponse,
+	resolveSolutionTimeout,
+} from "@prosopo/types";
+import type { ClientRecord } from "@prosopo/types-database";
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import type { NextFunction, Request, Response } from "express";
 import type { AugmentedRequest } from "../../express.js";
+import type { InteractiveSubmissionOutcome } from "../../tasks/interactiveCaptcha/interactiveCaptchaManager.js";
 import { Tasks } from "../../tasks/tasks.js";
 import { getMaintenanceMode } from "../admin/apiToggleMaintenanceModeEndpoint.js";
+import { forceAlwaysPass } from "../alwaysPass.js";
 import { summariseRequestBody } from "../requestBodySummary.js";
 import { resolveTestSiteKeyVerdict } from "../testSiteKey.js";
 import { validateAddr, validateSiteKey } from "../validateAddress.js";
@@ -25,6 +33,7 @@ import { validateAddr, validateSiteKey } from "../validateAddress.js";
 export interface InteractiveSolutionSpec<TBody> {
 	/** Lower-case type name used in log messages. */
 	label: string;
+	captchaType: ChallengeCaptchaType;
 	parse: (body: unknown) => TBody;
 	/** Grades the submission; `submitWindowMs` bounds issuance to submit. */
 	verify: (
@@ -32,7 +41,8 @@ export interface InteractiveSolutionSpec<TBody> {
 		body: TBody,
 		submitWindowMs: number,
 		req: Request & AugmentedRequest,
-	) => Promise<boolean>;
+		clientRecord: ClientRecord,
+	) => Promise<InteractiveSubmissionOutcome>;
 }
 
 /** Request handling shared by the solution endpoints of the interactive types. */
@@ -53,7 +63,7 @@ export const interactiveSolutionHandler =
 			req.logger.info(() => ({
 				msg: "Maintenance mode active - returning verified",
 			}));
-			const response: PuzzleCaptchaSolutionResponse = {
+			const response: IconOrderCaptchaSolutionResponse = {
 				status: "ok",
 				verified: true,
 			};
@@ -67,10 +77,12 @@ export const interactiveSolutionHandler =
 			parsed = spec.parse(req.body);
 		} catch (err) {
 			return next(
-				new ProsopoApiError("CAPTCHA.PARSE_ERROR", {
-					context: { code: 400, error: err, body: summariseRequestBody(req) },
-					i18n: req.i18n,
-					logger: req.logger,
+				new ProsopoError({
+					code: "INVALID_REQUEST",
+					errorSite: "PROV-21",
+					message: "Error parsing captcha",
+					cause: err,
+					context: { body: summariseRequestBody(req) },
 				}),
 			);
 		}
@@ -84,7 +96,7 @@ export const interactiveSolutionHandler =
 		// lookup, so they work in every environment without a registered record.
 		const testVerdict = resolveTestSiteKeyVerdict(dapp, req.logger);
 		if (testVerdict !== null) {
-			const response: PuzzleCaptchaSolutionResponse = {
+			const response: IconOrderCaptchaSolutionResponse = {
 				status: "ok",
 				verified: testVerdict,
 			};
@@ -96,45 +108,60 @@ export const interactiveSolutionHandler =
 
 			if (!clientRecord) {
 				return next(
-					new ProsopoApiError("API.SITE_KEY_NOT_REGISTERED", {
-						context: { code: 400, siteKey: dapp },
-						i18n: req.i18n,
-						logger: req.logger,
+					new ProsopoError({
+						code: "SITE_KEY_NOT_REGISTERED",
+						errorSite: "PROV-22",
+						context: { siteKey: dapp },
 					}),
 				);
 			}
 
-			// `solutionTimeout` gates issuance → submit; falls back to
-			// `verifiedTimeout` for records that pre-date the field, since
-			// historically that value covered both windows. Mongoose `default`
-			// doesn't fire on reads, so the runtime value can be undefined
-			// even though the parsed schema type says `number`.
-			const persistedSolutionTimeout = clientRecord.settings.solutionTimeout as
-				| number
-				| undefined;
 			const submitWindowMs: number =
-				persistedSolutionTimeout ?? clientRecord.settings.verifiedTimeout;
-			const verified = await spec.verify(tasks, parsed, submitWindowMs, req);
-			const response: PuzzleCaptchaSolutionResponse = {
+				resolveSolutionTimeout(clientRecord.settings, spec.captchaType) ??
+				DEFAULT_POW_CAPTCHA_SOLUTION_TIMEOUT;
+			const { verified, escalation } = await spec.verify(
+				tasks,
+				parsed,
+				submitWindowMs,
+				req,
+				clientRecord,
+			);
+			if (
+				forceAlwaysPass({
+					clientRecord,
+					logger: req.logger,
+					stage: "submit",
+					captchaType: spec.captchaType,
+					realVerdict: verified,
+				})
+			) {
+				const forced: IconOrderCaptchaSolutionResponse = {
+					status: "ok",
+					verified: true,
+				};
+				return res.json(forced);
+			}
+
+			const response: IconOrderCaptchaSolutionResponse = {
 				status: "ok",
 				verified,
+				...(escalation && { escalation }),
 			};
 			return res.json(response);
 		} catch (err) {
+			if (isProsopoError(err) && !isSevereError(err)) return next(err);
 			req.logger.error(() => ({
 				err,
 				body: summariseRequestBody(req),
 				msg: `Error in ${spec.label} captcha solution submission`,
 			}));
 			return next(
-				new ProsopoApiError("API.BAD_REQUEST", {
-					context: {
-						code: 500,
-						siteKey: req.body.dapp,
-						error: err,
-					},
-					i18n: req.i18n,
-					logger: req.logger,
+				new ProsopoError({
+					code: "UNEXPECTED",
+					errorSite: "PROV-23",
+					message: "BadRequest",
+					cause: err,
+					context: { siteKey: req.body.dapp },
 				}),
 			);
 		}

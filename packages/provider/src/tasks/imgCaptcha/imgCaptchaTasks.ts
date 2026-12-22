@@ -13,15 +13,12 @@
 // limitations under the License.
 
 import { stringToHex, u8aToHex } from "@polkadot/util";
-import { ProsopoEnvError } from "@prosopo/common";
-import type { RedisWriteQueue } from "@prosopo/database";
+import { ProsopoError } from "@prosopo/common";
 import {
 	compareCaptchaSolutions,
 	computePendingRequestHash,
 	parseAndSortCaptchaSolutions,
 } from "@prosopo/datasets";
-import type { TranslateFn } from "@prosopo/locale";
-import type { Logger } from "@prosopo/logger";
 import {
 	ApiParams,
 	type BehavioralDataPacked,
@@ -37,28 +34,21 @@ import {
 	type Hash,
 	type IPAddress,
 	type IPInfoResponse,
-	type ISpamFilterRules,
-	type ITrafficFilter,
 	type ImageVerificationResponse,
-	type KeyringPair,
+	type InputBatch,
 	type PendingImageCaptchaRequest,
 	type ProsopoCaptchaCountConfigSchemaOutput,
-	type ProsopoConfigOutput,
 	type RequestHeaders,
 	ResultReason,
 	type Session,
 	SimdReadingsStage,
 	type UserCommitment,
 	isBlockingCaptchaResult,
+	isInputBatch,
 } from "@prosopo/types";
-import type { ClientRecord, IProviderDatabase } from "@prosopo/types-database";
-import type { ProviderEnvironment } from "@prosopo/types-env";
-import {
-	type AccessRulesStorage,
-	describeMatchedRule,
-} from "@prosopo/user-access-policy";
+import { describeMatchedRule } from "@prosopo/user-access-policy";
 import { at, extractData } from "@prosopo/util";
-import { randomAsHex, signatureVerify } from "@prosopo/util-crypto";
+import { randomAsHex } from "@prosopo/util-crypto";
 import { rawTlsSignalsFromRecord } from "../../api/rawTlsSignalsMiddleware.js";
 import {
 	getCompositeIpAddress,
@@ -82,7 +72,12 @@ import {
 	toStoredClientMetaData,
 } from "../../utils/clientMetaData.js";
 import { deriveTrafficPolicies } from "../../utils/devicePlatform.js";
-import { CaptchaManager } from "../captchaManager.js";
+import { storedBehaviour } from "../../utils/storedBehaviour.js";
+import {
+	CaptchaManager,
+	type CaptchaManagerDeps,
+	type VerificationResponseArgs,
+} from "../captchaManager.js";
 import { DecisionMachineRunner } from "../decisionMachine/decisionMachineRunner.js";
 import {
 	computeDnsAsymmetry,
@@ -91,24 +86,50 @@ import {
 } from "../dnsEvent/enrichDnsEvent.js";
 import { computeFrictionlessScore } from "../frictionless/frictionlessTasksUtils.js";
 import {
+	ESCALATED_RESULT,
+	type PostSolveRequest,
+	runPostSolveRouting,
+} from "../postSolveRouting.js";
+import type { VerifyImageCaptchaSolutionArgs } from "../serverVerifyArgs.js";
+import { mergeShadowRules } from "../shadowRules.js";
+import { isSignatureValid } from "../signatureCheck.js";
+import { solvedOnHostname } from "../solvedOnHostname.js";
+import {
 	evaluateEmailSpamRules,
 	normaliseEmailForMatching,
 } from "../spam/evaluateEmailSpamRules.js";
 import { buildTreeAndGetCommitmentId } from "./imgCaptchaTasksUtils.js";
 
+export interface ImageSolutionSubmission {
+	userAccount: string;
+	dappAccount: string;
+	requestHash: string;
+	captchas: CaptchaSolution[];
+	/** Proves the user owns `userAccount`. */
+	userTimestampSignature: string;
+	timestamp: number;
+	providerRequestHashSignature: string;
+	ipAddress: IPAddress;
+	headers: RequestHeaders;
+	ja4: string;
+	behavioralData?: string;
+	ipInfo?: IPInfoResponse;
+	simdReadings?: string;
+	clientMetaData?: ClientMetaData;
+	/** Set to have the routing machine judge a correct solve again. */
+	postSolve?: PostSolveRequest;
+}
+
 export class ImgCaptchaManager extends CaptchaManager {
 	private decisionMachineRunner: DecisionMachineRunner;
 	private readonly usageCounters: UsageCounters | null;
 
-	constructor(
-		db: IProviderDatabase,
-		pair: KeyringPair,
-		config: ProsopoConfigOutput,
-		logger?: Logger,
-		writeQueue?: RedisWriteQueue | null,
-		usageCounters?: UsageCounters | null,
-	) {
-		super(db, pair, config, logger, writeQueue);
+	constructor({
+		usageCounters,
+		...deps
+	}: CaptchaManagerDeps & { usageCounters?: UsageCounters | null }) {
+		super(deps);
+		const { db, config } = deps;
 		this.config = config;
 		this.decisionMachineRunner = new DecisionMachineRunner(db);
 		this.usageCounters = usageCounters ?? null;
@@ -121,7 +142,10 @@ export class ImgCaptchaManager extends CaptchaManager {
 	): Promise<Captcha[]> {
 		const captchaDocs = await this.db.getRandomCaptcha(solved, datasetId, size);
 		if (!captchaDocs) {
-			throw new ProsopoEnvError("DATABASE.CAPTCHA_GET_FAILED", {
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "PROV-59",
+				message: "Failed to get captcha",
 				context: {
 					failedFuncName: this.getCaptchaWithProof.name,
 					datasetId,
@@ -134,15 +158,26 @@ export class ImgCaptchaManager extends CaptchaManager {
 		return captchaDocs;
 	}
 
-	async getRandomCaptchasAndRequestHash(
-		datasetId: Hash,
-		userAccount: string,
-		ipAddress: IPAddress,
-		captchaConfig: ProsopoCaptchaCountConfigSchemaOutput,
-		threshold: number,
-		sessionId?: string,
-		ipInfo?: IPInfoResponse,
-	): Promise<{
+	async getRandomCaptchasAndRequestHash({
+		datasetId,
+		userAccount,
+		ipAddress,
+		captchaConfig,
+		threshold,
+		sessionId,
+		ipInfo,
+		solutionTimeout,
+	}: {
+		datasetId: Hash;
+		userAccount: string;
+		ipAddress: IPAddress;
+		captchaConfig: ProsopoCaptchaCountConfigSchemaOutput;
+		threshold: number;
+		sessionId?: string;
+		ipInfo?: IPInfoResponse;
+		/** The site's image `solutionTimeout`, which caps the summed per-image limits. */
+		solutionTimeout?: number;
+	}): Promise<{
 		captchas: Captcha[];
 		requestHash: string;
 		timestamp: number;
@@ -150,7 +185,10 @@ export class ImgCaptchaManager extends CaptchaManager {
 	}> {
 		const dataset = await this.db.getDatasetDetails(datasetId);
 		if (!dataset) {
-			throw new ProsopoEnvError("DATABASE.DATASET_GET_FAILED", {
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "PROV-60",
+				message: "Failed to get dataset",
 				context: {
 					failedFuncName: this.getRandomCaptchasAndRequestHash.name,
 					dataset,
@@ -167,7 +205,11 @@ export class ImgCaptchaManager extends CaptchaManager {
 		);
 
 		if (!solvedCount) {
-			throw new ProsopoEnvError("CONFIG.INVALID_CAPTCHA_NUMBER");
+			throw new ProsopoError({
+				code: "CONFIG_INVALID",
+				errorSite: "PROV-61",
+				message: "Please configure captchas configurations correctly",
+			});
 		}
 
 		const solved = await this.getCaptchaWithProof(datasetId, true, solvedCount);
@@ -198,19 +240,21 @@ export class ImgCaptchaManager extends CaptchaManager {
 			// if 2 captchas with 30s time limit, this will add to 1 minute (30s * 2)
 			.map((captcha) => captcha.timeLimitMs || DEFAULT_IMAGE_CAPTCHA_TIMEOUT)
 			.reduce((a, b) => a + b, 0);
-		const deadlineDate = new Date(timeLimit + currentTime);
+		const deadlineDate = new Date(
+			Math.min(timeLimit, solutionTimeout ?? timeLimit) + currentTime,
+		);
 
-		await this.db.storePendingImageCommitment(
+		await this.db.storePendingImageCommitment({
 			userAccount,
 			requestHash,
 			salt,
-			deadlineDate,
-			new Date(currentTime),
-			getCompositeIpAddress(ipAddress),
+			deadlineTimestamp: deadlineDate,
+			requestedAtTimestamp: new Date(currentTime),
+			ipAddress: getCompositeIpAddress(ipAddress),
 			threshold,
 			sessionId,
 			ipInfo,
-		);
+		});
 		return {
 			captchas,
 			requestHash,
@@ -220,45 +264,38 @@ export class ImgCaptchaManager extends CaptchaManager {
 	}
 
 	/**
-	 * Validate and store the text captcha solution(s) from the Dapp User in a web2 environment
-	 * @param {string} userAccount
-	 * @param {string} dappAccount
-	 * @param {string} requestHash
-	 * @param {JSON} captchas
-	 * @param userTimestampSignature
-	 * @param timestamp
-	 * @param providerRequestHashSignature
-	 * @param ipAddress
-	 * @param headers
-	 * @param ja4
-	 * @param behavioralData
-	 * @return {Promise<DappUserSolutionResult>} result containing the contract event
+	 * Validate and store the image captcha solution(s) from the Dapp User
 	 */
-	async dappUserSolution(
-		userAccount: string,
-		dappAccount: string,
-		requestHash: string,
-		captchas: CaptchaSolution[],
-		userTimestampSignature: string, // the signature to indicate ownership of account
-		timestamp: number,
-		providerRequestHashSignature: string,
-		ipAddress: IPAddress,
-		headers: RequestHeaders,
-		ja4: string,
-		behavioralData?: string,
-		ipInfo?: IPInfoResponse,
-		simdReadings?: string,
-		clientMetaData?: ClientMetaData,
-	): Promise<DappUserSolutionResult> {
+	async dappUserSolution({
+		userAccount,
+		dappAccount,
+		requestHash,
+		captchas,
+		userTimestampSignature,
+		timestamp,
+		providerRequestHashSignature,
+		ipAddress,
+		headers,
+		ja4,
+		behavioralData,
+		ipInfo,
+		simdReadings,
+		clientMetaData,
+		postSolve,
+	}: ImageSolutionSubmission): Promise<DappUserSolutionResult> {
 		// check that the signature is valid (i.e. the user has signed the request hash with their private key, proving they own their account)
-		const verification = signatureVerify(
-			stringToHex(timestamp.toString()),
-			userTimestampSignature,
-			userAccount,
-		);
-		if (!verification.isValid) {
+		if (
+			!isSignatureValid(
+				timestamp.toString(),
+				userTimestampSignature,
+				userAccount,
+			)
+		) {
 			// the signature is not valid, so the user is not the owner of the account. May have given a false account address with good reputation in an attempt to impersonate
-			const err = new ProsopoEnvError("GENERAL.INVALID_SIGNATURE", {
+			const err = new ProsopoError({
+				code: "UNAUTHORIZED",
+				errorSite: "PROV-62",
+				message: "Invalid signature",
 				context: { failedFuncName: this.dappUserSolution.name, userAccount },
 			});
 			this.logger.info(() => ({
@@ -269,15 +306,18 @@ export class ImgCaptchaManager extends CaptchaManager {
 		}
 
 		// check that the requestHash signature is valid and signed by the provider
-		const providerRequestHashSignatureVerify = signatureVerify(
-			stringToHex(requestHash.toString()),
-			providerRequestHashSignature,
-			this.pair.address,
-		);
-
-		if (!providerRequestHashSignatureVerify.isValid) {
+		if (
+			!isSignatureValid(
+				requestHash.toString(),
+				providerRequestHashSignature,
+				this.pair.address,
+			)
+		) {
 			// the signature is not valid, so the user is not the owner of the account. May have given a false account address with good reputation in an attempt to impersonate
-			const err = new ProsopoEnvError("GENERAL.INVALID_SIGNATURE", {
+			const err = new ProsopoError({
+				code: "UNAUTHORIZED",
+				errorSite: "PROV-63",
+				message: "Invalid signature",
 				context: {
 					failedFuncName: this.dappUserSolution.name,
 					userAccount,
@@ -306,10 +346,17 @@ export class ImgCaptchaManager extends CaptchaManager {
 		// (promoted onto the session record at frictionless time) is resolved once
 		// and both payloads decode together. img submit may attach to multiple
 		// sessions, all sharing this bundle.
-		const decodedPayloads = await this.decodeSubmissionPayloads(
-			pendingRecord?.sessionId,
-			{ behavioural: behavioralData, simd: simdReadings },
-		);
+		// The session is read alongside the decode rather than after it: its
+		// fingerprint summary is copied onto the commitment below.
+		const [decodedPayloads, sessionRecord] = await Promise.all([
+			this.decodeSubmissionPayloads(pendingRecord?.sessionId, {
+				behavioural: behavioralData,
+				simd: simdReadings,
+			}),
+			pendingRecord?.sessionId
+				? this.db.getSessionRecordBySessionId(pendingRecord.sessionId)
+				: undefined,
+		]);
 		const decodedSimdReadings = decodedPayloads.simd;
 		const pushSimdAttachIfAny = (
 			sessionId: string,
@@ -333,7 +380,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 			userAccount,
 			unverifiedCaptchaIds,
 		);
-		if (pendingRequest) {
+		if (pendingRecord && pendingRequest) {
 			const { storedCaptchas, receivedCaptchas, captchaIds } =
 				await this.validateReceivedCaptchasAgainstStoredCaptchas(captchas);
 
@@ -364,7 +411,10 @@ export class ImgCaptchaManager extends CaptchaManager {
 			const datasetId = at(storedCaptchas, 0).datasetId;
 
 			if (!datasetId) {
-				throw new ProsopoEnvError("CAPTCHA.ID_MISMATCH", {
+				throw new ProsopoError({
+					code: "INVALID_DATA",
+					errorSite: "PROV-64",
+					message: "captcha id mismatch",
 					context: { failedFuncName: this.dappUserSolution.name },
 				});
 			}
@@ -384,6 +434,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 
 			// Process behavioral data if provided
 			let behavioralDataPacked: BehavioralDataPacked | undefined;
+			let input: InputBatch | undefined;
 			let deviceCapability: string | undefined;
 			if (behavioralData) {
 				try {
@@ -415,6 +466,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 						};
 
 						deviceCapability = decryptedData.deviceCapability;
+						if (isInputBatch(decryptedData.input)) input = decryptedData.input;
 					}
 				} catch (error) {
 					this.logger?.error(() => ({
@@ -447,12 +499,17 @@ export class ImgCaptchaManager extends CaptchaManager {
 				requestHash: pendingRecord[ApiParams.requestHash],
 				threshold: pendingRecord.threshold,
 				deadlineTimestamp: pendingRecord.deadlineTimestamp,
-				...(behavioralDataPacked && { behavioralDataPacked }),
+				...(input
+					? { input }
+					: behavioralDataPacked && { behavioralDataPacked }),
 				...(deviceCapability && { deviceCapability }),
 				...(storedClientMetaData && {
 					clientMetaData: storedClientMetaData,
 				}),
 				...(inputMethodsDeclared && inputMethods && { inputMethods }),
+				...(sessionRecord?.fingerprintSummary && {
+					fingerprintSummary: sessionRecord.fingerprintSummary,
+				}),
 			};
 			await this.db.storeUserImageCaptchaSolution(receivedCaptchas, commit);
 
@@ -462,7 +519,9 @@ export class ImgCaptchaManager extends CaptchaManager {
 						captcha.captchaId,
 					);
 					if (!solutionRecord) {
-						throw new ProsopoEnvError("CAPTCHA.SOLUTION_NOT_FOUND", {
+						throw new ProsopoError({
+							code: "SOLUTION_NOT_FOUND",
+							errorSite: "PROV-65",
 							context: { failedFuncName: this.dappUserSolution.name },
 						});
 					}
@@ -478,11 +537,11 @@ export class ImgCaptchaManager extends CaptchaManager {
 			) {
 				// Write commitment disapproval and session update in parallel
 				const writePromises: Promise<void>[] = [
-					this.db.disapproveDappUserCommitment(
+					this.db.disapproveDappUserCommitment({
 						commitmentId,
-						ResultReason.CAPTCHA_INVALID_SOLUTION,
-						pairs,
-					),
+						reason: ResultReason.CAPTCHA_INVALID_SOLUTION,
+						coords: pairs,
+					}),
 				];
 				if (pendingRecord.sessionId) {
 					writePromises.push(
@@ -510,14 +569,73 @@ export class ImgCaptchaManager extends CaptchaManager {
 				return response;
 			}
 
-			if (
-				compareCaptchaSolutions(
-					receivedCaptchas,
-					solutionRecords,
-					totalImages,
-					pendingRecord.threshold,
-				)
-			) {
+			const correct = compareCaptchaSolutions(
+				receivedCaptchas,
+				solutionRecords,
+				totalImages,
+				pendingRecord.threshold,
+			);
+			const escalation =
+				correct && postSolve
+					? await runPostSolveRouting({
+							db: this.db,
+							runner: this.decisionMachineRunner,
+							counters: this.usageCounters,
+							logger: this.logger,
+							label: "image",
+							postSolve: {
+								...postSolve,
+								phase: "postImage",
+								baselineFor: (session) => ({
+									captchaType: CaptchaType.image,
+									...(session.solvedImagesCount !== undefined && {
+										solvedImagesCount: session.solvedImagesCount,
+									}),
+								}),
+								raw: { coords: pairs },
+							},
+							subject: {
+								challenge: requestHash,
+								sessionId: pendingRecord.sessionId,
+								dappAccount,
+								userAccount,
+								solvedType: CaptchaType.image,
+								behavioralDataPacked,
+								input,
+							},
+						})
+					: undefined;
+
+			if (escalation) {
+				const writePromises: Promise<void>[] = [
+					this.db.disapproveDappUserCommitment({
+						commitmentId,
+						reason: ESCALATED_RESULT.reason,
+						coords: pairs,
+					}),
+				];
+				if (pendingRecord.sessionId) {
+					writePromises.push(
+						this.updateSessionRecordWithCache(pendingRecord.sessionId, {
+							userSubmitted: true,
+							result: ESCALATED_RESULT,
+							...(storedClientMetaData && {
+								clientMetaData: storedClientMetaData,
+							}),
+						}),
+					);
+					pushSimdAttachIfAny(pendingRecord.sessionId, writePromises);
+				}
+				await Promise.all(writePromises);
+				response = {
+					captchas: captchaIds.map((id) => ({
+						captchaId: id,
+						proof: [[]],
+					})),
+					verified: false,
+					escalation,
+				};
+			} else if (correct) {
 				response = {
 					captchas: captchaIds.map((id, index) => ({
 						captchaId: id,
@@ -545,11 +663,11 @@ export class ImgCaptchaManager extends CaptchaManager {
 			} else {
 				// Write commitment disapproval and session update in parallel
 				const writePromises: Promise<void>[] = [
-					this.db.disapproveDappUserCommitment(
+					this.db.disapproveDappUserCommitment({
 						commitmentId,
-						ResultReason.CAPTCHA_INVALID_SOLUTION,
-						pairs,
-					),
+						reason: ResultReason.CAPTCHA_INVALID_SOLUTION,
+						coords: pairs,
+					}),
 				];
 				if (pendingRecord.sessionId) {
 					writePromises.push(
@@ -598,11 +716,13 @@ export class ImgCaptchaManager extends CaptchaManager {
 		const captchaIds = receivedCaptchas.map((captcha) => captcha.captchaId);
 		const storedCaptchas = await this.db.getCaptchaById(captchaIds);
 		if (!storedCaptchas || receivedCaptchas.length !== storedCaptchas.length) {
-			throw new ProsopoEnvError("CAPTCHA.INVALID_CAPTCHA_ID", {
+			throw new ProsopoError({
+				code: "INVALID_DATA",
+				errorSite: "PROV-66",
+				message: "Invalid captcha id",
 				context: {
 					failedFuncName:
 						this.validateReceivedCaptchasAgainstStoredCaptchas.name,
-
 					captchas,
 				},
 			});
@@ -612,7 +732,10 @@ export class ImgCaptchaManager extends CaptchaManager {
 				(captcha) => captcha.datasetId === at(storedCaptchas, 0).datasetId,
 			)
 		) {
-			throw new ProsopoEnvError("CAPTCHA.DIFFERENT_DATASET_IDS", {
+			throw new ProsopoError({
+				code: "INVALID_DATA",
+				errorSite: "PROV-67",
+				message: "Dataset ids do not match",
 				context: {
 					failedFuncName:
 						this.validateReceivedCaptchasAgainstStoredCaptchas.name,
@@ -632,7 +755,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 	 */
 	async validateDappUserSolutionRequestIsPending(
 		requestHash: string,
-		pendingRecord: PendingImageCaptchaRequest,
+		pendingRecord: PendingImageCaptchaRequest | undefined,
 		userAccount: string,
 		captchaIds: string[],
 	): Promise<boolean> {
@@ -663,44 +786,26 @@ export class ImgCaptchaManager extends CaptchaManager {
 		return false;
 	}
 
-	/*
-	 * Get dapp user solution from database
-	 */
-	async getDappUserCommitmentById(
-		commitmentId: string,
-	): Promise<UserCommitment> {
-		const dappUserSolution =
-			await this.db.getDappUserCommitmentById(commitmentId);
-		if (!dappUserSolution) {
-			throw new ProsopoEnvError("CAPTCHA.DAPP_USER_SOLUTION_NOT_FOUND", {
-				context: {
-					failedFuncName: this.getDappUserCommitmentById.name,
-					commitmentId: commitmentId,
-				},
-			});
-		}
-		return dappUserSolution;
-	}
-
-	async verifyImageCaptchaSolution(
-		user: string,
-		dapp: string,
-		commitmentId: string | undefined,
-		env: ProviderEnvironment,
-		maxVerifiedTime?: number,
-		ip?: string,
-		disallowWebView?: boolean,
-		userAccessRulesStorage?: AccessRulesStorage,
-		email?: string,
-		spamEmailDomainCheckingEnabled = false,
-		spamFilter?: ISpamFilterRules,
-		trafficFilter?: ITrafficFilter,
-		storeMetadata = false,
-		// The session id the site rendered the widget with. When supplied, the
-		// solution must carry the same value in its `clientMetaData` or it is
-		// disapproved.
-		clientSessionId?: string,
-	): Promise<ImageVerificationResponse> {
+	async verifyImageCaptchaSolution({
+		user,
+		dappAccount: dapp,
+		commitmentId,
+		env,
+		maxVerifiedTime,
+		settings: {
+			captchaTimeouts,
+			disallowWebView,
+			spamEmailDomainCheckEnabled: spamEmailDomainCheckingEnabled = false,
+			spamFilter,
+			trafficFilter,
+			storeMetadata = false,
+			detectionRuleActions,
+		},
+		ip,
+		email,
+		clientSessionId,
+		userAccessRulesStorage,
+	}: VerifyImageCaptchaSolutionArgs): Promise<ImageVerificationResponse> {
 		// Bind the commitmentId/dapp context once so every log line in this
 		// method carries it without repeating the fields in each `data` block.
 		const logger = this.logger.with({ commitmentId, dapp });
@@ -734,7 +839,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 			};
 		}
 
-		const solution = await this.getDappUserCommitmentById(commitmentId);
+		const solution = await this.db.getDappUserCommitmentById(commitmentId);
 
 		// No solution exists
 		if (!solution) {
@@ -747,29 +852,51 @@ export class ImgCaptchaManager extends CaptchaManager {
 			};
 		}
 
+		const belongsToCaller =
+			solution.dappAccount === dapp && solution.userAccount === user;
+		const notVerifiedForCaller: ImageVerificationResponse = {
+			status: "API.USER_NOT_VERIFIED_NO_SOLUTION",
+			verified: false,
+		};
+		// Another site or user gets the same answer whether or not the token has
+		// been used, so it cannot learn anything about the token's state.
+		const alreadyVerified: ImageVerificationResponse = belongsToCaller
+			? {
+					status: "API.USER_ALREADY_VERIFIED",
+					verified: false,
+					...(solution.sessionId && { sessionId: solution.sessionId }),
+				}
+			: notVerifiedForCaller;
+
 		// -- WARNING ---- WARNING ---- WARNING ---- WARNING ---- WARNING ---- WARNING ---- WARNING ---- WARNING --
 		// Do not move this code down or put any other code before it. We want to drop out as early as possible if the
 		// solution has already been checked by the server. Moving this code around could result in solutions being
 		// re-usable.
 		if (solution.serverChecked) {
-			return {
-				status: "API.USER_ALREADY_VERIFIED",
-				verified: false,
-				...(solution.sessionId && { sessionId: solution.sessionId }),
-			};
+			return alreadyVerified;
 		}
 
 		// The claim is conditional on the commitment not being checked yet, so
 		// of several concurrent verifies of one token only one gets past here.
 		const claimed = await this.db.markDappUserCommitmentsChecked([solution.id]);
 		if (claimed === 0) {
-			return {
-				status: "API.USER_ALREADY_VERIFIED",
-				verified: false,
-				...(solution.sessionId && { sessionId: solution.sessionId }),
-			};
+			return alreadyVerified;
 		}
 		// -- END WARNING --
+
+		// Any verify consumes the commitment, so a token cannot be tried against
+		// other sites or users after its first presentation.
+		if (!belongsToCaller) {
+			logger.debug(() => ({
+				msg: "Not verified - commitment belongs to another site or user",
+				data: {
+					commitmentDapp: solution.dappAccount,
+					commitmentUser: solution.userAccount,
+					user,
+				},
+			}));
+			return notVerifiedForCaller;
+		}
 
 		// A solution exists but is disapproved
 		if (solution.result.status === CaptchaStatus.disapproved) {
@@ -780,7 +907,12 @@ export class ImgCaptchaManager extends CaptchaManager {
 			};
 		}
 
-		maxVerifiedTime = maxVerifiedTime || 60 * 1000; // Default to 1 minute
+		// The site server's own window, default 1 minute, capped by the site's
+		// image `verifiedTimeout`.
+		maxVerifiedTime = Math.min(
+			maxVerifiedTime || 60 * 1000,
+			captchaTimeouts?.image?.verifiedTimeout ?? Number.POSITIVE_INFINITY,
+		);
 
 		const currentTime = Date.now();
 		const submittedAt = solution.submittedAtTimestamp;
@@ -836,18 +968,26 @@ export class ImgCaptchaManager extends CaptchaManager {
 			failStatus = ResultReason.CLIENT_SESSION_MISMATCH;
 		}
 
+		// Read before the hard-block check, which needs its head hash.
+		const sessionRecord = solution.sessionId
+			? await this.getSessionRecordWithOriginFallback(solution.sessionId)
+			: undefined;
+
 		// Check user access policies for hard blocks
 		if (!failStatus && userAccessRulesStorage) {
 			try {
-				const blockPolicy = await this.checkForHardBlock(
+				const blockPolicy = await this.checkForHardBlock({
 					userAccessRulesStorage,
-					solution,
-					solution.userAccount,
-					solution.headers,
-					solution.coords,
-					solution.ipInfo?.isValid ? solution.ipInfo.countryCode : undefined,
-					solution.ipInfo?.isValid ? solution.ipInfo.asnNumber : undefined,
-				);
+					challengeRecord: solution,
+					userAccount: solution.userAccount,
+					headers: solution.headers,
+					headHash: sessionRecord?.decryptedHeadHash,
+					coords: solution.coords,
+					countryCode: solution.ipInfo?.isValid
+						? solution.ipInfo.countryCode
+						: undefined,
+					asn: solution.ipInfo?.isValid ? solution.ipInfo.asnNumber : undefined,
+				});
 
 				if (blockPolicy) {
 					logger.info(() => ({
@@ -961,12 +1101,6 @@ export class ImgCaptchaManager extends CaptchaManager {
 			}
 		}
 
-		// Walker fills simdReadings / dnsEvent / entropy fields from the origin
-		// when this is an escalation record. See CaptchaManager.getSessionRecordWithOriginFallback.
-		const sessionRecord = solution.sessionId
-			? await this.getSessionRecordWithOriginFallback(solution.sessionId)
-			: undefined;
-
 		const enrichedDnsEvent = await enrichDnsEvent(
 			sessionRecord?.dnsEvent,
 			env.ipInfoService,
@@ -974,13 +1108,12 @@ export class ImgCaptchaManager extends CaptchaManager {
 		);
 
 		if (!failStatus) {
-			const check = await this.resolveTrafficFilterCheck(
-				env,
-				solution.ipInfo,
+			const check = await this.resolveTrafficFilterCheck({
+				recordIpInfo: solution.ipInfo,
 				trafficFilter,
-				ip,
+				currentIpInfo: ip ? await env.ipInfoService.lookup(ip) : undefined,
 				enrichedDnsEvent,
-			);
+			});
 			if (check.isBlocked) {
 				logger.info(() => ({
 					msg: "Traffic filter rejected request",
@@ -1029,14 +1162,14 @@ export class ImgCaptchaManager extends CaptchaManager {
 			commitmentUpdates.providedIp = getCompositeIpAddress(ip);
 
 			if (!failStatus && ipValidationRules?.enabled === true) {
-				const ipValidation = await deepValidateIpAddress(
+				const ipValidation = await deepValidateIpAddress({
 					ip,
-					solutionIpAddress,
+					challengeIpAddress: solutionIpAddress,
 					logger,
-					env.ipInfoService,
+					ipInfoService: env.ipInfoService,
 					ipValidationRules,
-					enrichedDnsEvent?.peerIp,
-				);
+					dnsPeerIp: enrichedDnsEvent?.peerIp,
+				});
 
 				if (!ipValidation.isValid) {
 					logger.error(() => ({
@@ -1068,13 +1201,13 @@ export class ImgCaptchaManager extends CaptchaManager {
 			const ipValue = ip ?? "";
 			this.usageCounters.incrManyAsync(
 				solution.dappAccount,
-				buildAllWindowIncrements(
-					"solved",
-					CaptchaType.image,
-					ipValue,
-					solution.userAccount,
-					enrichedDnsEvent?.peerIp,
-				),
+				buildAllWindowIncrements({
+					kind: "solved",
+					captchaType: CaptchaType.image,
+					ip: ipValue,
+					userAccount: solution.userAccount,
+					peerIp: enrichedDnsEvent?.peerIp,
+				}),
 			);
 		}
 
@@ -1120,6 +1253,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 			}
 		}
 
+		let shadowRules: string[] | undefined;
 		// Decision machine evaluation (only if still approved)
 		if (isApproved) {
 			const decisionInput: DecisionMachineInput = {
@@ -1128,7 +1262,8 @@ export class ImgCaptchaManager extends CaptchaManager {
 				captchaResult: "passed",
 				headers: solution.headers,
 				captchaType: CaptchaType.image,
-				behavioralDataPacked: solution.behavioralDataPacked,
+				behavioralDataPacked: storedBehaviour(solution, sessionRecord),
+				...(solution.input && { input: solution.input }),
 				deviceCapability: solution.deviceCapability,
 				countryCode: solution.ipInfo?.isValid
 					? solution.ipInfo.countryCode
@@ -1152,18 +1287,26 @@ export class ImgCaptchaManager extends CaptchaManager {
 				coords: solution.coords,
 				// tcp-probe fields — see powTasks.ts for the reasoning.
 				...rawTlsSignalsFromRecord(sessionRecord),
+				webrtc: sessionRecord?.webrtc,
+				webBotAuthAgent: sessionRecord?.webBotAuthAgent,
+				matchedRule: sessionRecord?.matchedRule,
 				// Which egress categories this site blocks. Gates the
 				// egress-sensitive TCP-stack deny rules — a VPN
 				// concentrator legitimately terminates the handshake, so
 				// on a site that accepts VPN users the observed stack
 				// says nothing about the client.
 				trafficPolicies: deriveTrafficPolicies(trafficFilter),
+				detectionRuleActions,
 			};
 
 			try {
 				const decision = await this.decisionMachineRunner.decide(
 					decisionInput,
 					logger,
+				);
+				shadowRules = mergeShadowRules(
+					sessionRecord?.shadowRules,
+					decision.shadowRules,
 				);
 				if (decision.decision === DecisionMachineDecision.Deny) {
 					// Decision machines are operator-authored JS — their `reason`
@@ -1217,10 +1360,10 @@ export class ImgCaptchaManager extends CaptchaManager {
 				writePromises.push(this.db.approveDappUserCommitment(commitmentId));
 			} else if (commitmentUpdates.result) {
 				writePromises.push(
-					this.db.disapproveDappUserCommitment(
+					this.db.disapproveDappUserCommitment({
 						commitmentId,
-						commitmentUpdates.result.reason,
-					),
+						reason: commitmentUpdates.result.reason,
+					}),
 				);
 			}
 		}
@@ -1251,6 +1394,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 							blocked: true,
 						}),
 						...(matchedRule && { matchedRule }),
+						...(shadowRules && { shadowRules }),
 					},
 					true,
 				),
@@ -1261,12 +1405,16 @@ export class ImgCaptchaManager extends CaptchaManager {
 			await Promise.all(writePromises);
 		}
 
+		const hostname = isApproved
+			? solvedOnHostname(sessionRecord?.currentUrl, solution.headers)
+			: undefined;
 		return {
 			status: isApproved ? ResultReason.USER_VERIFIED : failureStatus,
 			verified: isApproved,
 			commitmentId: solution.id.toString(),
-			...(score && { score }),
+			...(Number.isFinite(score) && { score }),
 			...(solution.sessionId && { sessionId: solution.sessionId }),
+			...(hostname && { hostname }),
 		};
 	}
 
@@ -1274,24 +1422,14 @@ export class ImgCaptchaManager extends CaptchaManager {
 		return checkLangRules(this.config, acceptLanguage);
 	}
 
-	override getVerificationResponse(
-		verified: boolean,
-		clientRecord: ClientRecord,
-		translateFn: TranslateFn,
-		score?: number,
-		commitmentId?: Hash,
-		reason?: string,
-		sessionId?: string,
-	): ImageVerificationResponse {
+	override getVerificationResponse({
+		commitmentId,
+		...args
+	}: VerificationResponseArgs & {
+		commitmentId?: Hash;
+	}): ImageVerificationResponse {
 		return {
-			...super.getVerificationResponse(
-				verified,
-				clientRecord,
-				translateFn,
-				score,
-				reason,
-				sessionId,
-			),
+			...super.getVerificationResponse(args),
 			...(commitmentId && {
 				[ApiParams.commitmentId]: commitmentId,
 			}),

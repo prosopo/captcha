@@ -25,6 +25,10 @@ import codeSnippetInjector, {
 	snippetFor,
 } from "../plugins/code-snippet-injector.js";
 import formFillerInjector from "../plugins/form-filler-injector.js";
+import intentInjector, {
+	demoIntent,
+	prospectorScriptUrl,
+} from "../plugins/intent-injector.js";
 import languageInjector, {
 	DEMO_LANGUAGES,
 	type DemoLanguage,
@@ -45,6 +49,9 @@ import {
 	resolvePage,
 } from "../plugins/pages.js";
 import placementInjector from "../plugins/placement-injector.js";
+import protectInjector, {
+	protectScriptUrl,
+} from "../plugins/protect-injector.js";
 import { fillSlot, slotMarkup } from "../plugins/slots.js";
 import statusLogInjector from "../plugins/status-log-injector.js";
 
@@ -214,6 +221,7 @@ describe("layoutInjector", () => {
 		expect(tracker).toMatchObject({
 			defer: true,
 			"data-domain": DEMO_HOSTNAME,
+			"data-api": "https://prosopo.io/k/nawwIDqpWXow",
 			src: "https://prosopo.io/js/script.kairee5buy1chae8eit0so8ahphae9Oo.js",
 		});
 	});
@@ -505,6 +513,51 @@ describe("formFillerInjector", () => {
 	});
 });
 
+describe("formFillerInjector with the language picker", () => {
+	const demoUrl = "https://staging.demo.prosopo.io/frictionless-implicit.html";
+	const fillPage = async (): Promise<JSDOM> => {
+		const withLanguage = getHandler(languageInjector())(
+			page(
+				`<form><input type="text" id="name"><select id="plan"><option value="">Pick</option><option value="pro">Pro</option></select></form>${slotMarkup("language")}`,
+			),
+			ctx("src/frictionless-implicit.html"),
+		);
+		const dom = new JSDOM(
+			getHandler(formFillerInjector())(
+				withLanguage,
+				ctx("src/frictionless-implicit.html"),
+			),
+			{ url: demoUrl, runScripts: "dangerously" },
+		);
+		await new Promise<void>((resolve: () => void) => {
+			dom.window.addEventListener("load", () => resolve());
+		});
+		dom.window.document.getElementById("form-filler-button")?.click();
+		return dom;
+	};
+	const fieldValue = (dom: JSDOM, id: string): string | undefined => {
+		const element = dom.window.document.getElementById(id);
+		return element instanceof dom.window.HTMLSelectElement ||
+			element instanceof dom.window.HTMLInputElement
+			? element.value
+			: undefined;
+	};
+
+	it("leaves the browser-default language alone when filling the form", async () => {
+		const dom = await fillPage();
+
+		expect(fieldValue(dom, "language-select")).toBe("");
+		expect(dom.window.location.href).toBe(demoUrl);
+	});
+
+	it("still fills the form's own fields", async () => {
+		const dom = await fillPage();
+
+		expect(fieldValue(dom, "name")).toBe("John Doe");
+		expect(fieldValue(dom, "plan")).toBe("pro");
+	});
+});
+
 const runScripts = (body: string, url: string): JSDOM =>
 	new JSDOM(`<!DOCTYPE html><html><body>${body}</body></html>`, {
 		url,
@@ -630,5 +683,69 @@ describe("keepQueryScript", () => {
 		);
 
 		expect(navHref(dom)).toBe("pow-explicit.html");
+	});
+});
+
+describe("protectInjector", () => {
+	it("builds the shared script url from the website base", () => {
+		expect(protectScriptUrl("https://prosopo.io/")).toBe(
+			"https://prosopo.io/assets/scripts/protect.js",
+		);
+	});
+
+	it("loads the shared protect script at the end of <head>", () => {
+		const handler = getHandler(protectInjector("https://staging.prosopo.io/"));
+		const html = handler(page(), ctx("src/index.html"));
+
+		expect(html).toContain(
+			'<script defer src="https://staging.prosopo.io/assets/scripts/protect.js"></script>\n</head>',
+		);
+	});
+
+	it("leaves the page alone without a website base", () => {
+		const handler = getHandler(protectInjector(undefined));
+
+		expect(handler(page(), ctx("src/index.html"))).toBe(page());
+	});
+});
+
+describe("intentInjector", () => {
+	it("builds the shared prospector url from the website base", () => {
+		expect(prospectorScriptUrl("https://prosopo.io/")).toBe(
+			"https://prosopo.io/assets/scripts/prospector.js",
+		);
+	});
+
+	it("tags a page with the demo tags and its captcha type", () => {
+		expect(demoIntent("src/pow-implicit.html")).toBe(
+			"demo:1, evaluating:0.8, procaptcha:0.6, proof-of-work:0.5",
+		);
+		expect(demoIntent("src/invisible-image-explicit.html")).toContain(
+			"invisible-captcha:0.6",
+		);
+	});
+
+	it("falls back to the base tags for an unknown page", () => {
+		expect(demoIntent("src/unknown.html")).toBe(
+			"demo:1, evaluating:0.8, procaptcha:0.6",
+		);
+	});
+
+	it("adds the meta, the event hooks and prospector", () => {
+		const handler = getHandler(intentInjector("https://prosopo.io/"));
+		const html = handler(page(), ctx("src/pow-implicit.html"));
+
+		expect(html).toContain('<meta name="prosopo:intent" content="demo:1');
+		expect(html).toContain("Demo Captcha Solved");
+		expect(html).toContain("Demo Type Switched");
+		expect(html).toContain(
+			'<script defer src="https://prosopo.io/assets/scripts/prospector.js"></script>\n</head>',
+		);
+	});
+
+	it("leaves the page alone without a website base", () => {
+		const handler = getHandler(intentInjector(undefined));
+
+		expect(handler(page(), ctx("src/index.html"))).toBe(page());
 	});
 });

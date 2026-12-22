@@ -44,6 +44,8 @@ export interface AudioPlayerProps {
 	placement?: PlacementType;
 	anchor?: HTMLElement | null;
 	onDismiss?: () => void;
+	/** The page's CSP nonce, for the component's stylesheet. */
+	nonce?: string;
 }
 
 const CONTAINER_WIDTH = 320;
@@ -104,7 +106,10 @@ export const mountAudioPlayer = (
 		events.push({ kind, t: Date.now() - startedAt });
 	};
 
-	const style = createElement("style", { text: SHAKE_KEYFRAMES });
+	const style = createElement("style", {
+		text: SHAKE_KEYFRAMES,
+		attributes: { nonce: props.nonce },
+	});
 
 	const instruction = createElement("p", {
 		style: { margin: 0, fontSize: "14px" },
@@ -164,7 +169,7 @@ export const mountAudioPlayer = (
 			width: `${CONTAINER_WIDTH}px`,
 			boxSizing: "border-box",
 			padding: "20px",
-			borderRadius: "20px",
+			borderRadius: props.theme.shape.panel,
 			transition: "opacity 0.3s ease, transform 0.3s ease",
 		},
 		children: [instruction, audio, playRow, input, submitButton, announcer],
@@ -208,7 +213,7 @@ export const mountAudioPlayer = (
 			fontFamily: theme.font.fontFamily,
 			fontSize: "14px",
 			padding: "10px 16px",
-			borderRadius: "8px",
+			borderRadius: theme.shape.control,
 			border: `1px solid ${accent}`,
 			backgroundColor: "transparent",
 			color: accent,
@@ -252,7 +257,7 @@ export const mountAudioPlayer = (
 			letterSpacing: "0.3em",
 			textAlign: "center",
 			padding: "10px",
-			borderRadius: "8px",
+			borderRadius: theme.shape.control,
 			border: `1px solid ${accent}`,
 			backgroundColor: "transparent",
 			color: theme.palette.onSurface,

@@ -10,7 +10,7 @@ import {
 	sr25519jwtIssue,
 } from "../sr25519/index.js";
 import type { JWT, Keypair } from "../types.js";
-import { jwtVerify } from "./index.js";
+import { CLOCK_SKEW_LEEWAY_SECONDS, jwtVerify } from "./index.js";
 
 describe("jwtSignatureVerify", (): void => {
 	it("throws on invalid header/payload", (): void => {
@@ -51,7 +51,7 @@ describe("jwtSignatureVerify", (): void => {
 				publicKey,
 				secretKey,
 			},
-			{ expiresIn: -1 },
+			{ expiresIn: -(CLOCK_SKEW_LEEWAY_SECONDS + 5) },
 		);
 		const result = jwtVerify(validJwt, publicKey);
 		expect(result.isValid).toBe(false);
@@ -288,7 +288,7 @@ describe("jwtVerify time and payload claims", (): void => {
 		});
 	});
 
-	it("still rejects a future nbf", (): void => {
+	it("still rejects a far-future nbf", (): void => {
 		const future = Math.floor(Date.now() / 1000) + 600;
 		const result = jwtVerify(
 			sr25519jwtIssue(claimsPair, { notBefore: future }),
@@ -298,5 +298,53 @@ describe("jwtVerify time and payload claims", (): void => {
 			isValid: false,
 			error: "JWT not valid yet",
 		});
+	});
+});
+
+describe("jwtVerify clock skew slack", (): void => {
+	const verifyClaims = (overrides: Record<string, string>) =>
+		jwtVerify(signRawPayload(claimsJson(overrides)), claimsPair.publicKey);
+
+	it("uses a 5 second slack", (): void => {
+		expect(CLOCK_SKEW_LEEWAY_SECONDS).toBe(5);
+	});
+
+	const nowSeconds = (): number => Math.floor(Date.now() / 1000);
+
+	it("accepts nbf and iat just inside the slack", (): void => {
+		const ahead = String(nowSeconds() + CLOCK_SKEW_LEEWAY_SECONDS - 1);
+		expect(verifyClaims({ nbf: ahead, iat: ahead }).isValid).toBe(true);
+	});
+
+	it("rejects nbf just outside the slack", (): void => {
+		const result = verifyClaims({
+			nbf: String(nowSeconds() + CLOCK_SKEW_LEEWAY_SECONDS + 2),
+		});
+		expect(result).toMatchObject({
+			isValid: false,
+			error: "JWT not valid yet",
+		});
+	});
+
+	it("rejects iat just outside the slack", (): void => {
+		const result = verifyClaims({
+			iat: String(nowSeconds() + CLOCK_SKEW_LEEWAY_SECONDS + 2),
+		});
+		expect(result).toMatchObject({
+			isValid: false,
+			error: "JWT issued in the future",
+		});
+	});
+
+	it("accepts exp just inside the slack", (): void => {
+		const justExpired = String(nowSeconds() - CLOCK_SKEW_LEEWAY_SECONDS + 1);
+		expect(verifyClaims({ exp: justExpired }).isValid).toBe(true);
+	});
+
+	it("rejects exp just outside the slack", (): void => {
+		const result = verifyClaims({
+			exp: String(nowSeconds() - CLOCK_SKEW_LEEWAY_SECONDS - 2),
+		});
+		expect(result).toMatchObject({ isValid: false, error: "JWT expired" });
 	});
 });

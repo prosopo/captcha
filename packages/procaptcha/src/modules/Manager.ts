@@ -14,12 +14,7 @@
 
 import { stringToHex } from "@polkadot/util/string";
 import { ProviderApi } from "@prosopo/api";
-import {
-	ProsopoDatasetError,
-	ProsopoEnvError,
-	ProsopoError,
-} from "@prosopo/common";
-import { widgetLanguageHeaders } from "@prosopo/locale";
+import { ProsopoError, toPublicError } from "@prosopo/common";
 import {
 	ExtensionLoader,
 	buildClientMetaData,
@@ -27,8 +22,12 @@ import {
 	getDefaultEvents,
 	getProcaptchaRandomActiveProvider,
 	getSimdReadingsForSubmit,
+	handOffEscalation,
 	pickIpMode,
+	pickRegion,
 	providerRetry,
+	toCallbackError,
+	widgetRequestHeaders,
 } from "@prosopo/procaptcha-common";
 import {
 	type Account,
@@ -42,8 +41,10 @@ import {
 	type ProcaptchaClientConfigInput,
 	type ProcaptchaClientConfigOutput,
 	ProcaptchaConfigSchema,
+	type ProcaptchaEscalationHandler,
 	type ProcaptchaState,
 	type ProcaptchaStateUpdateFn,
+	type ReloadOptions,
 	type TCaptchaSubmitResult,
 	encodeProcaptchaOutput,
 } from "@prosopo/types";
@@ -84,7 +85,12 @@ export function Manager(
 	// sessionId this challenge was issued against has already been consumed
 	// provider-side, so only the wrapper (which can run /frictionless again)
 	// can produce a fresh one. When absent the manager reloads itself.
-	onReloadRequest?: (x?: number, y?: number) => void,
+	onReloadRequest?: (
+		x?: number,
+		y?: number,
+		options?: Pick<ReloadOptions, "switchToPuzzle">,
+	) => void,
+	onEscalate?: ProcaptchaEscalationHandler,
 ) {
 	const events = getDefaultEvents(callbacks);
 
@@ -100,7 +106,7 @@ export function Manager(
 	// The sessionId this manager has already exchanged for a challenge. The
 	// provider consumes a session the moment it issues a challenge against it
 	// (`checkAndRemoveSession`), so asking for a second challenge with the same
-	// id is a guaranteed 400 CAPTCHA.NO_SESSION_FOUND. `defaultState()` doesn't
+	// id is a guaranteed 400 NO_SESSION_FOUND. `defaultState()` doesn't
 	// clear `sessionId` and `buildUpdateState` skips `undefined`, so a stale id
 	// survives `resetState()` — any path that re-enters `start()` (a
 	// providerRetry after a late failure, a `procaptcha:execute` event, a
@@ -181,6 +187,7 @@ export function Manager(
 							currentConfig.defaultEnvironment,
 							pickIpMode(currentConfig),
 							{ attempt: state.attemptCount, excludeUrl: previousProviderUrl },
+							pickRegion(currentConfig),
 						);
 
 					const providerUrl = getRandomProviderResponse.provider.url;
@@ -214,14 +221,15 @@ export function Manager(
 				// wrapper listens for — re-minting a session is the only way
 				// forward, and the doomed round trip only delays it.
 				if (state.sessionId && state.sessionId === spentSessionId) {
-					updateState({
-						loading: false,
-						error: {
-							message: "No session found",
-							key: "CAPTCHA.NO_SESSION_FOUND",
-						},
-					});
-					events.onError(new Error("No session found"));
+					const error = toPublicError(
+						new ProsopoError({
+							code: "NO_SESSION_FOUND",
+							errorSite: "PCAP-18",
+						}),
+						"FRONTEND_ERROR",
+					);
+					updateState({ loading: false, error });
+					events.onError(toCallbackError(undefined, error));
 					return;
 				}
 
@@ -247,15 +255,16 @@ export function Manager(
 				if (challenge.error) {
 					updateState({
 						loading: false,
-						error: {
-							message: challenge.error.message,
-							key: challenge.error.key || "API.UNKNOWN_ERROR",
-						},
+						error: challenge.error,
 					});
-					events.onError(new Error(challenge.error?.message));
+					events.onError(toCallbackError(undefined, challenge.error));
 				} else {
 					if (challenge.captchas.length <= 0) {
-						throw new ProsopoDatasetError("DEVELOPER.PROVIDER_NO_CAPTCHA");
+						throw new ProsopoError({
+							code: "RECORD_NOT_FOUND",
+							errorSite: "PCAP-1",
+							message: "No captchas returned from provider",
+						});
 					}
 
 					// setup timeout, taking the timeout from the individual captcha or the global default
@@ -297,7 +306,10 @@ export function Manager(
 				clearTimeout();
 
 				if (!state.challenge) {
-					throw new ProsopoError("CAPTCHA.NO_CAPTCHA", {
+					throw new ProsopoError({
+						code: "RECORD_NOT_FOUND",
+						errorSite: "PCAP-2",
+						message: "No captcha found",
 						context: { error: "Cannot submit, no Captcha found in state" },
 					});
 				}
@@ -346,7 +358,10 @@ export function Manager(
 
 				const first = at(challenge.captchas, 0);
 				if (!first.datasetId) {
-					throw new ProsopoDatasetError("CAPTCHA.INVALID_CAPTCHA_ID", {
+					throw new ProsopoError({
+						code: "INVALID_DATA",
+						errorSite: "PCAP-3",
+						message: "Invalid captcha id",
 						context: { error: "No datasetId set for challenge" },
 					});
 				}
@@ -354,13 +369,19 @@ export function Manager(
 				const captchaApi = state.captchaApi;
 
 				if (!captchaApi) {
-					throw new ProsopoError("CAPTCHA.INVALID_TOKEN", {
+					throw new ProsopoError({
+						code: "INVALID_REQUEST",
+						errorSite: "PCAP-4",
+						message: "Invalid token",
 						context: { error: "No Captcha API found in state" },
 					});
 				}
 
 				if (!signer || !signer.signRaw) {
-					throw new ProsopoEnvError("GENERAL.CANT_FIND_KEYRINGPAIR", {
+					throw new ProsopoError({
+						code: "CONFIG_INVALID",
+						errorSite: "PCAP-5",
+						message: "Can't find the keyringpair for {{address}}",
 						context: {
 							error:
 								"Signer is not defined, cannot sign message to prove account ownership",
@@ -428,6 +449,18 @@ export function Manager(
 				// A solve that lands after destroy must not reach the site.
 				if (disposed) return;
 
+				if (
+					handOffEscalation(
+						submission[0][ApiParams.escalation],
+						onEscalate,
+						checkboxClickX,
+						checkboxClickY,
+					)
+				) {
+					updateState({ loading: false });
+					return;
+				}
+
 				// mark as is human if solution has been approved
 				const isHuman = submission[0].verified;
 
@@ -487,7 +520,7 @@ export function Manager(
 		events.onClose();
 	};
 
-	const reload = async () => {
+	const reload = async (options?: Pick<ReloadOptions, "switchToPuzzle">) => {
 		// disable the time limit
 		clearTimeout();
 		// trigger the onReload event
@@ -499,7 +532,7 @@ export function Manager(
 			// back down to an unticked checkbox, which is what made reload
 			// look like it merely closed the modal.
 			resetState();
-			onReloadRequest(checkboxClickX, checkboxClickY);
+			onReloadRequest(checkboxClickX, checkboxClickY, options);
 			return;
 		}
 		// abandon the captcha process and restart frictionless, if it exists
@@ -526,12 +559,18 @@ export function Manager(
 		inputMethod: InputMethod = InputMethod.pointer,
 	) => {
 		if (!state.challenge) {
-			throw new ProsopoError("CAPTCHA.NO_CAPTCHA", {
+			throw new ProsopoError({
+				code: "RECORD_NOT_FOUND",
+				errorSite: "PCAP-6",
+				message: "No captcha found",
 				context: { error: "Cannot select, no Captcha found in state" },
 			});
 		}
 		if (state.index >= state.challenge.captchas.length || state.index < 0) {
-			throw new ProsopoError("CAPTCHA.NO_CAPTCHA", {
+			throw new ProsopoError({
+				code: "RECORD_NOT_FOUND",
+				errorSite: "PCAP-7",
+				message: "No captcha found",
 				context: {
 					error: "Cannot select, index is out of range for this Captcha",
 				},
@@ -556,12 +595,18 @@ export function Manager(
 	 */
 	const nextRound = () => {
 		if (!state.challenge) {
-			throw new ProsopoError("CAPTCHA.NO_CAPTCHA", {
+			throw new ProsopoError({
+				code: "RECORD_NOT_FOUND",
+				errorSite: "PCAP-8",
+				message: "No captcha found",
 				context: { error: "Cannot select, no Captcha found in state" },
 			});
 		}
 		if (state.index + 1 >= state.challenge.captchas.length) {
-			throw new ProsopoError("CAPTCHA.NO_CAPTCHA", {
+			throw new ProsopoError({
+				code: "RECORD_NOT_FOUND",
+				errorSite: "PCAP-9",
+				message: "No captcha found",
 				context: {
 					error: "Cannot select, index is out of range for this Captcha",
 				},
@@ -578,14 +623,17 @@ export function Manager(
 		const config = getConfig();
 		const siteKey = config.account.address;
 		if (!siteKey) {
-			throw new ProsopoEnvError("GENERAL.SITE_KEY_MISSING");
+			throw new ProsopoError({
+				code: "SITE_KEY_MISSING",
+				errorSite: "PCAP-10",
+			});
 		}
 		return {
 			providerApi: new ProviderApi(
 				providerUrl,
 				siteKey,
 				undefined,
-				widgetLanguageHeaders(config.language),
+				widgetRequestHeaders(config.language, config.integration),
 			),
 			siteKey,
 		};
@@ -631,7 +679,9 @@ export function Manager(
 		const config = getConfig();
 		// check if account has been provided in config (doesn't matter in web2 mode)
 		if (!config.web2 && !config.userAccountAddress) {
-			throw new ProsopoEnvError("GENERAL.ACCOUNT_NOT_FOUND", {
+			throw new ProsopoError({
+				code: "ACCOUNT_NOT_FOUND",
+				errorSite: "PCAP-11",
 				context: { error: "Account address has not been set for web3 mode" },
 			});
 		}
@@ -656,7 +706,9 @@ export function Manager(
 
 	const getAccount = () => {
 		if (!state.account) {
-			throw new ProsopoEnvError("GENERAL.ACCOUNT_NOT_FOUND", {
+			throw new ProsopoError({
+				code: "ACCOUNT_NOT_FOUND",
+				errorSite: "PCAP-12",
 				context: { error: "Account not loaded" },
 			});
 		}
@@ -666,7 +718,10 @@ export function Manager(
 
 	const getDappAccount = () => {
 		if (!state.dappAccount) {
-			throw new ProsopoEnvError("GENERAL.SITE_KEY_MISSING");
+			throw new ProsopoError({
+				code: "SITE_KEY_MISSING",
+				errorSite: "PCAP-13",
+			});
 		}
 
 		const dappAccount: string = state.dappAccount;
@@ -675,7 +730,10 @@ export function Manager(
 
 	const getExtension = (account: Account) => {
 		if (!account.extension) {
-			throw new ProsopoEnvError("ACCOUNT.NO_POLKADOT_EXTENSION", {
+			throw new ProsopoError({
+				code: "WALLET_NOT_FOUND",
+				errorSite: "PCAP-14",
+				message: "Polkadot extension not found",
 				context: { error: "Extension not loaded" },
 			});
 		}
