@@ -57,9 +57,10 @@ enum Expected {
         #[serde(rename = "okUndefined")]
         _ok_undefined: bool,
     },
-    /// zod 3.23 threw out of `safeParse` (only `coerce.bigint()` does).
+    /// zod threw out of `safeParse`; the Rust never throws, so this never matches.
     Throws {
-        throws: String,
+        #[serde(rename = "throws")]
+        _throws: String,
     },
     Issues {
         issues: Value,
@@ -303,11 +304,6 @@ fn every_schema_matches_zod() {
         let matches: bool = match (&actual, &vector.result) {
             (Ok(Some(value)), Expected::Ok { ok }) => same_json(value, ok),
             (Ok(None), Expected::OkUndefined { .. }) => true,
-            (Err(issues), Expected::Throws { .. }) => {
-                issues.len() == 1
-                    && issues[0].get("code") == Some(&Value::from("invalid_type"))
-                    && issues[0].get("expected") == Some(&Value::from("bigint"))
-            }
             (Err(issues), Expected::Issues { issues: expected }) => {
                 let issues: Value =
                     Value::Array(issues.iter().cloned().map(Value::Object).collect());
