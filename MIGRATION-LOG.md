@@ -216,6 +216,20 @@ One line per step: package | status | commit | what is left. Plan: `packages/pro
   - `Environment::new` and the database builder throw `Thrown`, as the TS constructor throws raw errors.
   - ENV-4 (`getAssetsResolver`) has no counterpart: nothing assigns the TS's resolver outside a test, and the Rust provider serves assets itself.
   - Proof: the changed accessor tests now check error ids. The pinned-dataset tests are ported (served, not stored, nothing pinned, another failure). 40 tests pass.
+- api-express-router after the second main merge | DONE | this commit ("Bring api-express-router back to equivalence after the main merge") | Main's error model throughout:
+  - `send_error_response` (`toApiError` to the public body; the status is the error's own, under its standard phrase) and `handle_errors` (`APIX-7`).
+  - `send_prosopo_error`.
+  - `log_unhandled_error`: the errorId as the message and the described error as data; error level for 5xx, debug for 4xx.
+  - The adapter answers a bad body with `INVALID_REQUEST` at `APIX-1`, the `ZodError` as its cause. A failing endpoint's `ProsopoError` is answered as it is; anything else is `UNEXPECTED` at `APIX-2` with the adapter's status. Both are sent and logged at `APIX-6`, so the old separate error log is gone.
+  - The auth middleware:
+    - Tries the auth account and then the pair, keeping each rejection.
+    - Warns once per subject about a correctly signed token that only outlives the lifetime cap, after confirming the signature without the cap.
+    - Answers 401 with a public `UNAUTHORIZED`: `APIX-3` and `APIX-4` from the header checks, otherwise `APIX-8` with the cause. The cause is logged at debug.
+    - `verify_signature` fails with `APIX-5`.
+  - The request logger binds the widget's `integration`, `bundleVersion` and `bundleOrigin` when they normalise.
+  - Translated error bodies are gone, as in main.
+  - Proof: main's changed and new tests are ported (errorHandler, adapter, authMiddleware with the lifetime-cap cases, requestLogger). 74 tests pass. Each `APIX-` site is thrown once, which the common error-site check confirms.
+  - The provider's routes, which build these responses, still need the new functions.
 
 ## Node 24
 
