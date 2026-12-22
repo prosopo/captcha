@@ -59,6 +59,9 @@ pub const ICON_ORDER_GLYPH_VOCABULARY: f64 = 10.0;
 pub const MAX_PAD_BYTES: f64 = 5.0 * 1024.0 * 1024.0;
 pub const DISTANCE_THRESHOLD_KM_DEFAULT: f64 = 1000.0;
 pub const ABUSE_SCORE_THRESHOLD_DEFAULT: f64 = 0.005;
+/// `ipValidationReputationScoreThresholdDefault`: the reputation score (0..1) at or above
+/// which the IP validation rules treat a changed address as abusive.
+pub const IP_VALIDATION_REPUTATION_SCORE_THRESHOLD_DEFAULT: f64 = 0.26;
 pub const REQUIRE_ALL_CONDITIONS_DEFAULT: bool = false;
 pub const MAX_LOCAL_PART_DOTS_DEFAULT: f64 = 2.0;
 pub const TRAFFIC_FILTER_ABUSER_SCORE_THRESHOLD_DEFAULT: f64 = 0.2;

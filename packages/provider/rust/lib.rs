@@ -41,6 +41,8 @@ mod tests;
 #[cfg(test)]
 mod util_equivalence;
 #[cfg(test)]
+mod ip_helpers_tests;
+#[cfg(test)]
 mod detection_equivalence;
 #[cfg(test)]
 mod pow_solution_equivalence;

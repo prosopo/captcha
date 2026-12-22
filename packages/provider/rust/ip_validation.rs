@@ -16,10 +16,10 @@
 //! a challenge was issued to, and the configurable rules for addresses that differ.
 
 use crate::ip_comparison::{compare_ips, IpInfoLookup};
-use prosopo_common::{ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError};
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, ProsopoError};
 use prosopo_logger::{LogObject, LogRecord, Logger};
-use prosopo_types::ipapi::{IpComparisonResponse, IpComparisonResult};
-use prosopo_types::settings::IPValidationAction;
+use prosopo_types::ipapi::{IpComparisonResponse, IpComparisonResult, IpConnectionType, IpDetails};
+use prosopo_types::settings::{IPValidationAction, IP_VALIDATION_REPUTATION_SCORE_THRESHOLD_DEFAULT};
 use prosopo_types::settings_types::{IPValidationActions, IPValidationRules};
 use prosopo_util::{number_to_string, to_fixed, Address4, Address6, IpAddress};
 use prosopo_util_crypto::address::{decode_address, encode_address};
@@ -38,14 +38,9 @@ pub fn encode_string_address(address: &str) -> Result<String, ProsopoError> {
         decode_address(Some(U8aLike::Str(address)), false, None)
     };
     key.and_then(|key| encode_address(U8aLike::Bytes(&key), SUBSTRATE_PREFIX)).map_err(|_| {
-        ProsopoError::new(
-            ErrorClass::Contract,
-            ErrorSource::key("CONTRACT.INVALID_ADDRESS"),
-            ErrorOptions {
-                context: Some(ErrorContext::new().with("address", address)),
-                ..ErrorOptions::default()
-            },
-        )
+        ProsopoError::new(ErrorCode::InvalidData, ErrorSite::new("PROV-77"))
+            .with_message("Failed to encode invalid address")
+            .with_context(ErrorRecord::new().with("address", address))
     })
 }
 
@@ -54,11 +49,7 @@ pub fn get_ip_address(address: &str) -> Result<IpAddress, ProsopoError> {
     if let Ok(v4) = Address4::new(address) {
         return Ok(IpAddress::V4(v4));
     }
-    Address6::new(address).map(IpAddress::V6).map_err(|_| invalid_ip())
-}
-
-fn invalid_ip() -> ProsopoError {
-    ProsopoError::new(ErrorClass::Env, ErrorSource::key("API.INVALID_IP"), ErrorOptions::default())
+    Address6::new(address).map(IpAddress::V6).map_err(|_| ProsopoError::new(ErrorCode::InvalidIp, ErrorSite::new("PROV-78")))
 }
 
 /// `getIPAddressFromBigInt`: a number above 4228250626 is read as a v6 address.
@@ -66,7 +57,50 @@ pub fn get_ip_address_from_big_int(value: u128) -> Result<IpAddress, ProsopoErro
     if value > 4_228_250_626 {
         return Ok(IpAddress::V6(Address6::from_big_int(value)));
     }
-    Address4::from_big_int(value).map(IpAddress::V4).map_err(|_| invalid_ip())
+    Address4::from_big_int(value).map(IpAddress::V4).map_err(|_| ProsopoError::new(ErrorCode::InvalidIp, ErrorSite::new("PROV-79")))
+}
+
+/// `getIpFamily`: 4 or 6, an IPv4-mapped v6 address counting as 4; `None` when it does not
+/// parse.
+pub fn get_ip_family(ip: &str) -> Option<u8> {
+    get_ip_address(ip).ok().map(|address| if as_v4_where_embedded(address).is_v4() { 4 } else { 6 })
+}
+
+/// Prefix lengths inside which two addresses are one subscriber's network: an IPv6 host
+/// rotates its privacy addresses inside its /64, and carrier NAT pools hand a user
+/// neighbouring IPv4 addresses from one /24.
+const SAME_NETWORK_PREFIX_V4: usize = 24;
+const SAME_NETWORK_PREFIX_V6: usize = 64;
+
+/// ip-address's `mask(prefix)`: the address's first `prefix` bits, as binary digits.
+fn mask(address: &IpAddress, prefix: usize) -> String {
+    let bits: String = match address {
+        IpAddress::V4(_) => format!("{:032b}", address.big_int()),
+        IpAddress::V6(_) => format!("{:0128b}", address.big_int()),
+    };
+    bits[..prefix.min(bits.len())].to_string()
+}
+
+/// `isSameSubscriberNetwork`: both in one family and sharing a /24 (IPv4) or /64 (IPv6), so
+/// one user on one network rather than a relayed token.
+pub fn is_same_subscriber_network(first: &IpAddress, second: &IpAddress) -> bool {
+    let a: IpAddress = as_v4_where_embedded(first.clone());
+    let b: IpAddress = as_v4_where_embedded(second.clone());
+    if a.is_v4() != b.is_v4() {
+        return false;
+    }
+    let prefix: usize = if a.is_v4() { SAME_NETWORK_PREFIX_V4 } else { SAME_NETWORK_PREFIX_V6 };
+    mask(&a, prefix) == mask(&b, prefix)
+}
+
+/// `subscriberNetwork`: the network `is_same_subscriber_network` groups an address into.
+pub fn subscriber_network(address: &IpAddress) -> String {
+    let a: IpAddress = as_v4_where_embedded(address.clone());
+    if a.is_v4() {
+        format!("4:{}", mask(&a, SAME_NETWORK_PREFIX_V4))
+    } else {
+        format!("6:{}", mask(&a, SAME_NETWORK_PREFIX_V6))
+    }
 }
 
 /// An address, as its embedded v4 address when it has one.
@@ -77,6 +111,15 @@ fn as_v4_where_embedded(address: IpAddress) -> IpAddress {
             None => address,
         },
         IpAddress::V4(_) => address,
+    }
+}
+
+/// `Math.max` of two numbers: NaN if either is.
+fn js_max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        a.max(b)
     }
 }
 
@@ -175,6 +218,7 @@ fn action_list(actions: &IPValidationActions) -> [IPValidationAction; 5] {
 /// action the site configured (a country override taking precedence); then either every
 /// rejecting rule must be broken to reject, or the first rejecting one rejects.
 pub fn evaluate_ip_validation_rules(comparison: &IpComparisonResult, rules: &IPValidationRules, logger: &Logger) -> RuleEvaluation {
+    let comparison_ips: (String, String) = (comparison.ip1.clone(), comparison.ip2.clone());
     let Some(comparison) = &comparison.comparison else {
         return RuleEvaluation {
             action: IPValidationAction::Allow,
@@ -190,7 +234,7 @@ pub fn evaluate_ip_validation_rules(comparison: &IpComparisonResult, rules: &IPV
     let country_override = override_for(&ip2.country_code).or_else(|| override_for(&ip1.country_code));
     let mut actions: IPValidationActions = rules.actions.clone();
     let mut distance_threshold_km: f64 = rules.distance_threshold_km.get();
-    let mut abuse_score_threshold: f64 = rules.abuse_score_threshold.get();
+    let mut reputation_score_threshold: Option<f64> = rules.reputation_score_threshold.map(|value| value.get());
     let mut require_all_conditions: bool = rules.require_all_conditions;
     if let Some(country_override) = country_override {
         let overrides = &country_override.actions;
@@ -200,7 +244,7 @@ pub fn evaluate_ip_validation_rules(comparison: &IpComparisonResult, rules: &IPV
         actions.distance_exceed_action = overrides.distance_exceed_action.unwrap_or(actions.distance_exceed_action);
         actions.abuse_score_exceed_action = overrides.abuse_score_exceed_action.unwrap_or(actions.abuse_score_exceed_action);
         distance_threshold_km = country_override.distance_threshold_km.map_or(distance_threshold_km, |value| value.get());
-        abuse_score_threshold = country_override.abuse_score_threshold.map_or(abuse_score_threshold, |value| value.get());
+        reputation_score_threshold = country_override.reputation_score_threshold.map(|value| value.get()).or(reputation_score_threshold);
         require_all_conditions = country_override.require_all_conditions.unwrap_or(require_all_conditions);
     }
     let mut conditions: Vec<Condition> = Vec::new();
@@ -211,7 +255,7 @@ pub fn evaluate_ip_validation_rules(comparison: &IpComparisonResult, rules: &IPV
         });
     }
     let unknown: bool = ip1.provider.as_deref().is_none_or(|provider| provider.is_empty() || provider == "Unknown");
-    let datacenter = |details: &prosopo_types::ipapi::IpDetails| details.connection_type == prosopo_types::ipapi::IpConnectionType::Datacenter;
+    let datacenter = |details: &IpDetails| details.connection_type == IpConnectionType::Datacenter;
     let same_trusted_provider: bool =
         !comparison.different_providers && !unknown && ip1.country_code == ip2.country_code && !datacenter(ip1) && !datacenter(ip2);
     if same_trusted_provider {
@@ -220,19 +264,40 @@ pub fn evaluate_ip_validation_rules(comparison: &IpComparisonResult, rules: &IPV
                 .with_data(json!({ "provider": ip1.provider, "countryCode": ip1.country_code }))
         });
     }
-    if !same_trusted_provider && ip1.city != ip2.city {
+    let ip1_family: Option<u8> = get_ip_family(&comparison_ips.0);
+    let ip2_family: Option<u8> = get_ip_family(&comparison_ips.1);
+    // A browser can solve over one family while the site's server sees the other, and the two
+    // legs of one home connection can be run by different operators on different ASNs, each
+    // geolocating to its own POP. Inside one country, with neither side a datacenter, VPN or
+    // proxy, such a pair says nothing about a relayed token.
+    let dual_stack_same_country: bool = ip1_family.is_some()
+        && ip2_family.is_some()
+        && ip1_family != ip2_family
+        && ip1.country_code.as_deref().is_some_and(|code| !code.is_empty())
+        && ip1.country_code == ip2.country_code
+        && !datacenter(ip1)
+        && !datacenter(ip2)
+        && comparison.any_vpn_or_proxy != Some(true);
+    if dual_stack_same_country {
+        logger.info(|| {
+            LogRecord::msg("Skipping ISP, city and distance IP validation rules for dual-stack address pair")
+                .with_data(json!({ "ip1Provider": ip1.provider, "ip2Provider": ip2.provider, "countryCode": ip1.country_code }))
+        });
+    }
+    let skip_geo_drift: bool = same_trusted_provider || dual_stack_same_country;
+    if !skip_geo_drift && ip1.city != ip2.city {
         conditions.push(Condition {
             action: actions.city_change_action,
             message: format!("City changed from {} to {}", shown(&ip1.city), shown(&ip2.city)),
         });
     }
-    if comparison.different_providers {
+    if !dual_stack_same_country && comparison.different_providers {
         conditions.push(Condition {
             action: actions.isp_change_action,
             message: format!("ISP changed from {} to {}", shown(&ip1.provider), shown(&ip2.provider)),
         });
     }
-    if let Some(distance_km) = comparison.distance_km.map(|distance| distance.get()).filter(|distance| !same_trusted_provider && *distance > distance_threshold_km) {
+    if let Some(distance_km) = comparison.distance_km.map(|distance| distance.get()).filter(|distance| !skip_geo_drift && *distance > distance_threshold_km) {
         conditions.push(Condition {
             action: actions.distance_exceed_action,
             message: format!(
@@ -242,12 +307,22 @@ pub fn evaluate_ip_validation_rules(comparison: &IpComparisonResult, rules: &IPV
             ),
         });
     }
-    let worst_abuse_score: Option<f64> =
-        [ip2.abuser_score, ip1.abuser_score].into_iter().flatten().map(|score| score.get()).fold(None, |worst, score| Some(worst.map_or(score, |worst: f64| worst.max(score))));
-    if let Some(worst) = worst_abuse_score.filter(|worst| *worst > abuse_score_threshold) {
+    // Both addresses count, as one rule: one condition at most, or it would count twice
+    // against the rejecting rules when all conditions are required.
+    let worst_reputation_score: Option<f64> = [ip2.reputation_score, ip1.reputation_score]
+        .into_iter()
+        .flatten()
+        .map(|score| score.get())
+        .fold(None, |worst, score| Some(worst.map_or(score, |worst: f64| js_max(worst, score))));
+    let reputation_score_threshold: f64 = reputation_score_threshold.unwrap_or(IP_VALIDATION_REPUTATION_SCORE_THRESHOLD_DEFAULT);
+    if let Some(worst) = worst_reputation_score.filter(|worst| *worst >= reputation_score_threshold) {
         conditions.push(Condition {
             action: actions.abuse_score_exceed_action,
-            message: format!("Abuse score {} exceeds threshold {}", to_fixed(worst, 4), number_to_string(abuse_score_threshold)),
+            message: format!(
+                "Reputation score {} is at or above threshold {}",
+                to_fixed(worst, 4),
+                number_to_string(reputation_score_threshold)
+            ),
         });
     }
     if conditions.is_empty() {
@@ -336,6 +411,12 @@ pub async fn deep_validate_ip_address(
             error_message: standard.error_message,
             ..IpCheck::default()
         };
+    }
+    // A neighbouring address on the same network is the same user (IPv6 privacy rotation,
+    // carrier NAT pools), whatever its reputation.
+    if get_ip_address(ip).is_ok_and(|given| is_same_subscriber_network(&given, challenge)) {
+        log.info(|| LogRecord::msg("IP addresses differ but share a subscriber network prefix"));
+        return IpCheck::valid();
     }
     let comparison: IpComparisonResult = match compare_ips(challenge.address(), ip, service).await {
         IpComparisonResponse::Error(error) => {

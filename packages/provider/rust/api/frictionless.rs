@@ -817,7 +817,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     }
     let services: &Arc<VerifyServices> = state.services.as_ref().ok_or_else(|| thrown("db not setup! Please call isReady() first"))?;
     let config: &FrictionlessConfig = &state.frictionless;
-    let hash: String = crate::hashing::hash_user_ip(user, &normalized_ip, dapp);
+    let hash: String = crate::hashing::hash_user_ip(user, &normalized_ip, dapp, None);
     let pool: Arc<DetectorBundlePool> = state.pool.read().map_or_else(|poisoned| poisoned.into_inner().clone(), |pool| pool.clone());
     let now: DateTime = services.db.source().now();
     let mut manager: Manager<'_> = Manager {

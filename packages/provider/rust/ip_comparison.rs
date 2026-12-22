@@ -104,6 +104,7 @@ fn details(info: &IpInfoResult) -> IpDetails {
         city: info.city.clone(),
         coordinates: coordinates(info),
         abuser_score: info.abuser_score,
+        reputation_score: info.reputation_score,
     }
 }
 
@@ -146,6 +147,9 @@ pub async fn compare_ips(ip1: &str, ip2: &str, service: &dyn IpInfoLookup) -> Ip
         (IpInfoResponse::Invalid(_), _) => return failure("Failed to lookup first IP address", lookup_error(&info1), None),
         (_, IpInfoResponse::Invalid(_)) => return failure("Failed to lookup second IP address", None, lookup_error(&info2)),
     };
+    // Either signal alone wrongly splits real subscribers: a carrier's IPv6 can be named for
+    // its wholesaler on the same ASN, and one operator can run v4 and v6 on separate ASNs.
+    let same_asn: bool = first.asn_number.is_some_and(|asn| asn.get() != 0.0 && !asn.get().is_nan() && second.asn_number.is_some_and(|other| other.get() == asn.get()));
     let ip1_details: IpDetails = details(first);
     let ip2_details: IpDetails = details(second);
     let distance_km: Option<JsNumber> = match (ip1_details.coordinates, ip2_details.coordinates) {
@@ -157,7 +161,7 @@ pub async fn compare_ips(ip1: &str, ip2: &str, service: &dyn IpInfoLookup) -> Ip
         ip1: ip1.to_string(),
         ip2: ip2.to_string(),
         comparison: Some(IpComparison {
-            different_providers: ip1_details.provider != ip2_details.provider,
+            different_providers: !same_asn && ip1_details.provider != ip2_details.provider,
             different_connection_types: ip1_details.connection_type != ip2_details.connection_type,
             distance_km,
             any_vpn_or_proxy: either(ip1_details.is_vpn_or_proxy, ip2_details.is_vpn_or_proxy),

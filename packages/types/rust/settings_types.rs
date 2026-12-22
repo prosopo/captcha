@@ -144,8 +144,11 @@ pub struct IPValidation {
     pub actions: IPValidationActionOverrides,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distance_threshold_km: Option<JsNumber>,
+    /// Deprecated: no longer read for decisions; see `reputation_score_threshold`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub abuse_score_threshold: Option<JsNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reputation_score_threshold: Option<JsNumber>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub require_all_conditions: Option<bool>,
 }
@@ -156,7 +159,12 @@ pub struct IPValidationRules {
     pub enabled: bool,
     pub actions: IPValidationActions,
     pub distance_threshold_km: JsNumber,
-    pub abuse_score_threshold: JsNumber,
+    /// Deprecated: no longer read for decisions; see `reputation_score_threshold`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abuse_score_threshold: Option<JsNumber>,
+    /// Defaulted by the schema; a record written before it existed has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reputation_score_threshold: Option<JsNumber>,
     pub require_all_conditions: bool,
     /// Keyed by country code, in JS key order.
     #[serde(default, skip_serializing_if = "Option::is_none")]

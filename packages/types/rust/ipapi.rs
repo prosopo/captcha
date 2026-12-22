@@ -198,6 +198,18 @@ pub struct IpInfoResult {
     pub abuser_score: Option<JsNumber>,
     #[serde(default)]
     pub company_abuser_score: Option<JsNumber>,
+    /// The upstream `crawler`: which crawler the address belongs to.
+    #[serde(default)]
+    pub crawler_name: Option<String>,
+    #[serde(default)]
+    pub reputation_score: Option<JsNumber>,
+    #[serde(default)]
+    pub reputation_band: Option<String>,
+    #[serde(default)]
+    pub detector_risk: Option<JsNumber>,
+    /// One of `REPUTATION_SHARED_REASONS`: why many people share the address.
+    #[serde(default)]
+    pub shared_reason: Option<String>,
 }
 
 impl IpInfoResult {
@@ -219,6 +231,10 @@ impl IpInfoResult {
             ("isSatellite", value(&self.is_satellite)),
             ("isCrawler", value(&self.is_crawler)),
         ];
+        let crawler: Vec<(&'static str, Option<serde_json::Value>)> = match self.source {
+            IpInfoSource::MaxMind => Vec::new(),
+            IpInfoSource::IpApi => vec![("crawlerName", value(&self.crawler_name))],
+        };
         let geo: Vec<(&'static str, Option<serde_json::Value>)> = vec![
             ("country", value(&self.country)),
             ("countryCode", value(&self.country_code)),
@@ -247,6 +263,7 @@ impl IpInfoResult {
             IpInfoSource::MaxMind => head.into_iter().chain(geo).chain(tail).collect(),
             IpInfoSource::IpApi => head
                 .into_iter()
+                .chain(crawler)
                 .chain(tail)
                 .chain(geo)
                 .chain([
@@ -254,6 +271,10 @@ impl IpInfoResult {
                     ("vpnType", value(&self.vpn_type)),
                     ("abuserScore", value(&self.abuser_score)),
                     ("companyAbuserScore", value(&self.company_abuser_score)),
+                    ("reputationScore", value(&self.reputation_score)),
+                    ("reputationBand", value(&self.reputation_band)),
+                    ("detectorRisk", value(&self.detector_risk)),
+                    ("sharedReason", value(&self.shared_reason)),
                 ])
                 .collect(),
         }
@@ -376,6 +397,8 @@ pub struct IpDetails {
     pub coordinates: Option<IpCoordinates>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub abuser_score: Option<JsNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reputation_score: Option<JsNumber>,
 }
 
 /// `IPComparison`.

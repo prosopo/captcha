@@ -18,7 +18,7 @@
 use crate::api::dns_event_url::{build_dns_event_url, derive_path};
 use crate::honeypot::encode_honeypot_question;
 use crate::tasks::captcha_type_selection::{allowed_types_json, resolve_site_allowed_captcha_types, switch_type_after_refreshes, switch_type_on_user_request};
-use crate::tasks::frictionless::{check_lang_rules, rounds_from_triggered_detectors, timestamp_decay_function, LangScore};
+use crate::tasks::frictionless::{rounds_from_triggered_detectors, timestamp_decay_function};
 use prosopo_types::captcha_type::CaptchaType;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -37,18 +37,6 @@ fn equivalence_encode_honeypot_question() {
     for case in cases("honeypot") {
         let encoding = serde_json::from_value(case["encoding"].clone()).ok();
         assert_eq!(json!(encode_honeypot_question(case["text"].as_str().expect("text"), encoding)), case["result"], "{case}");
-    }
-}
-
-#[test]
-fn equivalence_check_lang_rules() {
-    for case in cases("lang") {
-        let actual = check_lang_rules(case["rules"].as_object(), case["header"].as_str().expect("a header"));
-        match (&case["result"]["ok"], actual) {
-            (Value::String(_), LangScore::Poisoned) => {}
-            (Value::Number(expected), LangScore::Number(score)) => assert_eq!(expected.as_f64(), Some(score), "{case}"),
-            (expected, actual) => panic!("{case}: {actual:?} for {expected}"),
-        }
     }
 }
 

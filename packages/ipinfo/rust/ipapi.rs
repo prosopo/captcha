@@ -260,5 +260,6 @@ fn result_from(data: IpApiResponse) -> IpInfoResult {
         vpn_type: vpn.vpn_type,
         abuser_score: parse_abuser_score(asn.abuser_score.as_deref()).map(JsNumber),
         company_abuser_score: parse_abuser_score(company.abuser_score.as_deref()).map(JsNumber),
+        ..IpInfoResult::default()
     }
 }

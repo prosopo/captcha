@@ -139,9 +139,8 @@ impl SessionStores<'_> {
     }
 }
 
-/// What `checkLangRules` gives: a number, or, once a language names a property every JS object
-/// inherits (`constructor`, `toString`, `__proto__`, …), a string, since the TS indexes the
-/// rules object with it and adds what it finds. Every later use of such a score is string
+/// What `checkLangRules` gives: a number, or a string once a penalty that is not a number is
+/// added to it, as the TS's `+=` would. Every later use of such a score is string
 /// concatenation, and the session it is written to fails mongoose's cast.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LangScore {
@@ -149,35 +148,28 @@ pub enum LangScore {
     Poisoned,
 }
 
-/// What `Object.prototype` answers to: the names a rules object finds without having them.
-const INHERITED: [&str; 12] = [
-    "constructor", "__defineGetter__", "__defineSetter__", "hasOwnProperty", "__lookupGetter__", "__lookupSetter__", "isPrototypeOf",
-    "propertyIsEnumerable", "toString", "valueOf", "__proto__", "toLocaleString",
-];
-
 /// rules/lang.ts's `checkLangRules`: the configured penalty of each language the
-/// `Accept-Language` header names, summed.
+/// `Accept-Language` header names, summed. Only the rules' own keys count, so a language
+/// named like an inherited property (`constructor`, `__proto__`) scores nothing.
 pub fn check_lang_rules(l_rules: Option<&serde_json::Map<String, Value>>, accept_language: &str) -> LangScore {
     let Some(rules) = l_rules.filter(|_| !accept_language.is_empty()) else {
         return LangScore::Number(0.0);
     };
     let mut score: LangScore = LangScore::Number(0.0);
     for lang in accept_language.split(',').filter_map(|lang| lang.trim_matches(crate::honeypot::is_js_whitespace).split(';').next()) {
-        if lang.is_empty() {
+        let Some(value) = rules.get(lang).filter(|_| !lang.is_empty()) else {
             continue;
-        }
-        match rules.get(lang) {
-            Some(value) if lang != "__proto__" => {
-                let penalty: f64 = value.as_f64().unwrap_or(f64::NAN);
-                if penalty != 0.0 && !penalty.is_nan() {
-                    if let LangScore::Number(total) = score {
-                        score = LangScore::Number(total + penalty);
-                    }
-                }
-            }
-            _ if INHERITED.contains(&lang) => score = LangScore::Poisoned,
-            _ => {}
-        }
+        };
+        let penalty: Option<f64> = match value {
+            Value::Null => Some(0.0),
+            Value::Number(number) => number.as_f64(),
+            Value::Bool(flag) => Some(f64::from(u8::from(*flag))),
+            _ => None,
+        };
+        score = match (score, penalty) {
+            (LangScore::Number(total), Some(penalty)) => LangScore::Number(total + penalty),
+            _ => LangScore::Poisoned,
+        };
     }
     score
 }
