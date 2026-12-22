@@ -2802,6 +2802,8 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "unicode-normalization",
+ "unicode-properties",
  "url",
 ]
 

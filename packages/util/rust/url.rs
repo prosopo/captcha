@@ -12,21 +12,76 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use std::collections::HashSet;
+
 use url::Url;
 
 use crate::error::UtilError;
 use crate::js::{is_whitespace, trim, utf16_len};
 
-/// `parseUrl`: the domain as an `https://` URL, with any `http(s)://` and
-/// `www.` prefix dropped. Email addresses are rejected.
+fn strip_http_scheme(url: &str) -> Option<&str> {
+    let bytes = url.as_bytes();
+    let rest = if bytes.len() >= 4 && bytes[..4].eq_ignore_ascii_case(b"http") {
+        &url[4..]
+    } else {
+        return None;
+    };
+    let rest = match rest.as_bytes().first() {
+        Some(b's' | b'S') => &rest[1..],
+        _ => rest,
+    };
+    rest.strip_prefix("://")
+}
+
+/// `prependProtocolToUrl`: the trimmed URL, with `https://` in front when it
+/// has no http(s) scheme in any case. Empty input stays empty.
+pub fn prepend_protocol_to_url(url: &str) -> String {
+    let trimmed = trim(url);
+    if trimmed.is_empty() || strip_http_scheme(trimmed).is_some() {
+        return trimmed.to_string();
+    }
+    format!("https://{trimmed}")
+}
+
+/// `stripTrailingSlashes`: every trailing `/` removed, except that a bare
+/// scheme such as `https://` is left whole.
+pub fn strip_trailing_slashes(url: &str) -> &str {
+    if url.ends_with("://") {
+        return url;
+    }
+    url.trim_end_matches('/')
+}
+
+/// `joinUrl`: `path` appended to `base` with the slashes where they meet
+/// collapsed, keeping any path on `base`.
+pub fn join_url(base: &str, path: &str) -> Result<String, UtilError> {
+    let invalid = |_| UtilError::new("Invalid URL");
+    let base = Url::parse(&format!("{}/", strip_trailing_slashes(base))).map_err(invalid)?;
+    let path = path.trim_start_matches('/');
+    // The url crate reads a leading `\` as `/` for every scheme; WHATWG does
+    // that only for special schemes, and `./` keeps it a path segment.
+    let special = matches!(
+        base.scheme(),
+        "http" | "https" | "ws" | "wss" | "ftp" | "file"
+    );
+    let joined = if !special && path.starts_with('\\') {
+        base.join(&format!("./{path}"))
+    } else {
+        base.join(path)
+    }
+    .map_err(invalid)?;
+    Ok(joined.to_string())
+}
+
+/// `parseUrl`: the domain as an `https://` URL, trimmed and lower-cased,
+/// with any `http(s)://` and `www.` prefix dropped. Email addresses are
+/// rejected.
 pub fn parse_url(domain: &str) -> Result<Url, UtilError> {
     if domain.contains('@') {
         return Err(UtilError::new("Invalid domain"));
     }
-    let without_protocol = domain
-        .strip_prefix("https://")
-        .or_else(|| domain.strip_prefix("http://"))
-        .unwrap_or(domain);
+    let lower = trim(domain).to_lowercase();
+    let without_protocol = strip_http_scheme(&lower).unwrap_or(&lower);
     let without_www = without_protocol
         .strip_prefix("www.")
         .unwrap_or(without_protocol);
@@ -176,6 +231,13 @@ fn hostname(raw: &str) -> Option<String> {
     Some(url.host_str().unwrap_or("").to_lowercase())
 }
 
+/// `hostnameOfUrl`: the lower-cased host of `url`, `None` when it is
+/// missing, unparseable or has no host.
+pub fn hostname_of_url(url: Option<&str>) -> Option<String> {
+    let url = url.filter(|url| !url.is_empty())?;
+    hostname(url).filter(|host| !host.is_empty())
+}
+
 /// Whether the widget frame is served from `protect.<tenant>` and the top
 /// frame is the tenant or one of its subdomains.
 pub fn is_protect_deployment(current_url: Option<&str>, iframe_url: Option<&str>) -> bool {
@@ -199,6 +261,100 @@ pub fn is_protect_deployment(current_url: Option<&str>, iframe_url: Option<&str>
         return false;
     }
     current_host == tail || current_host.ends_with(&format!(".{tail}"))
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    (byte as char).to_digit(16).map(|d| d as u8)
+}
+
+/// `decodeURIComponent`, `None` where it throws a URIError: a `%` without
+/// two hex digits after it, or escapes that are not well-formed UTF-8.
+fn decode_uri_component(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let escaped = |i: usize| -> Option<u8> {
+        if bytes.get(i) != Some(&b'%') {
+            return None;
+        }
+        Some(hex_value(*bytes.get(i + 1)?)? << 4 | hex_value(*bytes.get(i + 2)?)?)
+    };
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'%' {
+            out.push(bytes[i]);
+            i += 1;
+            continue;
+        }
+        let lead = escaped(i)?;
+        i += 3;
+        let length = match lead {
+            0x00..=0x7f => 1,
+            0xc0..=0xdf => 2,
+            0xe0..=0xef => 3,
+            0xf0..=0xf7 => 4,
+            _ => return None,
+        };
+        let mut sequence = vec![lead];
+        for _ in 1..length {
+            let continuation = escaped(i).filter(|b| b & 0xc0 == 0x80)?;
+            sequence.push(continuation);
+            i += 3;
+        }
+        std::str::from_utf8(&sequence).ok()?;
+        out.extend(sequence);
+    }
+    String::from_utf8(out).ok()
+}
+
+fn decode_param_name(raw: &str) -> String {
+    let spaced = raw.replace('+', " ");
+    decode_uri_component(&spaced)
+        .unwrap_or(spaced)
+        .to_lowercase()
+}
+
+fn empty_param_values(query: &str, names: &HashSet<String>) -> String {
+    query
+        .split('&')
+        .map(|pair| match pair.find('=') {
+            Some(eq) if names.contains(&decode_param_name(&pair[..eq])) => {
+                format!("{}=", &pair[..eq])
+            }
+            _ => pair.to_string(),
+        })
+        .collect::<Vec<String>>()
+        .join("&")
+}
+
+fn empty_query_values(part: &str, names: &HashSet<String>, bare_is_query: bool) -> String {
+    match part.find('?') {
+        Some(q) => format!(
+            "{}{}",
+            &part[..=q],
+            empty_param_values(&part[q + 1..], names)
+        ),
+        None if bare_is_query => empty_param_values(part, names),
+        None => part.to_string(),
+    }
+}
+
+/// `stripUrlParamValues`: the values of the named query parameters emptied,
+/// each name kept (`accountId=`). Names match case-insensitively and after
+/// percent-decoding. The fragment is treated the same way, whether it holds a
+/// query (`#/route?a=1`) or is one (`#a=1`). The rest of the URL is unchanged.
+pub fn strip_url_param_values(url: &str, param_names: Option<&[&str]>) -> String {
+    let Some(param_names) = param_names.filter(|names| !names.is_empty()) else {
+        return url.to_string();
+    };
+    let names: HashSet<String> = param_names.iter().map(|name| name.to_lowercase()).collect();
+    match url.find('#') {
+        None => empty_query_values(url, &names, false),
+        Some(hash) => format!(
+            "{}#{}",
+            empty_query_values(&url[..hash], &names, false),
+            empty_query_values(&url[hash + 1..], &names, true)
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -540,5 +696,190 @@ mod tests {
             Some("not a url"),
             Some("https://protect.client.com/")
         ));
+    }
+
+    #[test]
+    fn prepend_protocol_to_url_cases() {
+        for (input, expected) in [
+            ("domain.com", "https://domain.com"),
+            ("www.domain.com", "https://www.domain.com"),
+            ("https://domain.com", "https://domain.com"),
+            ("http://www.domain.com/", "http://www.domain.com/"),
+            ("HTTPS://WWW.Domain.COM", "HTTPS://WWW.Domain.COM"),
+            ("  domain.com  ", "https://domain.com"),
+            ("httpbin.org", "https://httpbin.org"),
+            ("", ""),
+            ("   ", ""),
+        ] {
+            assert_eq!(prepend_protocol_to_url(input), expected, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn parse_url_reads_each_form_as_domain_com() {
+        for input in [
+            "domain.com",
+            "www.domain.com",
+            "https://domain.com",
+            "http://www.domain.com/",
+            "https://domain.com/some/path",
+            "Domain.COM",
+            "HTTPS://WWW.Domain.COM",
+            "  domain.com  ",
+            "\thttps://www.domain.com/\n",
+        ] {
+            assert_eq!(
+                parse_url(input).unwrap().host_str(),
+                Some("domain.com"),
+                "{input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_url_keeps_a_subdomain_other_than_www() {
+        assert_eq!(
+            parse_url("https://App.Domain.com/login")
+                .unwrap()
+                .host_str(),
+            Some("app.domain.com")
+        );
+    }
+
+    #[test]
+    fn parse_url_reads_a_host_that_begins_with_http() {
+        assert_eq!(
+            parse_url("httpbin.org").unwrap().host_str(),
+            Some("httpbin.org")
+        );
+    }
+
+    #[test]
+    fn parse_url_rejects_an_email_address() {
+        assert!(parse_url("someone@domain.com").is_err());
+    }
+
+    #[test]
+    fn hostname_of_url_returns_the_lower_cased_host() {
+        assert_eq!(
+            hostname_of_url(Some("https://Shop.Example.com:8443/checkout")).as_deref(),
+            Some("shop.example.com")
+        );
+    }
+
+    #[test]
+    fn hostname_of_url_returns_none_for_missing_or_bad_input() {
+        for url in [None, Some(""), Some("not a url")] {
+            assert_eq!(hostname_of_url(url), None, "{url:?}");
+        }
+    }
+
+    #[test]
+    fn strip_trailing_slashes_cases() {
+        for (input, expected) in [
+            ("https://a.io/", "https://a.io"),
+            ("https://a.io///", "https://a.io"),
+            ("https://a.io/x", "https://a.io/x"),
+            ("https://", "https://"),
+            ("", ""),
+        ] {
+            assert_eq!(strip_trailing_slashes(input), expected, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn strip_trailing_slashes_handles_a_long_run_in_linear_time() {
+        let input = format!("a{}b{}", "/".repeat(100_000), "/".repeat(100_000));
+        let start = std::time::Instant::now();
+        assert_eq!(
+            strip_trailing_slashes(&input),
+            format!("a{}b", "/".repeat(100_000))
+        );
+        assert!(start.elapsed() < std::time::Duration::from_millis(100));
+    }
+
+    #[test]
+    fn join_url_cases() {
+        for (base, path, expected) in [
+            ("https://a.io", "x", "https://a.io/x"),
+            ("https://a.io/", "/x", "https://a.io/x"),
+            ("https://a.io//", "//x", "https://a.io/x"),
+            ("https://a.io/dev/", "/x/y/", "https://a.io/dev/x/y/"),
+            ("https://a.io/dev", "x?q=1", "https://a.io/dev/x?q=1"),
+            ("https://a.io", "", "https://a.io/"),
+        ] {
+            assert_eq!(join_url(base, path).unwrap(), expected, "{base} + {path}");
+        }
+    }
+
+    #[test]
+    fn join_url_throws_on_a_base_that_is_not_absolute() {
+        assert!(join_url("a.io", "x").is_err());
+    }
+
+    const NAMES: [&str; 2] = ["accountId", "email"];
+
+    #[test]
+    fn strip_url_param_values_cases() {
+        for (input, expected) in [
+            (
+                "https://example.com/a?accountId=123&page=2",
+                "https://example.com/a?accountId=&page=2",
+            ),
+            (
+                "https://example.com/a?ACCOUNTID=123&Email=x%40y.com",
+                "https://example.com/a?ACCOUNTID=&Email=",
+            ),
+            (
+                "https://example.com/a?accountId=1&accountId=2&q=a+b",
+                "https://example.com/a?accountId=&accountId=&q=a+b",
+            ),
+            (
+                "https://example.com/a?account%49d=123&e%6Dail=z",
+                "https://example.com/a?account%49d=&e%6Dail=",
+            ),
+            (
+                "https://example.com/a?page=1#/route?email=x%40y.com&tab=2",
+                "https://example.com/a?page=1#/route?email=&tab=2",
+            ),
+            (
+                "https://example.com/a#accountId=123&tab=2",
+                "https://example.com/a#accountId=&tab=2",
+            ),
+            (
+                "https://example.com/a#section",
+                "https://example.com/a#section",
+            ),
+            (
+                "https://example.com/a?accountIdx=1&xaccountId=2&accountId",
+                "https://example.com/a?accountIdx=1&xaccountId=2&accountId",
+            ),
+            (
+                "https://example.com/a?bad=%E0%A4%A&accountId=%E0%A4%A",
+                "https://example.com/a?bad=%E0%A4%A&accountId=",
+            ),
+            ("https://example.com/a", "https://example.com/a"),
+        ] {
+            assert_eq!(
+                strip_url_param_values(input, Some(&NAMES)),
+                expected,
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn strip_url_param_values_leaves_the_url_alone_without_names() {
+        let url = "https://example.com/a?accountId=123#email=x";
+        assert_eq!(strip_url_param_values(url, Some(&[])), url);
+        assert_eq!(strip_url_param_values(url, None), url);
+    }
+
+    #[test]
+    fn strip_url_param_values_matches_configured_names_case_insensitively() {
+        assert_eq!(
+            strip_url_param_values("https://example.com/?accountid=1", Some(&["AccountID"])),
+            "https://example.com/?accountid="
+        );
     }
 }

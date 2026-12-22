@@ -20,7 +20,7 @@ use tokio::io::AsyncRead;
 use tokio_util::io::StreamReader;
 
 use crate::error::UtilError;
-use crate::js::parse_int;
+use crate::parse::{parse_integer, NumericInput, ParseIntegerOptions};
 
 /// A response body, read incrementally.
 pub type ByteStream = Pin<Box<dyn AsyncRead + Send>>;
@@ -166,11 +166,9 @@ async fn conditional_get(
         )));
     }
     let validator = response.header(response_header).filter(|v| !v.is_empty());
-    let content_length = response
-        .header("content-length")
-        .filter(|v| !v.is_empty())
-        .map(|v| parse_int(&v, 10))
-        .filter(|n| n.is_finite());
+    let content_length = response.header("content-length").and_then(|value| {
+        parse_integer(NumericInput::Str(&value), ParseIntegerOptions::min(0.0)).ok()
+    });
     Ok(ConditionalResponse {
         stream: response.body,
         validator,
@@ -317,5 +315,38 @@ mod tests {
             .unwrap();
         assert_eq!(result.content_length, None);
         assert_eq!(result.etag, None);
+    }
+
+    // Ported from src/tests/fetchWithEtag.unit.test.ts
+    async fn content_length_of(headers: &[(&'static str, &'static str)]) -> Option<f64> {
+        let client = FakeClient::new(200, headers);
+        fetch_with_etag(&client, "https://x.test", None)
+            .await
+            .unwrap()
+            .content_length
+    }
+
+    #[tokio::test]
+    async fn reads_a_well_formed_content_length() {
+        assert_eq!(
+            content_length_of(&[("content-length", "42")]).await,
+            Some(42.0)
+        );
+    }
+
+    #[tokio::test]
+    async fn ignores_a_malformed_content_length() {
+        for value in ["12abc", "-1", "1.5", ""] {
+            assert_eq!(
+                content_length_of(&[("content-length", value)]).await,
+                None,
+                "{value:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn leaves_content_length_unset_when_the_header_is_absent() {
+        assert_eq!(content_length_of(&[]).await, None);
     }
 }
