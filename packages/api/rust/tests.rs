@@ -180,6 +180,16 @@ mod the_base_url {
     }
 
     #[tokio::test]
+    async fn a_base_url_ending_in_slashes_does_not_produce_a_double_slash() {
+        for trailing in ["/", "///"] {
+            let stub = Stub::new();
+            let client: HttpClient = HttpClient::new(&format!("{BASE_URL}{trailing}"), "", stub.options(Vec::new()));
+            client.fetch("/status", RequestOptions::default()).await.expect("responds");
+            assert_eq!(stub.last().url, format!("{BASE_URL}/status"), "{trailing}");
+        }
+    }
+
+    #[tokio::test]
     async fn an_empty_path_still_hits_the_base_url() {
         let stub = Stub::new();
         stub.client("")

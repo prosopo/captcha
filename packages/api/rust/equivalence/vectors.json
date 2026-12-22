@@ -1165,6 +1165,86 @@
 			"result": {}
 		},
 		{
+			"label": "base url with a trailing slash",
+			"client": {
+				"kind": "base",
+				"baseUrl": "https://provider.prosopo.io/"
+			},
+			"call": {
+				"op": "fetch",
+				"input": "/status"
+			},
+			"response": {
+				"status": 200,
+				"statusText": "OK",
+				"contentType": "application/json",
+				"body": "{}"
+			},
+			"requests": [
+				{
+					"url": "https://provider.prosopo.io/status",
+					"method": "GET",
+					"headers": [],
+					"body": null
+				}
+			],
+			"result": {}
+		},
+		{
+			"label": "base url with trailing slashes and a prefix",
+			"client": {
+				"kind": "base",
+				"baseUrl": "https://provider.prosopo.io",
+				"prefix": "/v1///"
+			},
+			"call": {
+				"op": "fetch",
+				"input": "/status"
+			},
+			"response": {
+				"status": 200,
+				"statusText": "OK",
+				"contentType": "application/json",
+				"body": "{}"
+			},
+			"requests": [
+				{
+					"url": "https://provider.prosopo.io/v1/status",
+					"method": "GET",
+					"headers": [],
+					"body": null
+				}
+			],
+			"result": {}
+		},
+		{
+			"label": "api client with a trailing slash",
+			"client": {
+				"kind": "apiClient",
+				"baseUrl": "https://p//",
+				"account": "5a"
+			},
+			"call": {
+				"op": "fetch",
+				"input": "/x"
+			},
+			"response": {
+				"status": 200,
+				"statusText": "OK",
+				"contentType": "application/json",
+				"body": "{}"
+			},
+			"requests": [
+				{
+					"url": "https://p/x",
+					"method": "GET",
+					"headers": [],
+					"body": null
+				}
+			],
+			"result": {}
+		},
+		{
 			"label": "api client default headers",
 			"client": {
 				"kind": "apiClient",

@@ -206,6 +206,9 @@ One line per step: package | status | commit | what is left. Plan: `packages/pro
     - productionProviderList.unit.test.ts: the two region tests.
     - The region-pinning tests are widget-only.
   - 51 tests pass.
+- api after the second main merge | DONE | this commit ("Bring api back to equivalence after the main merge") | Main's server-side change: the client's base URL goes through `stripTrailingSlashes`, so a base or prefix ending in slashes no longer gives `//` before a path.
+  - Main's other changes are TS-only. The JSON body's bigint encoding has no Rust counterpart: Rust bodies hold no bigints. The widget's frictionless-challenge parameters and puzzle-key header, and the decision-machine-module admin client calls, stay TS (the module admin routes are the provider's).
+  - Proof: the generator gains three trailing-slash cases (base, prefix, ApiClient); 84 vectors match. The new httpClientBase base-URL test is ported. 54 tests pass.
 
 ## Node 24
 
