@@ -121,7 +121,17 @@ impl UsageCounters {
 
 /// `buildAllWindowIncrements`: every window's IP, user and (if different) DNS peer counters,
 /// for the captcha type and for all types.
-pub fn build_all_window_increments(kind: CounterKind, captcha_type: CounterCaptchaType, ip: &str, user_account: &str, peer_ip: Option<&str>) -> Vec<CounterIncrement> {
+/// `deviceBucket` only when the caller knows one (a PoW solve with a verified proof of
+/// fingerprint), so a bucket's count is over the requests that proved it, not zero elsewhere.
+pub fn build_all_window_increments(
+    kind: CounterKind,
+    captcha_type: CounterCaptchaType,
+    ip: &str,
+    user_account: &str,
+    peer_ip: Option<&str>,
+    device_bucket: Option<&str>,
+) -> Vec<CounterIncrement> {
+    let device_bucket: Option<&str> = device_bucket.filter(|bucket| !bucket.is_empty());
     let peer_ip: Option<&str> = peer_ip.filter(|peer| !peer.is_empty() && *peer != ip);
     let mut out: Vec<CounterIncrement> = Vec::new();
     for window in CounterWindow::ALL {
@@ -133,11 +143,17 @@ pub fn build_all_window_increments(kind: CounterKind, captcha_type: CounterCaptc
         if let Some(peer_ip) = peer_ip {
             push(captcha_type, CounterDimension::PeerIp, peer_ip);
         }
+        if let Some(bucket) = device_bucket {
+            push(captcha_type, CounterDimension::DeviceBucket, bucket);
+        }
         if captcha_type != CounterCaptchaType::Any {
             push(CounterCaptchaType::Any, CounterDimension::Ip, ip);
             push(CounterCaptchaType::Any, CounterDimension::UserAccount, user_account);
             if let Some(peer_ip) = peer_ip {
                 push(CounterCaptchaType::Any, CounterDimension::PeerIp, peer_ip);
+            }
+            if let Some(bucket) = device_bucket {
+                push(CounterCaptchaType::Any, CounterDimension::DeviceBucket, bucket);
             }
         }
     }

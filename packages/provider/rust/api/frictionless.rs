@@ -283,7 +283,7 @@ impl Manager<'_> {
         }
         let session: Session = self.create_session(&fields.0).await?;
         if let (Some(routing), Some(counters)) = (&self.routing, self.services.usage_counters()) {
-            counters.incr_many_async(&routing.dapp, build_all_window_increments(CounterKind::Served, CounterCaptchaType::Type(final_type), &routing.ip, &routing.user, None));
+            counters.incr_many_async(&routing.dapp, build_all_window_increments(CounterKind::Served, CounterCaptchaType::Type(final_type), &routing.ip, &routing.user, None, None));
         }
         Ok(session_answer(final_type, &session.session_id, &|name: &str| self.env(name), self.audio_alternative))
     }

@@ -307,7 +307,7 @@ async fn verify(state: &VerifyState, route: VerifyRoute, asked: &Asked, body: &V
         logger.warn(|| {
             LogRecord::msg("Reserved TEST site key - forcing deterministic captcha verdict").with_data(json!({ "siteKey": token.dapp, "mode": mode.as_str() }))
         });
-        return Ok(Answer::Json(json!({ "status": "ok", "verified": mode == TestSiteKeyMode::Pass })));
+        return Ok(Answer::Json(crate::api::maintenance::test_site_key_verification_response(mode == TestSiteKeyMode::Pass)));
     }
     if let Some(forwarded) = forward_verify_if_not_issuer(state, logger, route.path(), token, body, asked.already_forwarded).await? {
         return Ok(Answer::Json(forwarded));

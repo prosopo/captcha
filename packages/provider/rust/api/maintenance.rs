@@ -58,3 +58,9 @@ impl MaintenanceMode {
         }
     }
 }
+
+/// testSiteKey.ts's `testSiteKeyVerificationResponse`: a verify answer for a reserved CI site
+/// key, marked as one.
+pub fn test_site_key_verification_response(verified: bool) -> serde_json::Value {
+    serde_json::json!({ "status": "ok", "verified": verified, "testKey": true })
+}

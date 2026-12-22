@@ -683,6 +683,26 @@ mod tests {
         vec![rule]
     }
 
+    // blacklistRequestInspector.unit.test.ts: puzzle rules rank on `severity`, else on
+    // `solvedImagesCount` for rules written before it existed
+    #[test]
+    fn ranks_puzzle_restricts_on_severity_before_solved_images_count() {
+        let restrict = |fields: Value| -> AccessRule {
+            let mut record: Value = json!({ "type": "restrict", "captchaType": "puzzle" });
+            if let (Some(record), Some(fields)) = (record.as_object_mut(), fields.as_object()) {
+                record.extend(fields.clone());
+            }
+            serde_json::from_value(record).expect("a rule")
+        };
+        let mild: AccessRule = restrict(json!({ "severity": 2, "solvedImagesCount": 9, "description": "mild" }));
+        let harsh: AccessRule = restrict(json!({ "severity": 7, "description": "harsh" }));
+        let legacy: AccessRule = restrict(json!({ "solvedImagesCount": 5, "description": "legacy" }));
+        let scope: UserScope = UserScope::default();
+        let ranked: Vec<AccessRule> = rank_candidate_rules(vec![mild, legacy, harsh], &scope, None, &HashMap::new());
+        let order: Vec<Option<String>> = ranked.iter().map(|rule| rule.policy.description.clone()).collect();
+        assert_eq!(order, vec![Some("harsh".to_string()), Some("legacy".to_string()), Some("mild".to_string())]);
+    }
+
     struct ManualClock(Arc<AtomicU64>);
 
     impl ManualClock {

@@ -316,6 +316,29 @@ pub async fn public_routes(State(state): State<Arc<PublicState>>, ConnectInfo(re
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Counted(AtomicUsize, Option<i64>);
+
+    impl ExternalStoreStatus for Counted {
+        fn last_completed_ms(&self) -> Pin<Box<dyn Future<Output = Result<Option<i64>, String>> + Send + '_>> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            let value: Option<i64> = self.1;
+            Box::pin(async move { Ok(value) })
+        }
+    }
+
+    // externalStoreStatus.unit.test.ts
+    #[tokio::test]
+    async fn reads_the_last_completed_run_once_a_minute() {
+        let source: Arc<Counted> = Arc::new(Counted(AtomicUsize::new(0), Some(1_764_583_200_123)));
+        let reader: ExternalStoreCompletedAtReader = ExternalStoreCompletedAtReader::new(source.clone());
+        assert_eq!(reader.read().await, Ok(json!("2025-12-01T10:00:00.123Z")));
+        assert_eq!(reader.read().await, Ok(json!("2025-12-01T10:00:00.123Z")));
+        assert_eq!(source.0.load(Ordering::SeqCst), 1);
+        let never: ExternalStoreCompletedAtReader = ExternalStoreCompletedAtReader::new(Arc::new(Counted(AtomicUsize::new(0), None)));
+        assert_eq!(never.read().await, Ok(Value::Null));
+    }
 
     #[test]
     fn matches_routes_as_express_does() {

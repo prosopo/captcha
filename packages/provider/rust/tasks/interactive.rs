@@ -199,7 +199,7 @@ impl InteractiveServices<'_> {
         let ip = prosopo_util::get_ip_address(submission.ip).map_err(|error| PowSolutionError::Failed(error.to_string()))?;
         if correct {
             if let Some(counters) = self.services.usage_counters() {
-                counters.incr_many_async(dapp_account, build_all_window_increments(CounterKind::Solved, CounterCaptchaType::Type(captcha_type_of(kind)), ip.address(), user_account, None));
+                counters.incr_many_async(dapp_account, build_all_window_increments(CounterKind::Solved, CounterCaptchaType::Type(captcha_type_of(kind)), ip.address(), user_account, None, None));
             }
         }
         db.update_interactive_captcha_record(kind, submission.challenge, &submission.answer.interaction()).await?;

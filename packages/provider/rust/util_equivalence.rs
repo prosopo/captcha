@@ -258,5 +258,34 @@ async fn the_ip_helpers_comparison_and_hashes_return_what_the_ts_returns() {
         };
         check(&mut failures, format!("lang {case}"), &json!({ "ok": actual }), &case["result"]);
     }
+    for case in list("dnsUrls") {
+        use crate::api::dns_event_url::{build_dns_asset_url, build_dns_event_url, is_dns_asset_path};
+        let env_map: HashMap<String, String> = serde_json::from_value(case["env"].clone()).expect("an env");
+        let env = |name: &str| env_map.get(name).cloned();
+        let session_id: &str = case["sessionId"].as_str().expect("a session");
+        let path: &str = case["assetPath"].as_str().expect("a path");
+        let actual: Value = json!({
+            "env": case["env"],
+            "sessionId": session_id,
+            "event": build_dns_event_url(session_id, &env),
+            "asset": build_dns_asset_url(session_id, &env),
+            "assetPath": path,
+            "isAsset": is_dns_asset_path(session_id, path, &env),
+            "otherIsAsset": is_dns_asset_path(&format!("{session_id}x"), path, &env),
+        });
+        check(&mut failures, format!("dns urls {case}"), &actual, &case);
+    }
+    for case in list("windowIncrements") {
+        use crate::tasks::usage_counters::build_all_window_increments;
+        use prosopo_types::decision_machine::{encode_counter_key, CounterCaptchaType, CounterKind};
+        let kind: CounterKind = serde_json::from_value(case["kind"].clone()).expect("a kind");
+        let captcha_type: CounterCaptchaType = match case["captchaType"].as_str() {
+            Some("any") => CounterCaptchaType::Any,
+            _ => CounterCaptchaType::Type(serde_json::from_value(case["captchaType"].clone()).expect("a captcha type")),
+        };
+        let increments = build_all_window_increments(kind, captcha_type, "1.1.1.1", "5User", case["peerIp"].as_str(), case["deviceBucket"].as_str());
+        let keys: Vec<String> = increments.iter().map(|increment| encode_counter_key("5Dapp", &increment.spec, &increment.value)).collect();
+        check(&mut failures, format!("window increments {case}"), &json!(keys), &case["keys"]);
+    }
     assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.iter().take(30).cloned().collect::<Vec<String>>().join("\n"));
 }

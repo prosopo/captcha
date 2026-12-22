@@ -42,7 +42,10 @@ import {
 } from "../../src/util.js";
 import { deriveDevice, solveDeviceSignals } from "../../src/utils/devicePlatform.js";
 import { isClientSessionMismatch, toStoredClientMetaData } from "../../src/utils/clientMetaData.js";
+import { buildDnsAssetUrl, buildDnsEventUrl, isDnsAssetPath } from "../../src/api/dnsEventUrl.js";
 import { checkLangRules } from "../../src/rules/lang.js";
+import { buildAllWindowIncrements } from "../../src/util/usageCounters.js";
+import { encodeCounterKey } from "@prosopo/types";
 import { hashUserAgent } from "../../src/utils/hashUserAgent.js";
 import { hashUserIp } from "../../src/utils/hashUserIp.js";
 
@@ -350,6 +353,49 @@ const lang: Json[] = langHeaders.flatMap((header) => [
 	{ rules: langRules, header, result: outcome(() => checkLangRules({ lRules: langRules } as never, header)) },
 	{ rules: null, header, result: outcome(() => checkLangRules({} as never, header)) },
 ]);
+const dnsEnvs: Record<string, string>[] = [
+	{},
+	{ DNS_EVENT_SUBZONE: "d.example" },
+	{ DNS_EVENT_SUBZONE: "d.example", DNS_EVENT_HMAC_SECRET: "s3cret" },
+	{ DNS_EVENT_SUBZONE: "d.example", DNS_EVENT_HMAC_SECRET: "s3cret", DNS_EVENT_PORT: "8443" },
+	{ DNS_EVENT_SUBZONE: "", DNS_EVENT_HMAC_SECRET: "s3cret" },
+];
+const dnsUrls: Json[] = [];
+for (const env of dnsEnvs) {
+	for (const key of ["DNS_EVENT_SUBZONE", "DNS_EVENT_HMAC_SECRET", "DNS_EVENT_PORT"]) delete process.env[key];
+	Object.assign(process.env, env);
+	for (const sessionId of ["s1", "0b1e8f2c-4c1a-4e7e-9b51-7f0a8b3c2d1e", "é"]) {
+		const asset = buildDnsAssetUrl(sessionId);
+		const assetPath = asset ? new URL(asset).pathname : "/nope.gif";
+		dnsUrls.push({
+			env,
+			sessionId,
+			event: buildDnsEventUrl(sessionId) ?? null,
+			asset: asset ?? null,
+			assetPath,
+			isAsset: isDnsAssetPath(sessionId, assetPath),
+			otherIsAsset: isDnsAssetPath(`${sessionId}x`, assetPath),
+		});
+	}
+}
+for (const key of ["DNS_EVENT_SUBZONE", "DNS_EVENT_HMAC_SECRET", "DNS_EVENT_PORT"]) delete process.env[key];
+const windowIncrements: Json[] = [];
+for (const kind of ["served", "solved", "farMiss"] as const) {
+	for (const captchaType of ["pow", "image", "any"] as const) {
+		for (const peerIp of [undefined, "", "1.1.1.1", "2.2.2.2"]) {
+			for (const deviceBucket of [undefined, "", "b-17"]) {
+				const increments = buildAllWindowIncrements({ kind, captchaType, ip: "1.1.1.1", userAccount: "5User", peerIp, deviceBucket });
+				windowIncrements.push({
+					kind,
+					captchaType,
+					peerIp: peerIp ?? null,
+					deviceBucket: deviceBucket ?? null,
+					keys: increments.map((increment) => encodeCounterKey("5Dapp", increment.spec, increment.value)),
+				});
+			}
+		}
+	}
+}
 const networkPairs: [string, string][] = [
 	...ipMatchPairs,
 	["2001:db8:0:0:1::1", "2001:db8::ffff"],
@@ -398,7 +444,7 @@ for (let i = 0; i < 200; i++) {
 
 writeFileSync(
 	fileURLToPath(new URL("./util-vectors.json", import.meta.url)),
-	`${JSON.stringify({ composites, fromComposite, sameOrigin, providerIp, fromBigInt, validations, comparisons, ruleEvaluations, deepValidations, hashes, addresses, clientMetaData, sessionMismatch, ipFamilies, subscriberNetworks, devices, lang })}\n`,
+	`${JSON.stringify({ composites, fromComposite, sameOrigin, providerIp, fromBigInt, validations, comparisons, ruleEvaluations, deepValidations, hashes, addresses, clientMetaData, sessionMismatch, ipFamilies, subscriberNetworks, devices, lang, dnsUrls, windowIncrements })}\n`,
 );
 console.log(
 	`wrote util-vectors.json (${composites.length} composites, ${sameOrigin.length} origins, ${validations.length} validations, ${comparisons.length} comparisons, ${ruleEvaluations.length} rule evaluations, ${deepValidations.length} deep validations)`,

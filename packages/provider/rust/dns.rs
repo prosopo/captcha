@@ -112,10 +112,28 @@ pub async fn check_for_mx_record(domain: &str, resolver: &TokioResolver) -> Opti
     (!records.is_empty()).then_some(records)
 }
 
+/// `publicOnlyLookup`: the domain comes from user input, so a connection to a private or
+/// otherwise reserved address is refused. Checked at connect time, which also covers a domain
+/// whose records change between an earlier lookup and the request.
+struct PublicOnlyResolver;
+
+impl reqwest::dns::Resolve for PublicOnlyResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let addresses: Vec<SocketAddr> = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
+            if let Some(reserved) = addresses.iter().find(|address| prosopo_util::is_reserved_ip_address(&address.ip().to_string())) {
+                return Err(format!("Refusing to connect to reserved address {}", reserved.ip()).into());
+            }
+            Ok(Box::new(addresses.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
 /// `checkForRedirect`: a 3xx with a `Location` is the URL it points to, resolved against the
 /// request's.
 pub async fn check_for_redirect(url: &str, timeout: Duration) -> RedirectResult {
-    let client = match reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(timeout).build() {
+    let builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(timeout).dns_resolver(std::sync::Arc::new(PublicOnlyResolver));
+    let client = match builder.build() {
         Ok(client) => client,
         Err(_) => return RedirectResult::default(),
     };
@@ -160,4 +178,25 @@ pub async fn run_dns_checks(domain: &str, dns_servers: Option<&[String]>) -> Dns
         check_for_redirect(&url, DEFAULT_HTTPS_TIMEOUT),
     );
     DnsCheckResult { cname, mx, redirect }
+}
+
+#[cfg(test)]
+mod public_only_tests {
+    //! tests/unit/utils/dns.unit.test.ts
+    use super::*;
+    use reqwest::dns::Resolve;
+    use std::str::FromStr;
+
+    #[tokio::test]
+    async fn refuses_a_reserved_address() {
+        let refused = PublicOnlyResolver.resolve(reqwest::dns::Name::from_str("127.0.0.1").expect("a name")).await;
+        let message: String = refused.err().expect("refused").to_string();
+        assert_eq!(message, "Refusing to connect to reserved address 127.0.0.1");
+    }
+
+    #[tokio::test]
+    async fn passes_a_public_address_through() {
+        let resolved: Vec<SocketAddr> = PublicOnlyResolver.resolve(reqwest::dns::Name::from_str("1.1.1.1").expect("a name")).await.expect("resolves").collect();
+        assert_eq!(resolved.first().map(|address| address.ip().to_string()).as_deref(), Some("1.1.1.1"));
+    }
 }

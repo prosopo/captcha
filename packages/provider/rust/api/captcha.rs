@@ -153,8 +153,48 @@ pub async fn spam_route(State(state): State<Arc<CaptchaState>>, request: Request
     next.run(request).await
 }
 
+/// logRejectedSolution.ts: a refused captcha answer logged at info with why and a summary of
+/// what was sent, since the shared handler logs a client's mistake only at debug and the widget
+/// answers a refusal by quietly starting again. Faults are left to the error log.
+async fn log_rejected_solution(request: Request, solve: impl std::future::Future<Output = Response>) -> Response {
+    let body: Option<Value> = request.extensions().get::<RequestBody>().map(|body| body.0.clone());
+    let content_length: Option<String> = crate::api::express::header(request.headers(), "content-length");
+    let logger: Option<Logger> = request.extensions().get::<RequestLog>().map(|log| log.logger.clone());
+    let response: Response = solve.await;
+    if response.status().is_client_error() {
+        if let Some(logger) = logger {
+            let summary: Value = crate::api::body_summary::summarise_request_body(body.as_ref(), content_length.as_deref());
+            let status: u16 = response.status().as_u16();
+            logger.info(|| LogRecord::msg("Captcha solution rejected").with_data(json!({ "error": { "status": status }, "body": summary })));
+        }
+    }
+    response
+}
+
 /// The client routes ported so far; anything else goes on.
 pub async fn captcha_routes(State(state): State<Arc<CaptchaState>>, request: Request, next: Next) -> Response {
+    let solution_paths = [
+        ClientApiPaths::SubmitImageCaptchaSolution,
+        ClientApiPaths::SubmitPowCaptchaSolution,
+        ClientApiPaths::SubmitPuzzleCaptchaSolution,
+        ClientApiPaths::SubmitAudioCaptchaSolution,
+        ClientApiPaths::SubmitIconOrderCaptchaSolution,
+    ];
+    if request.method() == Method::POST && solution_paths.iter().any(|path| route_matches(request.uri().path(), path.as_str())) {
+        let state: Arc<CaptchaState> = state.clone();
+        return Box::pin(log_rejected_solution_route(state, request, next)).await;
+    }
+    route_captcha(state, request, next).await
+}
+
+async fn log_rejected_solution_route(state: Arc<CaptchaState>, request: Request, next: Next) -> Response {
+    let (parts, body) = request.into_parts();
+    let probe: Request = Request::from_parts(parts.clone(), axum::body::Body::empty());
+    let request: Request = Request::from_parts(parts, body);
+    log_rejected_solution(probe, route_captcha(state, request, next)).await
+}
+
+async fn route_captcha(state: Arc<CaptchaState>, request: Request, next: Next) -> Response {
     let challenges = [
         (ClientApiPaths::GetPowCaptchaChallenge, ChallengeRoute::Pow),
         (ClientApiPaths::GetIconOrderCaptchaChallenge, ChallengeRoute::IconOrder),

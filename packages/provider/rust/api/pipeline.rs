@@ -598,6 +598,38 @@ mod tests {
         assert!(!mounted("/v1/prosopo", ADMIN_PREFIX));
     }
 
+    // providerCors.unit.test.ts
+    #[test]
+    fn allows_the_widgets_bundle_and_integration_headers() {
+        for header in ["X-Prosopo-Bundle-Version", "X-Prosopo-Bundle-Origin", "x-prosopo-integration"] {
+            assert!(crate::api::express::ALLOWED_HEADERS.split(',').any(|allowed| allowed == header), "{header}");
+        }
+    }
+
+    #[test]
+    fn the_server_verify_paths_are_every_client_route_ending_in_verify() {
+        let paths: Vec<&str> = server_verify_paths();
+        assert!(paths.contains(&ClientApiPaths::VerifyAuthenticatedSession.as_str()));
+        assert!(paths.contains(&ClientApiPaths::VerifyPuzzleCaptchaSolution.as_str()));
+        assert!(paths.iter().all(|path| path.ends_with("/verify")));
+        assert_eq!(paths.len(), 6);
+    }
+
+    // verifyRateLimitKey.unit.test.ts: a body that does not prove its site counts against the IP
+    #[test]
+    fn an_unsigned_verify_body_is_keyed_on_the_ip() {
+        assert_eq!(verify_rate_limit_key(&json!({}), "203.0.113.9"), "ip:203.0.113.9");
+        assert_eq!(verify_rate_limit_key(&json!({ "token": "0x00", "dappSignature": "0x00" }), ""), "ip:unknown");
+    }
+
+    // adminRateLimitKey.unit.test.ts: a token no admin key signed counts against the IP
+    #[test]
+    fn an_unverified_admin_token_is_keyed_on_the_ip() {
+        let mut headers: HeaderMap = HeaderMap::new();
+        headers.insert("authorization", HeaderValue::from_static("Bearer x.eyJzdWIiOiJhbGljZSJ9.y"));
+        assert_eq!(admin_rate_limit_key(&headers, &[], "203.0.113.9"), "ip:203.0.113.9");
+    }
+
     #[test]
     fn counts_hits_in_a_window_from_the_first() {
         let limiter: RateLimiter = RateLimiter::new("/x".to_string(), 1000.0, 2.0, RateLimitKey::Ip);

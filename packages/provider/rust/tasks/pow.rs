@@ -238,7 +238,7 @@ impl PowSolutionServices<'_> {
         let ip = prosopo_util::get_ip_address(submission.ip).map_err(|error| PowSolutionError::Failed(error.to_string()))?;
         if correct {
             if let Some(counters) = self.services.usage_counters() {
-                counters.incr_many_async(dapp_account, build_all_window_increments(CounterKind::Solved, CounterCaptchaType::Type(CaptchaType::Pow), ip.address(), user_account, None));
+                counters.incr_many_async(dapp_account, build_all_window_increments(CounterKind::Solved, CounterCaptchaType::Type(CaptchaType::Pow), ip.address(), user_account, None, None));
             }
         }
         let decoded: DecodedSubmission = self.detection.decode_submission_payloads(record.session_id.as_deref(), submission.behavioral_data, submission.simd_readings).await;

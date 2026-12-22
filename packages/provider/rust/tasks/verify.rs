@@ -1062,6 +1062,7 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
             ip.unwrap_or_default(),
             &solution.user_account,
             enriched.as_ref().and_then(|event| event.peer_ip.as_deref()),
+            None,
         );
         counters.incr_many_async(&solution.dapp_account, increments);
     }
