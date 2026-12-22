@@ -129,9 +129,9 @@ fn body_refusal(request: &[u8]) -> Option<&'static str> {
 
 /// public-vectors.json predates #3991, after which the TS details end with
 /// `decisionMachineRuntimes`; regenerating them would bring in main's other public-route changes,
-/// which are ported elsewhere. The details are expected with the runtimes this provider runs
-/// (`wasm` only until the `node` runtime is ported, where the TS says `["node","wasm"]`), with
-/// the length and ETag of that body; a `HEAD` has no body, so it takes the app's last `GET`'s.
+/// which are ported elsewhere. The details are expected with the runtimes this provider runs,
+/// `["node","wasm"]` as the TS's, with the length and ETag of that body; a `HEAD` has no body,
+/// so it takes the app's last `GET`'s.
 fn with_decision_machine_runtimes(mut expected: Answer, request: &[u8], details_body: &mut Option<Vec<u8>>) -> Answer {
     let request_line: String = shown(request).lines().next().unwrap_or_default().to_string();
     let is_details = |method: &str| request_line.starts_with(&format!("{method} /v1/prosopo/provider/public/details"));

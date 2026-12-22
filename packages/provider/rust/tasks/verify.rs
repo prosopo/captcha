@@ -23,7 +23,7 @@ use crate::client_meta_data::is_client_session_mismatch;
 use crate::composite_ip::{get_composite_ip_address, get_ip_address_from_composite};
 use crate::ip_comparison::LookupFuture;
 use crate::ip_validation::{deep_validate_ip_address, IpCheck};
-use crate::tasks::decision::{DecisionMachineRunner, DecisionRequirements, UnsupportedDecisionMachine};
+use crate::tasks::decision::{DecisionMachineRunner, DecisionRequirements};
 use crate::tasks::decision_input::{
     decision_machine_input, interactive_event_fields, merge_origin_session, needs_origin, with_submit_detector_data, DecisionInputSources, VerifySession,
 };
@@ -254,19 +254,19 @@ impl VerifyServices {
 
     /// interactiveCaptchaManager.ts's `readDecisionMachineRequirements`: the counters and the
     /// account sighting the site's machine asks for, each left out when it cannot be read.
-    /// `Ok(None)` where the TS throws, which skips the machine.
+    /// `None` where the TS throws, which skips the machine.
     async fn read_decision_machine_requirements(
         &self,
         record: &ChallengeRecord,
         captcha_type: CaptchaType,
         logger: &Logger,
-    ) -> Result<Option<Map<String, Value>>, UnsupportedDecisionMachine> {
+    ) -> Option<Map<String, Value>> {
         let query: Value = json!({ "dappAccount": record.dapp_account, "userAccount": record.user_account, "captchaType": captcha_type.as_str() });
-        let requirements: DecisionRequirements = self.decisions.decision_requirements(&query, logger).await?;
+        let requirements: DecisionRequirements = self.decisions.decision_requirements(&query, logger).await;
         let mut out: Map<String, Value> = Map::new();
         if let (false, Some(counters)) = (requirements.counters.is_empty(), self.usage_counters()) {
             let Ok(ip) = get_ip_address_from_composite(&record.ip_address) else {
-                return Ok(None);
+                return None;
             };
             let reads: Vec<CounterIncrement> = requirements
                 .counters
@@ -286,7 +286,7 @@ impl VerifyServices {
                 out.insert("accountSighting".to_string(), serde_json::to_value(sighting).unwrap_or(Value::Null));
             }
         }
-        Ok(Some(out))
+        Some(out)
     }
 
     /// `checkForHardBlock`: the deferred or type-less Block rule that applies to the record's
@@ -477,10 +477,6 @@ fn decision_log_data(decision: &DecisionOutput) -> Map<String, Value> {
     data.insert("score".to_string(), json!(decision.score));
     data.insert("tags".to_string(), json!(decision.tags));
     data
-}
-
-fn unsupported_error(unsupported: UnsupportedDecisionMachine) -> ThrownError {
-    ThrownError::from(ErrorObject::new("Error", unsupported.to_string()))
 }
 
 fn dns_addresses(session: &VerifySession) -> Option<DnsEventAddresses> {
@@ -682,7 +678,7 @@ pub async fn server_verify_pow_captcha_solution(services: &VerifyServices, reque
             site_profile: request.stored_setting("siteProfile"),
             detection_rule_actions: request.stored_setting("detectionRuleActions"),
         });
-        let decision: DecisionOutput = services.decisions.decide(input, &logger).await.map_err(unsupported_error)?;
+        let decision: DecisionOutput = services.decisions.decide(input, &logger).await;
         shadow_rules = merge_shadow_rules(session.as_ref().and_then(|session| session.stored.get("shadowRules")), decision.shadow_rules.as_deref());
         if decision.decision == DecisionMachineDecision::Deny {
             logger.info(|| {
@@ -981,10 +977,10 @@ pub async fn server_verify_interactive_captcha_solution(
         detection_rule_actions: request.stored_setting("detectionRuleActions"),
     });
     let mut shadow_rules: Option<Vec<Value>> = None;
-    match services.read_decision_machine_requirements(&record, captcha_type, &logger).await.map_err(unsupported_error)? {
+    match services.read_decision_machine_requirements(&record, captcha_type, &logger).await {
         Some(requirements) => {
             input.extend(requirements);
-            let decision: DecisionOutput = services.decisions.decide(input, &logger).await.map_err(unsupported_error)?;
+            let decision: DecisionOutput = services.decisions.decide(input, &logger).await;
             shadow_rules = merge_shadow_rules(session_stored.and_then(|session| session.get("shadowRules")), decision.shadow_rules.as_deref());
             if decision.decision == DecisionMachineDecision::Deny {
                 logger.info(|| {
@@ -1250,7 +1246,7 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
             site_profile: None,
             detection_rule_actions: shared.stored_setting("detectionRuleActions"),
         });
-        let decision: DecisionOutput = services.decisions.decide(input, &logger).await.map_err(unsupported_error)?;
+        let decision: DecisionOutput = services.decisions.decide(input, &logger).await;
         shadow_rules = merge_shadow_rules(session.as_ref().and_then(|session| session.stored.get("shadowRules")), decision.shadow_rules.as_deref());
         if decision.decision == DecisionMachineDecision::Deny {
             let reason: String = denied_reason(&decision);

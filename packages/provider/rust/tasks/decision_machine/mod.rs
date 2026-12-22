@@ -13,21 +13,29 @@
 // limitations under the License.
 
 //! decisionMachinePool.ts: machines run off the request path, on worker threads that each keep
-//! their own compiled machines, as the TS's two `worker_threads` do.
+//! their own compiled machines and `callModule` modules, as the TS's two `worker_threads` do.
 //!
 //! A job's time limit covers queueing and running. A job still running at its limit is stopped
-//! (wasmtime's epoch deadline) and its worker starts again empty, as the TS terminates and
-//! replaces the worker.
+//! (QuickJS's interrupt handler, wasmtime's epoch deadline) and its worker starts again empty, as
+//! the TS terminates and replaces the worker; so does a worker that reaches its heap limit.
 
+mod fdlibm;
+mod js;
 pub mod output;
 pub mod wasm;
 
+use js::{CallModule, JsRuntime, LoadedMachine};
 use output::Cloned;
-use std::collections::{HashMap, VecDeque};
+use prosopo_logger::{get_logger, LogLevel, LogRecord, Logger};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use wasm::{CompiledMachine, WasmMachineRef};
+use wasm::{CompiledMachine, LoadedModule, WasmMachineRef};
 
 const WORKERS: usize = 2;
 const DEFAULT_MAX_QUEUE: usize = 1000;
@@ -82,9 +90,18 @@ pub fn parse_integer(text: &str, min: f64) -> Option<f64> {
     (value.abs() <= 9_007_199_254_740_991.0 && value >= min).then_some(value)
 }
 
-/// A loaded `wasm` machine.
+/// A module machines reach through `callModule`.
+#[derive(Clone, Debug)]
+pub struct ModuleRef {
+    pub name: String,
+    pub sha256: String,
+    pub wasm: Arc<Vec<u8>>,
+}
+
+/// A JS machine's source, or a loaded `wasm` machine.
 #[derive(Clone, Debug)]
 pub enum MachineCode {
+    Js(Arc<str>),
     Wasm(WasmMachineRef),
 }
 
@@ -95,6 +112,8 @@ pub struct Run {
     /// The input as `JSON.stringify` writes it.
     pub input_json: String,
     pub timeout: Duration,
+    pub load_timeout_ms: u64,
+    pub modules: Arc<Vec<ModuleRef>>,
 }
 
 /// `DecisionMachineRunResult`.
@@ -115,6 +134,8 @@ struct Shared {
     queue: Mutex<VecDeque<Job>>,
     ready: Condvar,
     clears: AtomicU64,
+    logged_module_errors: Mutex<HashSet<String>>,
+    logger: Logger,
 }
 
 /// The process's pool, started on first use.
@@ -130,6 +151,8 @@ impl DecisionMachinePool {
                 queue: Mutex::new(VecDeque::new()),
                 ready: Condvar::new(),
                 clears: AtomicU64::new(0),
+                logged_module_errors: Mutex::new(HashSet::new()),
+                logger: get_logger(LogLevel::Info, "provider:decision-machine-pool"),
             });
             for index in 0..WORKERS {
                 let shared: Arc<Shared> = shared.clone();
@@ -209,32 +232,153 @@ fn worker_loop(shared: &Arc<Shared>) {
     }
 }
 
-/// One worker's state: what `WORKER_SOURCE` keeps between messages.
+/// The modules a worker holds, and which of them the current job may call.
+struct Modules {
+    loaded: HashMap<String, LoadedModule>,
+    available: HashSet<String>,
+    deadline: Deadline,
+}
+
+/// `report`: a module problem, logged once per process.
+struct Reporter {
+    shared: Arc<Shared>,
+    reported: RefCell<HashSet<String>>,
+}
+
+impl Reporter {
+    fn report(&self, name: &str, sha256: &str, message: &str) {
+        let key: String = format!("{name}:{sha256}:{message}");
+        if !self.reported.borrow_mut().insert(key.clone()) {
+            return;
+        }
+        let first: bool = self.shared.logged_module_errors.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(key);
+        if first {
+            self.shared
+                .logger
+                .warn(|| LogRecord::msg("Decision machine module unavailable").with_data(json!({ "name": name, "sha256": sha256, "message": message })));
+        }
+    }
+}
+
+/// One worker's state: what `WORKER_SOURCE` keeps between messages. The machines are dropped
+/// before the runtime they live in.
 struct Worker {
+    machines: HashMap<String, Rc<LoadedMachine>>,
     wasm_machines: HashMap<String, Arc<CompiledMachine>>,
+    modules: Rc<RefCell<Modules>>,
+    reporter: Rc<Reporter>,
     clears_seen: u64,
     shared: Arc<Shared>,
+    js: Option<JsRuntime>,
 }
 
 impl Worker {
     fn new(shared: Arc<Shared>) -> Worker {
-        Worker { wasm_machines: HashMap::new(), clears_seen: shared.clears.load(Ordering::SeqCst), shared }
+        Worker {
+            machines: HashMap::new(),
+            wasm_machines: HashMap::new(),
+            modules: Rc::new(RefCell::new(Modules { loaded: HashMap::new(), available: HashSet::new(), deadline: Deadline { at: Instant::now() } })),
+            reporter: Rc::new(Reporter { shared: shared.clone(), reported: RefCell::new(HashSet::new()) }),
+            clears_seen: shared.clears.load(Ordering::SeqCst),
+            shared,
+            js: None,
+        }
     }
 
     /// The worker terminated and replaced: everything it held is gone.
     fn restart(&mut self) {
+        self.machines.clear();
+        self.js = None;
         *self = Worker::new(self.shared.clone());
+    }
+
+    fn js(&mut self) -> Result<&JsRuntime, RunError> {
+        if self.js.is_none() {
+            self.js = Some(JsRuntime::new().map_err(RunError::Failed)?);
+        }
+        self.js.as_ref().ok_or_else(|| RunError::Failed("no runtime".to_string()))
+    }
+
+    /// `deliverModules` and `useModules`.
+    fn use_modules(&mut self, refs: &[ModuleRef], deadline: Deadline) {
+        let mut modules = self.modules.borrow_mut();
+        modules.deadline = deadline;
+        for module in refs {
+            if modules.loaded.get(&module.name).is_some_and(|loaded| loaded.sha256 == module.sha256) {
+                continue;
+            }
+            let reporter: &Reporter = &self.reporter;
+            let loaded: LoadedModule = LoadedModule::new(&module.sha256, &module.wasm, deadline, &mut |message| reporter.report(&module.name, &module.sha256, message));
+            modules.loaded.insert(module.name.clone(), loaded);
+        }
+        let wanted: HashMap<&str, &str> = refs.iter().map(|module| (module.name.as_str(), module.sha256.as_str())).collect();
+        modules.loaded.retain(|name, _| wanted.contains_key(name.as_str()));
+        modules.available = modules.loaded.iter().filter(|(name, loaded)| wanted.get(name.as_str()) == Some(&loaded.sha256.as_str())).map(|(name, _)| name.clone()).collect();
+    }
+
+    /// `callModule(name, input, minVersion)`: the module's output, or `undefined` when it is not
+    /// loaded, is too old, has no instance, is given no string, or fails (and is rebuilt).
+    fn call_module(&self) -> CallModule {
+        let modules: Rc<RefCell<Modules>> = self.modules.clone();
+        let reporter: Rc<Reporter> = self.reporter.clone();
+        Rc::new(move |name: Option<&str>, shown: &str, input: Option<String>, min_version: Option<f64>| -> Option<String> {
+            let mut modules = modules.borrow_mut();
+            let deadline: Deadline = modules.deadline;
+            let Some(name) = name.filter(|name| modules.available.contains(*name)) else {
+                reporter.report(shown, "", "not loaded");
+                return None;
+            };
+            let entry: &mut LoadedModule = modules.loaded.get_mut(name)?;
+            let input: String = input.filter(|_| entry.is_instantiated())?;
+            if let Some(min_version) = min_version {
+                if f64::from(entry.version) < min_version {
+                    reporter.report(name, &entry.sha256, &format!("version {} < {}", entry.version, prosopo_logger::number_to_js_string(min_version)));
+                    return None;
+                }
+            }
+            let sha256: String = entry.sha256.clone();
+            entry.evaluate(&input, deadline, &mut |message| reporter.report(name, &sha256, message)).ok().flatten()
+        })
     }
 
     fn run(&mut self, run: &Run, deadline: Deadline) -> Result<RunOutcome, RunError> {
         let clears: u64 = self.shared.clears.load(Ordering::SeqCst);
         if clears != self.clears_seen {
             self.clears_seen = clears;
+            self.machines.clear();
             self.wasm_machines.clear();
         }
-        match &run.code {
+        self.use_modules(&run.modules, deadline);
+        let outcome: Result<RunOutcome, RunError> = match &run.code {
+            MachineCode::Js(source) => self.run_js(source, run, deadline),
             MachineCode::Wasm(machine) => self.run_wasm(machine, run, deadline),
+        };
+        if outcome.is_err() && self.js.as_ref().is_some_and(JsRuntime::out_of_memory) {
+            self.restart();
+            return Err(RunError::Failed("Worker terminated due to reaching memory limit: JS heap out of memory".to_string()));
         }
+        outcome
+    }
+
+    /// `load`, `find` and the call, loading each source once per worker.
+    fn run_js(&mut self, source: &str, run: &Run, deadline: Deadline) -> Result<RunOutcome, RunError> {
+        let key: String = hex::encode(Sha256::digest(source.as_bytes()));
+        let machine: Rc<LoadedMachine> = match self.machines.get(&key) {
+            Some(machine) => machine.clone(),
+            None => {
+                let call_module: CallModule = self.call_module();
+                let machine: Rc<LoadedMachine> = Rc::new(self.js()?.load(source, call_module, run.load_timeout_ms, deadline)?);
+                self.machines.insert(key, machine.clone());
+                machine
+            }
+        };
+        let started: Instant = Instant::now();
+        let js: &JsRuntime = self.js()?;
+        let Some(found) = js.find(&machine, &run.export_names, deadline)? else {
+            return Ok(RunOutcome::NotFound);
+        };
+        let result: Cloned = js.call(&machine, &found, &run.input_json, deadline)?;
+        Ok(RunOutcome::Found { name: found.name().to_string(), result, run_ms: started.elapsed().as_secs_f64() * 1000.0 })
     }
 
     /// `runWasm`, compiling the machine once per worker.

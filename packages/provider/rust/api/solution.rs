@@ -57,7 +57,6 @@ fn thrown(error: PowSolutionError) -> ThrownError {
     match error {
         PowSolutionError::Signature(PowSignatureError::Invalid(error)) => ThrownError::from(error),
         PowSolutionError::Signature(PowSignatureError::Unreadable(message)) | PowSolutionError::Failed(message) => ThrownError::from(ErrorObject::new("Error", message)),
-        PowSolutionError::RoutingMachine(unsupported) => ThrownError::from(ErrorObject::new("Error", unsupported.to_string())),
     }
 }
 

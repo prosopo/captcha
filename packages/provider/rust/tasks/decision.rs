@@ -20,18 +20,17 @@
 //! `DECISION_MACHINE_ARTIFACT_CACHE_TTL_MS` (default 5 minutes); an admin change to the machines
 //! flushes the cache.
 //!
-//! `wasm` machines run here. A `node` machine is operator JavaScript this provider cannot run
-//! yet, so where one applies the request fails rather than skip it: allowing what the machine
-//! might deny, or serving the baseline where it might escalate, would let through what the TS
-//! stops.
+//! Both runtimes run here: `node` machines on QuickJS, `wasm` machines on wasmtime (see
+//! `decision_machine`). The `callModule` modules are read once per cache period, as the TS reads
+//! them, and a failed read gives none.
 
 use crate::api::metrics::{ProviderMetrics, SyncSpan};
 use crate::tasks::decision_machine::output::{counter_spec_json, parse_boolean, parse_counter_specs, Cloned, DecisionOutput, RoutingOutput};
 use crate::tasks::decision_machine::wasm::{load_wasm_machine, memory_limit_pages, WasmMachineRef};
-use crate::tasks::decision_machine::{parse_integer, DecisionMachinePool, MachineCode, Run, RunOutcome};
+use crate::tasks::decision_machine::{parse_integer, DecisionMachinePool, MachineCode, ModuleRef, Run, RunOutcome};
 use crate::tasks::dns_sidecar_health::is_dns_sidecar_healthy;
 use crate::tasks::usage_counters::{CounterIncrement, UsageCounters};
-use prosopo_database::clients::DecisionMachineArtifact;
+use prosopo_database::clients::{DecisionMachineArtifact, DecisionMachineModule};
 use prosopo_database::provider::ProviderDatabase;
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::captcha_type::CaptchaType;
@@ -43,20 +42,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 /// `SUPPORTED_DECISION_MACHINE_RUNTIMES`: what this provider reports in its public details.
-pub const SUPPORTED_DECISION_MACHINE_RUNTIMES: &[DecisionMachineRuntime] = &[DecisionMachineRuntime::Wasm];
-
-/// A machine applies that this provider cannot run.
-#[derive(Debug, Clone, PartialEq)]
-pub struct UnsupportedDecisionMachine {
-    pub scope: DecisionMachineScope,
-    pub kind: DecisionMachineKind,
-}
-
-impl std::fmt::Display for UnsupportedDecisionMachine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "a {} {} machine applies, and the Rust provider cannot run one", self.scope.as_str(), self.kind.as_str())
-    }
-}
+pub const SUPPORTED_DECISION_MACHINE_RUNTIMES: &[DecisionMachineRuntime] = &[DecisionMachineRuntime::Node, DecisionMachineRuntime::Wasm];
 
 /// Bumped by [`invalidate_all_decision_machine_artifact_caches`]; a cache filled under an
 /// older generation is dropped.
@@ -77,6 +63,9 @@ pub fn invalidate_decision_machine_script_cache() {
 pub struct RunnerLimits {
     /// `DECISION_MACHINE_EXEC_TIMEOUT_MS`, default 2000.
     pub exec_timeout: Duration,
+    /// `DECISION_MACHINE_LOAD_TIMEOUT_MS`, default 1000: how long a `node` machine's script may
+    /// take to run when it is loaded.
+    pub load_timeout_ms: u64,
     /// `DECISION_MACHINE_ARTIFACT_CACHE_TTL_MS`, default 5 minutes.
     pub cache_ttl: Duration,
     /// `DECISION_MACHINE_WASM_MEMORY_MB` in pages, default 64 MB.
@@ -88,6 +77,7 @@ impl RunnerLimits {
         let millis = |name: &str, default: f64| Duration::from_millis(env(name).and_then(|value| parse_integer(&value, 1.0)).unwrap_or(default) as u64);
         RunnerLimits {
             exec_timeout: millis("DECISION_MACHINE_EXEC_TIMEOUT_MS", 2000.0),
+            load_timeout_ms: millis("DECISION_MACHINE_LOAD_TIMEOUT_MS", 1000.0).as_millis() as u64,
             cache_ttl: millis("DECISION_MACHINE_ARTIFACT_CACHE_TTL_MS", 300_000.0),
             wasm_max_pages: memory_limit_pages(env("DECISION_MACHINE_WASM_MEMORY_MB").as_deref()),
         }
@@ -97,6 +87,7 @@ impl RunnerLimits {
 /// An artifact as cached, with its `wasm` module decoded once.
 struct Selected {
     artifact: DecisionMachineArtifact,
+    source: Arc<str>,
     wasm: OnceLock<Result<WasmMachineRef, String>>,
 }
 
@@ -118,16 +109,11 @@ pub struct DecisionRequirements {
     pub account_sighting: bool,
 }
 
-/// Why a run gave no output: the TS's thrown error, or a machine this provider cannot run.
-enum Failure {
-    Error(String),
-    Unsupported(UnsupportedDecisionMachine),
-}
-
-impl From<String> for Failure {
-    fn from(message: String) -> Failure {
-        Failure::Error(message)
-    }
+/// The modules read for one cache period.
+struct CachedModules {
+    generation: u64,
+    read_at: Instant,
+    modules: Arc<Vec<ModuleRef>>,
 }
 
 /// `DecisionMachineRunner`.
@@ -136,12 +122,13 @@ pub struct DecisionMachineRunner {
     metrics: Option<Arc<ProviderMetrics>>,
     limits: RunnerLimits,
     cache: Mutex<ArtifactCache>,
+    modules: tokio::sync::Mutex<Option<CachedModules>>,
     generation: &'static AtomicU64,
 }
 
 impl DecisionMachineRunner {
     pub fn new(db: Arc<ProviderDatabase>, metrics: Option<Arc<ProviderMetrics>>, limits: RunnerLimits) -> DecisionMachineRunner {
-        DecisionMachineRunner { db, metrics, limits, cache: Mutex::new(ArtifactCache::default()), generation: &ARTIFACT_CACHE_GENERATION }
+        DecisionMachineRunner { db, metrics, limits, cache: Mutex::new(ArtifactCache::default()), modules: tokio::sync::Mutex::new(None), generation: &ARTIFACT_CACHE_GENERATION }
     }
 
     /// `invalidateArtifactCache`.
@@ -188,7 +175,7 @@ impl DecisionMachineRunner {
             .get_decision_machine_artifact(scope, dapp, Some(kind))
             .await
             .map_err(|error| error.message().to_string())?
-            .map(|artifact| Arc::new(Selected { artifact, wasm: OnceLock::new() }));
+            .map(|artifact| Arc::new(Selected { source: Arc::from(artifact.source.as_str()), artifact, wasm: OnceLock::new() }));
         self.store(key, artifact.clone());
         Ok(artifact)
     }
@@ -202,79 +189,90 @@ impl DecisionMachineRunner {
         Ok(site.filter(covers).or(global.filter(covers)))
     }
 
+    /// `loadModules`: every stored module, read once per cache period and after an admin
+    /// change. A failed read gives none: a machine must never fail because a module is missing.
+    async fn load_modules(&self) -> Arc<Vec<ModuleRef>> {
+        let mut cached = self.modules.lock().await;
+        let generation: u64 = self.generation.load(Ordering::SeqCst);
+        if let Some(fresh) = cached.as_ref().filter(|cached| cached.generation == generation && cached.read_at.elapsed() <= self.limits.cache_ttl) {
+            return fresh.modules.clone();
+        }
+        let modules: Vec<ModuleRef> = match self.db.get_all_decision_machine_modules().await {
+            Ok(stored) => stored.into_iter().map(|DecisionMachineModule { name, sha256, wasm, .. }| ModuleRef { name, sha256, wasm: Arc::new(wasm) }).collect(),
+            Err(error) => {
+                modules_logger().warn(|| LogRecord::msg("Decision machine modules could not be read").with_err(error.message().to_string()));
+                Vec::new()
+            }
+        };
+        let modules: Arc<Vec<ModuleRef>> = Arc::new(modules);
+        *cached = Some(CachedModules { generation, read_at: Instant::now(), modules: modules.clone() });
+        modules
+    }
+
     /// `runArtifactExport`: the first export of `names` the machine has, run on `input` and
     /// checked by `parse`. `Ok(None)` when it has none and the export is optional.
-    async fn run_export<T>(&self, selected: &Selected, names: &[&str], input: &Value, optional: bool, parse: impl Fn(&Cloned) -> Result<T, ()>) -> Result<Option<T>, Failure> {
+    async fn run_export<T>(&self, selected: &Selected, names: &[&str], input: &Value, optional: bool, parse: impl Fn(&Cloned) -> Result<T, ()>) -> Result<Option<T>, String> {
         let code: MachineCode = match selected.artifact.runtime {
             DecisionMachineRuntime::Wasm => {
                 let machine = selected.wasm.get_or_init(|| load_wasm_machine(&selected.artifact.source, self.limits.wasm_max_pages));
-                MachineCode::Wasm(machine.clone().map_err(Failure::Error)?)
+                MachineCode::Wasm(machine.clone()?)
             }
-            DecisionMachineRuntime::Node => {
-                return Err(Failure::Unsupported(UnsupportedDecisionMachine {
-                    scope: selected.artifact.scope,
-                    kind: selected.artifact.kind.unwrap_or(DecisionMachineKind::Decision),
-                }))
-            }
+            DecisionMachineRuntime::Node => MachineCode::Js(selected.source.clone()),
         };
         let run: Run = Run {
             code,
             export_names: names.iter().map(|name| name.to_string()).collect(),
             input_json: prosopo_logger::json_stringify(input, 0),
             timeout: self.limits.exec_timeout,
+            load_timeout_ms: self.limits.load_timeout_ms,
+            modules: self.load_modules().await,
         };
-        let outcome: RunOutcome = DecisionMachinePool::global().run(run).await.map_err(|error| Failure::Error(error.message()))?;
+        let outcome: RunOutcome = DecisionMachinePool::global().run(run).await.map_err(|error| error.message())?;
         let RunOutcome::Found { name, result, run_ms } = outcome else {
             if optional {
                 return Ok(None);
             }
-            return Err(Failure::Error(format!("Decision machine must export one of: {}", names.join(", "))));
+            return Err(format!("Decision machine must export one of: {}", names.join(", ")));
         };
         if let Some(metrics) = &self.metrics {
             metrics.record_sync_span(SyncSpan::DecisionMachineDecide, run_ms / 1000.0);
         }
-        parse(&result).map(Some).map_err(|()| Failure::Error(format!("Decision machine '{name}' output failed validation")))
+        parse(&result).map(Some).map_err(|()| format!("Decision machine '{name}' output failed validation"))
     }
 
     /// `decide` for the verify phase: allowed when no machine applies, or the one that does
     /// fails, times out or answers out of shape.
-    pub async fn decide(&self, mut input: Map<String, Value>, logger: &Logger) -> Result<DecisionOutput, UnsupportedDecisionMachine> {
+    pub async fn decide(&self, mut input: Map<String, Value>, logger: &Logger) -> DecisionOutput {
         let dapp: String = input.get("dappAccount").and_then(Value::as_str).unwrap_or_default().to_string();
         let captcha_type: Option<CaptchaType> = input.get("captchaType").and_then(Value::as_str).and_then(|text| text.parse().ok());
-        let failed = |error: String| {
-            logger.error(|| LogRecord::msg("Decision machine failed, defaulting to allow").with_err(error).with_data(json!({ "dappAccount": dapp })));
-            Ok(DecisionOutput::allow())
-        };
-        let selected: Arc<Selected> = match self.select(&dapp, DecisionMachineKind::Decision, captcha_type).await {
-            Ok(Some(selected)) => selected,
-            Ok(None) => return Ok(DecisionOutput::allow()),
-            Err(error) => return failed(error),
-        };
-        if input.get("phase").is_none_or(Value::is_null) {
-            input.insert("phase".to_string(), json!("verify"));
+        let outcome: Result<Option<DecisionOutput>, String> = async {
+            let Some(selected) = self.select(&dapp, DecisionMachineKind::Decision, captcha_type).await? else {
+                return Ok(None);
+            };
+            if input.get("phase").is_none_or(Value::is_null) {
+                input.insert("phase".to_string(), json!("verify"));
+            }
+            if input.get("dnsSidecarHealthy").is_none_or(Value::is_null) {
+                input.insert("dnsSidecarHealthy".to_string(), json!(is_dns_sidecar_healthy()));
+            }
+            self.run_export(&selected, &["decide", "default"], &Value::Object(input), false, DecisionOutput::parse).await
         }
-        if input.get("dnsSidecarHealthy").is_none_or(Value::is_null) {
-            input.insert("dnsSidecarHealthy".to_string(), json!(is_dns_sidecar_healthy()));
-        }
-        match self.run_export(&selected, &["decide", "default"], &Value::Object(input), false, DecisionOutput::parse).await {
-            Ok(output) => Ok(output.unwrap_or_else(DecisionOutput::allow)),
-            Err(Failure::Error(error)) => failed(error),
-            Err(Failure::Unsupported(unsupported)) => {
-                logger.error(|| {
-                    LogRecord::msg("Decision machine cannot run in the Rust provider, failing verification")
-                        .with_data(json!({ "dappAccount": dapp, "scope": unsupported.scope.as_str() }))
-                });
-                Err(unsupported)
+        .await;
+        match outcome {
+            Ok(output) => output.unwrap_or_else(DecisionOutput::allow),
+            Err(error) => {
+                logger.error(|| LogRecord::msg("Decision machine failed, defaulting to allow").with_err(error).with_data(json!({ "dappAccount": dapp })));
+                DecisionOutput::allow()
             }
         }
     }
 
     /// `getDecisionRequirements`: the counters (`requiredDecideCounters()`) and account sighting
     /// (`requiresAccountSighting()`) the decision machine asks for; none when it has neither.
-    pub async fn decision_requirements(&self, input: &Value, logger: &Logger) -> Result<DecisionRequirements, UnsupportedDecisionMachine> {
+    pub async fn decision_requirements(&self, input: &Value, logger: &Logger) -> DecisionRequirements {
         let dapp: String = input.get("dappAccount").and_then(Value::as_str).unwrap_or_default().to_string();
         let captcha_type: Option<CaptchaType> = input.get("captchaType").and_then(Value::as_str).and_then(|text| text.parse().ok());
-        let outcome: Result<DecisionRequirements, Failure> = async {
+        let outcome: Result<DecisionRequirements, String> = async {
             let Some(selected) = self.select(&dapp, DecisionMachineKind::Decision, captcha_type).await? else {
                 return Ok(DecisionRequirements::default());
             };
@@ -283,50 +281,33 @@ impl DecisionMachineRunner {
             Ok(DecisionRequirements { counters: counters.unwrap_or_default(), account_sighting: account_sighting.unwrap_or(false) })
         }
         .await;
-        match outcome {
-            Ok(requirements) => Ok(requirements),
-            Err(Failure::Error(error)) => {
-                logger.warn(|| LogRecord::msg("Decision machine requirements failed, proceeding with none").with_err(error).with_data(json!({ "dappAccount": dapp })));
-                Ok(DecisionRequirements::default())
-            }
-            Err(Failure::Unsupported(unsupported)) => Err(self.unsupported_routing_or_decision(unsupported, &dapp, logger)),
-        }
-    }
-
-    fn unsupported_routing_or_decision(&self, unsupported: UnsupportedDecisionMachine, dapp: &str, logger: &Logger) -> UnsupportedDecisionMachine {
-        let msg: &str = match unsupported.kind {
-            DecisionMachineKind::Decision => "Decision machine cannot run in the Rust provider, failing verification",
-            DecisionMachineKind::Routing => "Routing machine cannot run in the Rust provider, failing the request",
-        };
-        logger.error(|| LogRecord::msg(msg).with_data(json!({ "dappAccount": dapp, "scope": unsupported.scope.as_str() })));
-        unsupported
+        outcome.unwrap_or_else(|error| {
+            logger.warn(|| LogRecord::msg("Decision machine requirements failed, proceeding with none").with_err(error).with_data(json!({ "dappAccount": dapp })));
+            DecisionRequirements::default()
+        })
     }
 
     /// `route`: the routing machine's choice, or `None` (the caller's baseline) when no machine
     /// applies, it has no `route`, or it fails, times out or answers out of shape.
-    pub async fn route(&self, input: &Value, logger: &Logger) -> Result<Option<RoutingOutput>, UnsupportedDecisionMachine> {
+    pub async fn route(&self, input: &Value, logger: &Logger) -> Option<RoutingOutput> {
         let dapp: String = input.get("dappAccount").and_then(Value::as_str).unwrap_or_default().to_string();
-        let outcome: Result<Option<RoutingOutput>, Failure> = async {
+        let outcome: Result<Option<RoutingOutput>, String> = async {
             let Some(selected) = self.select(&dapp, DecisionMachineKind::Routing, None).await? else {
                 return Ok(None);
             };
             self.run_export(&selected, &["route"], input, true, RoutingOutput::parse).await
         }
         .await;
-        match outcome {
-            Ok(output) => Ok(output),
-            Err(Failure::Error(error)) => {
-                logger.error(|| LogRecord::msg("Routing machine failed, falling back to baseline").with_err(error).with_data(json!({ "dappAccount": dapp })));
-                Ok(None)
-            }
-            Err(Failure::Unsupported(unsupported)) => Err(self.unsupported_routing_or_decision(unsupported, &dapp, logger)),
-        }
+        outcome.unwrap_or_else(|error| {
+            logger.error(|| LogRecord::msg("Routing machine failed, falling back to baseline").with_err(error).with_data(json!({ "dappAccount": dapp })));
+            None
+        })
     }
 
     /// `getRequiredCounters`: the counters the routing machine wants read before `route`.
-    pub async fn required_counters(&self, input: &Value, logger: &Logger) -> Result<Vec<CounterSpec>, UnsupportedDecisionMachine> {
+    pub async fn required_counters(&self, input: &Value, logger: &Logger) -> Vec<CounterSpec> {
         let dapp: String = input.get("dappAccount").and_then(Value::as_str).unwrap_or_default().to_string();
-        let outcome: Result<Option<Vec<CounterSpec>>, Failure> = async {
+        let outcome: Result<Option<Vec<CounterSpec>>, String> = async {
             let Some(selected) = self.select(&dapp, DecisionMachineKind::Routing, None).await? else {
                 return Ok(None);
             };
@@ -334,18 +315,17 @@ impl DecisionMachineRunner {
         }
         .await;
         match outcome {
-            Ok(specs) => Ok(specs.unwrap_or_default()),
-            Err(Failure::Error(error)) => {
+            Ok(specs) => specs.unwrap_or_default(),
+            Err(error) => {
                 logger.warn(|| LogRecord::msg("requiredCounters() failed, proceeding with no counters").with_err(error).with_data(json!({ "dappAccount": dapp })));
-                Ok(Vec::new())
+                Vec::new()
             }
-            Err(Failure::Unsupported(unsupported)) => Err(self.unsupported_routing_or_decision(unsupported, &dapp, logger)),
         }
     }
 
     /// routingMachine.ts's `applyRouter`: the counters the machine declares read, then its
     /// route; the baseline on any failure.
-    pub async fn apply_router(&self, counters: Option<&UsageCounters>, baseline: &RoutingBaseline, context: &RoutingContext, phase: &str, logger: &Logger) -> Result<RoutingOutput, UnsupportedDecisionMachine> {
+    pub async fn apply_router(&self, counters: Option<&UsageCounters>, baseline: &RoutingBaseline, context: &RoutingContext, phase: &str, logger: &Logger) -> RoutingOutput {
         let mut input: Map<String, Value> = Map::new();
         input.insert("phase".to_string(), json!(phase));
         input.insert("dappAccount".to_string(), json!(context.dapp_account));
@@ -368,7 +348,7 @@ impl DecisionMachineRunner {
             input.insert("refresh".to_string(), refresh.clone());
         }
         let partial: Value = Value::Object(input.clone());
-        let specs: Vec<CounterSpec> = self.required_counters(&partial, logger).await?;
+        let specs: Vec<CounterSpec> = self.required_counters(&partial, logger).await;
         let mut counter_map: Map<String, Value> = Map::new();
         if !specs.is_empty() {
             let Some(counters) = counters else {
@@ -376,7 +356,7 @@ impl DecisionMachineRunner {
                     LogRecord::msg("Routing machine requires counters but UsageCounters is unavailable; falling back to baseline")
                         .with_data(json!({ "dappAccount": context.dapp_account }))
                 });
-                return Ok(baseline.output());
+                return baseline.output();
             };
             let reads: Vec<CounterIncrement> = specs
                 .iter()
@@ -394,13 +374,18 @@ impl DecisionMachineRunner {
                 Some(fetched) => counter_map = fetched,
                 None => {
                     logger.warn(|| LogRecord::msg("Counter batch fetch failed; falling back to baseline").with_data(json!({ "dappAccount": context.dapp_account })));
-                    return Ok(baseline.output());
+                    return baseline.output();
                 }
             }
         }
         input.insert("counters".to_string(), Value::Object(counter_map));
-        Ok(self.route(&Value::Object(input), logger).await?.unwrap_or_else(|| baseline.output()))
+        self.route(&Value::Object(input), logger).await.unwrap_or_else(|| baseline.output())
     }
+}
+
+fn modules_logger() -> &'static Logger {
+    static LOGGER: OnceLock<Logger> = OnceLock::new();
+    LOGGER.get_or_init(|| prosopo_logger::get_logger(prosopo_logger::LogLevel::Info, "provider:decision-machine-modules"))
 }
 
 /// `RoutingMachineBaseline`.
@@ -460,7 +445,7 @@ mod tests {
     use prosopo_logger::{get_logger, LogLevel};
     use std::sync::atomic::AtomicUsize;
 
-    const ALLOW: &str = "AGFzbQEAAAA";
+    const DENY: &str = r#"module.exports = { decide: () => ({ decision: "deny", reason: "javascript" }), route: () => ({ captchaType: "image" }) };"#;
 
     /// The decision machine collection, counting its reads.
     #[derive(Default)]
@@ -470,9 +455,9 @@ mod tests {
     }
 
     impl Artifacts {
-        fn store(&self, scope: &str, dapp: Option<&str>, kind: &str, runtime: &str) {
+        fn store(&self, scope: &str, dapp: Option<&str>, kind: &str) {
             let now: bson::DateTime = bson::DateTime::from_millis(1_700_000_000_000);
-            let mut artifact: Document = doc! { "scope": scope, "kind": kind, "runtime": runtime, "source": ALLOW, "createdAt": now, "updatedAt": now };
+            let mut artifact: Document = doc! { "scope": scope, "kind": kind, "runtime": "node", "source": DENY, "createdAt": now, "updatedAt": now };
             if let Some(dapp) = dapp {
                 artifact.insert("dappAccount", dapp);
             }
@@ -482,20 +467,21 @@ mod tests {
 
     impl Executor for Artifacts {
         fn run(&self, operation: Operation) -> ReplyFuture<'_> {
-            self.reads.fetch_add(1, Ordering::SeqCst);
             let found: Vec<Document> = match operation {
-                Operation::Find { filter, .. } => self
-                    .stored
-                    .lock()
-                    .expect("unpoisoned")
-                    .iter()
-                    .filter(|artifact| {
-                        artifact.get_str("scope").ok() == filter.get_str("scope").ok()
-                            && artifact.get_str("kind").ok() == filter.get_str("kind").ok()
-                            && artifact.get_str("dappAccount").ok() == filter.get_str("dappAccount").ok()
-                    })
-                    .cloned()
-                    .collect(),
+                Operation::Find { collection, filter, .. } if collection == "decisionmachines" => {
+                    self.reads.fetch_add(1, Ordering::SeqCst);
+                    self.stored
+                        .lock()
+                        .expect("unpoisoned")
+                        .iter()
+                        .filter(|artifact| {
+                            artifact.get_str("scope").ok() == filter.get_str("scope").ok()
+                                && artifact.get_str("kind").ok() == filter.get_str("kind").ok()
+                                && artifact.get_str("dappAccount").ok() == filter.get_str("dappAccount").ok()
+                        })
+                        .cloned()
+                        .collect()
+                }
                 _ => Vec::new(),
             };
             Box::pin(async move { Ok(Reply::Documents(found)) })
@@ -505,7 +491,8 @@ mod tests {
     /// A runner whose cache only this test flushes.
     fn runner(artifacts: Arc<Artifacts>, cache_ttl: Duration) -> DecisionMachineRunner {
         let db: ProviderDatabase = ProviderDatabase::new(artifacts, Arc::new(SystemSource), get_logger(LogLevel::Error, "test"));
-        let mut runner: DecisionMachineRunner = DecisionMachineRunner::new(Arc::new(db), None, RunnerLimits { exec_timeout: Duration::from_secs(2), cache_ttl, wasm_max_pages: 1024 });
+        let mut runner: DecisionMachineRunner =
+            DecisionMachineRunner::new(Arc::new(db), None, RunnerLimits { exec_timeout: Duration::from_secs(2), load_timeout_ms: 1000, cache_ttl, wasm_max_pages: 1024 });
         runner.generation = Box::leak(Box::new(AtomicU64::new(0)));
         runner
     }
@@ -521,52 +508,53 @@ mod tests {
         get_logger(LogLevel::Error, "test")
     }
 
+    fn denied() -> DecisionOutput {
+        DecisionOutput { reason: Some("javascript".to_string()), ..DecisionOutput { decision: prosopo_types::decision_machine::DecisionMachineDecision::Deny, ..DecisionOutput::allow() } }
+    }
+
     #[tokio::test]
-    async fn a_javascript_machine_fails_the_request_rather_than_be_skipped() {
+    async fn runs_a_javascript_machine() {
         let artifacts: Arc<Artifacts> = Arc::new(Artifacts::default());
-        artifacts.store("global", None, "decision", "node");
-        artifacts.store("dapp", Some("site"), "routing", "node");
+        artifacts.store("global", None, "decision");
+        artifacts.store("dapp", Some("site"), "routing");
         let runner: DecisionMachineRunner = runner(artifacts, Duration::from_secs(300));
-        assert_eq!(
-            runner.decide(input("site"), &logger()).await,
-            Err(UnsupportedDecisionMachine { scope: DecisionMachineScope::Global, kind: DecisionMachineKind::Decision })
-        );
+        assert_eq!(runner.decide(input("site"), &logger()).await, denied());
         let routing: Value = json!({ "dappAccount": "site" });
-        assert_eq!(runner.route(&routing, &logger()).await, Err(UnsupportedDecisionMachine { scope: DecisionMachineScope::Dapp, kind: DecisionMachineKind::Routing }));
-        assert_eq!(
-            runner.required_counters(&routing, &logger()).await,
-            Err(UnsupportedDecisionMachine { scope: DecisionMachineScope::Dapp, kind: DecisionMachineKind::Routing })
-        );
+        assert_eq!(runner.route(&routing, &logger()).await.map(|output| output.captcha_type), Some(CaptchaType::Image));
+        assert_eq!(runner.required_counters(&routing, &logger()).await, Vec::new());
     }
 
     #[tokio::test]
     async fn caches_each_lookup_until_its_time_runs_out() {
         let artifacts: Arc<Artifacts> = Arc::new(Artifacts::default());
         let runner: DecisionMachineRunner = runner(artifacts.clone(), Duration::from_secs(300));
-        assert_eq!(runner.decide(input("site"), &logger()).await, Ok(DecisionOutput::allow()));
+        assert_eq!(runner.decide(input("site"), &logger()).await, DecisionOutput::allow());
         assert_eq!(artifacts.reads.load(Ordering::SeqCst), 2);
-        artifacts.store("global", None, "decision", "node");
-        assert_eq!(runner.decide(input("site"), &logger()).await, Ok(DecisionOutput::allow()), "the cached absence stands");
+        artifacts.store("global", None, "decision");
+        assert_eq!(runner.decide(input("site"), &logger()).await, DecisionOutput::allow(), "the cached absence stands");
         assert_eq!(artifacts.reads.load(Ordering::SeqCst), 2);
         runner.invalidate_artifact_cache();
-        assert!(runner.decide(input("site"), &logger()).await.is_err());
+        assert_eq!(runner.decide(input("site"), &logger()).await, denied());
         assert_eq!(artifacts.reads.load(Ordering::SeqCst), 4);
 
-        let expiring: DecisionMachineRunner = self::runner(Arc::new(Artifacts::default()), Duration::from_millis(0));
-        assert_eq!(expiring.decide(input("site"), &logger()).await, Ok(DecisionOutput::allow()));
+        let expiring: Arc<Artifacts> = Arc::new(Artifacts::default());
+        let runner: DecisionMachineRunner = self::runner(expiring.clone(), Duration::from_millis(0));
+        assert_eq!(runner.decide(input("site"), &logger()).await, DecisionOutput::allow());
         std::thread::sleep(Duration::from_millis(2));
-        assert_eq!(expiring.decide(input("site"), &logger()).await, Ok(DecisionOutput::allow()));
+        expiring.store("global", None, "decision");
+        assert_eq!(runner.decide(input("site"), &logger()).await, denied());
     }
 
     #[tokio::test]
     async fn an_admin_change_flushes_every_runners_cache() {
         let artifacts: Arc<Artifacts> = Arc::new(Artifacts::default());
         let db: ProviderDatabase = ProviderDatabase::new(artifacts.clone(), Arc::new(SystemSource), get_logger(LogLevel::Error, "test"));
-        let runner: DecisionMachineRunner = DecisionMachineRunner::new(Arc::new(db), None, RunnerLimits { exec_timeout: Duration::from_secs(2), cache_ttl: Duration::from_secs(300), wasm_max_pages: 1024 });
-        assert_eq!(runner.decide(input("other-site"), &logger()).await, Ok(DecisionOutput::allow()));
-        artifacts.store("dapp", Some("other-site"), "decision", "node");
+        let runner: DecisionMachineRunner =
+            DecisionMachineRunner::new(Arc::new(db), None, RunnerLimits { exec_timeout: Duration::from_secs(2), load_timeout_ms: 1000, cache_ttl: Duration::from_secs(300), wasm_max_pages: 1024 });
+        assert_eq!(runner.decide(input("other-site"), &logger()).await, DecisionOutput::allow());
+        artifacts.store("dapp", Some("other-site"), "decision");
         invalidate_all_decision_machine_artifact_caches();
-        assert!(runner.decide(input("other-site"), &logger()).await.is_err());
+        assert_eq!(runner.decide(input("other-site"), &logger()).await, denied());
     }
 
     #[tokio::test]
@@ -574,6 +562,6 @@ mod tests {
         let runner: DecisionMachineRunner = runner(Arc::new(Artifacts::default()), Duration::from_secs(300));
         let baseline: RoutingBaseline = RoutingBaseline { captcha_type: CaptchaType::Image, solved_images_count: Some(2.0), pow_difficulty: None };
         let context: RoutingContext = RoutingContext { dapp_account: "site".to_string(), user_account: "user".to_string(), ip: "203.0.113.1".to_string(), ..RoutingContext::default() };
-        assert_eq!(runner.apply_router(None, &baseline, &context, "route", &logger()).await, Ok(baseline.output()));
+        assert_eq!(runner.apply_router(None, &baseline, &context, "route", &logger()).await, baseline.output());
     }
 }

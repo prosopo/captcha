@@ -284,7 +284,7 @@ impl Manager<'_> {
         let routed: RoutingOutput = match self.routing.as_ref().filter(|_| route) {
             Some(routing) => {
                 let counters = self.services.usage_counters().map(|counters| counters.as_ref());
-                self.services.decisions.apply_router(counters, &baseline, &routing.context, "route", self.logger).await.map_err(|error| error.to_string())?
+                self.services.decisions.apply_router(counters, &baseline, &routing.context, "route", self.logger).await
             }
             None => baseline.output(),
         };
@@ -1042,7 +1042,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
                 refresh: None,
             };
             let counters = services.usage_counters().map(|counters| counters.as_ref());
-            services.decisions.apply_router(counters, &baseline, &context, "route", logger).await.map_err(|error| thrown(error.to_string()))?.captcha_type
+            services.decisions.apply_router(counters, &baseline, &context, "route", logger).await.captcha_type
         };
         let policy_names_type: bool =
             policy.and_then(|rule| rule.policy.captcha_type).is_some_and(|captcha_type| matches!(captcha_type, CaptchaType::Pow | CaptchaType::Image | CaptchaType::Puzzle | CaptchaType::IconOrder));

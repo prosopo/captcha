@@ -436,3 +436,128 @@ pub(crate) fn run_machine(machine: &CompiledMachine, names: &[String], input_jso
     let value: Cloned = parse_json(&output).map_err(RunError::Failed)?;
     Ok(Some((name.clone(), value)))
 }
+
+/// A `callModule` module as one worker holds it: compiled once, instantiated, and rebuilt after a
+/// call fails.
+pub(crate) struct LoadedModule {
+    pub sha256: String,
+    module: Option<Module>,
+    instance: Option<(Store<()>, Instance)>,
+    pub version: u32,
+}
+
+impl LoadedModule {
+    /// `addModule`: compiled and instantiated, each failure reported through `report`.
+    pub(crate) fn new(sha256: &str, wasm: &[u8], deadline: Deadline, report: &mut dyn FnMut(&str)) -> LoadedModule {
+        let module: Option<Module> = match Module::new(engine(), wasm) {
+            Ok(module) => Some(module),
+            Err(error) => {
+                report(&format!("WebAssembly.Module(): {error}"));
+                None
+            }
+        };
+        let mut loaded: LoadedModule = LoadedModule { sha256: sha256.to_string(), module, instance: None, version: 0 };
+        loaded.instantiate(deadline, report);
+        loaded
+    }
+
+    /// `instantiate`.
+    fn instantiate(&mut self, deadline: Deadline, report: &mut dyn FnMut(&str)) {
+        self.instance = None;
+        let Some(module) = &self.module else { return };
+        let mut store: Store<()> = Store::new(engine(), ());
+        store.set_epoch_deadline(ticks_until(deadline.at));
+        let instance: Instance = match Instance::new(&mut store, module, &[]) {
+            Ok(instance) => instance,
+            Err(error) => {
+                report(&trap_message(&error));
+                return;
+            }
+        };
+        let version: Result<u32, RunError> = match instance.get_func(&mut store, "dm_version") {
+            Some(func) => call(&mut store, &func, &[], deadline).and_then(|result| unsigned_shift(&result)),
+            None => Ok(0),
+        };
+        match version {
+            Ok(version) => {
+                self.version = version;
+                self.instance = Some((store, instance));
+            }
+            Err(error) => report(&error.message()),
+        }
+    }
+
+    pub(crate) fn is_instantiated(&self) -> bool {
+        self.instance.is_some()
+    }
+
+    /// The ABI call `callModule` makes: `None` when it fails, which is reported and rebuilds
+    /// the instance. A call cut off by the deadline is `Err`.
+    pub(crate) fn evaluate(&mut self, input: &str, deadline: Deadline, report: &mut dyn FnMut(&str)) -> Result<Option<String>, ()> {
+        let Some((store, instance)) = self.instance.as_mut() else { return Ok(None) };
+        match evaluate(store, instance, input, deadline) {
+            Ok(output) => Ok(Some(output)),
+            Err(RunError::Timeout) => Err(()),
+            Err(error) => {
+                report(&error.message());
+                self.instantiate(deadline, report);
+                Ok(None)
+            }
+        }
+    }
+}
+
+fn function(store: &mut Store<()>, instance: &Instance, name: &str) -> Result<Func, RunError> {
+    instance.get_func(&mut *store, name).ok_or_else(|| type_error(format!("{name} is not a function")))
+}
+
+/// A JS Number as `new Uint8Array(buffer, offset, length)` takes its offset.
+fn offset_of(value: &JsResult) -> Result<u64, RunError> {
+    match value {
+        JsResult::Number(number) if *number >= 0.0 && number.fract() == 0.0 => Ok(*number as u64),
+        JsResult::Undefined => Ok(0),
+        JsResult::BigInt(_) => Err(type_error("Cannot convert a BigInt value to a number")),
+        _ => Err(RunError::Failed("RangeError: Start offset is outside the bounds of the buffer".to_string())),
+    }
+}
+
+fn number_arg(value: &JsResult) -> f64 {
+    match value {
+        JsResult::Number(number) => *number,
+        _ => f64::NAN,
+    }
+}
+
+fn evaluate(store: &mut Store<()>, instance: &Instance, input: &str, deadline: Deadline) -> Result<String, RunError> {
+    let memory: Option<Memory> = memory_of(store, instance);
+    let alloc: Func = function(store, instance, "dm_alloc")?;
+    let evaluate: Func = function(store, instance, "dm_evaluate")?;
+    let free: Func = function(store, instance, "dm_free")?;
+    let bytes: &[u8] = input.as_bytes();
+    let in_ptr: JsResult = call(store, &alloc, &[bytes.len() as f64], deadline)?;
+    let memory: Memory = memory.ok_or_else(|| type_error("Cannot read properties of undefined (reading 'buffer')"))?;
+    let start: u64 = offset_of(&in_ptr)?;
+    if start + bytes.len() as u64 > memory.data_size(&*store) as u64 {
+        return Err(range_error(start, bytes.len() as u64));
+    }
+    memory.data_mut(&mut *store)[start as usize..start as usize + bytes.len()].copy_from_slice(bytes);
+    let packed: JsResult = call(store, &evaluate, &[number_arg(&in_ptr), bytes.len() as f64], deadline)?;
+    let packed: i128 = match packed {
+        JsResult::BigInt(value) => i128::from(value),
+        JsResult::Number(number) if number.is_finite() && number.fract() == 0.0 => number as i128,
+        other => {
+            big_int_u64(&other)?;
+            0
+        }
+    };
+    call(store, &free, &[number_arg(&in_ptr), bytes.len() as f64], deadline)?;
+    let out_ptr: i128 = packed >> 32;
+    let out_len: i128 = packed & 0xffff_ffff;
+    let size: i128 = memory.data_size(&*store) as i128;
+    if out_ptr < 0 || out_ptr + out_len > size {
+        return Err(range_error(out_ptr.max(0) as u64, out_len as u64));
+    }
+    let output: String = decode_utf8(&memory.data(&*store)[out_ptr as usize..(out_ptr + out_len) as usize]);
+    call(store, &free, &[out_ptr as f64, out_len as f64], deadline)?;
+    Ok(output)
+}

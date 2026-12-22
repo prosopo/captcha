@@ -135,7 +135,6 @@ pub struct PowSubmission<'a> {
 pub enum PowSolutionError {
     Signature(PowSignatureError),
     Failed(String),
-    RoutingMachine(crate::tasks::decision::UnsupportedDecisionMachine),
 }
 
 impl From<ProsopoError> for PowSolutionError {
@@ -377,7 +376,7 @@ impl PowSolutionServices<'_> {
         };
         let baseline: RoutingBaseline = RoutingBaseline { captcha_type: CaptchaType::Pow, solved_images_count: None, pow_difficulty: record.difficulty };
         let counters = self.services.usage_counters().map(|counters| counters.as_ref());
-        let routed: RoutingOutput = self.services.decisions.apply_router(counters, &baseline, &context, "postPow", self.logger).await.map_err(PowSolutionError::RoutingMachine)?;
+        let routed: RoutingOutput = self.services.decisions.apply_router(counters, &baseline, &context, "postPow", self.logger).await;
         Ok(Some((routed, device)))
     }
 }
