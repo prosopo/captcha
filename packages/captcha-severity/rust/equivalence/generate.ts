@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import {
 	type CaptchaPolicySeverityInput,
 	MAX_AUTO_ESCALATION_LEVEL,
+	MAX_HOLE_DARKEN,
 	MAX_AUTO_ESCALATION_LEVEL_TOUCH,
 	MAX_STALE_PAYLOAD_LEVEL,
 	MIN_DECOY_HOLE_DARKEN_MARGIN,
@@ -26,10 +27,13 @@ import {
 	TOUCH_MIN_TOLERANCE_PX,
 	captchaPolicySeverity,
 	clampDifficultyLevel,
+	clampToleranceToLadder,
 	easePieceScaleForTouch,
 	easeToleranceForTouch,
+	harshestPolicy,
 	isStricterCaptchaPolicy,
 	isStricterCaptchaType,
+	policyHarshness,
 	puzzleDifficultyToSeverity,
 	rankCaptchaType,
 	resolveMaxEscalationLevel,
@@ -254,6 +258,78 @@ const PIECE_SCALE_ENDS: EncodedNumber[] = [
 	1,
 ];
 
+interface HarshPolicy {
+	captchaType: string | null;
+	solvedImagesCount: EncodedNumber;
+	severity: EncodedNumber;
+	powDifficulty: EncodedNumber;
+	blocks: boolean;
+}
+
+const toSeverityPolicy = (policy: HarshPolicy): CaptchaPolicySeverityInput => ({
+	captchaType: optionalString(policy.captchaType),
+	solvedImagesCount: decode(policy.solvedImagesCount),
+	severity: decode(policy.severity),
+	powDifficulty: decode(policy.powDifficulty),
+});
+
+const HARSH_POLICIES: HarshPolicy[] = [
+	null,
+	"image",
+	"pow",
+	"puzzle",
+	"frictionless",
+	"constructor",
+].flatMap((captchaType: string | null): HarshPolicy[] =>
+	[null, 2, 9, "NaN"].flatMap((severity: EncodedNumber): HarshPolicy[] =>
+		[null, 9].flatMap((solvedImagesCount: EncodedNumber): HarshPolicy[] =>
+			[false, true].map(
+				(blocks: boolean): HarshPolicy => ({
+					captchaType,
+					solvedImagesCount,
+					severity,
+					powDifficulty: captchaType === "pow" ? 7 : null,
+					blocks,
+				}),
+			),
+		),
+	),
+);
+
+// A fixed LCG so the random lists are the same on every run.
+let seed = 0x5eed;
+const nextRandom = (bound: number): number => {
+	seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+	return (seed >>> 8) % bound;
+};
+
+const HARSHEST_LISTS: number[][] = [
+	[],
+	...HARSH_POLICIES.flatMap((_a: HarshPolicy, a: number): number[][] =>
+		HARSH_POLICIES.map((_b: HarshPolicy, b: number): number[] => [a, b]),
+	),
+	...Array.from({ length: 1000 }, (): number[] =>
+		Array.from({ length: 1 + nextRandom(6) }, (): number =>
+			nextRandom(HARSH_POLICIES.length),
+		),
+	),
+];
+
+type Listed = CaptchaPolicySeverityInput & { position: number; blocks: boolean };
+
+// The position in the list, not the policy, so a tie shows which copy was kept.
+const harshestPosition = (list: number[]): number | null => {
+	const listed: Listed[] = list.map((index: number, position: number): Listed => {
+		const policy = HARSH_POLICIES[index] as HarshPolicy;
+		return { ...toSeverityPolicy(policy), position, blocks: policy.blocks };
+	});
+	const harshest: Listed | undefined = harshestPolicy(
+		listed,
+		(candidate: Listed): boolean => candidate.blocks,
+	);
+	return harshest === undefined ? null : harshest.position;
+};
+
 const data = {
 	constants: {
 		MAX_STALE_PAYLOAD_LEVEL: encode(MAX_STALE_PAYLOAD_LEVEL),
@@ -265,6 +341,7 @@ const data = {
 		PUZZLE_ROUNDS_PER_DIFFICULTY_LEVEL: encode(
 			PUZZLE_ROUNDS_PER_DIFFICULTY_LEVEL,
 		),
+		MAX_HOLE_DARKEN: encode(MAX_HOLE_DARKEN),
 	},
 	puzzleDifficultyLevels: PUZZLE_DIFFICULTY_LEVELS,
 	captchaTypes: CAPTCHA_TYPES,
@@ -376,6 +453,44 @@ const data = {
 							),
 						),
 				),
+			),
+	),
+	captchaPolicySeverityBySeverity: POLICY_TYPES.map(
+		(captchaType: string | null): EncodedNumber[][] =>
+			POLICY_NUMBERS.map((severity: EncodedNumber): EncodedNumber[] =>
+				POLICY_NUMBERS.map(
+					(solved: EncodedNumber): EncodedNumber =>
+						encode(
+							captchaPolicySeverity({
+								captchaType: optionalString(captchaType),
+								solvedImagesCount: decode(solved),
+								severity: decode(severity),
+							}),
+						),
+				),
+			),
+	),
+	harshPolicies: HARSH_POLICIES,
+	policyHarshness: HARSH_POLICIES.map(
+		(policy: HarshPolicy): EncodedNumber =>
+			encode(policyHarshness(toSeverityPolicy(policy), policy.blocks)),
+	),
+	harshestPolicy: HARSHEST_LISTS.map(
+		(list: number[]): { list: number[]; harshest: number | null } => ({
+			list,
+			harshest: harshestPosition(list),
+		}),
+	),
+	clampToleranceToLadder: TOLERANCES.map(
+		(tolerance: EncodedNumber): EncodedNumber[] =>
+			LEVEL_ARGUMENTS.map(
+				(maxLevel: EncodedNumber): EncodedNumber =>
+					encode(
+						clampToleranceToLadder(
+							requireNumber(tolerance),
+							requireNumber(maxLevel),
+						),
+					),
 			),
 	),
 };
