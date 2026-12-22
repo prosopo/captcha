@@ -169,6 +169,8 @@ record! {
             pub tls_handshake_rtt_us: f64,
             pub dns_event: DnsEvent,
             pub client_meta_data: ClientMetaData,
+            pub fingerprint_summary: Bson,
+            pub solve_device: Bson,
         }
     }
 }

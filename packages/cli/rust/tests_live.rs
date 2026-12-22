@@ -1328,7 +1328,7 @@ fn rerendered_puzzles(served: &[ServedPuzzle], side: &str, records: &[Value], fa
                 decoy_body_brightness: number(&settings["decoyBodyBrightness"]),
                 hole_darken: number(&settings["holeDarken"]),
                 decoy_hole_darken: number(&settings["decoyHoleDarken"]),
-                lookalike_decoys: settings["lookalikeDecoys"].as_f64(),
+                lookalike_decoys: extended_number(&settings["lookalikeDecoys"]),
             },
             seed("backgroundSeed"),
             seed("renderSeed"),

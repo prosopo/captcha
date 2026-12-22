@@ -45,6 +45,8 @@ pub struct ImageChallengeRequest<'a> {
     pub threshold: f64,
     pub session_id: Option<&'a str>,
     pub ip_info: Option<&'a Bson>,
+    /// The site's image `solutionTimeout`, which caps the summed per-image limits.
+    pub solution_timeout: Option<f64>,
 }
 
 /// `shuffleArray`, drawing from `Math.random`.
@@ -101,7 +103,8 @@ pub async fn get_random_captchas_and_request_hash(db: &ProviderDatabase, pair: &
         .sign(U8aLike::Bytes(request_hash.as_bytes()), false)
         .map_err(|error| ProsopoError::new(ErrorClass::Env, ErrorSource::message(error.to_string()), ErrorOptions::default()))?;
     let time_limit: f64 = captchas.iter().map(time_limit_ms).sum();
-    let deadline: DateTime = DateTime::from_millis(now.timestamp_millis() + time_limit as i64);
+    let capped: f64 = time_limit.min(request.solution_timeout.unwrap_or(time_limit));
+    let deadline: DateTime = DateTime::from_millis(now.timestamp_millis() + capped as i64);
     db.store_pending_image_commitment(request.user, &request_hash, &salt, deadline, now, request.ip_address, request.threshold, request.session_id, request.ip_info)
         .await?;
     Ok(ImageChallenge { captchas, request_hash, timestamp: now.timestamp_millis(), signed_request_hash: u8a_to_hex(&signature) })

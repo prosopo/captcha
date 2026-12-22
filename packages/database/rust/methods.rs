@@ -462,6 +462,7 @@ fn new_challenge<'a>(
         ja4: bson_str(&args[at + 3]),
         session_id: given(args, at + 4).map(bson_str),
         ip_info: None,
+        fingerprint_summary: None,
     }
 }
 
@@ -543,6 +544,7 @@ async fn run_challenge_scenario(db: &ProviderDatabase, scenario: &Value, live: b
                     InteractiveAnswer::IconOrder {
                         targets: bson::deserialize_from_bson(b[2].clone()).expect("targets"),
                         tolerance: bson_f64(&b[3]),
+                        render: None,
                     },
                     4,
                 ),

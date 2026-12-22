@@ -28,6 +28,7 @@ pub mod error_code_for_reason;
 pub mod express;
 pub mod frictionless;
 pub mod healthz_geo;
+pub mod image_dataset;
 pub mod maintenance;
 pub mod metrics;
 pub mod padding;

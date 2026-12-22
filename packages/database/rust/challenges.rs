@@ -104,6 +104,8 @@ pub enum InteractiveAnswer {
     IconOrder {
         targets: Vec<StoredIconTarget>,
         tolerance: f64,
+        /// `IconOrderRenderRecord`: what the frame is redrawn from.
+        render: Option<Document>,
     },
 }
 
@@ -117,6 +119,8 @@ pub struct NewChallenge<'a> {
     pub ja4: &'a str,
     pub session_id: Option<&'a str>,
     pub ip_info: Option<&'a Bson>,
+    /// The session's, written on a PoW and a puzzle record when it has one.
+    pub fingerprint_summary: Option<&'a Bson>,
 }
 
 /// `isBlockingCaptchaResult` on a stored result: every disapproved PoW is a block; any other
@@ -232,7 +236,7 @@ impl ProviderDatabase {
         user_submitted: bool,
         user_signature: Option<&str>,
     ) -> Result<(), ProsopoError> {
-        let record: Document = doc! {
+        let mut record: Document = doc! {
             "challenge": new.challenge,
             "userAccount": new.components.user_account.as_str(),
             "dappAccount": new.components.dapp_account.as_str(),
@@ -251,6 +255,9 @@ impl ProviderDatabase {
             "sessionId": optional(new.session_id),
             "ipInfo": new.ip_info.cloned().unwrap_or(Bson::Undefined),
         };
+        if let Some(summary) = new.fingerprint_summary {
+            record.insert("fingerprintSummary", summary.clone());
+        }
         self.create_record(&POW_CAPTCHA_RECORD, collections::POW_CAPTCHA, record.clone(), new.challenge).await?;
         self.stream_record(StoredKind::Pow, record, self.mark_challenge_stored(collections::POW_CAPTCHA, &POW_CAPTCHA_RECORD, new.challenge));
         Ok(())
@@ -379,15 +386,21 @@ impl ProviderDatabase {
                 record.insert("targetY", js_number(*target_y));
                 record.insert("originX", js_number(*origin_x));
                 record.insert("originY", js_number(*origin_y));
+                if let Some(summary) = new.fingerprint_summary {
+                    record.insert("fingerprintSummary", summary.clone());
+                }
                 Interactive::Puzzle
             }
             InteractiveAnswer::Audio { answer } => {
                 record.insert("answer", answer.as_str());
                 Interactive::Audio
             }
-            InteractiveAnswer::IconOrder { targets, tolerance } => {
+            InteractiveAnswer::IconOrder { targets, tolerance, render } => {
                 record.insert("targets", targets.iter().map(|target| Bson::Document(target.to_document())).collect::<Vec<Bson>>());
                 record.insert("tolerance", js_number(*tolerance));
+                if let Some(render) = render {
+                    record.insert("render", render.clone());
+                }
                 Interactive::IconOrder
             }
         };
