@@ -2,8 +2,8 @@
 	"indexes": [
 		{
 			"label": "user-access-policy accessRulesRedisIndex",
-			"json": "{\"name\":\"index:user-access-rules\",\"schema\":{\"clientId\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"userId\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"ja4Hash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headersHash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"userAgentHash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headHash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"coords\":{\"type\":\"TAG\",\"INDEXMISSING\":true,\"SEPARATOR\":\"|\"},\"countryCode\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"asn\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"os\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"browser\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerMatch\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerName\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerValue\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerOperator\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"webBotAuthAgent\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"numericIpMaskMin\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"numericIpMaskMax\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"numericIp\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"groupId\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"type\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"deferToVerify\":{\"type\":\"TAG\",\"INDEXMISSING\":true}},\"options\":{\"ON\":\"HASH\",\"PREFIX\":[\"uar:\"]}}",
-			"hash": "307752cbe2d708646962bced56d045fea16afea7b734f1d0f0cc7b65580cacd8",
+			"json": "{\"name\":\"index:user-access-rules\",\"schema\":{\"clientId\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"userId\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"ja4Hash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headersHash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"userAgentHash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headHash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"coords\":{\"type\":\"TAG\",\"INDEXMISSING\":true,\"SEPARATOR\":\"|\"},\"countryCode\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"asn\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"os\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"browser\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerMatch\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerName\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerValue\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerOperator\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"webBotAuthAgent\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"bypassKeyHash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"numericIpMaskMin\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"numericIpMaskMax\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"numericIp\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"groupId\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"type\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"deferToVerify\":{\"type\":\"TAG\",\"INDEXMISSING\":true}},\"options\":{\"ON\":\"HASH\",\"PREFIX\":[\"uar:\"]}}",
+			"hash": "b3f6828598cdcbf3cb5847c7643eed7377f7123b64496d926f394eb70eac7c7c",
 			"createArgs": [
 				"FT.CREATE",
 				"index:user-access-rules",
@@ -63,6 +63,9 @@
 				"webBotAuthAgent",
 				"TAG",
 				"INDEXMISSING",
+				"bypassKeyHash",
+				"TAG",
+				"INDEXMISSING",
 				"numericIpMaskMin",
 				"NUMERIC",
 				"INDEXMISSING",
@@ -85,8 +88,8 @@
 		},
 		{
 			"label": "user-access-policy index renamed like database/provider.ts",
-			"json": "{\"name\":\"index:custom-access-rules\",\"schema\":{\"clientId\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"userId\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"ja4Hash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headersHash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"userAgentHash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headHash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"coords\":{\"type\":\"TAG\",\"INDEXMISSING\":true,\"SEPARATOR\":\"|\"},\"countryCode\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"asn\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"os\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"browser\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerMatch\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerName\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerValue\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerOperator\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"webBotAuthAgent\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"numericIpMaskMin\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"numericIpMaskMax\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"numericIp\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"groupId\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"type\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"deferToVerify\":{\"type\":\"TAG\",\"INDEXMISSING\":true}},\"options\":{\"ON\":\"HASH\",\"PREFIX\":[\"uar:\"]}}",
-			"hash": "7136fe0bbf409d0ea6576f1ff9041b2adc25b440e9d9abf2949908fa8d1d0a9e",
+			"json": "{\"name\":\"index:custom-access-rules\",\"schema\":{\"clientId\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"userId\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"ja4Hash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headersHash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"userAgentHash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headHash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"coords\":{\"type\":\"TAG\",\"INDEXMISSING\":true,\"SEPARATOR\":\"|\"},\"countryCode\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"asn\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"os\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"browser\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerMatch\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerName\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerValue\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"headerOperator\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"webBotAuthAgent\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"bypassKeyHash\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"numericIpMaskMin\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"numericIpMaskMax\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"numericIp\":{\"type\":\"NUMERIC\",\"INDEXMISSING\":true},\"groupId\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"type\":{\"type\":\"TAG\",\"INDEXMISSING\":true},\"deferToVerify\":{\"type\":\"TAG\",\"INDEXMISSING\":true}},\"options\":{\"ON\":\"HASH\",\"PREFIX\":[\"uar:\"]}}",
+			"hash": "adc1d85dc5b119fd1aa0b905ea6a06fb6600b4ccc9f358e6ca8abc41edcc4163",
 			"createArgs": [
 				"FT.CREATE",
 				"index:custom-access-rules",
@@ -144,6 +147,9 @@
 				"TAG",
 				"INDEXMISSING",
 				"webBotAuthAgent",
+				"TAG",
+				"INDEXMISSING",
+				"bypassKeyHash",
 				"TAG",
 				"INDEXMISSING",
 				"numericIpMaskMin",
