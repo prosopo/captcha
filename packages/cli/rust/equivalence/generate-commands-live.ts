@@ -26,7 +26,8 @@ import {
 	ADMIN,
 	type Json,
 	MNEMONIC,
-	MONGO_PORT,
+	RECORDED_MONGO_PORT,
+	withStores,
 	dumpDatabase,
 	fakeIpapi,
 	liveVariables,
@@ -49,7 +50,7 @@ const SITE_C = "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw";
 const SITE_GENERIC = "1FRMM8PEiWXYax7rpS6X4XZX1aAAxSWx1CrKTyrVYhV24fg";
 // Relative to packages/cli, where this runs and where cargo runs the Rust test.
 const FIXTURES = "rust/equivalence/fixtures";
-const uri = (database: string) => `mongodb://root:root@127.0.0.1:${MONGO_PORT}/${database}?authSource=admin`;
+const uri = (database: string) => `mongodb://root:root@127.0.0.1:${RECORDED_MONGO_PORT}/${database}?authSource=admin`;
 
 type Received = { method: string; url: string; contentType: string | null; siteKey: string | null; body: string; jwt: Json };
 const received: Received[] = [];
@@ -95,7 +96,7 @@ const seed = await dumpDatabase(DATABASE);
 
 const ipapi = await fakeIpapi({});
 const variables = liveVariables(DATABASE, ipapi.url, { PROSOPO_MONGO_CAPTCHA_URI: uri(CENTRAL) });
-Object.assign(process.env, variables);
+Object.assign(process.env, withStores(variables));
 const config = getConfig();
 const pair = getPair(MNEMONIC);
 const authAccount = getPair(undefined, ADMIN);

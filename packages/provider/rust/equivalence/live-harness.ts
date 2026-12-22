@@ -37,8 +37,23 @@ export const MNEMONIC = "bottom drive obey lake curtain smoke basket hold race l
 export const ADMIN = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
 export const MONGO_PORT = process.env.PROSOPO_TEST_MONGO_PORT ?? "27999";
 export const MONGO_URL = `mongodb://root:root@127.0.0.1:${MONGO_PORT}/?authSource=admin`;
-export const REDIS_URL = "redis://localhost:6379";
+export const REDIS_URL = process.env.PROSOPO_TEST_REDIS_URL ?? "redis://localhost:6379";
 export const REDIS_PASSWORD = "root";
+
+// The vectors record the default store addresses, so they do not change with the stores a run
+// used; the live tests on both sides swap in the stores they were given.
+export const RECORDED_MONGO_PORT = "27999";
+const RECORDED_REDIS_URL = "redis://localhost:6379";
+
+/** `variables` pointed at the stores this run uses. */
+export const withStores = (variables: Record<string, string>): Record<string, string> =>
+	Object.fromEntries(
+		Object.entries(variables).map(([name, value]) => {
+			if (name === "PROSOPO_DATABASE_PORT" && value === RECORDED_MONGO_PORT) return [name, MONGO_PORT];
+			if (name === "REDIS_CONNECTION_URL" && value === RECORDED_REDIS_URL) return [name, REDIS_URL];
+			return [name, value.replaceAll(`127.0.0.1:${RECORDED_MONGO_PORT}/`, `127.0.0.1:${MONGO_PORT}/`)];
+		}),
+	);
 
 /** ipapi.is's answers, by IP. An IP not in the table is answered as a bogon. */
 export type IpapiTable = Record<string, Json>;
@@ -71,10 +86,10 @@ export const liveVariables = (database: string, ipapiUrl: string, extra: Record<
 	PROSOPO_PROVIDER_MNEMONIC: MNEMONIC,
 	PROSOPO_ADMIN_ADDRESS: ADMIN,
 	PROSOPO_DATABASE_HOST: "127.0.0.1",
-	PROSOPO_DATABASE_PORT: MONGO_PORT,
+	PROSOPO_DATABASE_PORT: RECORDED_MONGO_PORT,
 	PROSOPO_DATABASE_NAME: database,
 	PROSOPO_DATABASE_AUTH_SOURCE: "admin",
-	REDIS_CONNECTION_URL: REDIS_URL,
+	REDIS_CONNECTION_URL: RECORDED_REDIS_URL,
 	REDIS_CONNECTION_PASSWORD: REDIS_PASSWORD,
 	PROSOPO_API_PORT: "0",
 	...extra,
@@ -104,7 +119,7 @@ export const resetStores = async (database: string): Promise<void> => {
 
 /** A ready provider environment over the live stores, configured from `variables`. */
 export const liveEnvironment = async (variables: Record<string, string>): Promise<ProviderEnvironment> => {
-	Object.assign(process.env, variables);
+	Object.assign(process.env, withStores(variables));
 	const config = getConfig();
 	const env = new ProviderEnvironment(config, getPair(MNEMONIC), getPair(undefined, ADMIN));
 	await env.isReady();

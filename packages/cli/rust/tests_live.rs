@@ -16,8 +16,8 @@
 //! (packages/provider/rust/equivalence/generate-*.ts, see live-harness.ts) replayed against the
 //! Rust app on the same stores, starting from the state the TS run started from. Ignored by
 //! default; run with `cargo test -p prosopo-cli --test live -- --ignored` with MongoDB on
-//! 127.0.0.1:${PROSOPO_TEST_MONGO_PORT:-27999} (user root/root) and Redis Stack on
-//! localhost:6379 (password root). Each test empties both first.
+//! 127.0.0.1:${PROSOPO_TEST_MONGO_PORT:-27999} (user root/root) and Redis Stack at
+//! ${PROSOPO_TEST_REDIS_URL:-redis://localhost:6379} (password root). Each test empties both first.
 //!
 //! Beside the frame headers the public router's test leaves out, answers are compared with the
 //! request id taken out: it is fresh on each side, and a refusal's body quotes it. Stored
@@ -58,9 +58,37 @@ static LIVE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const MNEMONIC: &str = "bottom drive obey lake curtain smoke basket hold race lonely fit walk";
 const ADMIN: &str = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
 
+fn mongo_port() -> String {
+    std::env::var("PROSOPO_TEST_MONGO_PORT").unwrap_or_else(|_| RECORDED_MONGO_PORT.to_string())
+}
+
 fn mongo_url() -> String {
-    let port: String = std::env::var("PROSOPO_TEST_MONGO_PORT").unwrap_or_else(|_| "27999".to_string());
-    format!("mongodb://root:root@127.0.0.1:{port}/?authSource=admin")
+    format!("mongodb://root:root@127.0.0.1:{}/?authSource=admin", mongo_port())
+}
+
+fn redis_url() -> String {
+    std::env::var("PROSOPO_TEST_REDIS_URL").unwrap_or_else(|_| RECORDED_REDIS_URL.to_string())
+}
+
+/// The store addresses the vectors record (live-harness.ts).
+const RECORDED_MONGO_PORT: &str = "27999";
+const RECORDED_REDIS_URL: &str = "redis://localhost:6379";
+
+/// The vectors' variables pointed at the stores this run uses, as live-harness.ts's `withStores`.
+fn with_stores(variables: HashMap<String, String>) -> HashMap<String, String> {
+    let recorded_host: String = format!("127.0.0.1:{RECORDED_MONGO_PORT}/");
+    let live_host: String = format!("127.0.0.1:{}/", mongo_port());
+    variables
+        .into_iter()
+        .map(|(name, value)| {
+            let value: String = match name.as_str() {
+                "PROSOPO_DATABASE_PORT" if value == RECORDED_MONGO_PORT => mongo_port(),
+                "REDIS_CONNECTION_URL" if value == RECORDED_REDIS_URL => redis_url(),
+                _ => value.replace(&recorded_host, &live_host),
+            };
+            (name, value)
+        })
+        .collect()
 }
 
 /// ipapi.is answering from the vectors' table; an IP not in it is a bogon.
@@ -152,7 +180,7 @@ async fn fake_dns(table: Value) -> String {
 }
 
 async fn redis() -> redis::aio::MultiplexedConnection {
-    redis::Client::open("redis://:root@localhost:6379").expect("a client").get_multiplexed_async_connection().await.expect("connects")
+    redis::Client::open(redis_url().replacen("redis://", "redis://:root@", 1)).expect("a client").get_multiplexed_async_connection().await.expect("connects")
 }
 
 /// The database dropped and Redis emptied.
@@ -244,6 +272,7 @@ async fn live_app_with(
     seeds: Option<Arc<dyn SeedSource>>,
     dataset_id: Option<String>,
 ) -> (Router, Arc<ProviderEnvironment>) {
+    let variables: &HashMap<String, String> = &with_stores(variables.clone());
     let config: ProsopoConfig = get_config(&Environment::from_map(variables.clone()), None, None, None, None).expect("a config");
     let pair: KeyringPair = get_pair(Some(Secret::Text(MNEMONIC)), None, None, None).expect("the provider pair");
     let admin: KeyringPair = get_pair(None, Some(U8aLike::Str(ADMIN)), None, None).expect("the admin pair");
@@ -927,7 +956,7 @@ async fn commands_run_as_the_node_ones_do() {
     let provider: String = stand_in_provider(sent.clone()).await;
     let mut variables: HashMap<String, String> = serde_json::from_value(vectors["variables"].clone()).expect("variables");
     variables.insert("PROSOPO_IPAPI_URL".to_string(), fake_ipapi(json!({})).await);
-    let config: ProsopoConfig = get_config(&Environment::from_map(variables), None, None, None, None).expect("a config");
+    let config: ProsopoConfig = get_config(&Environment::from_map(with_stores(variables)), None, None, None, None).expect("a config");
     let pair: KeyringPair = get_pair(Some(Secret::Text(MNEMONIC)), None, None, None).expect("the provider pair");
     let admin: KeyringPair = get_pair(None, Some(U8aLike::Str(ADMIN)), None, None).expect("the admin pair");
     let mut failures: Vec<String> = Vec::new();

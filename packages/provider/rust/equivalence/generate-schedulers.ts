@@ -29,7 +29,7 @@ import { getCompositeIpAddress } from "../../src/compositeIpAddress.js";
 import { updateSpamEmailDomains } from "../../src/tasks/spam/updateSpamEmailDomains.js";
 import { Tasks } from "../../src/tasks/tasks.js";
 import { checkIfTaskIsRunning } from "../../src/util.js";
-import { type Json, MONGO_URL, MONGO_PORT, dumpDatabase, fakeIpapi, liveEnvironment, liveVariables, resetStores } from "./live-harness.js";
+import { type Json, MONGO_URL, RECORDED_MONGO_PORT, dumpDatabase, fakeIpapi, liveEnvironment, liveVariables, resetStores } from "./live-harness.js";
 
 if (!process.version.startsWith("v24.")) {
 	throw new Error(`this generator must run on Node 24 (the production runtime), not ${process.version}`);
@@ -44,7 +44,7 @@ const LIST_PORT = 28124;
 const SITE = "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y";
 const SITE_B = "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy";
 const SITE_C = "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw";
-const uri = (database: string) => `mongodb://root:root@127.0.0.1:${MONGO_PORT}/${database}?authSource=admin`;
+const uri = (database: string) => `mongodb://root:root@127.0.0.1:${RECORDED_MONGO_PORT}/${database}?authSource=admin`;
 
 const lists: Record<string, string> = {
 	"/one.txt": "spam.example\n# a comment\n// another\nSPAM.example\n  Mixed.Example.ORG  \nnot a domain\n\nlocalhost\nsub.spam.example\n",
