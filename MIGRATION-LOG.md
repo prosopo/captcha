@@ -256,6 +256,41 @@ One line per step: package | status | commit | what is left. Plan: `packages/pro
   - JSON map files go through `readJsonFile`. A file that is not JSON fails as `JSON in <file>`, and integers past 2^53 round as `JSON.parse` rounds them.
   - DSFS-18, 19, 21 and 22 are the TS base classes' "not implemented" stubs, which the Rust commands do not have.
   - Proof: the generator records main's error shape (code, site, message, context) and the `UnwrapError` of an unparseable file. All 74 scenarios match. readJsonFile.unit.test.ts is ported. 13 tests pass.
+- provider-new merged into eq-core | DONE | f122cb07e ("Merge rust-migration/provider-new into eq-core and adapt the provider to the ported stores") | The provider is adapted to the stores' new shapes; its behaviour is unchanged except where the old database API was gone:
+  - Router, database, user-access-policy, types and env keep eq-core's versions. `legacy_bridge.rs` carries a coded `Thrown` onto the provider paths that still use the legacy error.
+  - The spam domain update is main's sync (`tasks/spam_sync.rs`):
+    - planSpamEmailDomainSync: sources per domain, missing and expiry, allowlists, hand-added rows left alone, and no expiry while a blocklist shrinks sharply.
+    - syncSpamEmailDomains, then `update_spam_email_domains` with main's options. A dry run writes nothing and records no task.
+    - Its 13 unit tests are ported.
+  - A DNS event fetching the session's asset URL marks `assetSeen`. An image submit with no pending record logs "No pending record found" and answers unverified.
+  - `handle_errors_site()` (APIX-7) and `db_not_set_up()` (ENV-3) are shared, so each site is thrown in one crate.
+  - The client example server's HTTPS test makes its certificate at run time, since keys are never committed.
+  - Left to the provider agent:
+    - The image commitment's `input` and `fingerprintSummary`.
+    - The scheduled-task lease. Main removed `checkIfTaskIsRunning`, so `generate-schedulers.ts` no longer runs on main.
+    - The provider live vectors, which predate main: 13 of the `--ignored` live tests in the cli crate fail on them.
+- cli after the second main merge | DONE | this commit ("Bring the cli back to equivalence after the main merge") | Main's changes, on top of provider-new's config and rate-limit work:
+  - `strictCommands`. A command this release does not have, or a positional its command does not declare, is refused before anything else with yargs' "Unknown command(s)" message, and the binary exits 1. `migrate_abuser_score_threshold` is gone, so it is refused too.
+  - `detector_pool_set` reads a pool from stdin, writes the bundles this node can load to `PROSOPO_DETECTOR_POOL_DIR`, and on any failure logs "Error writing detector pool" and exits 1.
+  - `spam_email_domain_set --domain --kind block|allow` uses yargs' demanded options and choices. It trims and lower-cases the domain, refuses an invalid one, and hand-adds it.
+  - `update_spam_email_domains --dryRun`, with the allowlist URLs and expiry days from the config.
+  - `ensure_indexes` no longer needs `mongoCaptchaUri`. `ensure_external_indexes` connects the central database, indexes it and closes it, even when indexing fails.
+  - `site_key_register(_api)` stores `ipDetectorRiskWeight`.
+  - The API start waits for the environment with `retryWithBackoff`: 100 ms doubling to 5 s, half of each delay random, never giving up, each failure a warning.
+  - `loadJSONFile` fails as `FILE_ERROR` at `CLI-3`.
+  - The database creates each provider collection at connect, as mongoose's autoCreate does, so `schedulerleases` exists with no index declared. The methods replay leaves `create` out, as its recorder does.
+  - Proof:
+    - commands-vectors.json grows to 87 lines, recorded with `strictCommands`: unknown commands and extra positionals, every `--dryRun` spelling, and `spam_email_domain_set`'s demands, choices, repeated values and domain normalisation.
+    - commands-live-vectors.json adds the hand-added block/allow sequence and indexes every collection; the Rust matches.
+    - Ported: the ensureExternalIndexes, retryWithBackoff, waitForEnvironment and integerFromEnv tests, and the loadJSONFile invalid-JSON case.
+    - New Rust tests:
+      - `detector_pool_set`'s handler.
+      - Binary tests: an unknown command exits 1; a good pool exits 0 and a bad pool exits 1.
+    - Mutations that break the tests: removing the strict check, a wrong positional count, `String(array)` joined with spaces, `dryRun` read as present, connect skipped, `ipDetectorRiskWeight` dropped, and autoCreate skipped.
+  - Not ported:
+    - `validateValue` and `validateScheduleExpression` (CLI-1 and CLI-2) and `writeJSONFile`'s bigint and cycle handling. No command calls them; the package only exports them.
+    - DEVIATION: a malformed `detector_pool_set` pool is logged with serde's parse message, not V8's.
+    - DEVIATION: a refused command line is logged as an error; the binary does not print yargs' usage text. The exit code is the same.
 
 ## Node 24
 

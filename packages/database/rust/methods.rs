@@ -173,9 +173,18 @@ impl ReplayExecutor {
     }
 }
 
+/// methods.ts records the commands that decide what a method does; mongoose's autoCreate of a
+/// collection (`create`) is not among them.
+fn unrecorded(command: &Document) -> bool {
+    command.contains_key("create")
+}
+
 impl Executor for ReplayExecutor {
     fn run(&self, operation: Operation) -> ReplyFuture<'_> {
         let sent: Document = operation.command();
+        if unrecorded(&sent) {
+            return Box::pin(async move { Ok(Reply::Value(None)) });
+        }
         if let (Some(indexes), true) = (&self.indexes, sent.contains_key("createIndexes")) {
             indexes.lock().expect("lock").push(to_hex(&sent));
             return Box::pin(async move { Ok(Reply::Value(None)) });
@@ -1258,7 +1267,10 @@ struct RecordingExecutor {
 
 impl Executor for RecordingExecutor {
     fn run(&self, operation: Operation) -> ReplyFuture<'_> {
-        self.sent.lock().expect("lock").push(operation.command());
+        let sent: Document = operation.command();
+        if !unrecorded(&sent) {
+            self.sent.lock().expect("lock").push(sent);
+        }
         self.inner.run(operation)
     }
 }

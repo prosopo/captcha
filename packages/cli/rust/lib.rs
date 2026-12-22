@@ -21,6 +21,7 @@ mod config;
 mod dataset;
 mod process_env;
 mod rate_limiter;
+pub mod retry;
 mod start;
 
 pub use config::{get_config, ConfigError, Environment};

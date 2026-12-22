@@ -20,9 +20,11 @@ use crate::start::version;
 use prosopo_api::{ClientOptions, ProviderApi};
 use prosopo_api_route::schema::{array, coerce_number, number, object, string, Schema};
 use prosopo_api_route::ValidationError;
-use prosopo_common::{ErrorClass, ErrorOptions, ErrorSource, ProsopoError};
+use prosopo_api_route::Validate;
+use prosopo_common::coded::{ErrorCode, ErrorSite, ProsopoError as CodedError, Thrown};
+use prosopo_common::ProsopoError;
 use prosopo_database::captcha::CaptchaDatabase;
-use prosopo_database::clients::ClientRecord;
+use prosopo_database::clients::{ClientRecord, HandAddedSpamEmailDomainKind};
 use prosopo_database::provider::ProviderDatabase;
 use prosopo_database::{MongoConnectionTimeouts, MongoDatabase};
 use prosopo_env::ProviderEnvironment;
@@ -30,15 +32,19 @@ use prosopo_logger::{get_logger, LogLevel, LogRecord, Logger};
 use prosopo_provider::ip_validation::encode_string_address;
 use prosopo_database::errors::thrown_message;
 use prosopo_provider::tasks::schedulers::{store_commitments_external, update_spam_email_domains};
+use prosopo_provider::tasks::detection::{filter_pool_bundles, is_open_detector_format_enabled, persist_detector_bundle_pool, PoolBundle, DEFAULT_DETECTOR_POOL_DIR};
 use prosopo_provider::tasks::spam_sync::UpdateSpamEmailDomainsOptions;
+use prosopo_types::api_types::ReplaceDetectorPoolBody;
 use prosopo_types::captcha_type::selectable_captcha_type_schema;
 use prosopo_types::client::Tier;
 use prosopo_types::settings::{
     frictionless_types_default, FRICTIONLESS_IMAGE_THRESHOLD_DEFAULT, ICON_ORDER_TOLERANCE_DEFAULT, IMAGE_MAX_ROUNDS_DEFAULT, IMAGE_MIN_ROUNDS_DEFAULT,
-    PUZZLE_MAX_DIFFICULTY_DEFAULT, PUZZLE_TOLERANCE_DEFAULT,
+    IP_DETECTOR_RISK_WEIGHT_DEFAULT, PUZZLE_MAX_DIFFICULTY_DEFAULT, PUZZLE_TOLERANCE_DEFAULT,
 };
 use serde_json::{json, Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::future::Future;
+use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -54,6 +60,8 @@ fn option_kind(command: &str, name: &str) -> Option<Kind> {
     match name {
         "api" | "adminApi" => Some(Kind::Boolean),
         "file" if command == "provider_set_data_set" => Some(Kind::String),
+        "dryRun" if command == "update_spam_email_domains" => Some(Kind::Boolean),
+        "domain" if command == "spam_email_domain_set" => Some(Kind::String),
         "url" if command == "site_key_register_api" => Some(Kind::String),
         "tier" | "captcha_type" if registration => Some(Kind::String),
         "domains" if registration => Some(Kind::Array),
@@ -233,7 +241,10 @@ pub enum Invocation {
     EnsureIndexes,
     EnsureExternalIndexes,
     StoreCaptchas,
-    UpdateSpamEmailDomains,
+    UpdateSpamEmailDomains { dry_run: bool },
+    DetectorPoolSet,
+    /// The domain as the handler reads it, valid or not, and the kind.
+    SpamEmailDomainSet { domain: String, kind: HandAddedSpamEmailDomainKind },
     /// The handler's own parse: its output, or the issues it logs.
     ProviderSetDataSet(Result<String, Value>),
     SiteKeyRegister(Result<Value, Value>),
@@ -305,12 +316,21 @@ pub fn invocation(tokens: &[String]) -> Invocation {
         return Invocation::None;
     };
     let rest: Vec<String> = parsed.positionals[1..].to_vec();
+    let unknown: &[String] = match positional_count(&command) {
+        Some(count) => rest.get(count..).unwrap_or_default(),
+        None => &parsed.positionals,
+    };
+    if let Some(message) = unknown_commands(unknown) {
+        return Invocation::Refused(message);
+    }
     match command.as_str() {
         "version" => Invocation::Version,
         "ensure_indexes" => Invocation::EnsureIndexes,
         "ensure_external_indexes" => Invocation::EnsureExternalIndexes,
         "store_captchas" => Invocation::StoreCaptchas,
-        "update_spam_email_domains" => Invocation::UpdateSpamEmailDomains,
+        "update_spam_email_domains" => Invocation::UpdateSpamEmailDomains { dry_run: parsed.options.get("dryRun").is_some_and(|value| value == &json!(true)) },
+        "detector_pool_set" => Invocation::DetectorPoolSet,
+        "spam_email_domain_set" => spam_email_domain_set(&parsed),
         "provider_set_data_set" => {
             if !parsed.options.contains_key("file") {
                 return Invocation::Refused(missing(&["file"]).unwrap_or_default());
@@ -363,6 +383,69 @@ pub fn invocation(tokens: &[String]) -> Invocation {
     }
 }
 
+/// The positionals each command declares; none for a command this release does not have.
+fn positional_count(command: &str) -> Option<usize> {
+    match command {
+        "version" | "ensure_indexes" | "ensure_external_indexes" | "store_captchas" | "update_spam_email_domains" | "detector_pool_set" | "spam_email_domain_set"
+        | "provider_set_data_set" => Some(0),
+        "site_key_register" | "site_key_register_api" => Some(2),
+        _ => None,
+    }
+}
+
+/// `strictCommands`: a command this release does not have, or a positional its command does
+/// not declare, refuses the line so it does not exit 0 having done nothing.
+fn unknown_commands(unknown: &[String]) -> Option<String> {
+    match unknown {
+        [] => None,
+        [command] => Some(format!("Unknown command: {command}")),
+        commands => Some(format!("Unknown commands: {}", commands.join(", "))),
+    }
+}
+
+const HAND_ADDED_KINDS: [&str; 2] = ["block", "allow"];
+
+/// A value as yargs shows it in `Invalid values`: a numeric string as the number yargs read.
+fn shown_value(value: &Value) -> String {
+    match value {
+        Value::String(text) if looks_like_number(text) => prosopo_util::number_to_string(js_number(text)),
+        Value::String(text) => format!("\"{text}\""),
+        other => other.to_string(),
+    }
+}
+
+/// `String(value)`.
+fn js_string(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Array(items) => items.iter().map(|item| if item.is_null() { String::new() } else { js_string(item) }).collect::<Vec<String>>().join(","),
+        Value::Number(number) => prosopo_util::number_to_string(number.as_f64().unwrap_or(f64::NAN)),
+        other => other.to_string(),
+    }
+}
+
+/// `spam_email_domain_set`'s demanded options and `kind`'s choices, then the domain trimmed and
+/// lower-cased as the handler reads it.
+fn spam_email_domain_set(parsed: &Parsed) -> Invocation {
+    let absent: Vec<&str> = ["domain", "kind"].into_iter().filter(|name| !parsed.options.contains_key(*name)).collect();
+    if let Some(message) = missing(&absent) {
+        return Invocation::Refused(message);
+    }
+    let kind: &Value = &parsed.options["kind"];
+    let given: Vec<&Value> = match kind {
+        Value::Array(items) => items.iter().collect(),
+        one => vec![one],
+    };
+    let invalid: Vec<String> = given.into_iter().filter(|value| value.as_str().is_none_or(|text| !HAND_ADDED_KINDS.contains(&text))).map(shown_value).collect();
+    if !invalid.is_empty() {
+        let choices: Vec<String> = HAND_ADDED_KINDS.iter().map(|choice| format!("\"{choice}\"")).collect();
+        return Invocation::Refused(format!("Invalid values:\n  Argument: kind, Given: {}, Choices: {}", invalid.join(", "), choices.join(", ")));
+    }
+    let domain: String = prosopo_util::js_trim(&js_string(&parsed.options["domain"])).to_lowercase();
+    let kind: HandAddedSpamEmailDomainKind = if kind == &json!("allow") { HandAddedSpamEmailDomainKind::Allow } else { HandAddedSpamEmailDomainKind::Block };
+    Invocation::SpamEmailDomainSet { domain, kind }
+}
+
 /// A value with each whole number written as an integer, as `JSON.stringify` writes `4` where
 /// serde writes `4.0`.
 fn as_js_numbers(value: Value) -> Value {
@@ -395,6 +478,7 @@ fn registration_settings(args: &Value) -> Value {
         "puzzleTolerance": PUZZLE_TOLERANCE_DEFAULT,
         "iconOrderTolerance": ICON_ORDER_TOLERANCE_DEFAULT,
         "puzzleMaxDifficulty": PUZZLE_MAX_DIFFICULTY_DEFAULT,
+        "ipDetectorRiskWeight": IP_DETECTOR_RISK_WEIGHT_DEFAULT,
         "disallowWebView": false,
         "verifiedTimeout": 60000,
         "solutionTimeout": 60000,
@@ -411,9 +495,7 @@ fn database(env: &ProviderEnvironment) -> Result<std::sync::Arc<ProviderDatabase
 
 /// `loadJSONFile`.
 fn load_json_file(file: &str) -> Result<Value, String> {
-    let failed = || {
-        ProsopoError::new(ErrorClass::Cli, ErrorSource::key("GENERAL.JSON_LOAD_FAILED"), ErrorOptions::default()).message().to_string()
-    };
+    let failed = || CodedError::new(ErrorCode::FileError, ErrorSite::new("CLI-3")).with_message("Failed to load JSON file").message().to_string();
     let text: String = std::fs::read_to_string(file).map_err(|_| failed())?;
     serde_json::from_str(&text).map_err(|_| failed())
 }
@@ -423,28 +505,49 @@ fn failure_message(invocation: &Invocation) -> Option<&'static str> {
     match invocation {
         Invocation::ProviderSetDataSet(_) => Some("Error loading JSON"),
         Invocation::SiteKeyRegister(_) | Invocation::SiteKeyRegisterApi(_) => Some("Error registering Site Key"),
-        Invocation::UpdateSpamEmailDomains => Some("Failed to update spam email domains"),
+        Invocation::UpdateSpamEmailDomains { .. } => Some("Failed to update spam email domains"),
         _ => None,
     }
 }
 
+/// How a command that ran leaves the process: `process.exitCode` set to 1 or not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandExit {
+    Success,
+    Failure,
+}
+
 /// The command's handler, with the environment made ready. Its failures are logged under the
-/// `cli` scope, as argv.ts hands every command that logger. Only the spam domain update passes
-/// its failure on.
-pub async fn run(invocation: Invocation, mut env: ProviderEnvironment) -> Result<(), String> {
+/// `cli` scope, as argv.ts hands every command that logger. The spam domain update passes its
+/// failure on, after logging it; the hand-added spam domain passes its failure on unlogged, as
+/// its handler does not catch.
+pub async fn run(invocation: Invocation, mut env: ProviderEnvironment) -> Result<CommandExit, String> {
     let logger: Logger = get_logger(LogLevel::Info, "cli");
     match invocation {
         Invocation::Refused(message) => Err(message),
-        Invocation::None => Ok(()),
+        Invocation::None => Ok(CommandExit::Success),
         Invocation::Version => {
             logger.info(|| LogRecord::default().with_data(json!({ "version": version() })));
-            Ok(())
+            Ok(CommandExit::Success)
         }
+        Invocation::DetectorPoolSet => {
+            let mut input: String = String::new();
+            let read = tokio::io::AsyncReadExt::read_to_string(&mut tokio::io::stdin(), &mut input).await.map_err(|error| error.to_string());
+            let dir: String = std::env::var("PROSOPO_DETECTOR_POOL_DIR").unwrap_or_else(|_| DEFAULT_DETECTOR_POOL_DIR.to_string());
+            match read.and_then(|_| detector_pool_set(&input, Path::new(&dir), &logger)) {
+                Ok(_) => Ok(CommandExit::Success),
+                Err(error) => {
+                    logger.error(|| LogRecord::msg("Error writing detector pool").with_err(error));
+                    Ok(CommandExit::Failure)
+                }
+            }
+        }
+        invocation @ Invocation::SpamEmailDomainSet { .. } => handle(invocation, &mut env, &logger).await.map(|()| CommandExit::Success),
         invocation => {
             let message: Option<&str> = failure_message(&invocation);
-            let passes_on: bool = invocation == Invocation::UpdateSpamEmailDomains;
+            let passes_on: bool = matches!(invocation, Invocation::UpdateSpamEmailDomains { .. });
             let Err(error) = handle(invocation, &mut env, &logger).await else {
-                return Ok(());
+                return Ok(CommandExit::Success);
             };
             logger.error(|| {
                 let record: LogRecord = LogRecord::default().with_err(error.clone());
@@ -456,10 +559,77 @@ pub async fn run(invocation: Invocation, mut env: ProviderEnvironment) -> Result
             if passes_on {
                 Err(error)
             } else {
-                Ok(())
+                Ok(CommandExit::Success)
             }
         }
     }
+}
+
+/// `detector_pool_set`'s handler on the pool it read: the bundles this node can load written to
+/// `dir`, for the provider to load when it restarts.
+pub fn detector_pool_set(input: &str, dir: &Path, logger: &Logger) -> Result<usize, String> {
+    let json: Value = serde_json::from_str(input).map_err(|error| error.to_string())?;
+    let parsed: Value = ReplaceDetectorPoolBody::validate(Some(&json)).map_err(|error| error.message())?;
+    let body: ReplaceDetectorPoolBody = serde_json::from_value(parsed).map_err(|error| error.to_string())?;
+    let bundles: HashMap<String, PoolBundle> = body
+        .bundles
+        .into_iter()
+        .map(|(id, bundle)| {
+            let pool_bundle: PoolBundle = PoolBundle {
+                js: bundle.js,
+                private_key: bundle.private_key,
+                inner_config: bundle.inner_config,
+                format: bundle.format,
+                release: bundle.release,
+                payload_layout: bundle.payload_layout,
+                key_map: bundle.key_map,
+            };
+            (id, pool_bundle)
+        })
+        .collect();
+    let bundles: HashMap<String, PoolBundle> = filter_pool_bundles(bundles, is_open_detector_format_enabled(), logger);
+    if bundles.is_empty() {
+        return Err("none of the bundles can be loaded on this node".to_string());
+    }
+    persist_detector_bundle_pool(&bundles, dir).map_err(|error| error.to_string())?;
+    let count: usize = bundles.len();
+    logger.info(|| LogRecord::msg("Detector pool written. Restart the provider to load it.").with_data(json!({ "count": count, "dir": dir.display().to_string() })));
+    Ok(count)
+}
+
+/// The central database as `ensure_external_indexes` uses it.
+pub trait CentralIndexes {
+    fn connect(&self) -> impl Future<Output = Result<(), Thrown>> + Send;
+    fn ensure_indexes(&self) -> impl Future<Output = Result<(), Thrown>> + Send;
+    fn close(&self) -> impl Future<Output = ()> + Send;
+}
+
+impl CentralIndexes for CaptchaDatabase {
+    async fn connect(&self) -> Result<(), Thrown> {
+        CaptchaDatabase::connect(self).await
+    }
+
+    async fn ensure_indexes(&self) -> Result<(), Thrown> {
+        CaptchaDatabase::ensure_indexes(self).await;
+        Ok(())
+    }
+
+    async fn close(&self) {
+        CaptchaDatabase::close(self).await;
+    }
+}
+
+/// The central database connected, indexed and closed, closed whatever failed.
+pub async fn ensure_central_indexes(db: &impl CentralIndexes, logger: &Logger) {
+    let indexed: Result<(), Thrown> = async {
+        db.connect().await?;
+        db.ensure_indexes().await
+    }
+    .await;
+    if let Err(error) = indexed {
+        logger.error(|| LogRecord::default().with_err(thrown_message(&error)));
+    }
+    db.close().await;
 }
 
 async fn handle(invocation: Invocation, env: &mut ProviderEnvironment, logger: &Logger) -> Result<(), String> {
@@ -467,9 +637,6 @@ async fn handle(invocation: Invocation, env: &mut ProviderEnvironment, logger: &
     let config = env.config.clone();
     match invocation {
         Invocation::EnsureIndexes => {
-            if config.mongo_captcha_uri.as_deref().is_none_or(str::is_empty) {
-                return Err("mongoCaptchaUri not set in config".to_string());
-            }
             database(env)?.ensure_indexes().await;
             Ok(())
         }
@@ -477,8 +644,20 @@ async fn handle(invocation: Invocation, env: &mut ProviderEnvironment, logger: &
             let uri: String = config.mongo_captcha_uri.clone().filter(|uri| !uri.is_empty()).ok_or("mongoCaptchaUri not set in config")?;
             let db = database(env)?;
             let mongo: MongoDatabase = MongoDatabase::new(&uri, None, None, Some(env.logger.clone()), MongoConnectionTimeouts::default()).map_err(|error| error.to_string())?;
-            // Never connected, as `getCaptchaDB` never connects it: each collection is skipped.
-            CaptchaDatabase::new(mongo, db.shared_source(), env.logger.clone()).ensure_indexes().await;
+            ensure_central_indexes(&CaptchaDatabase::new(mongo, db.shared_source(), env.logger.clone()), &env.logger).await;
+            Ok(())
+        }
+        Invocation::DetectorPoolSet => Ok(()),
+        Invocation::SpamEmailDomainSet { domain, kind } => {
+            if !prosopo_util::validate_domain(&domain) {
+                return Err(format!("Not a valid domain: {domain}"));
+            }
+            database(env)?.set_hand_added_spam_email_domain(&domain, kind).await.map_err(|error| thrown_message(&error))?;
+            let kind: &str = match kind {
+                HandAddedSpamEmailDomainKind::Block => "block",
+                HandAddedSpamEmailDomainKind::Allow => "allow",
+            };
+            logger.info(|| LogRecord::msg("Hand-added spam email domain").with_data(json!({ "domain": domain, "kind": kind })));
             Ok(())
         }
         Invocation::StoreCaptchas => {
@@ -488,7 +667,7 @@ async fn handle(invocation: Invocation, env: &mut ProviderEnvironment, logger: &
             }
             Ok(())
         }
-        Invocation::UpdateSpamEmailDomains => {
+        Invocation::UpdateSpamEmailDomains { dry_run } => {
             let urls: Vec<String> = config.spam_email_domains_urls.clone().unwrap_or_default();
             if urls.is_empty() {
                 logger.warn(|| LogRecord::msg("No spam email domains URLs configured. Set SPAM_EMAIL_DOMAINS_URLS in environment."));
@@ -500,7 +679,7 @@ async fn handle(invocation: Invocation, env: &mut ProviderEnvironment, logger: &
                 blocklist_urls: urls,
                 allowlist_urls: config.spam_email_domains_allowlist_urls.clone(),
                 expiry_days: config.spam_email_domains_expiry_days.get(),
-                dry_run: false,
+                dry_run,
                 cache_dir: UpdateSpamEmailDomainsOptions::DEFAULT_CACHE_DIR.to_string(),
                 now: None,
             };
@@ -590,7 +769,13 @@ mod tests {
             Invocation::EnsureIndexes => (json!({ "command": "ensure_indexes" }), Value::Null),
             Invocation::EnsureExternalIndexes => (json!({ "command": "ensure_external_indexes" }), Value::Null),
             Invocation::StoreCaptchas => (json!({ "command": "store_captchas" }), Value::Null),
-            Invocation::UpdateSpamEmailDomains => (json!({ "command": "update_spam_email_domains" }), Value::Null),
+            Invocation::UpdateSpamEmailDomains { dry_run } => (json!({ "command": "update_spam_email_domains", "args": { "dryRun": dry_run } }), Value::Null),
+            Invocation::DetectorPoolSet => (json!({ "command": "detector_pool_set" }), Value::Null),
+            Invocation::SpamEmailDomainSet { domain, kind } => {
+                let kind: &str = if *kind == HandAddedSpamEmailDomainKind::Allow { "allow" } else { "block" };
+                let valid: bool = prosopo_util::validate_domain(domain);
+                (json!({ "command": "spam_email_domain_set", "args": { "domain": domain, "kind": kind, "valid": valid } }), Value::Null)
+            }
             Invocation::ProviderSetDataSet(file) => {
                 let mut recorded: Value = parse(&file.clone().map(|file| json!({ "file": file })));
                 recorded["command"] = json!("provider_set_data_set");
@@ -622,5 +807,103 @@ mod tests {
             assert_eq!(failure, Value::Null, "{line:?}");
             assert_eq!(numeric(&recorded), numeric(&case["recorded"]), "{line:?}");
         }
+    }
+
+    /// ensureExternalIndexes.unit.test.ts: a central database that records its calls.
+    struct RecordingCentral {
+        calls: std::sync::Mutex<Vec<&'static str>>,
+        ensure_fails: bool,
+    }
+
+    impl RecordingCentral {
+        fn new(ensure_fails: bool) -> RecordingCentral {
+            RecordingCentral { calls: std::sync::Mutex::new(Vec::new()), ensure_fails }
+        }
+
+        fn record(&self, call: &'static str) {
+            self.calls.lock().expect("the calls").push(call);
+        }
+
+        fn calls(&self) -> Vec<&'static str> {
+            self.calls.lock().expect("the calls").clone()
+        }
+    }
+
+    impl CentralIndexes for RecordingCentral {
+        async fn connect(&self) -> Result<(), Thrown> {
+            self.record("connect");
+            Ok(())
+        }
+
+        async fn ensure_indexes(&self) -> Result<(), Thrown> {
+            self.record("ensureIndexes");
+            if self.ensure_fails {
+                return Err(Thrown::from(prosopo_common::coded::JsError::new("index failure")));
+            }
+            Ok(())
+        }
+
+        async fn close(&self) {
+            self.record("close");
+        }
+    }
+
+    fn quiet() -> Logger {
+        get_logger(LogLevel::Error, "commands.test")
+    }
+
+    #[tokio::test]
+    async fn connects_to_the_central_database_before_ensuring_its_indexes_then_closes_it() {
+        let central: RecordingCentral = RecordingCentral::new(false);
+        ensure_central_indexes(&central, &quiet()).await;
+        assert_eq!(central.calls(), vec!["connect", "ensureIndexes", "close"]);
+    }
+
+    #[tokio::test]
+    async fn closes_the_central_database_when_ensuring_indexes_fails() {
+        let central: RecordingCentral = RecordingCentral::new(true);
+        ensure_central_indexes(&central, &quiet()).await;
+        assert_eq!(central.calls().iter().filter(|call| **call == "close").count(), 1);
+    }
+
+    fn pool(bundles: Value) -> String {
+        json!({ "bundles": bundles }).to_string()
+    }
+
+    #[test]
+    fn detector_pool_set_writes_the_loadable_bundles() {
+        let dir: tempfile::TempDir = tempfile::tempdir().expect("a pool dir");
+        let input: String = pool(json!({
+            "sealed": { "js": "a()", "privateKey": "k", "innerConfig": "c" },
+            "broken": { "js": "b()", "privateKey": "k" },
+        }));
+        assert_eq!(detector_pool_set(&input, dir.path(), &quiet()), Ok(1));
+        assert_eq!(std::fs::read_to_string(dir.path().join("sealed.js")).expect("the bundle"), "a()");
+        assert!(!dir.path().join("broken.js").exists());
+    }
+
+    #[test]
+    fn detector_pool_set_refuses_a_pool_this_node_cannot_load() {
+        let dir: tempfile::TempDir = tempfile::tempdir().expect("a pool dir");
+        let input: String = pool(json!({ "broken": { "js": "b()", "privateKey": "k" } }));
+        assert_eq!(detector_pool_set(&input, dir.path(), &quiet()), Err("none of the bundles can be loaded on this node".to_string()));
+        assert_eq!(std::fs::read_dir(dir.path()).expect("the dir").count(), 0);
+    }
+
+    #[test]
+    fn detector_pool_set_refuses_input_that_is_not_a_pool() {
+        let dir: tempfile::TempDir = tempfile::tempdir().expect("a pool dir");
+        assert!(detector_pool_set("{not json", dir.path(), &quiet()).is_err());
+        let empty: Result<usize, String> = detector_pool_set(&pool(json!({})), dir.path(), &quiet());
+        assert!(empty.expect_err("an empty pool is refused").contains("bundles must contain at least one bundle"));
+    }
+
+    #[test]
+    fn load_json_file_fails_with_a_file_error_for_invalid_json() {
+        let dir: tempfile::TempDir = tempfile::tempdir().expect("a dir");
+        let file: std::path::PathBuf = dir.path().join("bad.json");
+        std::fs::write(&file, "{not json").expect("writes");
+        assert_eq!(load_json_file(file.to_str().expect("a path")), Err("Failed to load JSON file".to_string()));
+        assert_eq!(load_json_file(dir.path().join("missing.json").to_str().expect("a path")), Err("Failed to load JSON file".to_string()));
     }
 }

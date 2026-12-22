@@ -17,7 +17,7 @@
 
 use prosopo_database::errors::thrown_message;
 use clap::Parser;
-use crate::commands::{invocation, run as run_command, Invocation};
+use crate::commands::{invocation, run as run_command, CommandExit, Invocation};
 use crate::{get_config, start_with, Environment};
 use prosopo_env::{Environment as ProviderEnvironmentBase, ProviderEnvironment};
 use prosopo_keyring::{get_pair, KeyringPair, Secret};
@@ -53,7 +53,7 @@ fn pair(account: &AccountConfig) -> Result<KeyringPair, String> {
     get_pair(secret, address, None, None).map_err(|error| error.to_string())
 }
 
-async fn run(log: &Logger, decoder: Option<Arc<dyn PayloadDecoder>>) -> Result<(), String> {
+async fn run(log: &Logger, decoder: Option<Arc<dyn PayloadDecoder>>) -> Result<CommandExit, String> {
     let load = || prosopo_dotenv::load_env(None, None, None, None, false).map_err(|error| error.to_string());
     load()?;
     let config: ProsopoConfig = get_config(&Environment::from_process(), None, None, None, None).map_err(|error| error.to_string())?;
@@ -65,19 +65,21 @@ async fn run(log: &Logger, decoder: Option<Arc<dyn PayloadDecoder>>) -> Result<(
         LogRecord::default().with_data(json!({ "cliArgs": { "_": cli.rest, "api": cli.api, "adminApi": cli.admin_api, "admin-api": cli.admin_api } }))
     });
     let invocation: Invocation = invocation(&cli.rest);
+    let mut exit: CommandExit = CommandExit::Success;
     if invocation != Invocation::None {
         let env: ProviderEnvironment =
             ProviderEnvironment(ProviderEnvironmentBase::new(config.clone(), Some(provider_pair.clone()), Some(auth_account.clone())).map_err(|error| thrown_message(&error))?);
-        run_command(invocation, env).await?;
+        exit = run_command(invocation, env).await?;
     }
     if !cli.api {
-        return Ok(());
+        return Ok(exit);
     }
     log.info(|| LogRecord::msg("Starting API"));
     load()?;
     let env: ProviderEnvironment =
         ProviderEnvironment(ProviderEnvironmentBase::new(config, Some(provider_pair), Some(auth_account)).map_err(|error| thrown_message(&error))?);
-    start_with(env, None, cli.sole, decoder).await
+    start_with(env, None, cli.sole, decoder).await?;
+    Ok(exit)
 }
 
 /// The provider's command line: a command, then the API if `--api` is given, decoding detector
@@ -85,7 +87,8 @@ async fn run(log: &Logger, decoder: Option<Arc<dyn PayloadDecoder>>) -> Result<(
 pub async fn main_with(decoder: Option<Arc<dyn PayloadDecoder>>) -> ExitCode {
     let log: Logger = get_logger(LogLevel::Info, "cli");
     match run(&log, decoder).await {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(CommandExit::Success) => ExitCode::SUCCESS,
+        Ok(CommandExit::Failure) => ExitCode::FAILURE,
         Err(error) => {
             log.error(|| LogRecord::default().with_err(error));
             ExitCode::FAILURE

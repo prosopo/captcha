@@ -40,7 +40,7 @@ prosopo-locale = { path = "../locale" }
 prosopo-provider = { path = "../provider" }
 prosopo-user-access-policy = { path = "../user-access-policy" }
 prosopo-util-crypto = { path = "../util-crypto" }
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "rt-multi-thread", "signal"] }
 prosopo-api-route = { path = "../api-route" }
 prosopo-common = { path = "../common" }
 prosopo-logger = { path = "../logger" }

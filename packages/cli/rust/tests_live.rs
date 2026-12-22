@@ -1012,7 +1012,7 @@ async fn commands_run_as_the_node_ones_do() {
             let actual: Vec<Value> = after.get(name).and_then(Value::as_array).cloned().unwrap_or_default();
             let expected: Value = expected.get(name).cloned().unwrap_or_else(|| json!([]));
             let (expected, actual): (Value, Vec<Value>) = (doubles_as_values(&expected), actual.iter().map(doubles_as_values).collect());
-            failures.extend(compare_records(&expected, &actual, &["_id", "settings._id", "randomKey"]).into_iter().map(|failure| format!("{shown_line}\n  {name}: {failure}")));
+            failures.extend(compare_records(&expected, &actual, &["_id", "settings._id", "randomKey", "firstSeenAt"]).into_iter().map(|failure| format!("{shown_line}\n  {name}: {failure}")));
         }
         let received: Vec<Value> = sent.lock().expect("unpoisoned")[before..].to_vec();
         if Value::Array(received.clone()) != step["sent"] {

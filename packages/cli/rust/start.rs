@@ -411,7 +411,7 @@ pub async fn start(env: ProviderEnvironment, port: Option<u16>, sole: bool) -> R
 /// [`start`], the API decoding detector payloads with `decoder`: the hook through which the
 /// private build, whose decoders are not public source, runs the provider.
 pub async fn start_with(mut env: ProviderEnvironment, port: Option<u16>, sole: bool, decoder: Option<Arc<dyn PayloadDecoder>>) -> Result<(), String> {
-    env.is_ready().await.map_err(|error| error.to_string())?;
+    crate::retry::wait_for_environment(&mut env).await;
     let logger: Logger = env.logger.clone();
     logger.info(|| LogRecord::msg("Starting Prosopo API"));
     if sole {

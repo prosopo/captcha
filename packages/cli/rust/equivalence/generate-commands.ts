@@ -22,12 +22,15 @@ import { getPair } from "@prosopo/keyring";
 import yargs, { type CommandModule } from "yargs";
 import { z } from "zod";
 import getConfig from "../../src/prosopo.config.js";
+import { validateDomain } from "@prosopo/util";
 import {
+	commandDetectorPoolSet,
 	commandEnsureExternalIndexes,
 	commandEnsureIndexes,
 	commandProviderSetDataset,
 	commandSiteKeyRegister,
 	commandSiteKeyRegisterApi,
+	commandSpamEmailDomainSet,
 	commandStoreCaptchasExternally,
 	commandUpdateSpamEmailDomains,
 	commandVersion,
@@ -52,14 +55,21 @@ const recorders: Record<string, (argv: Record<string, unknown>) => Recorded> = {
 	site_key_register: (argv) => ({ command: "site_key_register", ...parsed(SiteKeyRegisterCommandArgsSpec, argv) }),
 	site_key_register_api: (argv) => ({ command: "site_key_register_api", ...parsed(SiteKeyRegisterCommandArgsSpec.extend({ url: z.string() }), argv) }),
 	provider_set_data_set: (argv) => ({ command: "provider_set_data_set", ...parsed(z.object({ file: z.string() }), argv) }),
+	update_spam_email_domains: (argv) => ({ command: "update_spam_email_domains", args: { dryRun: argv.dryRun ?? false } }),
+	spam_email_domain_set: (argv) => {
+		const domain = String(argv.domain).trim().toLowerCase();
+		return { command: "spam_email_domain_set", args: { domain, kind: argv.kind === "allow" ? "allow" : "block", valid: validateDomain(domain) } };
+	},
 };
 
 const commands: CommandModule[] = [
 	commandEnsureIndexes(pair, config),
 	commandEnsureExternalIndexes(pair, config),
 	commandProviderSetDataset(pair, config),
+	commandDetectorPoolSet(pair, config),
 	commandStoreCaptchasExternally(pair, config),
 	commandUpdateSpamEmailDomains(pair, config),
+	commandSpamEmailDomainSet(pair, config),
 	commandSiteKeyRegister(pair, config),
 	commandSiteKeyRegisterApi(pair, pair, config),
 	commandVersion(pair, config),
@@ -123,6 +133,47 @@ const lines: string[][] = [
 	["site_key_register", SITE, "free", ...base, "--frictionless_threshold", " "],
 	["site_key_register", SITE, "--", "free", ...base],
 	["site_key_register", SITE, "free", "--captcha_type", "pow", "--frictionless_threshold", "0.5", "--pow_difficulty", "4", "--image_threshold", "0.8", "--domains", "--", "x"],
+	["migrate_abuser_score_threshold"],
+	["detector_pool_set"],
+	["--api", "unknown_command"],
+	["update_spam_email_domains", "--dryRun"],
+	["update_spam_email_domains", "--dry-run"],
+	["update_spam_email_domains", "--dryRun", "false"],
+	["update_spam_email_domains", "--dryRun=false"],
+	["update_spam_email_domains", "--no-dryRun"],
+	["update_spam_email_domains", "--dryRun", "true"],
+	["spam_email_domain_set", "--domain", "Spam.Example", "--kind", "block"],
+	["spam_email_domain_set", "--domain", "  ok.example  ", "--kind", "allow"],
+	["spam_email_domain_set", "--domain=x.example", "--kind=allow"],
+	["spam_email_domain_set", "--domain", "not a domain", "--kind", "block"],
+	["spam_email_domain_set", "--domain", "123", "--kind", "block"],
+	["spam_email_domain_set", "--domain", "--kind", "block"],
+	["spam_email_domain_set", "--domain", "a.example", "--domain", "b.example", "--kind", "block"],
+	["spam_email_domain_set", "--domain", "a.example", "--kind", "maybe"],
+	["spam_email_domain_set", "--domain", "a.example", "--kind", "block", "--kind", "allow"],
+	["spam_email_domain_set", "--domain", "a.example"],
+	["spam_email_domain_set", "--kind", "allow"],
+	["spam_email_domain_set"],
+	["spam_email_domain_set", "--domain", "a.example", "--kind"],
+	["spam_email_domain_set", "--domain", "a.example", "--kind", "1"],
+	["spam_email_domain_set", "--domain", "a.example", "--kind", "block", "--kind", "maybe"],
+	["spam_email_domain_set", "--domain", "a.example", "--kind", "maybe", "--kind", "other"],
+	["spam_email_domain_set", "--domain", "Ünïcode.example", "--kind", "block"],
+	["spam_email_domain_set", "extra", "--domain", "a.example", "--kind", "allow"],
+	["spam_email_domain_set", "extra"],
+	["version", "extra"],
+	["ensure_indexes", "a", "b"],
+	["detector_pool_set", "x"],
+	["update_spam_email_domains", "x", "--dryRun"],
+	["site_key_register_api", SITE, "http://localhost:9229", "extra", "--tier", "free", ...base],
+	["site_key_register", "not-an-address", "free", "extra", ...base],
+	["site_key_register", SITE, "free", "1", ...base],
+	["provider_set_data_set", "extra", "--file", "/tmp/data.json"],
+	["provider_set_data_set", "extra"],
+	["--api", "version", "extra"],
+	["foo", "bar"],
+	["foo", "--", "bar"],
+	["version", "--", "extra"],
 ];
 
 const outcomes = [];
@@ -132,6 +183,7 @@ for (const line of lines) {
 	const manager = yargs(line)
 		.usage("Usage: $0 [global options] <command> [options]")
 		.option("api", { demand: false, default: false, type: "boolean" } as const)
+		.strictCommands()
 		.option("adminApi", { demand: false, default: false, type: "boolean" } as const)
 		.exitProcess(false)
 		.fail((message: string | null, error: Error | undefined) => {
