@@ -16,6 +16,7 @@ use crate::directives::{global_directives, resolve_level, DirectiveStore};
 use crate::error::{is_object_like, unpack_error, LogErr};
 use crate::js::{is_truthy, iso_timestamp, js_string, js_trim, json_stringify};
 use crate::level::LogLevel;
+use crate::redact::redact_tree;
 use serde_json::{Map, Value};
 use std::fmt;
 use std::io::Write;
@@ -392,7 +393,10 @@ impl Logger {
             record.insert("errData".to_string(), Value::Object(err_data));
         }
         let indent = if self.get_pretty() { 2 } else { 0 };
-        Some(json_stringify(&Value::Object(record), indent))
+        Some(json_stringify(
+            &redact_tree("", Value::Object(record)),
+            indent,
+        ))
     }
 
     fn print<F: FnOnce() -> LogRecord>(&self, level: LogLevel, f: F) {
