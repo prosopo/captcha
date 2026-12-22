@@ -16,7 +16,7 @@ use num_bigint::BigUint;
 use sha2::{Digest, Sha256};
 
 use crate::error::UtilError;
-use crate::js::{number_to_string, round};
+use crate::js::{is_integer, number_to_string, round};
 
 // Difficulty counts leading zero hex characters, so each whole step is 4 bits
 // and each 0.25 step is 1 bit (4.25 = 17 bits).
@@ -112,32 +112,99 @@ pub fn hash_meets_difficulty(hash: &[u8], difficulty: f64) -> Result<bool, UtilE
     Ok(hash_meets_mask(hash, difficulty_mask(difficulty)?))
 }
 
-/// The smallest nonce for which `sha256(nonce + data)` meets `difficulty`.
-/// CPU-bound: call it from `tokio::task::spawn_blocking` in async code.
-pub fn solve_pow(data: &str, difficulty: f64) -> Result<u64, UtilError> {
-    let mask = difficulty_mask(difficulty)?;
-    let data = data.as_bytes();
-    let mut digits = 1;
-    let mut rollover: u64 = 10;
-    let mut message: Vec<u8> = vec![0; digits + data.len()];
-    message[digits..].copy_from_slice(data);
-    let mut nonce: u64 = 0;
-    loop {
-        if nonce == rollover {
-            digits += 1;
-            rollover *= 10;
-            message = vec![0; digits + data.len()];
-            message[digits..].copy_from_slice(data);
+/// The `nonce + data` message for each attempt: `data` is written once into a
+/// reused buffer and only the nonce's decimal digits are rewritten. Nonces
+/// must not decrease between calls; the buffer grows when one gains a digit.
+struct NonceMessageWriter<'a> {
+    data: &'a [u8],
+    digits: usize,
+    rollover: u64,
+    message: Vec<u8>,
+}
+
+impl<'a> NonceMessageWriter<'a> {
+    fn new(data: &'a str) -> Self {
+        let data = data.as_bytes();
+        let mut message = vec![0; 1 + data.len()];
+        message[1..].copy_from_slice(data);
+        Self {
+            data,
+            digits: 1,
+            rollover: 10,
+            message,
+        }
+    }
+
+    fn message_for(&mut self, nonce: u64) -> &[u8] {
+        while nonce >= self.rollover {
+            self.digits += 1;
+            self.rollover = self.rollover.saturating_mul(10);
+            self.message = vec![0; self.digits + self.data.len()];
+            self.message[self.digits..].copy_from_slice(self.data);
         }
         let mut n = nonce;
-        for slot in message[..digits].iter_mut().rev() {
+        for slot in self.message[..self.digits].iter_mut().rev() {
             *slot = b'0' + (n % 10) as u8;
             n /= 10;
         }
-        if hash_meets_mask(&Sha256::digest(&message), mask) {
+        &self.message
+    }
+}
+
+/// The smallest nonce for which `sha256(nonce + data)` meets `difficulty`.
+/// CPU-bound: call it from `tokio::task::spawn_blocking` in async code.
+pub fn solve_pow(data: &str, difficulty: f64) -> Result<u64, UtilError> {
+    solve_pow_from(data, difficulty_mask(difficulty)?, 0, 1)
+}
+
+/// `solvePoWOffset`: [`solve_pow`] over the nonces `start, start + step,
+/// start + 2 * step, ...` only, so `step` solvers with starts `0..step`
+/// cover every nonce once between them.
+pub fn solve_pow_offset(
+    data: &str,
+    difficulty: f64,
+    start: f64,
+    step: f64,
+) -> Result<u64, UtilError> {
+    if !is_integer(start) || start < 0.0 {
+        return Err(UtilError::new(format!(
+            "solvePoWOffset: start must be a non-negative integer, got {}",
+            number_to_string(start)
+        )));
+    }
+    if !is_integer(step) || step < 1.0 {
+        return Err(UtilError::new(format!(
+            "solvePoWOffset: step must be a positive integer, got {}",
+            number_to_string(step)
+        )));
+    }
+    if !difficulty.is_finite() || difficulty < 0.0 {
+        return Err(UtilError::new(format!(
+            "solvePoWOffset: difficulty must be a non-negative number, got {}",
+            number_to_string(difficulty)
+        )));
+    }
+    solve_pow_from(
+        data,
+        difficulty_mask(difficulty)?,
+        start as u64,
+        step as u64,
+    )
+}
+
+fn solve_pow_from(
+    data: &str,
+    mask: DifficultyMask,
+    start: u64,
+    step: u64,
+) -> Result<u64, UtilError> {
+    let mut writer = NonceMessageWriter::new(data);
+    let mut nonce = start;
+    loop {
+        if hash_meets_mask(&Sha256::digest(writer.message_for(nonce)), mask) {
             return Ok(nonce);
         }
-        nonce += 1;
+        nonce += step;
     }
 }
 
@@ -273,5 +340,88 @@ mod tests {
         let hash = hash_of(&format!("{nonce}end-to-end-benchmark"));
         assert_eq!(hash[0], 0);
         assert!(start.elapsed() < std::time::Duration::from_secs(5));
+    }
+
+    fn hash_of_nonce(nonce: u64, data: &str) -> Vec<u8> {
+        hash_of(&format!("{nonce}{data}"))
+    }
+
+    fn meets(nonce: u64, data: &str, difficulty: f64) -> bool {
+        hash_meets_difficulty(&hash_of_nonce(nonce, data), difficulty).unwrap()
+    }
+
+    #[test]
+    fn offset_returns_a_nonce_whose_hash_meets_the_difficulty() {
+        let nonce = solve_pow_offset("offset-roundtrip", 2.0, 0.0, 1.0).unwrap();
+        assert!(meets(nonce, "offset-roundtrip", 2.0));
+    }
+
+    #[test]
+    fn offset_only_searches_its_own_slice_of_the_nonce_space() {
+        let step = 4;
+        for start in 0..step {
+            let nonce =
+                solve_pow_offset("offset-disjoint", 2.0, start as f64, step as f64).unwrap();
+            assert_eq!(nonce % step, start);
+            assert!(meets(nonce, "offset-disjoint", 2.0));
+        }
+    }
+
+    #[test]
+    fn offset_with_start_0_step_1_finds_the_same_first_nonce_as_solve_pow() {
+        let expected = solve_pow("offset-matches-solvePoW", 2.0).unwrap();
+        assert_eq!(
+            solve_pow_offset("offset-matches-solvePoW", 2.0, 0.0, 1.0).unwrap(),
+            expected
+        );
+    }
+
+    #[test]
+    fn offset_pool_minimum_equals_the_single_threaded_result() {
+        let expected = solve_pow("offset-pool", 2.0).unwrap();
+        let winners: Vec<u64> = (0..8)
+            .map(|start| solve_pow_offset("offset-pool", 2.0, f64::from(start), 8.0).unwrap())
+            .collect();
+        assert_eq!(winners.into_iter().min(), Some(expected));
+    }
+
+    #[test]
+    fn offset_returns_the_first_nonce_in_its_slice_across_digit_rollovers() {
+        let (challenge, difficulty, start, step) = ("offset-rollover", 2.5, 3u64, 7u64);
+        let mut expected = start;
+        while !meets(expected, challenge, difficulty) {
+            expected += step;
+        }
+        assert!(expected > 100);
+        assert_eq!(
+            solve_pow_offset(challenge, difficulty, start as f64, step as f64).unwrap(),
+            expected
+        );
+    }
+
+    fn offset_err(difficulty: f64, start: f64, step: f64) -> String {
+        solve_pow_offset("x", difficulty, start, step)
+            .unwrap_err()
+            .message()
+            .to_string()
+    }
+
+    #[test]
+    fn offset_throws_on_a_negative_or_non_integer_start() {
+        assert!(offset_err(2.0, 0.5, 1.0).contains("start"));
+        assert!(offset_err(2.0, -1.0, 1.0).contains("start"));
+    }
+
+    #[test]
+    fn offset_throws_on_a_non_positive_or_non_integer_step() {
+        assert!(offset_err(2.0, 0.0, 0.0).contains("step"));
+        assert!(offset_err(2.0, 0.0, -1.0).contains("step"));
+        assert!(offset_err(2.0, 0.0, 1.5).contains("step"));
+    }
+
+    #[test]
+    fn offset_throws_on_a_negative_or_non_finite_difficulty() {
+        assert!(offset_err(-1.0, 0.0, 1.0).contains("difficulty"));
+        assert!(offset_err(f64::NAN, 0.0, 1.0).contains("difficulty"));
     }
 }

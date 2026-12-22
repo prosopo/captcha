@@ -14,7 +14,8 @@
 
 use crate::at::{at, resolve_at_index};
 use crate::error::UtilError;
-use crate::js::{is_safe_integer, number_to_string, parse_int, round};
+use crate::js::{is_safe_integer, number_to_string, round};
+use crate::parse::{parse_integer, IntegerRadix, NumericInput, ParseIntegerOptions};
 
 const MAX_BYTE: usize = 0xff;
 
@@ -109,26 +110,31 @@ pub fn embed_data(hex_string: &str, data: &[f64]) -> Result<String, UtilError> {
     Ok(format!("0x{}", String::from_utf16_lossy(&hex)))
 }
 
-fn assert_extracted(n: f64, label: &str) -> Result<(), UtilError> {
-    if !is_safe_integer(n) || n < 0.0 {
-        return Err(UtilError::new(format!(
-            "extractData: {label} parsed to invalid value {}",
-            number_to_string(n)
-        )));
-    }
-    Ok(())
+/// Reads hex digits as a safe non-negative integer, strictly: a truncated
+/// string gives `"a" + "undefined"`, which parseInt would read as 0xa.
+fn read_hex(digits: &str, label: &str) -> Result<f64, UtilError> {
+    let options = ParseIntegerOptions {
+        radix: IntegerRadix::Hex,
+        ..ParseIntegerOptions::min(0.0)
+    };
+    parse_integer(NumericInput::Str(digits), options).map_err(|error| {
+        UtilError::new(format!(
+            "extractData: {label} parsed to invalid value {digits}: {}",
+            error.message()
+        ))
+    })
 }
 
 /// The string `at(hex, cursor) + hex[cursor + 1]` builds: `at` wraps the
 /// first index, and a missing second char concatenates as `"undefined"`.
-fn byte_at(hex: &[u16], cursor: usize) -> Result<f64, UtilError> {
+fn byte_at(hex: &[u16], cursor: usize) -> Result<String, UtilError> {
     let first = resolve_at_index(hex.len(), cursor as f64, false)?;
     let mut text = String::from_utf16_lossy(&hex[first..=first]);
     match hex.get(cursor + 1) {
         Some(unit) => text.push_str(&String::from_utf16_lossy(std::slice::from_ref(unit))),
         None => text.push_str("undefined"),
     }
-    Ok(parse_int(&text, 16))
+    Ok(text)
 }
 
 /// `extractData`: the inverse of [`embed_data`].
@@ -136,18 +142,15 @@ pub fn extract_data(hex_string: &str) -> Result<Vec<f64>, UtilError> {
     let hex: Vec<u16> = strip_0x(hex_string).encode_utf16().collect();
     let mut cursor = 0;
 
-    let count = byte_at(&hex, cursor)?;
-    assert_extracted(count, "count")?;
+    let count = read_hex(&byte_at(&hex, cursor)?, "count")?;
     cursor += 2;
 
     let count = count as usize;
     let mut positions: Vec<usize> = Vec::with_capacity(count);
     let mut lengths: Vec<usize> = Vec::with_capacity(count);
     for i in 0..count {
-        let pos = byte_at(&hex, cursor)?;
-        let len = byte_at(&hex, cursor + 2)?;
-        assert_extracted(pos, &format!("positions[{i}]"))?;
-        assert_extracted(len, &format!("lengths[{i}]"))?;
+        let pos = read_hex(&byte_at(&hex, cursor)?, &format!("positions[{i}]"))?;
+        let len = read_hex(&byte_at(&hex, cursor + 2)?, &format!("lengths[{i}]"))?;
         positions.push(pos as usize);
         lengths.push(len as usize);
         cursor += 4;
@@ -159,9 +162,8 @@ pub fn extract_data(hex_string: &str) -> Result<Vec<f64>, UtilError> {
         let len = *at(&lengths, i as i64, Default::default())?;
         let from = start.min(hex.len());
         let to = (start + len).min(hex.len());
-        let value = parse_int(&String::from_utf16_lossy(&hex[from..to]), 16);
-        assert_extracted(value, &format!("values[{i}]"))?;
-        results.push(value);
+        let value_hex = String::from_utf16_lossy(&hex[from..to]);
+        results.push(read_hex(&value_hex, &format!("values[{i}]"))?);
     }
 
     Ok(results)
@@ -360,6 +362,16 @@ mod tests {
     #[test]
     fn extract_throws_when_a_value_parses_above_max_safe_integer() {
         assert!(extract_err(&format!("0x010610{}", "f".repeat(16))).contains("invalid value"));
+    }
+
+    #[test]
+    fn extract_throws_on_a_partly_hex_count_rather_than_reading_its_prefix() {
+        assert!(extract_err("0x0g").contains("invalid value"));
+    }
+
+    #[test]
+    fn extract_throws_on_a_truncated_string_rather_than_reading_a_lone_digit() {
+        assert!(extract_err("0xa").contains("invalid value"));
     }
 
     #[test]

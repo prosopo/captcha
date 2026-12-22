@@ -18,29 +18,54 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { Address4, Address6 } from "ip-address";
 import { at } from "../../src/at.js";
 import { assertCoordsSafe } from "../../src/coords.js";
-import { validateDomainForOutboundRequest } from "../../src/domainValidation.js";
+import {
+	isReservedIPAddress,
+	validateDomainForOutboundRequest,
+} from "../../src/domainValidation.js";
 import { extractDomainFromEmail } from "../../src/email.js";
 import { embedData, extractData, u8aToHex } from "../../src/hex.js";
 import { getIPAddress, getIPAddressFromBigInt } from "../../src/ip.js";
 import {
+	type NumberBounds,
+	type NumericInput,
+	type ParseIntegerOptions,
+	type ParseResult,
+	parseBigInt,
+	parseDate,
+	parseInteger,
+	parseNumber,
+} from "../../src/parse.js";
+import {
 	hashMeetsDifficulty,
 	solvePoW,
+	solvePoWOffset,
 	targetForDifficulty,
 } from "../../src/solverService.js";
+import { normaliseForMatching } from "../../src/text.js";
 import {
 	buildDomainSuffixCandidates,
 	decodeGoogleTranslateHost,
+	hostnameOfUrl,
 	isProtectDeployment,
+	joinUrl,
 	parseUrl,
+	prependProtocolToUrl,
 	sanitisePageUrl,
+	stripTrailingSlashes,
+	stripUrlParamValues,
 	validateDomain,
 } from "../../src/url.js";
 import { flatten } from "../../src/util.js";
 import { verifyRecency } from "../../src/verifyRecency.js";
 
+// A date-time string without an offset is local time; the servers run in UTC.
+process.env.TZ = "UTC";
+
 // The vectors are what Node 24, the production runtime, produces.
 if (!process.version.startsWith("v24.")) {
-	throw new Error(`this generator must run on Node 24 (the production runtime), not ${process.version}`);
+	throw new Error(
+		`this generator must run on Node 24 (the production runtime), not ${process.version}`,
+	);
 }
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -771,6 +796,595 @@ const recencyVectors = recencyInputs.map(([challenge, maxVerifiedTime]) => ({
 	result: verifyRecency(challenge, maxVerifiedTime),
 }));
 
+// Sections added after the main merge (parse.ts, text.ts and the new url,
+// domainValidation and solverService functions). Appended so the sections
+// above regenerate unchanged.
+
+type EncodedInput =
+	| { type: "null" }
+	| { type: "undefined" }
+	| { type: "number"; value: EncodedNumber }
+	| { type: "string"; value: string };
+
+const encodeInput = (
+	input: string | number | null | undefined,
+): EncodedInput => {
+	if (input === null) return { type: "null" };
+	if (input === undefined) return { type: "undefined" };
+	if (typeof input === "number")
+		return { type: "number", value: encode(input) };
+	return { type: "string", value: input };
+};
+
+const parsed = <T>(
+	result: ParseResult<T>,
+	write: (value: T) => Json,
+): Outcome<Json> =>
+	result.ok ? { ok: write(result.value) } : { error: result.error.message };
+
+const numericStrings: string[] = [
+	"",
+	" ",
+	"\t\n",
+	"0",
+	"-0",
+	"+0",
+	"42",
+	" 42 ",
+	" 42﻿",
+	"\u0085" + "42",
+	"-7",
+	"+3",
+	"12abc",
+	"1.5",
+	"1.",
+	".5",
+	".",
+	"1.e5",
+	"1e3",
+	"1E3",
+	"1e+3",
+	"1e-3",
+	"1e",
+	"e3",
+	"-1e3",
+	"1e400",
+	"0x10",
+	"0X1f",
+	"-0x10",
+	"+0x10",
+	"0x",
+	"0xg",
+	"0o17",
+	"0O7",
+	"0o8",
+	"0b101",
+	"0B2",
+	"ff",
+	"FF",
+	"0xFF",
+	"0xff",
+	"fg",
+	"Infinity",
+	"-Infinity",
+	"+Infinity",
+	"infinity",
+	"NaN",
+	"1_000",
+	"1,000",
+	"--1",
+	"+-1",
+	"- 1",
+	"١٢",
+	"１２",
+	"9007199254740991",
+	"9007199254740992",
+	"9007199254740993",
+	"-9007199254740991",
+	"-9007199254740992",
+	"0x1fffffffffffff",
+	"0x20000000000000",
+	"1".repeat(400),
+	`0x${"f".repeat(300)}`,
+	"x".repeat(150),
+	"12abc",
+	"-1",
+	"4",
+	...randomStrings(51, 240, chars("0123456789abfxXeE+-. "), 8),
+];
+const numericInputs: (string | number | null | undefined)[] = [
+	undefined,
+	null,
+	...numericStrings,
+	0,
+	-0,
+	7,
+	-3,
+	1.5,
+	-0.5,
+	2 ** 53 - 1,
+	2 ** 53,
+	-(2 ** 53),
+	2 ** 60,
+	1e21,
+	5e-324,
+	Number.NaN,
+	Number.POSITIVE_INFINITY,
+	Number.NEGATIVE_INFINITY,
+];
+const boundSets: NumberBounds[] = [
+	{},
+	{ min: 0 },
+	{ min: 1, max: 5 },
+	{ max: 10 },
+	{ min: -2.5, max: 1e21 },
+];
+const integerOptionSets: ParseIntegerOptions[] = [
+	...boundSets,
+	{ radix: 16 },
+	{ radix: 16, min: 0 },
+	{ radix: 10, max: -1 },
+];
+const parseNumberVectors = numericInputs.map((input) => ({
+	input: encodeInput(input),
+	results: boundSets.map((bounds) =>
+		parsed(parseNumber(input as NumericInput, bounds), encode),
+	),
+}));
+const parseIntegerVectors = numericInputs.map((input) => ({
+	input: encodeInput(input),
+	results: integerOptionSets.map((options) =>
+		parsed(parseInteger(input as NumericInput, options), encode),
+	),
+}));
+
+const parseBigIntInputs: (string | number | null | undefined)[] = [
+	undefined,
+	null,
+	...numericStrings,
+	" 0x1g",
+	"0b102",
+	"1n",
+	"-",
+	"+",
+	"0o",
+	"12345678901234567890",
+	`-${"9".repeat(120)}`,
+	0,
+	-0,
+	-3,
+	1.5,
+	2 ** 70,
+	-(2 ** 64),
+	1e21,
+	Number.MAX_VALUE,
+	Number.NaN,
+	Number.POSITIVE_INFINITY,
+];
+const parseBigIntVectors = parseBigIntInputs.map((input) => ({
+	input: encodeInput(input),
+	result: parsed(parseBigInt(input), (value: bigint) => value.toString()),
+}));
+
+const pad = (n: number, width: number): string =>
+	String(n).padStart(width, "0");
+const datePrng = prng(61);
+const pick = <T>(items: readonly T[]): T =>
+	items[Math.floor(datePrng() * items.length)] as T;
+const isoYear = (): string =>
+	pick([
+		() => pad(Math.floor(datePrng() * 10000), 4),
+		() => `+${pad(Math.floor(datePrng() * 1000000), 6)}`,
+		() => `-${pad(1 + Math.floor(datePrng() * 999999), 6)}`,
+		() =>
+			pick(["1970", "2026", "0000", "9999", "+275760", "-271821", "+275761"]),
+	])();
+const isoDate = (): string => {
+	const month = pad(1 + Math.floor(datePrng() * 12), 2);
+	const day = pad(1 + Math.floor(datePrng() * 31), 2);
+	return pick([
+		isoYear(),
+		`${isoYear()}-${month}`,
+		`${isoYear()}-${month}-${day}`,
+		`${isoYear()}-${month}-${day}`,
+	]);
+};
+const isoTime = (): string => {
+	const two = (limit: number): string => pad(Math.floor(datePrng() * limit), 2);
+	const hour = pick([two(24), two(26), "24", "00"]);
+	const minute = pick([two(60), two(62), "00"]);
+	const second = pick([two(60), two(61), "00"]);
+	const fraction = pick([
+		"",
+		"0",
+		"5",
+		"12",
+		"123",
+		"1234",
+		"000000000001",
+		"999999999999",
+	]);
+	const zone = pick([
+		"",
+		"Z",
+		"z",
+		`+${two(24)}:${two(60)}`,
+		`-${two(25)}:${two(61)}`,
+		`+${two(24)}${two(60)}`,
+		"+05",
+		"+5:00",
+		"Z ",
+		"ZZ",
+	]);
+	const time = pick([
+		`${hour}:${minute}`,
+		`${hour}:${minute}:${second}`,
+		`${hour}:${minute}:${second}.${fraction}`,
+		`${hour}:${minute}:${second}.`,
+		`${hour}${minute}`,
+		`${hour}:${minute}:${second}${pick(["", " ", "x", ":00"])}`,
+	]);
+	return `${pick(["T", "t"])}${time}${zone}`;
+};
+const dateStrings: string[] = [
+	"",
+	"  ",
+	"2026-10-28T08:00:00.000Z",
+	"2026-10-28",
+	"2026-10-28T08:00",
+	"2026-10-28T08:00:00.1234Z",
+	"2026-10-28t08:00z",
+	"2026-02-30",
+	"2026-02-31T23:59:59.999Z",
+	"+002026-01-01",
+	"2026-01-01T24:00Z",
+	"2026-01-01T24:00:00.000Z",
+	"2026-01-01T24:00:01Z",
+	"2026-01-01T24:01Z",
+	"2026-01-01T24:00:00.001Z",
+	"2026-01-01T24:00:00.0000000001Z",
+	"2026-01-01T24:00:00.0000000000Z",
+	"2026-01-01T00:00:00.0012345678901Z",
+	"2026-01-01T00:00:00.00000000123Z",
+	"2026-01-01T00:00:00.000999Z",
+	"2026-01-01T00:00:00.05Z",
+	"2026-01-01T00:00:00.5Z",
+	"2026",
+	"2026T08:00",
+	"2026-01T08:00Z",
+	"2026-01-01T08:00+0100",
+	"2026-01-01T08:00+01:00",
+	"2026-01-01T08:00-23:59",
+	"2026-01-01T08:00+24:00",
+	"2026-01-01T08:00:00.Z",
+	"2026-01-01T8:00Z",
+	"2026-01-01T08:0Z",
+	"2026-01-01T08Z",
+	"2026-01-01T08:00:00Z ",
+	"+275760-09-13T00:00:00.000Z",
+	"+275760-09-13T00:00:00.001Z",
+	"-271821-04-20T00:00:00.000Z",
+	"-271821-04-19T23:59:59.999Z",
+	"-000001-01-01",
+	"1700000000000",
+	" 1700000000000 ",
+	"-1700000000000",
+	"-0",
+	"0",
+	"8640000000000000",
+	"8640000000000001",
+	"not a date",
+	...Array.from({ length: 400 }, (): string =>
+		datePrng() < 0.3 ? isoDate() : `${isoDate()}${isoTime()}`,
+	),
+];
+const parseDateVectors = [
+	...[undefined, null, ...dateStrings].map((input) => ({
+		input: encodeInput(input),
+		result: parsed(parseDate(input), (date: Date) => date.getTime()),
+	})),
+	...[
+		0,
+		-0,
+		5,
+		1.9,
+		-1.9,
+		1700000000000,
+		8.64e15,
+		-8.64e15,
+		8.64e15 + 1,
+		Number.NaN,
+		Number.POSITIVE_INFINITY,
+	].map((input) => ({
+		input: encodeInput(input),
+		result: parsed(parseDate(input), (date: Date) => date.getTime()),
+	})),
+	...[5, 0, 8.64e15, Number.NaN].map((time) => ({
+		input: { type: "date", value: encode(time) },
+		result: parsed(parseDate(new Date(time)), (date: Date) => date.getTime()),
+	})),
+];
+
+const normaliseInputs: string[] = [
+	"  Example Hosting , Inc. ",
+	"Example Hosting,Inc.",
+	"Ｔéléhost　Ｓ.Ａ.",
+	"さくらインターネット 株式会社",
+	"M247 Europe SRL",
+	" -., ",
+	"",
+	"ΟΔΟΣ",
+	"ΣΑΣ Σ",
+	"İstanbul",
+	"Straße",
+	"ﬁnance",
+	"Å Å Å",
+	"é",
+	"한국어 텍스트",
+	"각",
+	"Ⅻ ½ ²",
+	"①②",
+	"𝐀𝐁𝐂",
+	"😀 smile",
+	"Ǆemal",
+	"ﾃｽﾄ",
+	"̀à",
+	...randomStrings(71, 200, chars("aZ é,.-ΣσİıßǺͅǅⅫ１ｱ한①😀  "), 12),
+];
+const normaliseVectors = normaliseInputs.map((text) => ({
+	text,
+	result: normaliseForMatching(text),
+}));
+const CODE_POINT_BLOCK = 0x1000;
+const codePointBlockHashes: string[] = [];
+for (let block = 0; block < 0x110000 / CODE_POINT_BLOCK; block++) {
+	let text = "";
+	for (
+		let cp = block * CODE_POINT_BLOCK;
+		cp < (block + 1) * CODE_POINT_BLOCK;
+		cp++
+	) {
+		if (cp >= 0xd800 && cp <= 0xdfff) continue;
+		text += `${cp.toString(16)}:${normaliseForMatching(String.fromCodePoint(cp))}\n`;
+	}
+	codePointBlockHashes.push(toHex(sha256(new TextEncoder().encode(text))));
+}
+
+const urlStrings: string[] = [
+	"domain.com",
+	"www.domain.com",
+	"https://domain.com",
+	"http://www.domain.com/",
+	"https://domain.com/some/path",
+	"Domain.COM",
+	"HTTPS://WWW.Domain.COM",
+	"  domain.com  ",
+	"\thttps://www.domain.com/\n",
+	"https://App.Domain.com/login",
+	"httpbin.org",
+	"someone@domain.com",
+	"HtTpS://x.io",
+	"http:/x.io",
+	"https:x.io",
+	"ftp://x.io",
+	"WWW.X.IO",
+	"www.",
+	" www.ÄB.io　",
+	"İ.io",
+	"https://",
+	"https:///",
+	"",
+	"   ",
+	"/",
+	"//",
+	"a/",
+	"a//b//",
+	"https://a.io/",
+	"https://a.io///",
+	"file:///",
+	...randomStrings(81, 120, chars("hHtTpPsS:/.wWaA "), 12),
+];
+const prependProtocolVectors = urlStrings.map((url) => ({
+	url,
+	result: prependProtocolToUrl(url),
+}));
+const stripTrailingSlashesVectors = urlStrings.map((url) => ({
+	url,
+	result: stripTrailingSlashes(url),
+}));
+const parseUrlMainVectors = urlStrings.map((domain) => ({
+	domain,
+	parsed: attempt(() => {
+		const url = parseUrl(domain);
+		return { href: url.href, hostname: url.hostname };
+	}),
+}));
+
+const joinBases: string[] = [
+	"https://a.io",
+	"https://a.io/",
+	"https://a.io//",
+	"https://a.io/dev/",
+	"https://a.io/dev",
+	"https://a.io/dev?x=1",
+	"https://a.io/dev#h",
+	"http://user:pw@a.io:8080/p/q",
+	"a.io",
+	"",
+	"https://",
+	"file:///tmp",
+	"foo://host/a",
+	"https://[::1]/",
+];
+const joinPaths: string[] = [
+	"x",
+	"/x",
+	"//x",
+	"/x/y/",
+	"x?q=1",
+	"",
+	"../x",
+	"./x",
+	"x#h",
+	"?q",
+	"#h",
+	"https://other.io/z",
+	"a b",
+	"%zz",
+	"\\x",
+];
+const joinUrlVectors = joinBases.flatMap((base) =>
+	joinPaths.map((path) => ({
+		base,
+		path,
+		result: attempt(() => joinUrl(base, path)),
+	})),
+);
+
+const hostnameOfUrlVectors = [
+	undefined,
+	null,
+	"",
+	"not a url",
+	"https://Shop.Example.com:8443/checkout",
+	"foo://CASE.Example/x",
+	"https://[::1]:8443/",
+	"mailto:x@y.com",
+	"file:///tmp/x",
+	"https://例子.测试/",
+	"https://xn--fsqu00a.xn--0zwm56d/",
+	"http://0x7f.1/",
+].map((url) => ({
+	url: url ?? null,
+	isNull: url === null,
+	result: hostnameOfUrl(url) ?? null,
+}));
+
+const paramNameSets: (string[] | undefined)[] = [
+	undefined,
+	[],
+	["accountId", "email"],
+	["AccountID"],
+	["a b", "ß", "ΣΑΣ", "e"],
+];
+const paramUrls: string[] = [
+	"https://example.com/a?accountId=123&page=2",
+	"https://example.com/a?ACCOUNTID=123&Email=x%40y.com",
+	"https://example.com/a?accountId=1&accountId=2&q=a+b",
+	"https://example.com/a?account%49d=123&e%6Dail=z",
+	"https://example.com/a?page=1#/route?email=x%40y.com&tab=2",
+	"https://example.com/a#accountId=123&tab=2",
+	"https://example.com/a#section",
+	"https://example.com/a?accountIdx=1&xaccountId=2&accountId",
+	"https://example.com/a?bad=%E0%A4%A&accountId=%E0%A4%A",
+	"https://example.com/a",
+	"https://example.com/?accountid=1",
+	"?a+b=1&a%20b=2&A%2bB=3",
+	"#e=1&E=2&%65=3",
+	"?%C3%9F=1&SS=2&%CE%A3%CE%91%CE%A3=3&%CF%83%CE%B1%CF%82=4",
+	"?%ED%A0%80=1&%C0%AF=1&%F4%90%80%80=1&%F0%9F%98%80=1&%E2%82=1&%=1&%e=1",
+	"?e=1?e=2#e=3?e=4#e=5",
+	"https://x.io/a?e==1&=e&e&&e=",
+	...randomStrings(91, 300, chars("e%5E6aA+=&?#Cc3 9F"), 16),
+];
+const stripUrlParamValuesVectors = paramUrls.map((url) => ({
+	url,
+	results: paramNameSets.map((names) => stripUrlParamValues(url, names)),
+}));
+
+const reservedAddressInputs: string[] = [
+	"127.0.0.1",
+	"10.1.2.3",
+	"192.168.0.1",
+	"169.254.169.254",
+	"::1",
+	"fd00::1",
+	"1.1.1.1",
+	"2606:4700:4700::1111",
+	"[::1]",
+	"[2606:4700:4700::1111]",
+	" 10.0.0.1",
+	"FD00::1",
+	"example.com",
+	...outboundInputs,
+	...ipInputs,
+];
+const isReservedIPAddressVectors = reservedAddressInputs.map((address) => ({
+	address,
+	result: isReservedIPAddress(address),
+}));
+
+const powOffsetInputs: [string, number, number, number][] = [
+	["offset-roundtrip", 2, 0, 1],
+	["offset-disjoint", 2, 0, 4],
+	["offset-disjoint", 2, 1, 4],
+	["offset-disjoint", 2, 2, 4],
+	["offset-disjoint", 2, 3, 4],
+	["offset-rollover", 2.5, 3, 7],
+	["offset-pool", 2, 5, 8],
+	["a", 1, 9, 1],
+	["a", 1, 99, 3],
+	["ünïcödé", 2, 11, 13],
+	["", 0, 0, 1],
+	["", 0, 12345, 1],
+	["x", 2, 0.5, 1],
+	["x", 2, -1, 1],
+	["x", 2, Number.NaN, 1],
+	["x", 2, 0, 0],
+	["x", 2, 0, -1],
+	["x", 2, 0, 1.5],
+	["x", 2, 0, Number.POSITIVE_INFINITY],
+	["x", -1, 0, 1],
+	["x", Number.NaN, 0, 1],
+	["x", Number.POSITIVE_INFINITY, 0, 1],
+	["x", -0, 0, 1],
+];
+const solvePoWOffsetVectors = powOffsetInputs.map(
+	([data, difficulty, start, step]) => ({
+		data,
+		difficulty: encode(difficulty),
+		start: encode(start),
+		step: encode(step),
+		result: attempt(() => solvePoWOffset(data, difficulty, start, step)),
+	}),
+);
+
+const recencyMainInputs: [string, number][] = [
+	[`${now - 1000}___acct`, 5000],
+	[`${now - 10000}___acct`, 5000],
+	["999000abc___acct", 1e15],
+	["abc___acct", 1e15],
+	["-5___acct", 1e15],
+	["999000.5___acct", 1e15],
+	["+5___acct", 1e15],
+	[" 5 ___acct", 1e15],
+	["0x10___acct", 1e15],
+	["-0___acct", 1e15],
+	["9007199254740993___acct", 1e300],
+	[`${"9".repeat(400)}___acct`, 1e300],
+];
+const recencyMainVectors = recencyMainInputs.map(
+	([challenge, maxVerifiedTime]) => ({
+		challenge,
+		maxVerifiedTime,
+		now,
+		result: verifyRecency(challenge, maxVerifiedTime),
+	}),
+);
+
+const extractMainVectors = [
+	"0x0g",
+	"0xa",
+	"0x+1",
+	"0x-0",
+	"0x 1",
+	"0x01+0+1",
+	"0x0100-1",
+].map((hex) => ({
+	hex,
+	result: attempt(() => extractData(hex).map(encode)),
+}));
+
 const vectors = {
 	numberToString: numbers.map((n) => ({
 		n: encode(n),
@@ -800,6 +1414,32 @@ const vectors = {
 	assertCoordsSafe: coordVectors,
 	flatten: flattenVectors,
 	verifyRecency: recencyVectors,
+	parseNumber: parseNumberVectors,
+	parseInteger: {
+		options: integerOptionSets,
+		inputs: parseIntegerVectors,
+	},
+	parseNumberBounds: boundSets,
+	parseBigInt: parseBigIntVectors,
+	parseDate: parseDateVectors,
+	normaliseForMatching: normaliseVectors,
+	normaliseForMatchingCodePoints: {
+		blockSize: CODE_POINT_BLOCK,
+		hashes: codePointBlockHashes,
+	},
+	prependProtocolToUrl: prependProtocolVectors,
+	stripTrailingSlashes: stripTrailingSlashesVectors,
+	parseUrlMain: parseUrlMainVectors,
+	joinUrl: joinUrlVectors,
+	hostnameOfUrl: hostnameOfUrlVectors,
+	stripUrlParamValues: {
+		nameSets: paramNameSets.map((names) => names ?? null),
+		urls: stripUrlParamValuesVectors,
+	},
+	isReservedIPAddress: isReservedIPAddressVectors,
+	solvePoWOffset: solvePoWOffsetVectors,
+	verifyRecencyMain: recencyMainVectors,
+	extractDataMain: extractMainVectors,
 };
 
 writeFileSync(

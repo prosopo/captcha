@@ -22,6 +22,8 @@ serde_json = { version = "1.0", features = ["float_roundtrip", "preserve_order"]
 sha2 = "0.10"
 tokio = { version = "1.40", features = ["fs", "io-util"], optional = true }
 tokio-util = { version = "0.7", features = ["io"], optional = true }
+unicode-normalization = "0.1"
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
 url = "2.5"
 
 [features]
