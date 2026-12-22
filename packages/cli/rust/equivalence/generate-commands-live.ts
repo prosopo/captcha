@@ -103,9 +103,6 @@ const authAccount = getPair(undefined, ADMIN);
 
 const base = ["--captcha_type", "pow", "--frictionless_threshold", "0.5", "--pow_difficulty", "4", "--domains", "a.example", "b.example", "--image_threshold", "0.8"];
 const lines: string[][] = [
-	["migrate_abuser_score_threshold", "--dryRun"],
-	["migrate_abuser_score_threshold"],
-	["migrate_abuser_score_threshold"],
 	["site_key_register", SITE, "free", ...base],
 	["site_key_register", SITE, "professional", ...base, "--image_max_rounds", "10", "--image_min_rounds", "3", "--frictionless_image_threshold", "0.9"],
 	["site_key_register", SITE_B, "free", "--captcha_type=puzzle", "--frictionless_threshold=0", "--pow_difficulty=1", "--domains=one.example", "--image_threshold=1"],

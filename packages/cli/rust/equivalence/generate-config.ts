@@ -67,6 +67,10 @@ const pool: Record<string, readonly (string | undefined)[]> = {
 	SPAM_EMAIL_DOMAINS_SCHEDULE: [undefined, "0 3 * * *"],
 	L_RULES: [undefined, '{"a":1,"b":0.5}', "{not json", undefined, '{"c":2}', undefined, "[]"],
 	SPAM_EMAIL_DOMAINS_URLS: [undefined, '["https://a.example/list"]', "[1,2]", "{bad"],
+	SPAM_EMAIL_DOMAINS_ALLOWLIST_URLS: [undefined, '["https://a.example/allow"]', "[1]", "{bad"],
+	SPAM_EMAIL_DOMAINS_EXPIRY_DAYS: [undefined, "30", "1"],
+	PROSOPO_STUN_PROBE_SOCKET: [undefined, "/run/stun.sock"],
+	PROSOPO_STUN_URL: [undefined, "stun:stun.example:3478"],
 	PROSOPO_IPAPI_KEY: ["key", "other-key"],
 	PROSOPO_IPAPI_URL: ["https://api.ipapi.is", "https://ipapi.example"],
 	MAXMIND_DB_PATH: [undefined, "/geo/city.mmdb"],
@@ -77,6 +81,8 @@ const pool: Record<string, readonly (string | undefined)[]> = {
 	PROSOPO_CHECK_SPAM_EMAIL_WINDOW: [undefined, "1000"],
 	PROSOPO_CHECK_SPAM_EMAIL_LIMIT: [undefined, "5"],
 	PROSOPO_DNS_EVENT_LIMIT: [undefined, "100"],
+	PROSOPO_UPDATE_DECISION_MACHINE_MODULE_WINDOW: [undefined, "60000"],
+	PROSOPO_GET_ALL_DECISION_MACHINE_MODULES_LIMIT: [undefined, "5"],
 };
 const extra = ["PENALTY_OLD_TIMESTAMP", "PENALTY_ACCESS_RULE", "PENALTY_UNVERIFIED_HOST"];
 const clear = (): void => {
@@ -89,13 +95,13 @@ const read = (environment: Record<string, string>) => {
 		try {
 			return { ok: JSON.parse(JSON.stringify(run() ?? null)) };
 		} catch (error) {
-			const e = error as { name?: string; translationKey?: string; issues?: unknown };
-			return { error: e.translationKey ?? e.name ?? String(error), ...(e.issues ? { issues: e.issues } : {}) };
+			const e = error as { name?: string; errorId?: string; translationKey?: string; issues?: unknown };
+			return { error: e.errorId ?? e.translationKey ?? e.name ?? String(error), ...(e.issues ? { issues: e.issues } : {}) };
 		}
 	};
 	return {
 		config: outcome(() => getConfig()),
-		configWithCaptchas: outcome(() => getConfig(undefined, { solved: { count: 2 }, unsolved: { count: 0 } })),
+		configWithCaptchas: outcome(() => getConfig({ captchaServeConfig: { solved: { count: 2 }, unsolved: { count: 0 } } })),
 		rateLimits: outcome(() => getRateLimitConfig()),
 		provider: { address: getAddress() ?? null, password: getPassword() ?? null, secret: getSecret() ?? null },
 		admin: { address: getAddress("admin") ?? null, password: getPassword("admin") ?? null, secret: getSecret("admin") ?? null },
@@ -114,6 +120,18 @@ const environments: Record<string, string>[] = [
 const base = { CADDY_DOMAIN: "pronode1.prosopo.io", PROSOPO_IPAPI_KEY: "key", PROSOPO_IPAPI_URL: "https://api.ipapi.is" };
 for (const edge of [
 	{ PROSOPO_PROXY_COUNT: "abc" },
+	{ PROSOPO_PROXY_COUNT: " 3 " },
+	{ PROSOPO_PROXY_COUNT: "1.5" },
+	{ PROSOPO_API_PORT: "65536" },
+	{ PROSOPO_API_PORT: "-1" },
+	{ PROSOPO_API_PORT: "0" },
+	{ SPAM_EMAIL_DOMAINS_EXPIRY_DAYS: "0" },
+	{ SPAM_EMAIL_DOMAINS_EXPIRY_DAYS: "abc" },
+	{ SPAM_EMAIL_DOMAINS_EXPIRY_DAYS: "" },
+	{ SPAM_EMAIL_DOMAINS_ALLOWLIST_URLS: "[]" },
+	{ PROSOPO_STUN_PROBE_SOCKET: "/run/stun.sock" },
+	{ PROSOPO_STUN_URL: "stun:x" },
+	{ PROSOPO_STUN_PROBE_SOCKET: "", PROSOPO_STUN_URL: "stun:x" },
 	{ PROSOPO_PROXY_COUNT: "12px" },
 	{ PROSOPO_PROXY_COUNT: "-1" },
 	{ PROSOPO_PROXY_COUNT: "" },

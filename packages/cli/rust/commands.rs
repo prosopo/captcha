@@ -51,7 +51,6 @@ fn option_kind(command: &str, name: &str) -> Option<Kind> {
     let registration: bool = matches!(command, "site_key_register" | "site_key_register_api");
     match name {
         "api" | "adminApi" => Some(Kind::Boolean),
-        "dryRun" if command == "migrate_abuser_score_threshold" => Some(Kind::Boolean),
         "file" if command == "provider_set_data_set" => Some(Kind::String),
         "url" if command == "site_key_register_api" => Some(Kind::String),
         "tier" | "captcha_type" if registration => Some(Kind::String),
@@ -233,7 +232,6 @@ pub enum Invocation {
     EnsureExternalIndexes,
     StoreCaptchas,
     UpdateSpamEmailDomains,
-    MigrateAbuserScoreThreshold { dry_run: bool },
     /// The handler's own parse: its output, or the issues it logs.
     ProviderSetDataSet(Result<String, Value>),
     SiteKeyRegister(Result<Value, Value>),
@@ -311,9 +309,6 @@ pub fn invocation(tokens: &[String]) -> Invocation {
         "ensure_external_indexes" => Invocation::EnsureExternalIndexes,
         "store_captchas" => Invocation::StoreCaptchas,
         "update_spam_email_domains" => Invocation::UpdateSpamEmailDomains,
-        "migrate_abuser_score_threshold" => Invocation::MigrateAbuserScoreThreshold {
-            dry_run: parsed.options.get("dryRun").and_then(Value::as_bool).unwrap_or(false),
-        },
         "provider_set_data_set" => {
             if !parsed.options.contains_key("file") {
                 return Invocation::Refused(missing(&["file"]).unwrap_or_default());
@@ -424,7 +419,6 @@ fn load_json_file(file: &str) -> Result<Value, String> {
 /// The message a command's handler logs its failure with, if any.
 fn failure_message(invocation: &Invocation) -> Option<&'static str> {
     match invocation {
-        Invocation::MigrateAbuserScoreThreshold { .. } => Some("Failed to migrate abuserScoreThreshold"),
         Invocation::ProviderSetDataSet(_) => Some("Error loading JSON"),
         Invocation::SiteKeyRegister(_) | Invocation::SiteKeyRegisterApi(_) => Some("Error registering Site Key"),
         Invocation::UpdateSpamEmailDomains => Some("Failed to update spam email domains"),
@@ -467,9 +461,6 @@ pub async fn run(invocation: Invocation, mut env: ProviderEnvironment) -> Result
 }
 
 async fn handle(invocation: Invocation, env: &mut ProviderEnvironment, logger: &Logger) -> Result<(), String> {
-    if let Invocation::MigrateAbuserScoreThreshold { dry_run } = &invocation {
-        logger.info(|| LogRecord::msg("Starting abuserScoreThreshold migration on provider DB...").with_data(json!({ "dryRun": dry_run })));
-    }
     env.is_ready().await.map_err(|error| error.to_string())?;
     let config = env.config.clone();
     match invocation {
@@ -508,20 +499,6 @@ async fn handle(invocation: Invocation, env: &mut ProviderEnvironment, logger: &
                 error.message().to_string()
             })?;
             logger.info(|| LogRecord::msg("Spam email domains update completed successfully"));
-            Ok(())
-        }
-        Invocation::MigrateAbuserScoreThreshold { dry_run } => {
-            let db = database(env)?;
-            let count: u64 = db.count_clients_without_abuser_score_threshold().await.map_err(|error| error.to_string())?;
-            logger.info(|| LogRecord::msg(format!("Found {count} client records needing migration")));
-            if !dry_run && count > 0 {
-                let modified: u64 = db.set_missing_abuser_score_threshold().await.map_err(|error| error.to_string())?;
-                logger.info(|| LogRecord::msg(format!("Updated {modified} client records")));
-            }
-            logger.info(|| LogRecord::msg("Migration completed").with_data(json!({ "recordsFound": count, "dryRun": dry_run })));
-            if dry_run {
-                logger.info(|| LogRecord::msg("DRY RUN: No changes were made. Run without --dryRun to apply changes."));
-            }
             Ok(())
         }
         Invocation::ProviderSetDataSet(file) => {
@@ -604,7 +581,6 @@ mod tests {
             Invocation::EnsureExternalIndexes => (json!({ "command": "ensure_external_indexes" }), Value::Null),
             Invocation::StoreCaptchas => (json!({ "command": "store_captchas" }), Value::Null),
             Invocation::UpdateSpamEmailDomains => (json!({ "command": "update_spam_email_domains" }), Value::Null),
-            Invocation::MigrateAbuserScoreThreshold { dry_run } => (json!({ "command": "migrate_abuser_score_threshold", "args": { "dryRun": dry_run } }), Value::Null),
             Invocation::ProviderSetDataSet(file) => {
                 let mut recorded: Value = parse(&file.clone().map(|file| json!({ "file": file })));
                 recorded["command"] = json!("provider_set_data_set");

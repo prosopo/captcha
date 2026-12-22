@@ -15,7 +15,6 @@
 //! process.env.ts: the account settings of the provider (`who` "PROVIDER") and the admin.
 
 use crate::config::Environment;
-use prosopo_common::{ErrorClass, ErrorOptions, ErrorSource, ProsopoError};
 
 fn who(who: Option<&str>) -> String {
     who.filter(|who| !who.is_empty()).map_or_else(|| "PROVIDER".to_string(), str::to_uppercase)
@@ -38,7 +37,8 @@ pub fn get_secret(env: &Environment, account: Option<&str>) -> Option<String> {
 }
 
 /// `getDB`: the database host, which the provider will not start without.
-pub fn get_db(env: &Environment) -> Result<String, ProsopoError> {
+pub fn get_db(env: &Environment) -> Result<String, prosopo_common::coded::ProsopoError> {
+    use prosopo_common::coded::{ErrorCode, ErrorSite, ProsopoError};
     env.truthy("PROSOPO_DATABASE_HOST")
-        .ok_or_else(|| ProsopoError::new(ErrorClass::Env, ErrorSource::key("DATABASE.DATABASE_HOST_UNDEFINED"), ErrorOptions::default()))
+        .ok_or_else(|| ProsopoError::new(ErrorCode::DbQueryFailed, ErrorSite::new("CLI-4")).with_message("Database host address is not defined"))
 }

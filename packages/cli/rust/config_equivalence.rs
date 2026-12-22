@@ -44,14 +44,16 @@ fn config_outcome(result: Result<Value, ConfigError>) -> Value {
     match result {
         Ok(value) => json!({ "ok": value }),
         Err(ConfigError::Invalid(error)) => json!({ "error": "ZodError", "issues": error.issues }),
+        Err(ConfigError::Malformed(_)) => json!({ "error": "UnwrapError" }),
         Err(error) => json!({ "error": error.to_string() }),
     }
 }
 
 /// The variables JS reads as ±Infinity, where the TS starts with an infinite number in the
 /// config and the Rust refuses to start (a JSON value cannot hold it, and dropping the
-/// variable would silently lose the operator's setting).
-const UNREPRESENTABLE: [(&str, &str); 3] = [("L_RULES", "{\"a\":1e400}"), ("PROSOPO_API_PORT", ""), ("PROSOPO_PROXY_COUNT", "")];
+/// variable would silently lose the operator's setting). The port and proxy count are now
+/// read as integers, which both refuse past the safe range.
+const UNREPRESENTABLE: [(&str, &str); 1] = [("L_RULES", "{\"a\":1e400}")];
 
 fn unrepresentable(environment: &HashMap<String, String>) -> Option<&'static str> {
     UNREPRESENTABLE.iter().find_map(|(name, text)| {
@@ -106,7 +108,7 @@ fn the_config_is_what_the_ts_builds_from_the_same_environment() {
                 failures.push(format!("#{index} {key} account\n      rust {actual}\n      ts   {}", case[key]));
             }
         }
-        let db: Value = outcome(get_db(&env).map(Value::String).map_err(|error| error.translation_key().unwrap_or_default().to_string()));
+        let db: Value = outcome(get_db(&env).map(Value::String).map_err(|error| error.error_id()));
         if !same(&db, &case["db"]) {
             failures.push(format!("#{index} db\n      rust {db}\n      ts   {}", case["db"]));
         }
