@@ -2978,6 +2978,1386 @@
 					"body": "{\"q\":\"é \"}"
 				}
 			]
+		},
+		{
+			"scenario": {
+				"label": "reputation null",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation []",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":[]}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation \"x\"",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":\"x\"}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation 0",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":0}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation true",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":true}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"detector_risk\":0.42}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"detector_risk\":0.42}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"detectorRisk\":0.42}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"detector_risk\":0}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"detector_risk\":0}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"detectorRisk\":0}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"detector_risk\":1}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"detector_risk\":1}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"detectorRisk\":1}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"detector_risk\":0}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"detector_risk\":0}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"detectorRisk\":0}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"detector_risk\":null}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"detector_risk\":null}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"detector_risk\":-0.1}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"detector_risk\":-0.1}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"detector_risk\":1.5}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"detector_risk\":1.5}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"detector_risk\":1.0000000000000002}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"detector_risk\":1.0000000000000002}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"detector_risk\":\"0.5\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"detector_risk\":\"0.5\"}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"detector_risk\":true}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"detector_risk\":true}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"detector_risk\":[0.5]}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"detector_risk\":[0.5]}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"detector_risk\":5e-324}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"detector_risk\":5e-324}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"detectorRisk\":5e-324}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"scored\",\"score\":0.476,\"band\":\"elevated\"}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"scored\",\"score\":0.476,\"band\":\"elevated\"}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"reputationScore\":0.476,\"reputationBand\":\"elevated\"}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"scored\",\"score\":0}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"scored\",\"score\":0}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"reputationScore\":0}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"scored\",\"score\":1}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"scored\",\"score\":1}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"reputationScore\":1}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"scored\",\"score\":0}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"scored\",\"score\":0}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"reputationScore\":0}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"no_evidence\"}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"no_evidence\"}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"no_evidence\",\"score\":0.9}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"no_evidence\",\"score\":0.9}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"score\":0.9}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"score\":0.9}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"scored\",\"score\":-0.1}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"scored\",\"score\":-0.1}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"scored\",\"score\":1.5}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"scored\",\"score\":1.5}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"scored\",\"score\":\"0.9\"}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"scored\",\"score\":\"0.9\"}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"scored\",\"score\":null}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"scored\",\"score\":null}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"scored\"}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"scored\"}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"Scored\",\"score\":0.5}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"Scored\",\"score\":0.5}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"scored\",\"score\":0.5,\"band\":\"\"}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"scored\",\"score\":0.5,\"band\":\"\"}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"reputationScore\":0.5}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"scored\",\"score\":0.5,\"band\":null}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"scored\",\"score\":0.5,\"band\":null}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"reputationScore\":0.5}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"scored\",\"score\":0.5,\"band\":3}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"scored\",\"score\":0.5,\"band\":3}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"reputationScore\":0.5}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":null}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":null}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":\"scored\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":\"scored\"}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":[]}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":[]}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":[\"scored\"],\"score\":0.5}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":[\"scored\"],\"score\":0.5}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"scored\",\"score\":0.25,\"band\":\"low\"},\"detector_risk\":0.75,\"shared_reason\":\"mobile\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"scored\",\"score\":0.25,\"band\":\"low\"},\"detector_risk\":0.75,\"shared_reason\":\"mobile\"}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"reputationScore\":0.25,\"reputationBand\":\"low\",\"detectorRisk\":0.75,\"sharedReason\":\"mobile\"}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"shared_reason\":\"mobile\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"shared_reason\":\"mobile\"}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"sharedReason\":\"mobile\"}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"shared_reason\":\"private_relay\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"shared_reason\":\"private_relay\"}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"sharedReason\":\"private_relay\"}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"shared_reason\":\"crawler\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"shared_reason\":\"crawler\"}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"sharedReason\":\"crawler\"}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"shared_reason\":\"many_accounts\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"shared_reason\":\"many_accounts\"}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"sharedReason\":\"many_accounts\"}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"shared_reason\":\"attested_device\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"shared_reason\":\"attested_device\"}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"sharedReason\":\"attested_device\"}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"shared_reason\":\"something_new\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"shared_reason\":\"something_new\"}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"shared_reason\":\"MOBILE\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"shared_reason\":\"MOBILE\"}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"shared_reason\":\" mobile\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"shared_reason\":\" mobile\"}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"shared_reason\":\"\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"shared_reason\":\"\"}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"shared_reason\":null}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"shared_reason\":null}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"shared_reason\":3}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"shared_reason\":3}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"shared_reason\":true}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"shared_reason\":true}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"shared_reason\":[\"mobile\"]}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"shared_reason\":[\"mobile\"]}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"shared_reason\":{\"mobile\":true}}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"shared_reason\":{\"mobile\":true}}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "reputation {\"assessment\":{\"state\":\"scored\",\"score\":0.9,\"band\":\"high\"},\"detector_risk\":0.1,\"shared_reason\":\"private_relay\",\"extra\":1}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"reputation\":{\"assessment\":{\"state\":\"scored\",\"score\":0.9,\"band\":\"high\"},\"detector_risk\":0.1,\"shared_reason\":\"private_relay\",\"extra\":1}}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012,\"reputationScore\":0.9,\"reputationBand\":\"high\",\"detectorRisk\":0.1,\"sharedReason\":\"private_relay\"}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "crawler {\"is_crawler\":true,\"crawler\":\"GoogleBot\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":true,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"crawler\":\"GoogleBot\"}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":true,\"crawlerName\":\"GoogleBot\",\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "crawler {\"is_crawler\":true}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":true,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":true,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "crawler {\"is_crawler\":false}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "crawler {\"is_crawler\":true,\"crawler\":\"\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":true,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"crawler\":\"\"}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":true,\"crawlerName\":\"\",\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "crawler {\"is_crawler\":true,\"crawler\":\"Bingbot é😀\\\"\"}",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":true,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":false,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Google LLC\",\"abuser_score\":\"0.0012 (Low)\",\"domain\":\"google.com\",\"type\":\"hosting\",\"network\":\"8.8.8.0/24\",\"whois\":\"\"},\"asn\":{\"asn\":15169,\"abuser_score\":\"0.004 (Low)\",\"route\":\"8.8.8.0/24\",\"descr\":\"GOOGLE\",\"country\":\"us\",\"active\":true,\"org\":\"Google LLC\",\"domain\":\"google.com\",\"abuse\":\"\",\"type\":\"business\",\"created\":\"\",\"updated\":\"\",\"rir\":\"arin\",\"whois\":\"\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2,\"crawler\":\"Bingbot é😀\\\"\"}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":false,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":true,\"crawlerName\":\"Bingbot é😀\\\"\",\"providerName\":\"Google LLC\",\"providerType\":\"hosting\",\"asnNumber\":15169,\"asnOrganization\":\"Google LLC\",\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.004,\"companyAbuserScore\":0.0012}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "abuser scores are not a reputation score",
+				"ip": "8.8.8.8",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"ip\":\"8.8.8.8\",\"rir\":\"ARIN\",\"is_bogon\":false,\"is_mobile\":false,\"is_satellite\":false,\"is_crawler\":false,\"is_datacenter\":true,\"is_tor\":false,\"is_proxy\":false,\"is_vpn\":true,\"is_abuser\":true,\"datacenter\":{\"datacenter\":\"Google\",\"network\":\"8.8.8.0/24\"},\"company\":{\"name\":\"Example\",\"abuser_score\":\"0.9 (Very High)\"},\"asn\":{\"asn\":1,\"abuser_score\":\"0.9 (Very High)\"},\"location\":{\"is_eu_member\":false,\"calling_code\":\"1\",\"currency_code\":\"USD\",\"continent\":\"NA\",\"country\":\"United States\",\"country_code\":\"US\",\"state\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"zip\":\"\",\"timezone\":\"America/Los_Angeles\",\"local_time\":\"\",\"local_time_unix\":0,\"is_dst\":false},\"vpn\":{\"ip\":\"8.8.8.8\",\"service\":\"SomeVPN\",\"url\":\"\",\"type\":\"exit_node\",\"last_seen\":0,\"last_seen_str\":\"\",\"country_code\":\"US\",\"city_name\":\"\",\"latitude\":0,\"longitude\":0},\"elapsed_ms\":1.2}"
+				}
+			},
+			"result": "{\"ip\":\"8.8.8.8\",\"isValid\":true,\"isVPN\":true,\"isTor\":false,\"isProxy\":false,\"isDatacenter\":true,\"isAbuser\":true,\"isMobile\":false,\"isSatellite\":false,\"isCrawler\":false,\"providerName\":\"Example\",\"asnNumber\":1,\"datacenterName\":\"Google\",\"country\":\"United States\",\"countryCode\":\"US\",\"region\":\"California\",\"city\":\"Mountain View\",\"latitude\":37.4,\"longitude\":-122.1,\"timezone\":\"America/Los_Angeles\",\"vpnService\":\"SomeVPN\",\"vpnType\":\"exit_node\",\"abuserScore\":0.9,\"companyAbuserScore\":0.9}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/api",
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Accept": "application/json"
+					},
+					"body": "{\"q\":\"8.8.8.8\"}"
+				}
+			]
 		}
 	],
 	"service": [
@@ -9244,102 +10624,118 @@
 		{
 			"reputation": null,
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": [],
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": "x",
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": 0,
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": true,
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
 				"detector_risk": 0.42
 			},
 			"detectorRisk": 0.42,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
 				"detector_risk": 0
 			},
 			"detectorRisk": 0,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
 				"detector_risk": 1
 			},
 			"detectorRisk": 1,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
 				"detector_risk": 0
 			},
 			"detectorRisk": 0,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
 				"detector_risk": null
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
 				"detector_risk": -0.1
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
 				"detector_risk": 1.5
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
 				"detector_risk": 1.0000000000000002
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
 				"detector_risk": "0.5"
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
 				"detector_risk": true
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9348,14 +10744,16 @@
 				]
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
 				"detector_risk": 5e-324
 			},
 			"detectorRisk": 5e-324,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9369,7 +10767,8 @@
 			"reputationScore": {
 				"score": 0.476,
 				"band": "elevated"
-			}
+			},
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9382,7 +10781,8 @@
 			"reputationScore": {
 				"score": 0,
 				"band": null
-			}
+			},
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9395,7 +10795,8 @@
 			"reputationScore": {
 				"score": 1,
 				"band": null
-			}
+			},
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9408,7 +10809,8 @@
 			"reputationScore": {
 				"score": 0,
 				"band": null
-			}
+			},
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9417,7 +10819,8 @@
 				}
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9427,7 +10830,8 @@
 				}
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9436,7 +10840,8 @@
 				}
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9446,7 +10851,8 @@
 				}
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9456,7 +10862,8 @@
 				}
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9466,7 +10873,8 @@
 				}
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9476,7 +10884,8 @@
 				}
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9485,7 +10894,8 @@
 				}
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9495,7 +10905,8 @@
 				}
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9509,7 +10920,8 @@
 			"reputationScore": {
 				"score": 0.5,
 				"band": null
-			}
+			},
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9523,7 +10935,8 @@
 			"reputationScore": {
 				"score": 0.5,
 				"band": null
-			}
+			},
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9537,28 +10950,32 @@
 			"reputationScore": {
 				"score": 0.5,
 				"band": null
-			}
+			},
+			"sharedReason": null
 		},
 		{
 			"reputation": {
 				"assessment": null
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
 				"assessment": "scored"
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
 				"assessment": []
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9570,7 +10987,8 @@
 				}
 			},
 			"detectorRisk": null,
-			"reputationScore": null
+			"reputationScore": null,
+			"sharedReason": null
 		},
 		{
 			"reputation": {
@@ -9586,7 +11004,691 @@
 			"reputationScore": {
 				"score": 0.25,
 				"band": "low"
-			}
+			},
+			"sharedReason": "mobile"
+		},
+		{
+			"reputation": {
+				"shared_reason": "mobile"
+			},
+			"detectorRisk": null,
+			"reputationScore": null,
+			"sharedReason": "mobile"
+		},
+		{
+			"reputation": {
+				"shared_reason": "private_relay"
+			},
+			"detectorRisk": null,
+			"reputationScore": null,
+			"sharedReason": "private_relay"
+		},
+		{
+			"reputation": {
+				"shared_reason": "crawler"
+			},
+			"detectorRisk": null,
+			"reputationScore": null,
+			"sharedReason": "crawler"
+		},
+		{
+			"reputation": {
+				"shared_reason": "many_accounts"
+			},
+			"detectorRisk": null,
+			"reputationScore": null,
+			"sharedReason": "many_accounts"
+		},
+		{
+			"reputation": {
+				"shared_reason": "attested_device"
+			},
+			"detectorRisk": null,
+			"reputationScore": null,
+			"sharedReason": "attested_device"
+		},
+		{
+			"reputation": {
+				"shared_reason": "something_new"
+			},
+			"detectorRisk": null,
+			"reputationScore": null,
+			"sharedReason": null
+		},
+		{
+			"reputation": {
+				"shared_reason": "MOBILE"
+			},
+			"detectorRisk": null,
+			"reputationScore": null,
+			"sharedReason": null
+		},
+		{
+			"reputation": {
+				"shared_reason": " mobile"
+			},
+			"detectorRisk": null,
+			"reputationScore": null,
+			"sharedReason": null
+		},
+		{
+			"reputation": {
+				"shared_reason": ""
+			},
+			"detectorRisk": null,
+			"reputationScore": null,
+			"sharedReason": null
+		},
+		{
+			"reputation": {
+				"shared_reason": null
+			},
+			"detectorRisk": null,
+			"reputationScore": null,
+			"sharedReason": null
+		},
+		{
+			"reputation": {
+				"shared_reason": 3
+			},
+			"detectorRisk": null,
+			"reputationScore": null,
+			"sharedReason": null
+		},
+		{
+			"reputation": {
+				"shared_reason": true
+			},
+			"detectorRisk": null,
+			"reputationScore": null,
+			"sharedReason": null
+		},
+		{
+			"reputation": {
+				"shared_reason": [
+					"mobile"
+				]
+			},
+			"detectorRisk": null,
+			"reputationScore": null,
+			"sharedReason": null
+		},
+		{
+			"reputation": {
+				"shared_reason": {
+					"mobile": true
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": null,
+			"sharedReason": null
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "scored",
+					"score": 0.9,
+					"band": "high"
+				},
+				"detector_risk": 0.1,
+				"shared_reason": "private_relay",
+				"extra": 1
+			},
+			"detectorRisk": 0.1,
+			"reputationScore": {
+				"score": 0.9,
+				"band": "high"
+			},
+			"sharedReason": "private_relay"
+		}
+	],
+	"accountSightings": [
+		{
+			"body": null,
+			"sighting": null
+		},
+		{
+			"body": {},
+			"sighting": null
+		},
+		{
+			"body": [],
+			"sighting": null
+		},
+		{
+			"body": "known",
+			"sighting": null
+		},
+		{
+			"body": 0,
+			"sighting": null
+		},
+		{
+			"body": true,
+			"sighting": null
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": 3,
+				"device_types": [
+					"iOS",
+					"Mac"
+				]
+			},
+			"sighting": "{\"userAgents7d\":3,\"deviceTypes\":[\"iOS\",\"Mac\"]}"
+		},
+		{
+			"body": {
+				"known": false
+			},
+			"sighting": null
+		},
+		{
+			"body": {
+				"known": true
+			},
+			"sighting": null
+		},
+		{
+			"body": {
+				"known": "true",
+				"user_agents_7d": 1
+			},
+			"sighting": null
+		},
+		{
+			"body": {
+				"known": 1,
+				"user_agents_7d": 1
+			},
+			"sighting": null
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": -1
+			},
+			"sighting": null
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": 1.5
+			},
+			"sighting": null
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": 0
+			},
+			"sighting": "{\"userAgents7d\":0,\"deviceTypes\":[]}"
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": 0
+			},
+			"sighting": "{\"userAgents7d\":0,\"deviceTypes\":[]}"
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": "2"
+			},
+			"sighting": null
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": null
+			},
+			"sighting": null
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": 1e+21
+			},
+			"sighting": "{\"userAgents7d\":1e+21,\"deviceTypes\":[]}"
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": 9007199254740992
+			},
+			"sighting": "{\"userAgents7d\":9007199254740992,\"deviceTypes\":[]}"
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": 2.0000000000000004
+			},
+			"sighting": null
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": 1,
+				"device_types": [
+					"iOS",
+					3,
+					null,
+					"",
+					[
+						"x"
+					],
+					{
+						"a": 1
+					},
+					"Android"
+				]
+			},
+			"sighting": "{\"userAgents7d\":1,\"deviceTypes\":[\"iOS\",\"\",\"Android\"]}"
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": 1,
+				"device_types": "iOS"
+			},
+			"sighting": "{\"userAgents7d\":1,\"deviceTypes\":[]}"
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": 1,
+				"device_types": null
+			},
+			"sighting": "{\"userAgents7d\":1,\"deviceTypes\":[]}"
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": 1,
+				"device_types": {
+					"0": "iOS"
+				}
+			},
+			"sighting": "{\"userAgents7d\":1,\"deviceTypes\":[]}"
+		},
+		{
+			"body": {
+				"known": true,
+				"user_agents_7d": 4,
+				"device_types": [],
+				"first_seen": "x",
+				"last_seen": 3
+			},
+			"sighting": "{\"userAgents7d\":4,\"deviceTypes\":[]}"
+		}
+	],
+	"accountSighting": [
+		{
+			"scenario": {
+				"label": "known",
+				"baseUrl": "https://api.ipapi.test/",
+				"siteKey": "5Site",
+				"account": "5User/x",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"known\":true,\"user_agents_7d\":2,\"device_types\":[]}"
+				}
+			},
+			"result": "{\"userAgents7d\":2,\"deviceTypes\":[]}",
+			"requests": [
+				{
+					"url": "https://api.ipapi.test/v1/account/5Site/5User%2Fx",
+					"method": "GET",
+					"headers": {
+						"Accept": "application/json"
+					},
+					"body": null
+				}
+			],
+			"logs": []
+		},
+		{
+			"scenario": {
+				"label": "path replaced",
+				"baseUrl": "https://ipapi.example/api",
+				"siteKey": "5Site",
+				"account": "5User",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"known\":true,\"user_agents_7d\":1,\"device_types\":[\"iOS\"]}"
+				}
+			},
+			"result": "{\"userAgents7d\":1,\"deviceTypes\":[\"iOS\"]}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/v1/account/5Site/5User",
+					"method": "GET",
+					"headers": {
+						"Accept": "application/json"
+					},
+					"body": null
+				}
+			],
+			"logs": []
+		},
+		{
+			"scenario": {
+				"label": "query and port dropped",
+				"baseUrl": "http://ipapi.example:8080/x/y?z=1#f",
+				"siteKey": "5Site",
+				"account": "5User",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"known\":true,\"user_agents_7d\":1}"
+				}
+			},
+			"result": "{\"userAgents7d\":1,\"deviceTypes\":[]}",
+			"requests": [
+				{
+					"url": "http://ipapi.example:8080/v1/account/5Site/5User",
+					"method": "GET",
+					"headers": {
+						"Accept": "application/json"
+					},
+					"body": null
+				}
+			],
+			"logs": []
+		},
+		{
+			"scenario": {
+				"label": "encoded",
+				"baseUrl": "https://ipapi.example/",
+				"siteKey": "a b?c#d&e=f",
+				"account": "é😀%41/..;!~*'()",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"known\":true,\"user_agents_7d\":1}"
+				}
+			},
+			"result": "{\"userAgents7d\":1,\"deviceTypes\":[]}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/v1/account/a%20b%3Fc%23d%26e%3Df/%C3%A9%F0%9F%98%80%2541%2F..%3B!~*'()",
+					"method": "GET",
+					"headers": {
+						"Accept": "application/json"
+					},
+					"body": null
+				}
+			],
+			"logs": []
+		},
+		{
+			"scenario": {
+				"label": "dot segments",
+				"baseUrl": "https://ipapi.example/",
+				"siteKey": "..",
+				"account": ".",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"known\":true,\"user_agents_7d\":1}"
+				}
+			},
+			"result": "{\"userAgents7d\":1,\"deviceTypes\":[]}",
+			"requests": [
+				{
+					"url": "https://ipapi.example/v1/",
+					"method": "GET",
+					"headers": {
+						"Accept": "application/json"
+					},
+					"body": null
+				}
+			],
+			"logs": []
+		},
+		{
+			"scenario": {
+				"label": "unknown",
+				"baseUrl": "https://ipapi.example/",
+				"siteKey": "5Site",
+				"account": "5User",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"known\":false}"
+				}
+			},
+			"result": null,
+			"requests": [
+				{
+					"url": "https://ipapi.example/v1/account/5Site/5User",
+					"method": "GET",
+					"headers": {
+						"Accept": "application/json"
+					},
+					"body": null
+				}
+			],
+			"logs": []
+		},
+		{
+			"scenario": {
+				"label": "not found",
+				"baseUrl": "https://ipapi.example/",
+				"siteKey": "5Site",
+				"account": "5User",
+				"response": {
+					"status": 404,
+					"statusText": "Not Found",
+					"body": "{\"error\":\"not found\"}"
+				}
+			},
+			"result": null,
+			"requests": [
+				{
+					"url": "https://ipapi.example/v1/account/5Site/5User",
+					"method": "GET",
+					"headers": {
+						"Accept": "application/json"
+					},
+					"body": null
+				}
+			],
+			"logs": []
+		},
+		{
+			"scenario": {
+				"label": "server error",
+				"baseUrl": "https://ipapi.example/",
+				"siteKey": "5Site",
+				"account": "5User",
+				"response": {
+					"status": 500,
+					"statusText": "Internal Server Error",
+					"body": "oops"
+				}
+			},
+			"result": null,
+			"requests": [
+				{
+					"url": "https://ipapi.example/v1/account/5Site/5User",
+					"method": "GET",
+					"headers": {
+						"Accept": "application/json"
+					},
+					"body": null
+				}
+			],
+			"logs": []
+		},
+		{
+			"scenario": {
+				"label": "not json",
+				"baseUrl": "https://ipapi.example/",
+				"siteKey": "5Site",
+				"account": "5User",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "<html>"
+				}
+			},
+			"result": null,
+			"requests": [
+				{
+					"url": "https://ipapi.example/v1/account/5Site/5User",
+					"method": "GET",
+					"headers": {
+						"Accept": "application/json"
+					},
+					"body": null
+				}
+			],
+			"logs": [
+				{
+					"level": "debug",
+					"msg": "Account sighting lookup failed"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "null body",
+				"baseUrl": "https://ipapi.example/",
+				"siteKey": "5Site",
+				"account": "5User",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "null"
+				}
+			},
+			"result": null,
+			"requests": [
+				{
+					"url": "https://ipapi.example/v1/account/5Site/5User",
+					"method": "GET",
+					"headers": {
+						"Accept": "application/json"
+					},
+					"body": null
+				}
+			],
+			"logs": []
+		},
+		{
+			"scenario": {
+				"label": "unreachable",
+				"baseUrl": "https://ipapi.example/",
+				"siteKey": "5Site",
+				"account": "5User",
+				"response": {
+					"networkError": "connection refused"
+				}
+			},
+			"result": null,
+			"requests": [
+				{
+					"url": "https://ipapi.example/v1/account/5Site/5User",
+					"method": "GET",
+					"headers": {
+						"Accept": "application/json"
+					},
+					"body": null
+				}
+			],
+			"logs": [
+				{
+					"level": "debug",
+					"msg": "Account sighting lookup failed"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "too slow",
+				"baseUrl": "https://ipapi.example/",
+				"siteKey": "5Site",
+				"account": "5User",
+				"timeoutMs": 5,
+				"response": {
+					"abort": true
+				}
+			},
+			"result": null,
+			"requests": [
+				{
+					"url": "https://ipapi.example/v1/account/5Site/5User",
+					"method": "GET",
+					"headers": {
+						"Accept": "application/json"
+					},
+					"body": null
+				}
+			],
+			"logs": [
+				{
+					"level": "debug",
+					"msg": "Account sighting lookup failed"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "no site",
+				"baseUrl": "https://ipapi.example/",
+				"siteKey": "",
+				"account": "5User",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"known\":true,\"user_agents_7d\":1}"
+				}
+			},
+			"result": null,
+			"requests": [],
+			"logs": []
+		},
+		{
+			"scenario": {
+				"label": "no account",
+				"baseUrl": "https://ipapi.example/",
+				"siteKey": "5Site",
+				"account": "",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"known\":true,\"user_agents_7d\":1}"
+				}
+			},
+			"result": null,
+			"requests": [],
+			"logs": []
+		},
+		{
+			"scenario": {
+				"label": "bad base url",
+				"baseUrl": "not a url",
+				"siteKey": "5Site",
+				"account": "5User",
+				"response": {
+					"status": 200,
+					"statusText": "OK",
+					"body": "{\"known\":true,\"user_agents_7d\":1}"
+				}
+			},
+			"result": null,
+			"requests": [],
+			"logs": [
+				{
+					"level": "debug",
+					"msg": "Account sighting lookup failed"
+				}
+			]
 		}
 	]
 }

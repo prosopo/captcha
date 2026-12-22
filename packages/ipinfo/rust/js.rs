@@ -111,3 +111,16 @@ pub(crate) fn string_to_number(value: &str) -> f64 {
         magnitude
     }
 }
+
+/// `encodeURIComponent` on a Rust string, which holds no lone surrogates for it to throw on.
+pub(crate) fn encode_uri_component(value: &str) -> String {
+    let mut encoded: String = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
