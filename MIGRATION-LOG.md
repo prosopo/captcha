@@ -306,6 +306,36 @@ One line per step: package | status | commit | what is left. Plan: `packages/pro
     - app-vectors.json is regenerated on main with three more siteverify verdicts (`"false"` and `1` on login) and an app with no secret: signup is refused at CLEX-2, login at CLEX-3, and an unknown user still gets 404. All 58 exchanges match, stores included.
     - Ported: the resolvePort path and bad-port cases.
     - Mutations that break the tests: login accepting any non-false verdict, and the path left on the port.
+- cli follow-ups: yargs' output, V8's JSON.parse messages, two timing-free tests | DONE | this commit ("Print yargs' usage and V8's JSON.parse messages from the Rust cli, and take the timing out of two tests") |
+  - A refused command line prints yargs 18's output to stderr and exits 1.
+    - The output is the help, a blank line and the message: the top-level help for an unknown command, otherwise the command's own help.
+    - `usage.rs` ports the help layout from usage.js, with cliui 9 and wrap-ansi 9 at yargs' 80 columns when stdout is not a terminal.
+    - The program is named as yargs names it, by the basename of how it was invoked.
+    - The checks run in yargs' validation order: positional count, demanded options, undeclared positionals, choices, then the middleware. The in-process command generator now records each line's first failure, which is the one yargs prints; before, it recorded the last.
+  - `--help` prints the help to stdout and exits 0, wherever it appears on the line. `--version` prints the `version` of the nearest package.json, or `unknown`; the provider image's package.json has none. clap is gone: argv.ts's flags are read as yargs reads them, so `--api site_key_register` no longer fails.
+  - The arguments are logged after the command, as cli.ts logs them, so a refused or help line does not log them.
+  - `spam_email_domain_set`'s invalid domain prints the command's help and `Error: Not a valid domain: <domain>`, as yargs prints a handler's throw. So does an `update_spam_email_domains` failure.
+  - Proof:
+    - usage-vectors.json is the Node CLI's stderr and exit code for 49 refused lines, each run in its own process as the image runs `provider.cli.bundle.js`, plus 16 `--help` lines with their stdout. The Rust matches all of them byte for byte, except Node's stack-frame lines.
+    - Binary tests check the Rust's own name, the exit codes, and that nothing is logged on a refused line.
+  - `detector_pool_set` reads stdin as bytes decoded as Node's `toString("utf8")` decodes them.
+    - Malformed JSON throws V8's `SyntaxError` message, from a port of json-parser.cc in `v8_json.rs`: the same scan, positions in UTF-16 units, line and column, the short, context and special-string forms, and the named templates.
+    - The schema's failure throws a `ZodError`, the empty pool an `Error`, each logged as the TS logs it.
+    - The rejected-bundle warnings come in the pool's own order. The provider's `filter_pool_bundles` now takes the bundles in order, so the admin push logs in that order too.
+    - Proof:
+      - json-parse-vectors.json holds 906 inputs, 646 refused: hand-picked malformations of every kind, every truncation and single-character deletion of a pool, and 400 seeded random edits. All match V8.
+      - pool-set-vectors.json is the Node CLI run on 22 piped pools; its log lines on each stream, exit codes and files left all match.
+      - Mutations of the context threshold, the `\r\n` line counting and the literal scan each break the tests.
+  - DEVIATIONS:
+    - Node's stack frames (JS source paths) are not printed.
+    - A middleware throw (an invalid site key) crashes Node with its uncaught-error report, the JS source excerpt and inspected properties. The Rust prints the `ProsopoError: <message>` line from that report and exits 1.
+    - A ZodError's message is a getter, so Node's errData leaves it out. The logger crate has no getters, so the Rust's errData carries it; the test says so.
+    - A token that is an astral character is named by its first UTF-16 unit, a lone surrogate that Rust text cannot hold. It is written as U+FFFD, which the vectors record.
+    - A terminal narrower than 80 columns wraps Node's help narrower; the Rust always uses 80.
+  - Timing taken out of two tests:
+    - `tops_back_up_on_its_timer_without_overfilling` waits up to 60 s for the refill, which renders on a blocking thread, then checks it has not overfilled.
+    - The wasm machine equivalence gives every machine except `spin` a 60 s limit. Only `spin` is meant to time out, and it does at the vectors' 400 ms whatever the load.
+    - Both pass five runs in a row with twice as many CPU spinners as cores.
 
 ## Node 24
 

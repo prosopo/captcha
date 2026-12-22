@@ -162,6 +162,9 @@ pub(crate) fn recording_logger() -> (Logger, Arc<Lines>) {
     (logger, lines)
 }
 
+/// A time limit for runs that are meant to finish.
+const UNREACHED_EXEC_TIMEOUT_MS: u64 = 60_000;
+
 pub(crate) fn runner(stored: Vec<Document>, down: bool, exec_timeout_ms: u64) -> DecisionMachineRunner {
     limited_runner(stored, down, exec_timeout_ms, 1000)
 }
@@ -209,7 +212,12 @@ async fn wasm_machines_run_as_the_ts_runner_runs_them() {
             .iter()
             .map(|spec| artifact_document(spec, "wasm", modules[spec["machine"].as_str().expect("a machine")].as_str().expect("base64")))
             .collect();
-        let runner: DecisionMachineRunner = runner(stored, case["lookupFails"].as_bool().expect("a flag"), exec_timeout_ms);
+        // Only the spinning machine is meant to hit the time limit, and it spins whatever the
+        // limit; every other machine gets a limit no loaded machine reaches, so a slow run is
+        // not mistaken for one that never returns.
+        let spins: bool = case["artifacts"].as_array().expect("artifacts").iter().any(|spec| spec["machine"] == "spin");
+        let timeout_ms: u64 = if spins { exec_timeout_ms } else { UNREACHED_EXEC_TIMEOUT_MS };
+        let runner: DecisionMachineRunner = runner(stored, case["lookupFails"].as_bool().expect("a flag"), timeout_ms);
         let (logger, lines) = recording_logger();
         let output: Value = run_method(&runner, case["method"].as_str().expect("a method"), &case["input"], &logger).await;
         assert!(case["outputs"].as_array().expect("outputs").contains(&output), "{name}: {output}\nexpected one of {}", case["outputs"]);

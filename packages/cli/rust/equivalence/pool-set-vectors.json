@@ -1,0 +1,543 @@
+{
+	"cases": [
+		{
+			"input": "",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "Unexpected end of JSON input",
+					"errData": {
+						"message": "Unexpected end of JSON input",
+						"name": "SyntaxError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{not json",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+					"errData": {
+						"message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+						"name": "SyntaxError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{\"bundles\":{\"b1\":{\"js\":\"a()\",\"privateKey\":\"k\",\"innerConfig\":\"c\"}}",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "Expected ',' or '}' after property value in JSON at position 65 (line 1 column 66)",
+					"errData": {
+						"message": "Expected ',' or '}' after property value in JSON at position 65 (line 1 column 66)",
+						"name": "SyntaxError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{\"bundles\":{\"b1\":{\"js\":\"a()\",\"privateKey\":\"k\",}}}",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "Expected double-quoted property name in JSON at position 46 (line 1 column 47)",
+					"errData": {
+						"message": "Expected double-quoted property name in JSON at position 46 (line 1 column 47)",
+						"name": "SyntaxError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{\n  \"bundles\": {\n    \"b1\": {\"js\": \"x\" \"privateKey\": \"k\"}\n  }\n}",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "Expected ',' or '}' after property value in JSON at position 38 (line 3 column 22)",
+					"errData": {
+						"message": "Expected ',' or '}' after property value in JSON at position 38 (line 3 column 22)",
+						"name": "SyntaxError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "﻿{\"bundles\":{\"b1\":{\"js\":\"a()\",\"privateKey\":\"k\",\"innerConfig\":\"c\"}}}",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "Unexpected token '﻿', \"﻿{\"bundles\"... is not valid JSON",
+					"errData": {
+						"message": "Unexpected token '﻿', \"﻿{\"bundles\"... is not valid JSON",
+						"name": "SyntaxError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "[]",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"object\",\n    \"received\": \"array\",\n    \"path\": [],\n    \"message\": \"Expected object, received array\"\n  }\n]",
+					"errData": {
+						"issues": [
+							{
+								"code": "invalid_type",
+								"expected": "object",
+								"received": "array",
+								"path": [],
+								"message": "Expected object, received array"
+							}
+						],
+						"name": "ZodError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "null",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"object\",\n    \"received\": \"null\",\n    \"path\": [],\n    \"message\": \"Expected object, received null\"\n  }\n]",
+					"errData": {
+						"issues": [
+							{
+								"code": "invalid_type",
+								"expected": "object",
+								"received": "null",
+								"path": [],
+								"message": "Expected object, received null"
+							}
+						],
+						"name": "ZodError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "\"pool\"",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"object\",\n    \"received\": \"string\",\n    \"path\": [],\n    \"message\": \"Expected object, received string\"\n  }\n]",
+					"errData": {
+						"issues": [
+							{
+								"code": "invalid_type",
+								"expected": "object",
+								"received": "string",
+								"path": [],
+								"message": "Expected object, received string"
+							}
+						],
+						"name": "ZodError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{\"bundles\":{}}",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "[\n  {\n    \"code\": \"custom\",\n    \"message\": \"bundles must contain at least one bundle\",\n    \"path\": [\n      \"bundles\"\n    ]\n  }\n]",
+					"errData": {
+						"issues": [
+							{
+								"code": "custom",
+								"message": "bundles must contain at least one bundle",
+								"path": [
+									"bundles"
+								]
+							}
+						],
+						"name": "ZodError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{\"bundles\":[]}",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"object\",\n    \"received\": \"array\",\n    \"path\": [\n      \"bundles\"\n    ],\n    \"message\": \"Expected object, received array\"\n  }\n]",
+					"errData": {
+						"issues": [
+							{
+								"code": "invalid_type",
+								"expected": "object",
+								"received": "array",
+								"path": [
+									"bundles"
+								],
+								"message": "Expected object, received array"
+							}
+						],
+						"name": "ZodError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{}",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"object\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"bundles\"\n    ],\n    \"message\": \"Required\"\n  }\n]",
+					"errData": {
+						"issues": [
+							{
+								"code": "invalid_type",
+								"expected": "object",
+								"received": "undefined",
+								"path": [
+									"bundles"
+								],
+								"message": "Required"
+							}
+						],
+						"name": "ZodError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{\"bundles\":{\"b1\":{\"js\":\"a()\"}}}",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"bundles\",\n      \"b1\",\n      \"privateKey\"\n    ],\n    \"message\": \"Required\"\n  }\n]",
+					"errData": {
+						"issues": [
+							{
+								"code": "invalid_type",
+								"expected": "string",
+								"received": "undefined",
+								"path": [
+									"bundles",
+									"b1",
+									"privateKey"
+								],
+								"message": "Required"
+							}
+						],
+						"name": "ZodError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{\"bundles\":{\"b1\":{\"js\":1,\"privateKey\":\"k\"}}}",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"number\",\n    \"path\": [\n      \"bundles\",\n      \"b1\",\n      \"js\"\n    ],\n    \"message\": \"Expected string, received number\"\n  }\n]",
+					"errData": {
+						"issues": [
+							{
+								"code": "invalid_type",
+								"expected": "string",
+								"received": "number",
+								"path": [
+									"bundles",
+									"b1",
+									"js"
+								],
+								"message": "Expected string, received number"
+							}
+						],
+						"name": "ZodError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{\"bundles\":{\"b1\":{\"js\":\"a()\",\"privateKey\":\"k\",\"innerConfig\":\"c\",\"format\":\"closed\"}}}",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "[\n  {\n    \"received\": \"closed\",\n    \"code\": \"invalid_literal\",\n    \"expected\": \"open-v1\",\n    \"path\": [\n      \"bundles\",\n      \"b1\",\n      \"format\"\n    ],\n    \"message\": \"Invalid literal value, expected \\\"open-v1\\\"\"\n  }\n]",
+					"errData": {
+						"issues": [
+							{
+								"received": "closed",
+								"code": "invalid_literal",
+								"expected": "open-v1",
+								"path": [
+									"bundles",
+									"b1",
+									"format"
+								],
+								"message": "Invalid literal value, expected \"open-v1\""
+							}
+						],
+						"name": "ZodError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{\"bundles\":{\"b1\":{\"js\":\"a()\",\"privateKey\":\"k\"}}}",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "warn",
+					"data": {
+						"bundleId": "b1",
+						"reason": "sealed bundle has no innerConfig"
+					},
+					"msg": "bundle pool entry rejected"
+				},
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "none of the bundles can be loaded on this node",
+					"errData": {
+						"message": "none of the bundles can be loaded on this node",
+						"name": "Error"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{\"bundles\":{\"b1\":{\"js\":\"a()\",\"privateKey\":\"k\",\"innerConfig\":\"\"},\"b2\":{\"js\":\"b()\",\"privateKey\":\"k\"}}}",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "warn",
+					"data": {
+						"bundleId": "b1",
+						"reason": "sealed bundle has no innerConfig"
+					},
+					"msg": "bundle pool entry rejected"
+				},
+				{
+					"scope": "cli",
+					"level": "warn",
+					"data": {
+						"bundleId": "b2",
+						"reason": "sealed bundle has no innerConfig"
+					},
+					"msg": "bundle pool entry rejected"
+				},
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "none of the bundles can be loaded on this node",
+					"errData": {
+						"message": "none of the bundles can be loaded on this node",
+						"name": "Error"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{\"bundles\":{\"b1\":{\"js\":\"a()\",\"privateKey\":\"k\",\"format\":\"open\"}}}",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "[\n  {\n    \"received\": \"open\",\n    \"code\": \"invalid_literal\",\n    \"expected\": \"open-v1\",\n    \"path\": [\n      \"bundles\",\n      \"b1\",\n      \"format\"\n    ],\n    \"message\": \"Invalid literal value, expected \\\"open-v1\\\"\"\n  }\n]",
+					"errData": {
+						"issues": [
+							{
+								"received": "open",
+								"code": "invalid_literal",
+								"expected": "open-v1",
+								"path": [
+									"bundles",
+									"b1",
+									"format"
+								],
+								"message": "Invalid literal value, expected \"open-v1\""
+							}
+						],
+						"name": "ZodError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{\"bundles\":{\"b1\":{\"js\":\"a()\",\"privateKey\":\"k\",\"innerConfig\":\"c\"}}}",
+			"stdout": [
+				{
+					"scope": "cli",
+					"level": "info",
+					"data": {
+						"count": 1,
+						"dir": "<pool dir>"
+					},
+					"msg": "Detector pool written. Restart the provider to load it."
+				}
+			],
+			"stderr": [],
+			"exit": 0,
+			"files": [
+				"b1.js",
+				"b1.json"
+			]
+		},
+		{
+			"input": "{\"bundles\":{\"b1\":{\"js\":\"a()\",\"privateKey\":\"k\",\"innerConfig\":\"c\"},\"b2\":{\"js\":\"b()\",\"privateKey\":\"k\"}}}",
+			"stdout": [
+				{
+					"scope": "cli",
+					"level": "info",
+					"data": {
+						"count": 1,
+						"dir": "<pool dir>"
+					},
+					"msg": "Detector pool written. Restart the provider to load it."
+				}
+			],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "warn",
+					"data": {
+						"bundleId": "b2",
+						"reason": "sealed bundle has no innerConfig"
+					},
+					"msg": "bundle pool entry rejected"
+				}
+			],
+			"exit": 0,
+			"files": [
+				"b1.js",
+				"b1.json"
+			]
+		},
+		{
+			"input": "{\"bundles\":{\"b1\":{\"js\":\"a()\",\"privateKey\":\"k\",\"innerConfig\":\"c\"}}}\n",
+			"stdout": [
+				{
+					"scope": "cli",
+					"level": "info",
+					"data": {
+						"count": 1,
+						"dir": "<pool dir>"
+					},
+					"msg": "Detector pool written. Restart the provider to load it."
+				}
+			],
+			"stderr": [],
+			"exit": 0,
+			"files": [
+				"b1.js",
+				"b1.json"
+			]
+		},
+		{
+			"input": "{\"bundles\":{\"b1\":{\"js\":\"a()\",\"privateKey\":\"k\",\"innerConfig\":\"c\"}}} trailing",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "Unexpected non-whitespace character after JSON at position 67 (line 1 column 68)",
+					"errData": {
+						"message": "Unexpected non-whitespace character after JSON at position 67 (line 1 column 68)",
+						"name": "SyntaxError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		}
+	]
+}

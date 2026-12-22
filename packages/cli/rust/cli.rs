@@ -16,8 +16,7 @@
 //! the public binary and for a private build that supplies the detector decoders.
 
 use prosopo_database::errors::thrown_message;
-use clap::Parser;
-use crate::commands::{invocation, run as run_command, CommandExit, Invocation};
+use crate::commands::{global_flags, invocation, run as run_command, CommandExit, Invocation, Refusal};
 use crate::{get_config, start_with, Environment};
 use prosopo_env::{Environment as ProviderEnvironmentBase, ProviderEnvironment};
 use prosopo_keyring::{get_pair, KeyringPair, Secret};
@@ -29,22 +28,26 @@ use serde_json::json;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-#[derive(Parser, Debug)]
-#[command(name = "prosopo-provider", about = "CLI for Prosopo Provider", override_usage = "prosopo-provider [global options] <command> [options]")]
+/// The command line as argv.ts reads it, and the Rust-only `--sole`.
+#[derive(Debug)]
 struct Cli {
-    /// Start the provider API.
-    #[arg(long, num_args = 0..=1, default_value_t = false, default_missing_value = "true")]
     api: bool,
-    /// Accepted for compatibility; the API does not use it.
-    #[arg(long = "adminApi", visible_alias = "admin-api", num_args = 0..=1, default_value_t = false, default_missing_value = "true")]
     admin_api: bool,
     /// Run as the only provider implementation: the start-up cleanup and the schedulers, which
     /// the Node provider runs while both serve (MIGRATION.md §3, phase 6).
-    #[arg(long, default_value_t = false)]
     sole: bool,
-    /// A command, and its arguments.
-    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    /// Everything but `--sole`, for yargs' reading.
     rest: Vec<String>,
+}
+
+impl Cli {
+    fn parse(args: Vec<String>) -> Cli {
+        let end: usize = args.iter().position(|arg| arg == "--").unwrap_or(args.len());
+        let sole: bool = args[..end].iter().any(|arg| arg == "--sole");
+        let rest: Vec<String> = args.iter().enumerate().filter(|(index, arg)| *index >= end || *arg != "--sole").map(|(_, arg)| arg.clone()).collect();
+        let (api, admin_api): (bool, bool) = global_flags(&rest);
+        Cli { api, admin_api, sole, rest }
+    }
 }
 
 fn pair(account: &AccountConfig) -> Result<KeyringPair, String> {
@@ -53,24 +56,47 @@ fn pair(account: &AccountConfig) -> Result<KeyringPair, String> {
     get_pair(secret, address, None, None).map_err(|error| error.to_string())
 }
 
-async fn run(log: &Logger, decoder: Option<Arc<dyn PayloadDecoder>>) -> Result<CommandExit, String> {
+/// How a run ends early: a message to log, or a refused command line, printed as yargs prints it.
+enum Stop {
+    Failed(String),
+    Refused(Refusal),
+}
+
+impl From<String> for Stop {
+    fn from(message: String) -> Stop {
+        Stop::Failed(message)
+    }
+}
+
+async fn run(log: &Logger, decoder: Option<Arc<dyn PayloadDecoder>>) -> Result<CommandExit, Stop> {
     let load = || prosopo_dotenv::load_env(None, None, None, None, false).map_err(|error| error.to_string());
     load()?;
     let config: ProsopoConfig = get_config(&Environment::from_process(), None, None, None, None).map_err(|error| error.to_string())?;
     let provider_pair: KeyringPair = pair(&config.account)?;
     let auth_account: KeyringPair = pair(&config.auth_account)?;
     log.info(|| LogRecord::default().with_data(json!({ "pairAddress": provider_pair.address().ok() })));
-    let cli: Cli = Cli::try_parse().map_err(|error| error.to_string())?;
-    log.info(|| {
-        LogRecord::default().with_data(json!({ "cliArgs": { "_": cli.rest, "api": cli.api, "adminApi": cli.admin_api, "admin-api": cli.admin_api } }))
-    });
+    let cli: Cli = Cli::parse(std::env::args().skip(1).collect());
     let invocation: Invocation = invocation(&cli.rest);
+    match &invocation {
+        Invocation::Help(command) => {
+            println!("{}", crate::usage::help(&script(), command.as_deref()));
+            return Ok(CommandExit::Success);
+        }
+        Invocation::ShowVersion => {
+            println!("{}", crate::usage::guessed_version());
+            return Ok(CommandExit::Success);
+        }
+        _ => {}
+    }
     let mut exit: CommandExit = CommandExit::Success;
     if invocation != Invocation::None {
         let env: ProviderEnvironment =
             ProviderEnvironment(ProviderEnvironmentBase::new(config.clone(), Some(provider_pair.clone()), Some(auth_account.clone())).map_err(|error| thrown_message(&error))?);
-        exit = run_command(invocation, env).await?;
+        exit = run_command(invocation, env).await.map_err(Stop::Refused)?;
     }
+    log.info(|| {
+        LogRecord::default().with_data(json!({ "cliArgs": { "_": cli.rest, "api": cli.api, "adminApi": cli.admin_api, "admin-api": cli.admin_api } }))
+    });
     if !cli.api {
         return Ok(exit);
     }
@@ -82,6 +108,11 @@ async fn run(log: &Logger, decoder: Option<Arc<dyn PayloadDecoder>>) -> Result<C
     Ok(exit)
 }
 
+/// The program's name as yargs shows it.
+fn script() -> String {
+    crate::usage::script_name(&std::env::args().next().unwrap_or_default())
+}
+
 /// The provider's command line: a command, then the API if `--api` is given, decoding detector
 /// payloads with `decoder`.
 pub async fn main_with(decoder: Option<Arc<dyn PayloadDecoder>>) -> ExitCode {
@@ -89,8 +120,12 @@ pub async fn main_with(decoder: Option<Arc<dyn PayloadDecoder>>) -> ExitCode {
     match run(&log, decoder).await {
         Ok(CommandExit::Success) => ExitCode::SUCCESS,
         Ok(CommandExit::Failure) => ExitCode::FAILURE,
-        Err(error) => {
+        Err(Stop::Failed(error)) => {
             log.error(|| LogRecord::default().with_err(error));
+            ExitCode::FAILURE
+        }
+        Err(Stop::Refused(refusal)) => {
+            eprint!("{}", refusal.output(&script()).unwrap_or_else(|| format!("{}\n", refusal.crash_line())));
             ExitCode::FAILURE
         }
     }
@@ -99,10 +134,9 @@ pub async fn main_with(decoder: Option<Arc<dyn PayloadDecoder>>) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::Cli;
-    use clap::Parser;
 
     fn parse(args: &[&str]) -> Cli {
-        Cli::try_parse_from([&["prosopo-provider"], args].concat()).expect("parses")
+        Cli::parse(args.iter().map(|arg| arg.to_string()).collect())
     }
 
     #[test]
@@ -116,5 +150,8 @@ mod tests {
         assert_eq!(parse(&["ensure_indexes", "--foo"]).rest, vec!["ensure_indexes", "--foo"]);
         assert!(!parse(&["--api"]).sole);
         assert!(parse(&["--api", "--sole"]).sole);
+        assert!(parse(&["--api", "site_key_register", "--help"]).api);
+        assert_eq!(parse(&["--api", "--sole", "version"]).rest, vec!["--api", "version"]);
+        assert!(!parse(&["--no-api"]).api);
     }
 }

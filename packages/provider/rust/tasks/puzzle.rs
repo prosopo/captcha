@@ -636,7 +636,14 @@ mod tests {
         let buffer = buffer(2, 5);
         buffer.take().expect("a background");
         buffer.take().expect("a background");
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        // Each top-up renders backgrounds on a blocking thread, which a loaded machine can hold
+        // up for far longer than the timer's period, so the wait is for the refill itself.
+        let deadline: tokio::time::Instant = tokio::time::Instant::now() + Duration::from_secs(60);
+        while buffer.depth() < 2 {
+            assert!(tokio::time::Instant::now() < deadline, "the buffer did not top back up");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(buffer.depth(), 2);
         assert_eq!(buffer.starvations(), 0);
     }

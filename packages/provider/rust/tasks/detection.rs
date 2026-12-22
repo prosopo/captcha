@@ -68,8 +68,9 @@ pub fn reject_pool_bundle(bundle: &PoolBundle, open_format_enabled: bool) -> Opt
     }
 }
 
-/// `filterPoolBundles`: the bundles `reject_pool_bundle` lets through, each refusal logged.
-pub fn filter_pool_bundles(bundles: HashMap<String, PoolBundle>, open_format_enabled: bool, logger: &Logger) -> HashMap<String, PoolBundle> {
+/// `filterPoolBundles`: the bundles `reject_pool_bundle` lets through, each refusal logged in
+/// the order the pool lists them.
+pub fn filter_pool_bundles(bundles: impl IntoIterator<Item = (String, PoolBundle)>, open_format_enabled: bool, logger: &Logger) -> HashMap<String, PoolBundle> {
     bundles
         .into_iter()
         .filter(|(bundle_id, bundle)| match reject_pool_bundle(bundle, open_format_enabled) {

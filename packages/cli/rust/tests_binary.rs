@@ -124,8 +124,16 @@ fn a_command_this_release_does_not_have_exits_1() {
     let dir: tempfile::TempDir = tempfile::tempdir().expect("a dir");
     let output: std::process::Output = run_command(&["migrate_abuser_score_threshold"], "", dir.path());
     assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("Unknown command: migrate_abuser_score_threshold"));
+    let stderr: String = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(stderr.starts_with("Usage: prosopo-provider [global options] <command> [options]\n\nCommands:\n"), "{stderr}");
+    assert!(stderr.ends_with("[boolean] [default: false]\n\nUnknown command: migrate_abuser_score_threshold\n"), "{stderr}");
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("cliArgs"), "a refused line exits before its arguments are logged");
     assert_eq!(run_command(&["version"], "", dir.path()).status.code(), Some(0));
+    let help: std::process::Output = run_command(&["--api", "site_key_register", "--help"], "", dir.path());
+    assert_eq!(help.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&help.stdout).contains("prosopo-provider site_key_register <sitekey> <tier>\n\nRegister a Site Key\n"));
+    let version: std::process::Output = run_command(&["--version"], "", dir.path());
+    assert_eq!(version.status.code(), Some(0));
 }
 
 #[test]
