@@ -20,7 +20,6 @@ use crate::test_support::*;
 use crate::*;
 use prosopo_api::{ApiError, HttpRequest, HttpResponse};
 use prosopo_api_route::schema::string_to_number;
-use prosopo_common::{ContextValue, ProsopoError};
 use prosopo_keyring::KeyringPair;
 use prosopo_load_balancer::{
     EnvLookup, IpMode, LoadBalancer, ProviderDirectory, ProviderListFetch,
@@ -187,18 +186,6 @@ fn verifies(message: &str, signature: &str) -> bool {
     signature_verify(message, signature, ALICE).is_ok_and(|result| result.is_valid)
 }
 
-fn error_json(error: &ProsopoError) -> Value {
-    let context_json = |key: &str| match error.context().and_then(|context| context.get(key)) {
-        Some(ContextValue::Json(value)) => value.clone(),
-        _ => Value::Null,
-    };
-    json!({
-        "key": error.translation_key(),
-        "code": context_json("code"),
-        "token": context_json("token"),
-    })
-}
-
 #[tokio::test]
 async fn is_verified_matches_the_ts() {
     let vectors: Value = vectors();
@@ -226,7 +213,7 @@ async fn is_verified_matches_the_ts() {
             .with_transport(transport)
             .with_clock(Arc::new(move || now));
         let token: &str = text(field(scenario, "token"));
-        let outcome: Result<Value, ProsopoError> = server
+        let outcome: Value = server
             .is_verified(
                 token,
                 optional(scenario, "ip"),
@@ -268,18 +255,8 @@ async fn is_verified_matches_the_ts() {
                 "{label}: TS signature over {message}"
             );
         }
-        match (outcome, scenario.get("result"), scenario.get("error")) {
-            (Ok(actual), Some(expected), None) => {
-                assert!(same_json(&actual, expected), "{label}: got {actual}");
-            }
-            (Err(error), None, Some(expected)) => {
-                let mut expected: Map<String, Value> =
-                    expected.as_object().expect("an error").clone();
-                expected.remove("name");
-                assert_eq!(error_json(&error), Value::Object(expected), "{label}");
-            }
-            (actual, _, _) => panic!("{label}: TS gave {scenario}, Rust gave {actual:?}"),
-        }
+        let expected: &Value = field(scenario, "result");
+        assert!(same_json(&outcome, expected), "{label}: got {outcome}, ts {expected}");
     }
 }
 

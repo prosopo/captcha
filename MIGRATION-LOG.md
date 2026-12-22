@@ -230,6 +230,15 @@ One line per step: package | status | commit | what is left. Plan: `packages/pro
   - Translated error bodies are gone, as in main.
   - Proof: main's changed and new tests are ported (errorHandler, adapter, authMiddleware with the lifetime-cap cases, requestLogger). 74 tests pass. Each `APIX-` site is thrown once, which the common error-site check confirms.
   - The provider's routes, which build these responses, still need the new functions.
+- server after the second main merge | DONE | this commit ("Bring server back to equivalence after the main merge") | Main's changes:
+  - `is_verified` never fails. A malformed token, an unreachable provider list or provider, or a signer error answers `{ verified: false, status }`, with `timedOut: true` when the provider or the list did not answer in time. The error is logged with the token and the code.
+  - The token timestamp is read with `parseInteger` (min 0). A non-integer is `INVALID_TIMESTAMP` at `SRVR-2`, and the provider is never called.
+  - A missing pair is `INVALID_TIMESTAMP` at `SRVR-1`.
+  - The provider lookup is bounded by `providerListTimeoutMs`.
+  - The future-skew constant is renamed `CAPTCHA_TOKEN_FUTURE_SKEW_MS`.
+  - The verifier table is the same dispatch the Rust already had.
+  - Proof: the generator records every scenario as a result now, plus a provider-list-timeout case. All 313 scenarios match, including the stalled provider (`timedOut`) and the 20 odd timestamps.
+  - Ported tests: providerTimeout (timeout flagged, non-timeout not flagged, the list timeout passed on), server (unparseable token, bad timestamps, provider failure, signer failure), and serverEdges (just inside and just outside the future skew). 86 tests pass.
 
 ## Node 24
 

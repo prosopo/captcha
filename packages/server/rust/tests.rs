@@ -21,7 +21,6 @@
 use crate::test_support::*;
 use crate::*;
 use prosopo_api::{ApiError, HttpRequest};
-use prosopo_common::{ContextValue, ProsopoError};
 use prosopo_keyring::KeyringPair;
 use prosopo_load_balancer::{EnvLookup, HardcodedProvider, IpMode};
 use prosopo_locale::{Catalogues, I18n, I18nLookup, TranslateOptions};
@@ -177,8 +176,7 @@ mod verify_provider_captcha_type_dispatch {
         let (server, requests) = server(build_config(60_000, 60_000, 60_000));
         let result: Value = server
             .is_verified(&token, None, None, None)
-            .await
-            .expect("verifies");
+            .await;
         assert!(verified(&result));
         called(&requests)
     }
@@ -231,8 +229,7 @@ mod verify_provider_legacy_tokens {
         let (server, requests) = server(build_config(60_000, 60_000, 60_000));
         server
             .is_verified(&token, None, None, None)
-            .await
-            .expect("verifies");
+            .await;
         called(&requests)
     }
 
@@ -270,8 +267,7 @@ mod verify_provider_recency_checks {
         let (server, requests) = server(config);
         let result: Value = server
             .is_verified(&token, None, None, None)
-            .await
-            .expect("answers");
+            .await;
         (result, called(&requests))
     }
 
@@ -359,8 +355,7 @@ mod verify_provider_authenticated_web_bot_auth_tokens {
                 Some("a@example.com"),
                 Some("session-1"),
             )
-            .await
-            .expect("verifies");
+            .await;
         assert!(verified(&result));
         assert_eq!(
             called(&requests),
@@ -390,8 +385,7 @@ mod verify_provider_authenticated_web_bot_auth_tokens {
                 None,
                 None,
             )
-            .await
-            .expect("answers");
+            .await;
         assert!(!verified(&result));
         assert!(called(&requests).is_empty());
     }
@@ -401,8 +395,7 @@ mod verify_provider_authenticated_web_bot_auth_tokens {
         let (server, requests) = server(build_config(60_000, 1_000, 1_000));
         let result: Value = server
             .is_verified(&authenticated_token(NOW - 5_000.0), None, None, None)
-            .await
-            .expect("verifies");
+            .await;
         assert!(verified(&result));
         assert_eq!(
             called(&requests),
@@ -432,20 +425,44 @@ mod is_verified_short_circuits {
                 None,
                 None,
             )
-            .await
-            .expect("answers");
+            .await;
         assert!(!verified(&result));
         assert_eq!(result["status"], json!("API.USER_NOT_VERIFIED"));
     }
 
     #[tokio::test]
-    async fn throws_bad_request_for_an_unparseable_token() {
+    async fn answers_not_verified_for_an_unparseable_token() {
         let (server, _requests) = server(build_config(60_000, 60_000, 60_000));
-        let error: ProsopoError = server
-            .is_verified("0xdeadbeef", None, None, None)
-            .await
-            .expect_err("rejects");
-        assert_eq!(error.translation_key(), Some("API.BAD_REQUEST"));
+        let result: Value = server.is_verified("0xdeadbeef", None, None, None).await;
+        assert!(!verified(&result));
+    }
+
+    #[tokio::test]
+    async fn answers_not_verified_for_a_token_whose_timestamp_is_not_a_whole_number_without_calling_the_provider() {
+        for timestamp in ["", "abc", "12abc", "-1", "1.5"] {
+            let (server, requests) = server(build_config(60_000, 60_000, 60_000));
+            let token: String = encode_procaptcha_output(&ProcaptchaOutput {
+                timestamp: timestamp.to_string(),
+                captcha_type: Some(CaptchaType::Pow),
+                ..base_output(NOW)
+            });
+            let result: Value = server.is_verified(&token, None, None, None).await;
+            assert!(!verified(&result), "{timestamp:?}");
+            assert!(called(&requests).is_empty(), "{timestamp:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn answers_not_verified_when_the_provider_call_fails() {
+        let (transport, requests) = ScriptedTransport::new(Reply::Failure(ApiError::Network("fetch failed".to_string())));
+        let server: ProsopoServer = ProsopoServer::new(build_config(60_000, 60_000, 60_000), Some(alice()))
+            .with_provider_directory(provider_directory(stub_provider_list()))
+            .with_transport(transport)
+            .with_clock(Arc::new(|| NOW));
+        let result: Value = server.is_verified(&build_token(NOW, Some(CaptchaType::Pow)), None, None, None).await;
+        assert!(!verified(&result));
+        assert!(result.get("timedOut").is_none());
+        assert_eq!(requests.lock().expect("requests lock").len(), 1);
     }
 }
 
@@ -464,16 +481,22 @@ mod verify_provider_signer_failures {
     use super::*;
 
     #[tokio::test]
-    async fn throws_when_the_signer_cannot_produce_a_signature() {
+    async fn answers_not_verified_when_the_signer_cannot_produce_a_signature() {
         let (server, requests) = server_with(
             edge_config(60_000),
             Some(watch_only(ALICE)),
             stub_provider_list(),
         );
-        server
-            .is_verified(&legacy_token(NOW, true), None, None, None)
-            .await
-            .expect_err("rejects");
+        let result: Value = server.is_verified(&legacy_token(NOW, true), None, None, None).await;
+        assert!(!verified(&result));
+        assert!(called(&requests).is_empty());
+    }
+
+    #[tokio::test]
+    async fn answers_not_verified_without_a_pair() {
+        let (server, requests) = server_with(edge_config(60_000), None, stub_provider_list());
+        let result: Value = server.is_verified(&legacy_token(NOW, true), None, None, None).await;
+        assert!(!verified(&result));
         assert!(called(&requests).is_empty());
     }
 }
@@ -485,8 +508,7 @@ mod verify_provider_legacy_token_recency {
         let (server, requests) = server(edge_config(cached));
         let result: Value = server
             .is_verified(&token, None, None, None)
-            .await
-            .expect("answers");
+            .await;
         (result, called(&requests))
     }
 
@@ -507,6 +529,19 @@ mod verify_provider_legacy_token_recency {
     #[tokio::test]
     async fn rejects_a_stale_legacy_image_token_without_calling_the_provider() {
         let (result, called) = verify(1, legacy_token(NOW - 60_000.0, false)).await;
+        assert!(!verified(&result));
+        assert!(called.is_empty());
+    }
+
+    #[tokio::test]
+    async fn accepts_a_token_stamped_just_inside_the_future_skew() {
+        let (result, _) = verify(60_000, legacy_token(NOW + crate::CAPTCHA_TOKEN_FUTURE_SKEW_MS - 5_000.0, true)).await;
+        assert!(verified(&result));
+    }
+
+    #[tokio::test]
+    async fn rejects_a_token_stamped_just_outside_the_future_skew() {
+        let (result, called) = verify(60_000, legacy_token(NOW + crate::CAPTCHA_TOKEN_FUTURE_SKEW_MS + 5_000.0, true)).await;
         assert!(!verified(&result));
         assert!(called.is_empty());
     }
@@ -576,7 +611,7 @@ mod prosopo_server_against_a_stalled_provider {
         format!("http://{address}")
     }
 
-    async fn fails_closed_with_a_504_at_the_timeout(captcha_type: CaptchaType) {
+    async fn fails_closed_at_the_timeout(captcha_type: CaptchaType) {
         let provider_url: String = stalled_provider().await;
         let token: String = encode_procaptcha_output(&ProcaptchaOutput {
             provider_url: Some(provider_url.clone()),
@@ -593,15 +628,10 @@ mod prosopo_server_against_a_stalled_provider {
             "0xdataset",
         )]));
         let started: Instant = Instant::now();
-        let error: ProsopoError = server
-            .is_verified(&token, None, None, None)
-            .await
-            .expect_err("fails closed");
+        let response: Value = server.is_verified(&token, None, None, None).await;
         let elapsed: Duration = started.elapsed();
-        match error.context().and_then(|context| context.get("code")) {
-            Some(ContextValue::Json(code)) => assert_eq!(*code, json!(504)),
-            other => panic!("no code: {other:?}"),
-        }
+        assert_eq!(response["verified"], json!(false));
+        assert_eq!(response["timedOut"], json!(true));
         assert!(
             elapsed >= Duration::from_millis(TIMEOUT_MS / 2),
             "{elapsed:?}"
@@ -627,23 +657,76 @@ mod prosopo_server_against_a_stalled_provider {
     }
 
     #[tokio::test]
-    async fn fails_closed_with_a_504_at_the_timeout_pow() {
-        fails_closed_with_a_504_at_the_timeout(CaptchaType::Pow).await;
+    async fn fails_closed_at_the_timeout_pow() {
+        fails_closed_at_the_timeout(CaptchaType::Pow).await;
     }
 
     #[tokio::test]
-    async fn fails_closed_with_a_504_at_the_timeout_puzzle() {
-        fails_closed_with_a_504_at_the_timeout(CaptchaType::Puzzle).await;
+    async fn fails_closed_at_the_timeout_puzzle() {
+        fails_closed_at_the_timeout(CaptchaType::Puzzle).await;
     }
 
     #[tokio::test]
-    async fn fails_closed_with_a_504_at_the_timeout_image() {
-        fails_closed_with_a_504_at_the_timeout(CaptchaType::Image).await;
+    async fn fails_closed_at_the_timeout_image() {
+        fails_closed_at_the_timeout(CaptchaType::Image).await;
     }
 
     #[tokio::test]
-    async fn fails_closed_with_a_504_at_the_timeout_authenticated() {
-        fails_closed_with_a_504_at_the_timeout(CaptchaType::Authenticated).await;
+    async fn fails_closed_at_the_timeout_authenticated() {
+        fails_closed_at_the_timeout(CaptchaType::Authenticated).await;
+    }
+}
+
+/// providerTimeout.unit.test.ts: the provider list's failures.
+mod provider_list_failures {
+    use super::*;
+    use prosopo_load_balancer::{LoadBalancerError, LoadFuture, LoadProviders, ProviderDirectory};
+    use prosopo_types::config::EnvironmentTypes;
+    use std::sync::Mutex;
+
+    struct FailingList {
+        error: LoadBalancerError,
+        timeouts: Mutex<Vec<Option<u64>>>,
+    }
+
+    impl LoadProviders for FailingList {
+        fn load(&self, _environment: EnvironmentTypes, _ip_mode: Option<IpMode>, timeout_ms: Option<u64>) -> LoadFuture {
+            self.timeouts.lock().expect("timeouts lock").push(timeout_ms);
+            let error: LoadBalancerError = self.error.clone();
+            Box::pin(async move { Err(error) })
+        }
+    }
+
+    async fn verify_with(error: LoadBalancerError, config: ProsopoServerConfig) -> (Value, Arc<FailingList>) {
+        let list: Arc<FailingList> = Arc::new(FailingList { error, timeouts: Mutex::new(Vec::new()) });
+        let (transport, _requests) = ScriptedTransport::new(json_reply(r#"{"status":"ok","verified":true}"#));
+        let server: ProsopoServer = ProsopoServer::new(config, Some(alice()))
+            .with_provider_directory(Arc::new(ProviderDirectory::new(list.clone())))
+            .with_transport(transport)
+            .with_clock(Arc::new(|| NOW));
+        (server.is_verified(&build_token(NOW, Some(CaptchaType::Pow)), None, None, None).await, list)
+    }
+
+    #[tokio::test]
+    async fn flags_a_provider_list_timeout() {
+        let (response, _) = verify_with(LoadBalancerError::TimedOut, build_config(60_000, 60_000, 60_000)).await;
+        assert!(!verified(&response));
+        assert_eq!(response["timedOut"], json!(true));
+    }
+
+    #[tokio::test]
+    async fn does_not_flag_a_failure_that_is_not_a_timeout() {
+        let (response, _) = verify_with(LoadBalancerError::Message("ECONNREFUSED".to_string()), build_config(60_000, 60_000, 60_000)).await;
+        assert!(!verified(&response));
+        assert!(response.get("timedOut").is_none());
+    }
+
+    #[tokio::test]
+    async fn passes_the_provider_list_timeout_to_the_lookup() {
+        let mut config: ProsopoServerConfig = build_config(60_000, 60_000, 60_000);
+        config.provider_list_timeout_ms = Some(prosopo_types::JsNumber(1_500.0));
+        let (_, list) = verify_with(LoadBalancerError::Message("unused".to_string()), config).await;
+        assert_eq!(list.timeouts.lock().expect("timeouts lock")[0], Some(1_500));
     }
 }
 

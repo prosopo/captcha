@@ -18,7 +18,6 @@
 
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ProsopoBaseError } from "@prosopo/common";
 import { Keyring } from "@prosopo/keyring";
 import {
 	ApiParams,
@@ -291,15 +290,8 @@ add("image with a default max verified time", fresh("image", false), { config: {
 add("no signer", fresh("pow"), { signer: "none" });
 add("watch-only signer", fresh("pow"), { signer: "watchOnly" });
 add("stale token with no signer", tokenOf({ kind: "v2", output: output(String(NOW - 60_000), "pow" as CaptchaType) }), { signer: "none" });
+add("pow with a provider-list timeout", fresh("pow"), { config: configInput({ providerListTimeoutMs: 1_500 }) });
 add("no site key", fresh("pow"), { config: { defaultEnvironment: "development", account: {}, timeouts: TIMEOUTS } });
-
-const errorJson = (e: unknown): Json => {
-	if (e instanceof ProsopoBaseError) {
-		const context = (e.context ?? {}) as { code?: number; token?: string };
-		return { name: e.name, key: e.translationKey ?? null, code: context.code ?? null, token: context.token ?? null };
-	}
-	return { name: (e as Error).name, message: (e as Error).message };
-};
 
 const alice = new Keyring({ type: "sr25519" }).addFromUri("//Alice");
 const signed: string[] = [];
@@ -342,12 +334,8 @@ for (const scenario of scenarios) {
 	}) as typeof fetch;
 	const pair: KeyringPair | undefined = scenario.signer === "alice" ? alice : scenario.signer === "watchOnly" ? watchOnly : undefined;
 	const server = new ProsopoServer(parseConfig(scenario.config), pair);
-	let outcome: Json;
-	try {
-		outcome = { result: JSON.parse(JSON.stringify(await server.isVerified(scenario.token, scenario.ip, scenario.email, scenario.clientSessionId))) as Json };
-	} catch (e) {
-		outcome = { error: errorJson(e) };
-	}
+	// isVerified never throws on main: every failure answers "not verified".
+	const outcome: Json = { result: JSON.parse(JSON.stringify(await server.isVerified(scenario.token, scenario.ip, scenario.email, scenario.clientSessionId))) as Json };
 	recorded.push({ ...(scenario as unknown as { [key: string]: Json }), signed: [...signed], signatures, requests, ...(outcome as { [key: string]: Json }) });
 }
 
