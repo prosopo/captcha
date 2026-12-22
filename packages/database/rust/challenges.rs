@@ -464,6 +464,26 @@ impl ProviderDatabase {
         self.claim(Interactive::Puzzle, challenge, doc! { "userSubmitted": true }).await
     }
 
+    /// `claimPuzzleCaptchaRetry`: true only for the one caller whose update marked the failed
+    /// puzzle `retried`, so each failed puzzle vouches for one retry.
+    pub async fn claim_puzzle_captcha_retry(&self, challenge: &str) -> Result<bool, ProsopoError> {
+        let kind: Interactive = Interactive::Puzzle;
+        let statement: UpdateStatement = self
+            .statement(
+                kind.schema(),
+                UpdateMethod::UpdateOne,
+                doc! { "challenge": challenge, "userSubmitted": true, "result.status": "Disapproved", "retried": { "$ne": true } },
+                doc! { "$set": { "retried": true } },
+                false,
+            )
+            .map_err(|error| self.update_failed(ErrorContext::new().with("error", error)))?;
+        let reply: Reply = self
+            .run(Operation::update(kind.collection(), vec![statement]))
+            .await
+            .map_err(|error| self.update_failed(ErrorContext::new().with("error", error.to_string()).with("challenge", challenge)))?;
+        Ok(matches!(reply, Reply::Update { modified: 1, .. }))
+    }
+
     async fn claim(&self, kind: Interactive, challenge: &str, set: Document) -> Result<bool, ProsopoError> {
         let statement: UpdateStatement = self
             .statement(

@@ -71,6 +71,7 @@ record! {
             pub triggered_detectors: Vec<f64>,
             pub shadow_dom_penalty: bool,
             pub dns_asymmetry: f64,
+            pub ip_detector_risk: f64,
         }
     }
 }
@@ -83,6 +84,7 @@ record! {
             pub resolver_ip: String,
             pub peer_ip: String,
             pub path_valid: bool,
+            pub asset_seen: bool,
         }
     }
 }
@@ -171,6 +173,12 @@ record! {
             pub client_meta_data: ClientMetaData,
             pub fingerprint_summary: Bson,
             pub solve_device: Bson,
+            pub challenge_params: Bson,
+            pub escalation_depth: f64,
+            pub retry_of: String,
+            pub shadow_rules: Vec<String>,
+            pub webrtc: Bson,
+            pub d_submit: Bson,
         }
     }
 }
@@ -181,6 +189,7 @@ pub struct DnsObservation {
     pub resolver_ip: Option<String>,
     pub peer_ip: Option<String>,
     pub path_valid: Option<bool>,
+    pub asset_seen: Option<bool>,
 }
 
 /// What `SESSION_PROJECTION` selects that `session_projection()` does not yet.
@@ -424,6 +433,9 @@ impl ProviderDatabase {
         }
         if let Some(path_valid) = observation.path_valid {
             set.insert("dnsEvent.pathValid", path_valid);
+        }
+        if let Some(asset_seen) = observation.asset_seen {
+            set.insert("dnsEvent.assetSeen", asset_seen);
         }
         let filter: Document = self.filter(&SESSION_RECORD, doc! { "sessionId": session_id });
         let statement: UpdateStatement = UpdateStatement::pipeline(filter, vec![doc! { "$set": set }]);

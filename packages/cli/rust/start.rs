@@ -199,7 +199,7 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
         });
     let admin: Arc<AdminState> = Arc::new(AdminState {
         context: services.clone().map(|services| {
-            Arc::new(AdminContext { services, maintenance: maintenance.clone(), metrics: metrics.clone(), pool: shared_pool.clone(), pool_dir: std::path::PathBuf::from(&pool_dir) })
+            Arc::new(AdminContext { services, maintenance: maintenance.clone(), metrics: metrics.clone(), pool: shared_pool.clone(), pool_dir: std::path::PathBuf::from(&pool_dir), env: env.clone() })
         }),
         log_level,
         router: std::sync::OnceLock::new(),

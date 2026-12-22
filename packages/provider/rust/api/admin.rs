@@ -63,6 +63,8 @@ pub struct AdminContext {
     pub pool: Arc<std::sync::RwLock<Arc<crate::tasks::detection::DetectorBundlePool>>>,
     /// `getDetectorBundlePoolDir()`, where a replaced pool is persisted.
     pub pool_dir: std::path::PathBuf,
+    /// The process environment, where the DNS ingest reads the beacon secret per batch.
+    pub env: crate::api::public::EnvReader,
 }
 
 /// `logger.with({}, scope)`, or a logger of its own under `provider:` without one.
@@ -489,14 +491,21 @@ impl ApiEndpoint for ToggleMaintenanceMode {
 /// `MAX_LOGGED_INVALID`.
 const MAX_LOGGED_INVALID: usize = 5;
 
-/// `dnsEventToFields`: a DNS lookup names the resolver; an HTTP fetch names the peer and, when
-/// the catcher checked it, whether the path was valid.
-fn dns_event_fields(event: &Value) -> DnsObservation {
-    let source: Option<String> = event.get("src_ip").and_then(Value::as_str).map(str::to_string);
-    if event.get("kind").and_then(Value::as_str) == Some("dns") {
-        return DnsObservation { resolver_ip: source, peer_ip: None, path_valid: None };
+/// `dnsEventToFields`: a DNS lookup names the resolver; a fetch of the session's asset URL marks
+/// it seen; any other HTTP fetch names the peer and, when the catcher checked it, whether the
+/// path was valid.
+fn dns_event_fields(event: &Value, env: &dyn Fn(&str) -> Option<String>) -> DnsObservation {
+    let text = |key: &str| event.get(key).and_then(Value::as_str).filter(|value| !value.is_empty());
+    let source: Option<String> = text("src_ip").map(str::to_string);
+    if text("kind") == Some("dns") {
+        return DnsObservation { resolver_ip: source, ..DnsObservation::default() };
     }
-    DnsObservation { resolver_ip: None, peer_ip: source, path_valid: event.get("path_valid").and_then(Value::as_bool) }
+    if let (Some(session_id), Some(path)) = (text("jti"), text("path")) {
+        if crate::api::dns_event_url::is_dns_asset_path(session_id, path, env) {
+            return DnsObservation { asset_seen: Some(true), ..DnsObservation::default() };
+        }
+    }
+    DnsObservation { peer_ip: source, path_valid: event.get("path_valid").and_then(Value::as_bool), ..DnsObservation::default() }
 }
 
 struct DnsEventIngest(Arc<AdminContext>);
@@ -577,7 +586,7 @@ impl ApiEndpoint for DnsEventIngest {
             let Some(session_id) = event.get("jti").and_then(Value::as_str).filter(|id| !id.is_empty()) else {
                 continue;
             };
-            match db.merge_session_dns_event(session_id, &dns_event_fields(&event), now).await {
+            match db.merge_session_dns_event(session_id, &dns_event_fields(&event, &*self.0.env), now).await {
                 Ok(true) => {
                     stored += 1;
                     self.recompute_dns_asymmetry(session_id, &log).await;
@@ -740,5 +749,49 @@ pub async fn admin_routes(State(state): State<Arc<AdminState>>, request: Request
     match router.clone().oneshot(at_route(request, &route)).await {
         Ok(response) => response,
         Err(never) => match never {},
+    }
+}
+
+/// apiDnsEventEndpoint.unit.test.ts, `dnsEventToFields`.
+#[cfg(test)]
+mod dns_event_tests {
+    use super::*;
+    use crate::api::dns_event_url::{build_dns_asset_url, build_dns_event_url};
+
+    fn env(name: &str) -> Option<String> {
+        match name {
+            "DNS_EVENT_SUBZONE" => Some("px.example.com".to_string()),
+            "DNS_EVENT_HMAC_SECRET" => Some("test-secret".to_string()),
+            _ => None,
+        }
+    }
+
+    fn http_event(url: Option<String>, path_valid: bool) -> Value {
+        let path: Option<String> = url.map(|url| format!("/{}", url.trim_start_matches("https://").split_once('/').expect("a path").1.split('?').next().unwrap_or_default()));
+        json!({ "kind": "http", "ts": "2026-06-08T15:00:00Z", "src_ip": "5.6.7.8", "jti": "session-1", "path": path, "path_valid": path_valid })
+    }
+
+    #[test]
+    fn a_dns_lookup_names_the_resolver() {
+        let fields: DnsObservation = dns_event_fields(&json!({ "kind": "dns", "src_ip": "1.2.3.4", "jti": "session-1" }), &env);
+        assert_eq!(fields, DnsObservation { resolver_ip: Some("1.2.3.4".to_string()), ..DnsObservation::default() });
+    }
+
+    #[test]
+    fn marks_the_asset_seen_and_leaves_the_main_beacons_fields_alone() {
+        let fields: DnsObservation = dns_event_fields(&http_event(build_dns_asset_url("session-1", &env), false), &env);
+        assert_eq!(fields, DnsObservation { asset_seen: Some(true), ..DnsObservation::default() });
+    }
+
+    #[test]
+    fn does_not_take_the_main_beacons_path_for_the_asset() {
+        let fields: DnsObservation = dns_event_fields(&http_event(build_dns_event_url("session-1", &env), true), &env);
+        assert_eq!(fields, DnsObservation { peer_ip: Some("5.6.7.8".to_string()), path_valid: Some(true), ..DnsObservation::default() });
+    }
+
+    #[test]
+    fn does_not_take_another_sessions_asset_path_for_this_one() {
+        let fields: DnsObservation = dns_event_fields(&http_event(build_dns_asset_url("session-2", &env), false), &env);
+        assert_eq!(fields, DnsObservation { peer_ip: Some("5.6.7.8".to_string()), path_valid: Some(false), ..DnsObservation::default() });
     }
 }

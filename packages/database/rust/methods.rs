@@ -707,6 +707,7 @@ fn dns_observation(value: &Bson) -> DnsObservation {
         resolver_ip: fields.get_str("resolverIp").ok().map(str::to_string),
         peer_ip: fields.get_str("peerIp").ok().map(str::to_string),
         path_valid: fields.get_bool("pathValid").ok(),
+        asset_seen: fields.get_bool("assetSeen").ok(),
     }
 }
 

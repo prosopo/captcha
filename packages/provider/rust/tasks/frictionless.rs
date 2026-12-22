@@ -38,6 +38,7 @@ pub fn compute_frictionless_score(components: &ScoreComponents) -> f64 {
         components.unverified_host,
         components.web_view,
         components.dns_asymmetry,
+        components.ip_detector_risk,
     ];
     frictionless_score(numeric.into_iter().flatten())
 }
