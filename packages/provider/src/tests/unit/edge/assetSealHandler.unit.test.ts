@@ -22,6 +22,7 @@ import {
 import {
 	type AssetSealHandler,
 	createAssetSealHandler,
+	serveOnlySealed,
 } from "../../../edge/assetSealHandler.js";
 
 const KEY = new Uint8Array(SEAL_KEY_BYTES).fill(5);
@@ -192,6 +193,58 @@ describe("what the edge leaves alone", () => {
 		const result = await rewritten(sealedUrl(), handler({ urlPrefix: "img" }));
 
 		expect(result).toBeInstanceOf(Request);
+	});
+});
+
+describe("a zone that serves only sealed URLs", () => {
+	const closed = (allow: readonly string[] = []): AssetSealHandler =>
+		serveOnlySealed(handler(), { urlPrefix: "s", allow });
+
+	test("still rewrites a sealed request", async () => {
+		const result = await rewritten(sealedUrl(), closed());
+
+		expect(result).toBeInstanceOf(Request);
+		expect(new URL((result as Request).url).pathname).toBe(PATH);
+	});
+
+	test("refuses the canonical path of the same image", async () => {
+		const result = await rewritten(`${ZONE}${PATH}`, closed());
+
+		expect(result).toBeInstanceOf(Response);
+		expect((result as Response).status).toBe(404);
+		expect((result as Response).headers.get("cache-control")).toBe(
+			"no-store",
+		);
+	});
+
+	test("still refuses a bad seal", async () => {
+		const result = await rewritten(
+			sealedUrl({ key: OTHER_KEY, keyId: 7 }),
+			closed(),
+		);
+
+		expect((result as Response).status).toBe(404);
+	});
+
+	test("serves a canonical path under an allowed prefix", async () => {
+		const result = await rewritten(
+			`${ZONE}/v2_demo_dataset_flat/images/a.webp`,
+			closed(["/v2_demo_dataset_flat/"]),
+		);
+
+		expect(result).toBeInstanceOf(Request);
+		expect(new URL((result as Request).url).pathname).toBe(
+			"/v2_demo_dataset_flat/images/a.webp",
+		);
+	});
+
+	test("refuses a canonical path outside every allowed prefix", async () => {
+		const result = await rewritten(
+			`${ZONE}${PATH}`,
+			closed(["/v2_demo_dataset_flat/"]),
+		);
+
+		expect((result as Response).status).toBe(404);
 	});
 });
 
