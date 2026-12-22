@@ -3060,6 +3060,7 @@ dependencies = [
 name = "prosopo-provider"
 version = "6.0.0"
 dependencies = [
+ "aes",
  "aes-gcm",
  "axum",
  "base64 0.22.1",
@@ -3067,6 +3068,7 @@ dependencies = [
  "bytes",
  "chrono",
  "chrono-tz",
+ "ctr",
  "flate2",
  "futures-util",
  "hex",

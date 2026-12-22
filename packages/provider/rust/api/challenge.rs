@@ -37,9 +37,16 @@ use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, JsError, ProsopoE
 use crate::composite_ip::get_composite_ip_address;
 use crate::tasks::audio::{render_audio_clip, resolve_audio_render_settings, AudioBufferOptions, AudioChallengeBuffer, AudioRenderer, RenderedAudioClip};
 use crate::tasks::detection::{DetectionServices, DetectorBundlePool, PayloadDecoder};
-use crate::mobile_signals::{derive_mobile_verdict, MobileSignals, MobileVerdict};
+use crate::mobile_signals::MobileVerdict;
 use crate::tasks::image::{get_random_captchas_and_request_hash, ImageChallenge, ImageChallengeRequest};
+use crate::device_platform::{derive_device, DeviceInputs, SolveDeviceSignals};
+use crate::tasks::puzzle_key::{network_puzzle_key, puzzle_key_secret, scramble_piece_mask, ScrambledPieceMask};
+use prosopo_captcha_severity::{clamp_tolerance_to_ladder, resolve_max_escalation_level};
+use prosopo_database::composite_ip::get_ip_address_from_composite;
+use prosopo_puzzle_assets::Point;
+use prosopo_types::bundle_headers::BUNDLE_VERSION_HEADER;
 use crate::tasks::puzzle::{
+    cap_decoy_count_for_coverage, render_puzzle_board_images, MAX_DECOY_COVERAGE, MAX_DECOY_COVERAGE_TOUCH,
     is_puzzle_image_switch_available, render_puzzle_images, resolve_puzzle_piece_scale_range, resolve_puzzle_render_settings, stored_render_settings, PuzzleAssets, PuzzleBackgroundBuffer,
     RenderedPuzzleImages, ScaleRange,
 };
@@ -644,25 +651,70 @@ fn random_between(random: f64, min: f64, max: f64) -> f64 {
     (random * (max - min + 1.0)).floor() + min
 }
 
+/// `FIRST_BOARD_LIFTING_WIDGET`: the first widget release that lifts the piece out of a board
+/// it is drawn on.
+const FIRST_BOARD_LIFTING_WIDGET: [f64; 3] = [3.0, 10.0, 12.0];
+
+/// `widgetLiftsPieceFromBoard`: widgets older than [`FIRST_BOARD_LIFTING_WIDGET`] read only a
+/// separate piece image, and pages open since before a release keep running them.
+pub fn widget_lifts_piece_from_board(headers: &Document) -> bool {
+    let version: &str = headers.get_str(&BUNDLE_VERSION_HEADER.to_ascii_lowercase()).unwrap_or_default();
+    let parts: Vec<f64> = version.split('.').map(prosopo_api_route::schema::string_to_number).collect();
+    if parts.len() < 3 || parts.iter().any(|part| part.is_nan()) {
+        return false;
+    }
+    for (index, minimum) in FIRST_BOARD_LIFTING_WIDGET.iter().enumerate() {
+        let part: f64 = parts.get(index).copied().unwrap_or(0.0);
+        if part != *minimum {
+            return part > *minimum;
+        }
+    }
+    true
+}
+
+/// A session's `solveDevice`, as `deriveDevice` reads it.
+fn stored_solve_device(session: Option<&Session>) -> Option<SolveDeviceSignals> {
+    let Some(Bson::Document(stored)) = session.and_then(|session| session.solve_device.as_ref()) else {
+        return None;
+    };
+    Some(SolveDeviceSignals {
+        device_capability: stored.get_str("deviceCapability").ok().map(str::to_string),
+        touch_event_count: match stored.get("touchEventCount") {
+            Some(Bson::Double(count)) => Some(*count),
+            Some(Bson::Int32(count)) => Some(f64::from(*count)),
+            Some(Bson::Int64(count)) => Some(*count as f64),
+            _ => None,
+        },
+    })
+}
+
+/// How the piece reaches the widget: drawn into the board with its mask scrambled, or for an
+/// older widget as an image of its own.
+enum PieceDelivery {
+    Piece(String),
+    Mask(ScrambledPieceMask),
+}
+
 /// getPuzzleCaptchaChallenge.ts's `issuePuzzleChallenge`.
 async fn issue_puzzle(state: &ChallengeState, services: &VerifyServices, pair: &KeyringPair, gate: &Gate, request: &ChallengeRequest<'_>) -> Result<Issued, String> {
     let challenge = gate.verdict.challenge.as_ref();
     let session: Option<&Session> = gate.session.as_ref();
     let headers: &Document = &gate.provenance.headers;
-    let mobile: MobileVerdict = derive_mobile_verdict(&MobileSignals {
-        user_agent: headers.get_str("user-agent").ok(),
+    let mobile: MobileVerdict = derive_device(&DeviceInputs {
+        user_agent: headers.get_str("user-agent").unwrap_or_default(),
         headers: Some(headers),
-        carrier_network: gate.provenance.carrier_network,
+        ip_info: gate.provenance.carrier_network.map(|is_mobile| (true, Some(is_mobile))),
         tcp_mss: session.and_then(|session| session.tcp_mss),
-        web_view: session.map(|session| session.web_view),
-        device_capability: None,
-        touch_event_count: None,
-    });
+        web_view: session.is_some_and(|session| session.web_view),
+        solve: stored_solve_device(session),
+    })
+    .mobile;
     let ease_for_touch: bool = mobile.is_mobile && mobile.corroborated;
-    let requested_tolerance: Option<f64> = challenge
+    let setting = |key: &str| nullish_number(gate.settings.as_ref().and_then(|settings| settings.get(key)));
+    let traffic_tolerance: Option<f64> = challenge
         .and_then(|challenge| challenge.puzzle_tolerance)
-        .or_else(|| session.and_then(|session| session.puzzle_tolerance))
-        .or_else(|| nullish_number(gate.settings.as_ref().and_then(|settings| settings.get("puzzleTolerance"))));
+        .map(|tolerance| clamp_tolerance_to_ladder(tolerance, resolve_max_escalation_level(setting("puzzleMaxDifficulty"), mobile.is_mobile)));
+    let requested_tolerance: Option<f64> = traffic_tolerance.or_else(|| session.and_then(|session| session.puzzle_tolerance)).or_else(|| setting("puzzleTolerance"));
     let tolerance: f64 = match requested_tolerance {
         Some(tolerance) if ease_for_touch => ease_tolerance_for_touch(tolerance),
         Some(tolerance) => tolerance,
@@ -673,7 +725,7 @@ async fn issue_puzzle(state: &ChallengeState, services: &VerifyServices, pair: &
         .and_then(|challenge| challenge.puzzle_settings.clone())
         .map(Value::Object)
         .or_else(|| session.and_then(|session| session.puzzle.as_ref()).map(bson_json));
-    let render_settings: PuzzleRenderSettings = resolve_puzzle_render_settings(&[site_puzzle, routed.as_ref()]);
+    let effective: PuzzleRenderSettings = resolve_puzzle_render_settings(&[site_puzzle, routed.as_ref()]);
     let range: ScaleRange = resolve_puzzle_piece_scale_range(&[site_puzzle, routed.as_ref()]);
     let range: ScaleRange = if ease_for_touch {
         let eased: PuzzleDifficultyRange = ease_piece_scale_for_touch(PuzzleDifficultyRange { min: range.min, max: range.max });
@@ -682,6 +734,16 @@ async fn issue_puzzle(state: &ChallengeState, services: &VerifyServices, pair: &
         range
     };
     let piece_size: u32 = state.puzzle.sample_piece_size(range);
+    let render_settings: PuzzleRenderSettings = PuzzleRenderSettings {
+        decoy_count: cap_decoy_count_for_coverage(
+            effective.decoy_count,
+            f64::from(piece_size),
+            f64::from(DEFAULT_GEOMETRY.width),
+            f64::from(DEFAULT_GEOMETRY.height),
+            if ease_for_touch { MAX_DECOY_COVERAGE_TOUCH } else { MAX_DECOY_COVERAGE },
+        ),
+        ..effective
+    };
     let source = services.db.source();
     let minted: MintedChallenge = mint_challenge(pair, request.user, request.dapp, source.now().timestamp_millis(), source.random())?;
     let target_x: f64 = random_between(source.random(), 150.0, 280.0);
@@ -699,22 +761,40 @@ async fn issue_puzzle(state: &ChallengeState, services: &VerifyServices, pair: &
         .map_err(|error| error.to_string())?;
     let buffer: Arc<PuzzleBackgroundBuffer> = state.puzzle.buffer()?;
     let placement: NotchPlacement = NotchPlacement { target_x, target_y };
-    let images: RenderedPuzzleImages = tokio::task::spawn_blocking(move || render_puzzle_images(&buffer, placement, &render_settings, Some(piece_size)))
-        .await
-        .map_err(|error| error.to_string())??;
+    let lifts_piece: bool = widget_lifts_piece_from_board(headers);
+    let settings: PuzzleRenderSettings = render_settings;
+    let (background, delivery_source, served_size, background_seed, render_seed, renderer) = tokio::task::spawn_blocking(move || -> Result<_, String> {
+        if lifts_piece {
+            let board = render_puzzle_board_images(&buffer, placement, Point { x: origin_x, y: origin_y }, &settings, Some(piece_size))?;
+            Ok((board.background, Err(board.mask), board.piece_size, board.background_seed, board.render_seed, board.renderer_version))
+        } else {
+            let images = render_puzzle_images(&buffer, placement, &settings, Some(piece_size))?;
+            Ok((images.background, Ok(images.piece), images.piece_size, images.background_seed, images.render_seed, images.renderer_version))
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    let delivery: PieceDelivery = match delivery_source {
+        Ok(piece) => PieceDelivery::Piece(piece),
+        Err(mask) => {
+            let address = get_ip_address_from_composite(&gate.provenance.ip_address).map_err(|error| error.to_string())?;
+            let secret: [u8; 32] = puzzle_key_secret(pair)?;
+            PieceDelivery::Mask(scramble_piece_mask(&mask, &network_puzzle_key(&address, &secret), &minted.challenge))
+        }
+    };
     let mut render: Map<String, Value> = Map::new();
     if let Some(level) = session.and_then(|session| session.puzzle_level) {
         render.insert("level".to_string(), json!(level));
     }
-    render.insert("pieceSize".to_string(), json!(images.piece_size));
+    render.insert("pieceSize".to_string(), json!(served_size));
     render.insert(
         "geometry".to_string(),
         json!({ "width": DEFAULT_GEOMETRY.width, "height": DEFAULT_GEOMETRY.height, "notchSize": DEFAULT_GEOMETRY.notch_size }),
     );
     render.insert("settings".to_string(), stored_render_settings(&render_settings));
-    render.insert("backgroundSeed".to_string(), json!(images.background_seed));
-    render.insert("renderSeed".to_string(), json!(images.render_seed));
-    render.insert("renderer".to_string(), json!(images.renderer_version));
+    render.insert("backgroundSeed".to_string(), json!(background_seed));
+    render.insert("renderSeed".to_string(), json!(render_seed));
+    render.insert("renderer".to_string(), json!(renderer));
     let patched: Result<(), String> = match to_bson_document(&json!({ "render": render })) {
         Ok(update) => services.db.update_interactive_captcha_record(Interactive::Puzzle, &minted.challenge, &update).await.map_err(|error| error.to_string()),
         Err(error) => Err(error.to_string()),
@@ -724,24 +804,31 @@ async fn issue_puzzle(state: &ChallengeState, services: &VerifyServices, pair: &
     }
     let mut log_data: Map<String, Value> = Map::new();
     log_data.insert("tolerance".to_string(), json!(tolerance));
-    log_data.insert("pieceSize".to_string(), json!(images.piece_size));
+    log_data.insert("pieceSize".to_string(), json!(served_size));
     log_data.insert("mobileScore".to_string(), json!(mobile.score));
     log_data.insert("mobileCorroborated".to_string(), json!(u8::from(mobile.corroborated)));
-    let mut body: Value = json!({
-        "status": "ok",
-        "challenge": minted.challenge,
-        "background": images.background,
-        "piece": images.piece,
-        "pieceSize": images.piece_size,
-        "originX": origin_x,
-        "originY": origin_y,
-        "timestamp": minted.requested_at_timestamp.to_string(),
-        "signature": { "provider": { "challenge": minted.provider_signature } },
-    });
-    if is_puzzle_image_switch_available(Some(gate.settings.as_ref().unwrap_or(&json!({})))) {
-        body["imageSwitchAvailable"] = json!(true);
+    let mut body: Map<String, Value> = Map::new();
+    body.insert("status".to_string(), json!("ok"));
+    body.insert("challenge".to_string(), json!(minted.challenge));
+    body.insert("background".to_string(), json!(background));
+    match delivery {
+        PieceDelivery::Piece(piece) => {
+            body.insert("piece".to_string(), json!(piece));
+        }
+        PieceDelivery::Mask(scrambled) => {
+            body.insert("pieceMask".to_string(), json!(scrambled.mask));
+            body.insert("pieceMaskCheck".to_string(), json!(scrambled.check));
+        }
     }
-    Ok(Issued { body, pad_bytes: None, log_data })
+    body.insert("pieceSize".to_string(), json!(served_size));
+    body.insert("originX".to_string(), json!(origin_x));
+    body.insert("originY".to_string(), json!(origin_y));
+    body.insert("timestamp".to_string(), json!(minted.requested_at_timestamp.to_string()));
+    body.insert("signature".to_string(), json!({ "provider": { "challenge": minted.provider_signature } }));
+    if is_puzzle_image_switch_available(Some(gate.settings.as_ref().unwrap_or(&json!({})))) {
+        body.insert("imageSwitchAvailable".to_string(), json!(true));
+    }
+    Ok(Issued { body: Value::Object(body), pad_bytes: None, log_data })
 }
 
 /// A challenge route: its type, the label its log lines use, and what it answers in
@@ -858,6 +945,13 @@ fn db_not_set_up() -> CodedError {
     CodedError::new(ErrorCode::Unexpected, ErrorSite::new("ENV-3")).with_message("db not setup! Please call isReady() first")
 }
 
+/// `new Tasks(env)` without a provider pair.
+fn missing_pair() -> CodedError {
+    CodedError::new(ErrorCode::ConfigInvalid, ErrorSite::new("PROV-76"))
+        .with_message("Missing provider pair")
+        .with_context(ErrorRecord::new().with("failedFuncName", "Tasks.constructor"))
+}
+
 /// getPoWCaptchaChallenge.ts's handler, and interactiveCaptchaChallenge.ts's for the
 /// interactive types.
 pub async fn challenge_route(state: &ChallengeState, route: ChallengeRoute, request: Request) -> Response {
@@ -894,8 +988,11 @@ pub async fn challenge_route(state: &ChallengeState, route: ChallengeRoute, requ
         return dummy(format!("Reserved TEST site key - returning dummy {label} challenge"), true);
     }
     let captcha_type: CaptchaType = route.captcha_type();
-    let (Some(services), Some(pair)) = (state.services.as_ref(), state.pair.as_ref()) else {
+    let Some(services) = state.services.as_ref() else {
         return handle_errors(&request, db_not_set_up());
+    };
+    let Some(pair) = state.pair.as_ref() else {
+        return handle_errors(&request, missing_pair());
     };
     let challenge_request: ChallengeRequest<'_> = ChallengeRequest {
         user,
@@ -1152,8 +1249,11 @@ pub async fn image_challenge_route(state: &ChallengeState, request: Request) -> 
         logger.warn(|| dummy_record("Reserved TEST site key - returning dummy image challenge"));
         return send_json(&requested, StatusCode::OK, Vec::new(), &image_maintenance_response());
     }
-    let (Some(services), Some(pair)) = (state.services.as_ref(), state.pair.as_ref()) else {
+    let Some(services) = state.services.as_ref() else {
         return handle_errors(&request, db_not_set_up());
+    };
+    let Some(pair) = state.pair.as_ref() else {
+        return handle_errors(&request, missing_pair());
     };
     let challenge_request: ChallengeRequest<'_> = ChallengeRequest {
         user,
@@ -1255,5 +1355,37 @@ mod tests {
         assert_eq!(resolved.icon_opacity, 0.5);
         let crowded: Value = json!({ "targetCount": 12 });
         assert_eq!(resolve_icon_order_render_settings(&[Some(&crowded)]).decoy_count, 0);
+    }
+
+    /// tests/unit/api/captcha/puzzlePieceDelivery.unit.test.ts, its `widgetLiftsPieceFromBoard`
+    /// cases.
+    mod widget_lifts_piece_from_board {
+        use super::*;
+
+        fn lifts(version: Option<&str>) -> bool {
+            let headers: Document = version.map_or_else(Document::new, |version| bson::doc! { "x-prosopo-bundle-version": version });
+            widget_lifts_piece_from_board(&headers)
+        }
+
+        #[test]
+        fn is_true_from_the_first_board_lifting_release_on() {
+            for version in ["3.10.12", "3.10.13", "3.11.0", "4.0.0"] {
+                assert!(lifts(Some(version)), "{version}");
+            }
+        }
+
+        #[test]
+        fn is_false_for_earlier_releases() {
+            for version in ["3.10.11", "3.9.40", "2.99.99"] {
+                assert!(!lifts(Some(version)), "{version}");
+            }
+        }
+
+        #[test]
+        fn is_false_when_the_version_is_missing_or_unreadable() {
+            assert!(!lifts(None));
+            assert!(!lifts(Some("")));
+            assert!(!lifts(Some("dev")));
+        }
     }
 }

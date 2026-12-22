@@ -68,8 +68,10 @@ const ipInfo = (): IPInfoResponse => {
 const ACTIONS = ["block", "challenge", "pass"] as const;
 const exception = () => {
 	const out: Record<string, unknown> = { action: pick(ACTIONS) };
-	if (chance(0.5)) out.captchaType = pick(["pow", "image", "puzzle"] as const);
+	if (chance(0.5)) out.captchaType = pick(["pow", "image", "puzzle", "iconOrder"] as const);
 	if (chance(0.3)) out.powDifficulty = pick([2, 6]);
+	if (chance(0.2)) out.iconOrderTolerance = pick([0.2, 0.4]);
+	if (chance(0.15)) out.iconOrder = { targetCount: pick([2, 5]) };
 	if (chance(0.3)) out.solvedImagesCount = pick([1, 4]);
 	if (chance(0.2)) out.padBytes = 2048;
 	if (chance(0.4)) out.countries = pick([["GB"], ["US", "DE"], []]);
@@ -83,7 +85,7 @@ const exception = () => {
 
 const policy = (): ITrafficCategoryPolicy => {
 	const out: ITrafficCategoryPolicy = { action: pick(chance(0.15) ? ACTIONS : (["block", "challenge", "challenge"] as const)) } as ITrafficCategoryPolicy;
-	if (chance(0.6)) out.captchaType = pick(["pow", "image", "puzzle"] as const) as ITrafficCategoryPolicy["captchaType"];
+	if (chance(0.6)) out.captchaType = pick(["pow", "image", "puzzle", "iconOrder"] as const) as ITrafficCategoryPolicy["captchaType"];
 	if (chance(0.4)) out.powDifficulty = pick([2, 4, 5, 7]);
 	if (chance(0.3)) out.solvedImagesCount = pick([1, 3, 5]);
 	if (chance(0.3)) out.puzzleTolerance = pick([4, 10, 25]);

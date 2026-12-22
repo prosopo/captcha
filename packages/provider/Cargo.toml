@@ -60,6 +60,8 @@ sha2 = "0.10"
 hmac = "0.12"
 hex = "0.4"
 aes-gcm = "0.10"
+aes = "0.8"
+ctr = "0.9"
 tokio = { version = "1", features = ["io-util", "net", "rt", "sync", "time"] }
 wasmtime = { version = "45", default-features = false, features = ["cranelift", "runtime", "std", "parallel-compilation"] }
 rquickjs = "0.15"

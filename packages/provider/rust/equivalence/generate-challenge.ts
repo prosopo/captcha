@@ -97,6 +97,12 @@ const PUZZLE_FRICTIONLESS = getPair("//PuzzleFrictionless");
 const PUZZLE_TRAFFIC = getPair("//PuzzleTraffic");
 const PUZZLE_PLAIN = getPair("//PuzzlePlain");
 const IMAGE_TRAFFIC = getPair("//ImageTraffic");
+const IMAGE_SITE_DATASET = getPair("//ImageSiteDataset");
+const IMAGE_ABSENT_DATASET = getPair("//ImageAbsentDataset");
+const IMAGE_TIMEOUT = getPair("//ImageTimeout");
+const ICON_FREE = getPair("//IconFree");
+const PUZZLE_CROWDED = getPair("//PuzzleCrowded");
+const PUZZLE_LADDER = getPair("//PuzzleLadder");
 const IMAGE_RULED_USER = getPair("//ImageRuled").address;
 const IMAGE_DEFERRED_USER = getPair("//ImageDeferred").address;
 const USER = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
@@ -407,6 +413,43 @@ const records = [
 		settings: { ...base, captchaType: "puzzle" },
 		tier: Tier.Free,
 	},
+	{
+		account: IMAGE_TIMEOUT.address,
+		settings: {
+			...base,
+			captchaType: "image",
+			captchaTimeouts: { image: { solutionTimeout: 45000 } },
+		},
+		tier: Tier.Free,
+	},
+	{
+		account: ICON_FREE.address,
+		settings: { ...base, captchaType: "iconOrder" },
+		tier: Tier.Free,
+	},
+	{
+		account: PUZZLE_CROWDED.address,
+		settings: {
+			...base,
+			captchaType: "puzzle",
+			puzzle: { decoyCount: 30, pieceScale: { min: 0.3, max: 0.3 } },
+		},
+		tier: Tier.Free,
+	},
+	{
+		account: PUZZLE_LADDER.address,
+		settings: {
+			...base,
+			captchaType: "puzzle",
+			puzzleMaxDifficulty: 1,
+			puzzle: { pieceScale: { min: 0.2, max: 0.2 } },
+			trafficFilter: {
+				vpn: { action: "challenge", puzzleTolerance: 2 },
+				proxy: { action: "challenge", puzzleTolerance: 40 },
+			},
+		},
+		tier: Tier.Enterprise,
+	},
 ] as unknown as IUserDataSlim[];
 await db.updateClientRecords(records);
 
@@ -560,6 +603,38 @@ await seedSession("s-image-simd", {
 	captchaType: CaptchaType.image,
 	bundleId: "bundle-a",
 } as Partial<Session>);
+// Keys out of the schema's order, which the stored records must put back.
+const FINGERPRINT_SUMMARY = {
+	disclosed: { localStorage: true, timezone: "Europe/Berlin", architecture: 64 },
+	hardwareConcurrency: 8,
+	groupHash: "group-1",
+	root: "root-1",
+	colorDepth: 24,
+};
+await seedSession("s-fingerprint", {
+	fingerprintSummary: FINGERPRINT_SUMMARY,
+} as unknown as Partial<Session>);
+await seedSession("s-puzzle-fingerprint", {
+	captchaType: CaptchaType.puzzle,
+	siteKey: PUZZLE_FRICTIONLESS.address,
+	fingerprintSummary: FINGERPRINT_SUMMARY,
+} as unknown as Partial<Session>);
+await seedSession("s-puzzle-solve-touch", {
+	...touchSession,
+	solveDevice: { deviceCapability: "mobile", touchEventCount: 14 },
+} as unknown as Partial<Session>);
+await seedSession("s-image-switch", {
+	captchaType: CaptchaType.image,
+	siteKey: PUZZLE_FRICTIONLESS.address,
+	reason: "PUZZLE_USER_SWITCH",
+	refreshCount: 1,
+} as unknown as Partial<Session>);
+await seedSession("s-image-switch-spent", {
+	captchaType: CaptchaType.image,
+	siteKey: PUZZLE_FRICTIONLESS.address,
+	reason: "PUZZLE_USER_SWITCH",
+	refreshCount: 2,
+} as unknown as Partial<Session>);
 
 // Captchas of one kind differ only in their salt, so in an answer they differ only in their
 // ids: which ones a request draws is random on both sides, but how many of each kind, and
@@ -595,6 +670,22 @@ const UNTRANSLATED_DATASET = await storeDataset([
 	captcha(30, "unicorn-x", false),
 ]);
 env.datasetId = DATASET;
+await db.updateClientRecords([
+	{
+		account: IMAGE_SITE_DATASET.address,
+		settings: { ...base, captchaType: "image", datasetId: UNTRANSLATED_DATASET },
+		tier: Tier.Free,
+	},
+	{
+		account: IMAGE_ABSENT_DATASET.address,
+		settings: {
+			...base,
+			captchaType: "image",
+			datasetId: `0x${"cd".repeat(32)}`,
+		},
+		tier: Tier.Free,
+	},
+] as unknown as IUserDataSlim[]);
 await seedSession("s-audio-off", {
 	captchaType: CaptchaType.image,
 	siteKey: FRICTIONLESS.address,
@@ -686,6 +777,7 @@ const steps: (Step & { padded?: boolean; varies?: boolean })[] = [
 	pow({ dapp: FRICTIONLESS.address, sessionId: "s-no-site" }),
 	pow({ dapp: FRICTIONLESS.address, sessionId: "s-difficult" }),
 	pow({ dapp: FRICTIONLESS.address, sessionId: "s-ruled" }),
+	pow({ dapp: FRICTIONLESS.address, sessionId: "s-fingerprint" }),
 	pow({ dapp: FRICTIONLESS.address, sessionId: "s-origin-gone" }),
 	pow({ dapp: FRICTIONLESS.address, sessionId: "s-origin-gone-2" }),
 	pow({ dapp: FRICTIONLESS.address, sessionId: "never-minted" }),
@@ -801,6 +893,7 @@ const steps: (Step & { padded?: boolean; varies?: boolean })[] = [
 		padded: false,
 	},
 	pow({ dapp: ICON_TRAFFIC.address }, undefined, iconPath),
+	pow({ dapp: ICON_FREE.address }, undefined, iconPath),
 	pow({ dapp: UNREGISTERED.address }, undefined, iconPath),
 	{
 		...pow({ dapp: ALWAYS_PASS_SITE_KEY }, undefined, iconPath),
@@ -874,6 +967,52 @@ const steps: (Step & { padded?: boolean; varies?: boolean })[] = [
 		padded: true,
 	},
 	pow({ dapp: PUZZLE_TRAFFIC.address }, undefined, puzzlePath),
+	pow(
+		{ dapp: PUZZLE_FRICTIONLESS.address, sessionId: "s-puzzle-fingerprint" },
+		undefined,
+		puzzlePath,
+	),
+	pow(
+		{ dapp: PUZZLE_FRICTIONLESS.address, sessionId: "s-puzzle-solve-touch" },
+		[origin, browser, from("203.0.113.7")],
+		puzzlePath,
+	),
+	pow(
+		{ dapp: PUZZLE.address },
+		[origin, browser, from("203.0.113.7"), ["X-Prosopo-Bundle-Version", "3.10.12"]],
+		puzzlePath,
+	),
+	pow(
+		{ dapp: PUZZLE.address },
+		[origin, iphone, from("198.51.100.40"), ["X-Prosopo-Bundle-Version", "4.0.1"]],
+		puzzlePath,
+	),
+	pow(
+		{ dapp: PUZZLE.address },
+		[origin, browser, from("203.0.113.7"), ["X-Prosopo-Bundle-Version", "3.10.11"]],
+		puzzlePath,
+	),
+	pow(
+		{ dapp: PUZZLE.address },
+		[origin, browser, from("203.0.113.7"), ["X-Prosopo-Bundle-Version", "dev"]],
+		puzzlePath,
+	),
+	pow({ dapp: PUZZLE_CROWDED.address }, undefined, puzzlePath),
+	pow(
+		{ dapp: PUZZLE_CROWDED.address },
+		[origin, iphone, from("198.51.100.40")],
+		puzzlePath,
+	),
+	pow(
+		{ dapp: PUZZLE_LADDER.address },
+		[origin, browser, from("198.51.100.30")],
+		puzzlePath,
+	),
+	pow(
+		{ dapp: PUZZLE_LADDER.address },
+		[origin, browser, from("198.51.100.31")],
+		puzzlePath,
+	),
 	{
 		...pow({ dapp: PUZZLE_PLAIN.address }, undefined, puzzlePath),
 		varies: true,
@@ -926,6 +1065,29 @@ const steps: (Step & { padded?: boolean; varies?: boolean })[] = [
 		imagePath,
 	),
 	pow({ dapp: IMAGE.address, datasetId: "nope" }, undefined, imagePath),
+	pow({ dapp: IMAGE_SITE_DATASET.address }, undefined, imagePath),
+	pow(
+		{ dapp: IMAGE_SITE_DATASET.address, datasetId: DATASET },
+		undefined,
+		imagePath,
+	),
+	pow({ dapp: IMAGE_ABSENT_DATASET.address }, undefined, imagePath),
+	pow(
+		{ dapp: POW.address, datasetId: `0x${"ab".repeat(32)}` },
+		undefined,
+		imagePath,
+	),
+	pow({ dapp: IMAGE_TIMEOUT.address }, undefined, imagePath),
+	pow(
+		{ dapp: PUZZLE_FRICTIONLESS.address, sessionId: "s-image-switch" },
+		undefined,
+		imagePath,
+	),
+	pow(
+		{ dapp: PUZZLE_FRICTIONLESS.address, sessionId: "s-image-switch-spent" },
+		undefined,
+		imagePath,
+	),
 	{
 		method: "POST",
 		path: imagePath,

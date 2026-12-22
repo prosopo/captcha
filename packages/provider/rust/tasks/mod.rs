@@ -32,6 +32,7 @@ pub mod interactive;
 pub mod post_solve_routing;
 pub mod pow;
 pub mod puzzle;
+pub mod puzzle_key;
 pub mod request;
 pub mod schedulers;
 pub mod shadow_rules;
