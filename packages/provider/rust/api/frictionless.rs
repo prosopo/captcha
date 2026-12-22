@@ -656,7 +656,7 @@ impl Manager<'_> {
             components.set("webView", Bson::Double(penalty));
             self.update_score(score, &components);
         }
-        let timestamp_tripped: bool = ladder.now_ms - ladder.timestamp > prosopo_types::timeouts::DEFAULT_MAX_TIMESTAMP_AGE as f64;
+        let timestamp_tripped: bool = crate::tasks::detection::timestamp_too_old(ladder.now_ms, ladder.timestamp);
         if timestamp_tripped {
             self.logger.info(|| LogRecord::msg("Timestamp is older than 10 minutes").with_data(json!({ "timestamp": prosopo_logger::iso_timestamp(ladder.timestamp as i64) })));
             let penalty: f64 = self.config.penalties.PENALTY_OLD_TIMESTAMP.get();
@@ -1296,7 +1296,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     params.put("headers", Some(Bson::Document(flat_headers.clone())));
     params.put("mode", Some(Bson::String(mode.to_string())));
     params.put("bundleId", decrypted.bundle_id.clone().map(Bson::String));
-    params.put("simdReadings", decoded_simd.map(|readings| prosopo_types_database::number::json_to_bson(&Value::Object(readings))));
+    params.put("simdReadings", decoded_simd.map(|readings| crate::tasks::decoded::object_to_bson(&readings)));
     params.put("d", decrypted.d.clone().map(|d| prosopo_types_database::number::json_to_bson(&Value::Object(d))));
     params.put("clientMetaData", client_session_id.map(|id| Bson::Document(doc! { "clientSessionId": id })));
     if let Some((refresh_of, count, after, _)) = &refresh {

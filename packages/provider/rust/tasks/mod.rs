@@ -20,6 +20,7 @@ pub mod captcha_type_selection;
 pub mod client;
 pub mod cron;
 pub mod decision;
+pub mod decoded;
 pub mod decision_input;
 pub mod decision_machine;
 pub mod detection;

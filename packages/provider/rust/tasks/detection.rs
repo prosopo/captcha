@@ -25,7 +25,7 @@ use prosopo_database::redis_cache::RedisWriteQueue;
 use prosopo_logger::json_stringify;
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::stored::SimdReadingsStage;
-use prosopo_types_database::number::json_to_bson;
+use crate::tasks::decoded::{js_keys, object_to_bson, object_to_json, DecodedObject, DecodedValue};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -301,7 +301,8 @@ pub fn resolve_bundle_by_id(pool: Option<&DetectorBundlePool>, bundle_id: Option
     })
 }
 
-pub type DecodeFuture<'a> = Pin<Box<dyn Future<Output = Result<Map<String, Value>, String>> + Send + 'a>>;
+/// A decoder's answer: the decoded object, its numbers as the JS holds them.
+pub type DecodeFuture<'a> = Pin<Box<dyn Future<Output = Result<DecodedObject, String>> + Send + 'a>>;
 
 /// The detector's payload decoders.
 pub trait PayloadDecoder: Send + Sync {
@@ -329,12 +330,12 @@ pub trait PayloadDecoder: Send + Sync {
 /// `OpenDetectorPayloadSchema` and bound to this request by its head hash. The bundle's public
 /// key ships in its JS, so the score is only as good as that binding and the timestamp.
 pub async fn decode_open_payload(decoder: &dyn PayloadDecoder, token: &str, head_hash: &str, private_key: &str) -> Result<DecodedDetectorPayload, String> {
-    let payload: Map<String, Value> = decoder.open_payload(token, private_key).await?;
-    let finite = |key: &str| payload.get(key).and_then(Value::as_f64).filter(|value| value.is_finite()).ok_or_else(|| format!("open detector payload has no finite {key}"));
-    let text = |key: &str| payload.get(key).and_then(Value::as_str).map(str::to_string).ok_or_else(|| format!("open detector payload has no {key}"));
+    let payload: DecodedObject = decoder.open_payload(token, private_key).await?;
+    let finite = |key: &str| payload.get(key).and_then(DecodedValue::as_f64).filter(|value| value.is_finite()).ok_or_else(|| format!("open detector payload has no finite {key}"));
+    let text = |key: &str| payload.get(key).and_then(DecodedValue::as_str).map(str::to_string).ok_or_else(|| format!("open detector payload has no {key}"));
     let flag = |key: &str| match payload.get(key) {
         None => Ok(None),
-        Some(Value::Bool(flag)) => Ok(Some(*flag)),
+        Some(DecodedValue::Bool(flag)) => Ok(Some(*flag)),
         Some(_) => Err(format!("open detector payload {key} is not a boolean")),
     };
     let score: f64 = finite("score")?;
@@ -357,7 +358,7 @@ pub async fn decode_open_payload(decoder: &dyn PayloadDecoder, token: &str, head
         decrypted_head_hash: payload_head_hash,
         triggered_detectors: None,
         shadow_dom_penalty: None,
-        d: payload.get("d").and_then(sanitise_detector_data),
+        d: payload.get("d").and_then(sanitise_decoded_detector_data),
     })
 }
 
@@ -379,10 +380,10 @@ fn is_storable_key(key: &str) -> bool {
     length > 0 && length <= DETECTOR_MAX_KEY_LENGTH && !key.contains('.') && !key.starts_with('$') && !key.contains('\u{0}')
 }
 
-fn sanitise_object(value: &Map<String, Value>, depth: usize, budget: &mut usize) -> Map<String, Value> {
+fn sanitise_object(value: &DecodedObject, depth: usize, budget: &mut usize) -> Map<String, Value> {
     let mut sanitised: Map<String, Value> = Map::new();
     let mut kept: usize = 0;
-    for key in prosopo_logger::js_key_order(value) {
+    for key in js_keys(value) {
         if kept >= DETECTOR_MAX_KEYS {
             break;
         }
@@ -397,30 +398,30 @@ fn sanitise_object(value: &Map<String, Value>, depth: usize, budget: &mut usize)
     sanitised
 }
 
-fn sanitise_value(value: &Value, depth: usize, budget: &mut usize) -> Option<Value> {
+fn sanitise_value(value: &DecodedValue, depth: usize, budget: &mut usize) -> Option<Value> {
     if *budget == 0 {
         return None;
     }
     *budget -= 1;
     match value {
-        Value::Null | Value::Bool(_) => Some(value.clone()),
-        Value::Number(number) => number.as_f64().filter(|number| number.is_finite()).map(|_| value.clone()),
-        Value::String(text) => Some(if utf16_length(text) <= DETECTOR_MAX_STRING_LENGTH {
-            value.clone()
+        DecodedValue::Null | DecodedValue::Bool(_) => Some(value.to_json()),
+        DecodedValue::Number(number) => number.is_finite().then(|| value.to_json()),
+        DecodedValue::String(text) => Some(if utf16_length(text) <= DETECTOR_MAX_STRING_LENGTH {
+            Value::String(text.clone())
         } else {
             let units: Vec<u16> = text.encode_utf16().take(DETECTOR_MAX_STRING_LENGTH).collect();
             Value::String(String::from_utf16_lossy(&units))
         }),
         _ if depth >= DETECTOR_MAX_DEPTH => None,
-        Value::Array(items) => Some(Value::Array(items.iter().take(DETECTOR_MAX_ARRAY_LENGTH).filter_map(|item| sanitise_value(item, depth + 1, budget)).collect())),
-        Value::Object(fields) => Some(Value::Object(sanitise_object(fields, depth, budget))),
+        DecodedValue::Array(items) => Some(Value::Array(items.iter().take(DETECTOR_MAX_ARRAY_LENGTH).filter_map(|item| sanitise_value(item, depth + 1, budget)).collect())),
+        DecodedValue::Object(fields) => Some(Value::Object(sanitise_object(fields, depth, budget))),
     }
 }
 
 /// `sanitiseDetectorData`: the detector's bag, cut to what Mongo stores and a rule may read, or
-/// nothing when it is empty or still too big once cut.
-pub fn sanitise_detector_data(value: &Value) -> Option<Map<String, Value>> {
-    let Value::Object(fields) = value else {
+/// nothing when it is empty or still too big once cut. Non-finite numbers are dropped.
+pub fn sanitise_decoded_detector_data(value: &DecodedValue) -> Option<Map<String, Value>> {
+    let DecodedValue::Object(fields) = value else {
         return None;
     };
     let mut budget: usize = DETECTOR_MAX_NODES;
@@ -429,6 +430,11 @@ pub fn sanitise_detector_data(value: &Value) -> Option<Map<String, Value>> {
         return None;
     }
     Some(sanitised)
+}
+
+/// [`sanitise_decoded_detector_data`] of a JSON value, which holds no non-finite numbers.
+pub fn sanitise_detector_data(value: &Value) -> Option<Map<String, Value>> {
+    sanitise_decoded_detector_data(&DecodedValue::from_json(value))
 }
 
 /// `DecodedDetectorPayload`.
@@ -446,10 +452,16 @@ pub struct DecodedDetectorPayload {
     pub d: Option<Map<String, Value>>,
 }
 
+/// `timestampTooOld`: `Date.now() - timestamp > DEFAULT_MAX_TIMESTAMP_AGE`, which a NaN
+/// timestamp never is and a -Infinity one always is.
+pub fn timestamp_too_old(now_ms: f64, timestamp: f64) -> bool {
+    now_ms - timestamp > prosopo_types::timeouts::DEFAULT_MAX_TIMESTAMP_AGE as f64
+}
+
 /// `getBotScore`: the detector's verdict on a payload, a score of 1 when it gave none.
 pub async fn get_bot_score(decoder: &dyn PayloadDecoder, payload: &str, head_hash: &str, bundle: &PoolBundleDecrypt) -> Result<DecodedDetectorPayload, String> {
-    let result: Map<String, Value> = decoder.decrypt_payload(payload, head_hash, bundle).await?;
-    let Some(score) = result.get("score").and_then(Value::as_f64).filter(|score| !score.is_nan()) else {
+    let result: DecodedObject = decoder.decrypt_payload(payload, head_hash, bundle).await?;
+    let Some(score) = result.get("score").and_then(DecodedValue::as_f64).filter(|score| !score.is_nan()) else {
         return Ok(DecodedDetectorPayload {
             base_bot_score: 1.0,
             timestamp: 0.0,
@@ -463,31 +475,55 @@ pub async fn get_bot_score(decoder: &dyn PayloadDecoder, payload: &str, head_has
             d: None,
         });
     };
-    let text = |key: &str| result.get(key).and_then(Value::as_str).map(str::to_string);
+    let text = |key: &str| result.get(key).and_then(DecodedValue::as_str).map(str::to_string);
     Ok(DecodedDetectorPayload {
         base_bot_score: score,
-        timestamp: result.get("timestamp").and_then(Value::as_f64).unwrap_or(f64::NAN),
+        timestamp: result.get("timestamp").map_or(f64::NAN, DecodedValue::to_js_number),
         user_id: text("userId"),
         user_agent: text("userAgent"),
-        is_web_view: result.get("isWebView").and_then(Value::as_bool).unwrap_or(false),
-        is_iframe: result.get("isIframe").and_then(Value::as_bool).unwrap_or(false),
+        is_web_view: result.get("isWebView").and_then(DecodedValue::as_bool).unwrap_or(false),
+        is_iframe: result.get("isIframe").and_then(DecodedValue::as_bool).unwrap_or(false),
         decrypted_head_hash: text("decryptedHeadHash").unwrap_or_default(),
-        triggered_detectors: result.get("triggeredDetectors").and_then(Value::as_array).map(|items| items.iter().filter_map(Value::as_f64).collect()),
-        shadow_dom_penalty: result.get("shadowDomPenalty").and_then(Value::as_bool),
-        d: result.get("d").and_then(sanitise_detector_data),
+        triggered_detectors: result.get("triggeredDetectors").and_then(DecodedValue::as_array).map(|items| items.iter().filter_map(DecodedValue::as_f64).collect()),
+        shadow_dom_penalty: result.get("shadowDomPenalty").and_then(DecodedValue::as_bool),
+        d: result.get("d").and_then(sanitise_decoded_detector_data),
     })
 }
 
 /// What `decodeSubmissionPayloads` could read of a submission.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DecodedSubmission {
-    pub behavioural: Option<Map<String, Value>>,
-    pub simd: Option<Map<String, Value>>,
+    pub behavioural: Option<DecodedObject>,
+    pub simd: Option<DecodedObject>,
+}
+
+/// A decoded behaviour payload as a record packs it: each collector, an empty list for a
+/// missing or null one, and the device capability, null when absent.
+pub struct PackedBehaviour {
+    pub collectors: [DecodedValue; 4],
+    pub device_capability: DecodedValue,
+}
+
+impl PackedBehaviour {
+    pub fn of(behaviour: &DecodedObject) -> PackedBehaviour {
+        let collector = |key: &str| behaviour.get(key).filter(|value| !value.is_null()).cloned().unwrap_or_else(|| DecodedValue::Array(Vec::new()));
+        PackedBehaviour {
+            collectors: [collector("collector1"), collector("collector2"), collector("collector3"), collector("collector4")],
+            device_capability: behaviour.get("deviceCapability").cloned().unwrap_or(DecodedValue::Null),
+        }
+    }
+
+    /// `{ c1, c2, c3, c4, d }`.
+    pub fn packed(&self) -> DecodedValue {
+        let mut packed: DecodedObject = ["c1", "c2", "c3", "c4"].iter().zip(self.collectors.iter()).map(|(key, collector)| (key.to_string(), collector.clone())).collect();
+        packed.insert("d".to_string(), self.device_capability.clone());
+        DecodedValue::Object(packed)
+    }
 }
 
 /// `collectorN?.length || 0`.
-fn collector_length(decoded: &Map<String, Value>, key: &str) -> usize {
-    decoded.get(key).and_then(Value::as_array).map_or(0, Vec::len)
+pub fn collector_length(decoded: &DecodedObject, key: &str) -> usize {
+    decoded.get(key).and_then(DecodedValue::as_array).map_or(0, Vec::len)
 }
 
 /// What the attach needs from the provider.
@@ -525,7 +561,7 @@ impl DetectionServices<'_> {
     }
 
     /// `decryptSimdReadings`: `None` when there is no bundle or no decoder, or decoding fails.
-    pub async fn decrypt_simd_readings(&self, encrypted: &str, bundle: Option<&PoolBundleDecrypt>) -> Option<Map<String, Value>> {
+    pub async fn decrypt_simd_readings(&self, encrypted: &str, bundle: Option<&PoolBundleDecrypt>) -> Option<DecodedObject> {
         let Some(bundle) = bundle else {
             self.logger.warn(|| LogRecord::msg("No detector bundle resolved for SIMD readings — dropping field"));
             return None;
@@ -547,7 +583,7 @@ impl DetectionServices<'_> {
     }
 
     /// `decryptBehavioralData`: `None` when there is no bundle or no decoder, or decoding fails.
-    pub async fn decrypt_behavioral_data(&self, encrypted: &str, bundle: Option<&PoolBundleDecrypt>) -> Option<Map<String, Value>> {
+    pub async fn decrypt_behavioral_data(&self, encrypted: &str, bundle: Option<&PoolBundleDecrypt>) -> Option<DecodedObject> {
         let Some(bundle) = bundle else {
             self.logger.warn(|| LogRecord::msg("No detector bundle resolved for behavioral data — dropping field"));
             return None;
@@ -565,7 +601,7 @@ impl DetectionServices<'_> {
                         "c2Length": collector_length(&decoded, "collector2"),
                         "c3Length": collector_length(&decoded, "collector3"),
                         "c4Length": collector_length(&decoded, "collector4"),
-                        "deviceCapability": decoded.get("deviceCapability"),
+                        "deviceCapability": decoded.get("deviceCapability").map(DecodedValue::to_json),
                     }))
                 });
                 Some(decoded)
@@ -613,23 +649,23 @@ impl DetectionServices<'_> {
     }
 
     /// `decryptSimdReadingsForAttach`: the readings without the decoder's `timestamp`.
-    pub async fn decrypt_simd_readings_for_attach(&self, encrypted: &str, bundle: Option<&PoolBundleDecrypt>) -> Option<Map<String, Value>> {
-        let mut readings: Map<String, Value> = self.decrypt_simd_readings(encrypted, bundle).await?;
+    pub async fn decrypt_simd_readings_for_attach(&self, encrypted: &str, bundle: Option<&PoolBundleDecrypt>) -> Option<DecodedObject> {
+        let mut readings: DecodedObject = self.decrypt_simd_readings(encrypted, bundle).await?;
         readings.shift_remove("timestamp");
         Some(readings)
     }
 
     /// `recordSessionSimdReadingsIfAbsentWithCache`: the cached session now, the stored one in
     /// the background; the first readings win in both.
-    pub async fn record_session_simd_readings_if_absent_with_cache(&self, session_id: &str, readings: Map<String, Value>, stage: SimdReadingsStage) {
-        let readings: Value = Value::Object(readings);
+    /// The cache holds JSON, which writes a non-finite reading as null; Mongo keeps it.
+    pub async fn record_session_simd_readings_if_absent_with_cache(&self, session_id: &str, readings: DecodedObject, stage: SimdReadingsStage) {
         if let Some(queue) = self.write_queue {
-            queue.patch_cached_simd_readings_if_absent(session_id, &readings, stage.as_str(), None).await;
+            queue.patch_cached_simd_readings_if_absent(session_id, &Value::Object(object_to_json(&readings)), stage.as_str(), None).await;
         }
         let db: Arc<ProviderDatabase> = self.db.clone();
         let session_id: String = session_id.to_string();
         let logger: Logger = self.logger.clone();
-        let stored: Bson = json_to_bson(&readings);
+        let stored: Bson = object_to_bson(&readings);
         tokio::spawn(async move {
             if let Err(error) = db.record_session_simd_readings_if_absent(&session_id, &stored, stage).await {
                 logger.warn(|| {
@@ -657,6 +693,16 @@ mod tests {
     //! tasks/detection/bundlePool.test.ts, and captchaManager.unit.test.ts's bundle decrypt
     //! cases as they apply to SIMD readings.
     use super::*;
+    use crate::tasks::decoded::object_from_json;
+
+    /// A decoder's answer from JSON text.
+    fn decoded_text(text: &str) -> DecodedObject {
+        decoded(text)
+    }
+
+    fn decoded(text: &str) -> DecodedObject {
+        object_from_json(&serde_json::from_str(text).expect("json"))
+    }
     use prosopo_database::operation::{Executor, Operation, Reply, ReplyFuture};
     use prosopo_database::source::SystemSource;
     use prosopo_logger::{get_logger, LogLevel};
@@ -864,11 +910,7 @@ mod tests {
     impl PayloadDecoder for FakeDecoder {
         fn decrypt_simd_readings<'a>(&'a self, encrypted: &'a str, private_key: &'a str, inner_config: &'a str) -> DecodeFuture<'a> {
             self.calls.lock().expect("unpoisoned").push((encrypted.into(), private_key.into(), inner_config.into()));
-            let result: Result<Map<String, Value>, String> = if self.fails {
-                Err("decrypt failed".into())
-            } else {
-                serde_json::from_str(r#"{"supported":true,"timestamp":1000,"schema":1}"#).map_err(|error| error.to_string())
-            };
+            let result: Result<DecodedObject, String> = if self.fails { Err("decrypt failed".into()) } else { Ok(decoded(r#"{"supported":true,"timestamp":1000,"schema":1}"#)) };
             Box::pin(async move { result })
         }
 
@@ -878,11 +920,10 @@ mod tests {
 
         fn decrypt_behavioral_data<'a>(&'a self, encrypted: &'a str, private_key: &'a str, inner_config: &'a str) -> DecodeFuture<'a> {
             self.calls.lock().expect("unpoisoned").push((encrypted.into(), private_key.into(), inner_config.into()));
-            let result: Result<Map<String, Value>, String> = if self.fails {
+            let result: Result<DecodedObject, String> = if self.fails {
                 Err("decrypt failed".into())
             } else {
-                serde_json::from_str(r#"{"collector1":[{"event":"click"}],"collector2":[],"collector3":[],"deviceCapability":"desktop","timestamp":1000}"#)
-                    .map_err(|error| error.to_string())
+                Ok(decoded(r#"{"collector1":[{"event":"click"}],"collector2":[],"collector3":[],"deviceCapability":"desktop","timestamp":1000}"#))
             };
             Box::pin(async move { result })
         }
@@ -910,8 +951,8 @@ mod tests {
         let decoder: FakeDecoder = FakeDecoder::default();
         let (db, logger) = (database(), logger());
         let services = DetectionServices { db: &db, write_queue: None, pool: None, decoder: Some(&decoder), logger: &logger };
-        let readings: Map<String, Value> = services.decrypt_simd_readings("encryptedData", Some(&decrypt_bundle())).await.expect("decrypts");
-        assert_eq!(readings.get("timestamp"), Some(&json!(1000)));
+        let readings: DecodedObject = services.decrypt_simd_readings("encryptedData", Some(&decrypt_bundle())).await.expect("decrypts");
+        assert_eq!(readings.get("timestamp"), Some(&DecodedValue::Number(1000.0)));
         assert_eq!(*decoder.calls.lock().expect("unpoisoned"), vec![("encryptedData".into(), "pk".into(), "cfg".into())]);
     }
 
@@ -936,7 +977,7 @@ mod tests {
         let decoder: FakeDecoder = FakeDecoder::default();
         let (db, logger) = (database(), logger());
         let services = DetectionServices { db: &db, write_queue: None, pool: None, decoder: Some(&decoder), logger: &logger };
-        let readings: Map<String, Value> = services.decrypt_simd_readings_for_attach("x", Some(&decrypt_bundle())).await.expect("decrypts");
+        let readings: DecodedObject = services.decrypt_simd_readings_for_attach("x", Some(&decrypt_bundle())).await.expect("decrypts");
         assert_eq!(readings.keys().collect::<Vec<&String>>(), ["supported", "schema"]);
     }
 
@@ -969,8 +1010,8 @@ mod tests {
         let decoder: FakeDecoder = FakeDecoder::default();
         let (db, logger) = (database(), logger());
         let services = DetectionServices { db: &db, write_queue: None, pool: None, decoder: Some(&decoder), logger: &logger };
-        let decoded: Map<String, Value> = services.decrypt_behavioral_data("encryptedData", Some(&decrypt_bundle())).await.expect("decrypts");
-        assert_eq!(decoded.get("deviceCapability"), Some(&json!("desktop")));
+        let decoded: DecodedObject = services.decrypt_behavioral_data("encryptedData", Some(&decrypt_bundle())).await.expect("decrypts");
+        assert_eq!(decoded.get("deviceCapability"), Some(&DecodedValue::String("desktop".into())));
         assert_eq!(*decoder.calls.lock().expect("unpoisoned"), vec![("encryptedData".into(), "pk".into(), "cfg".into())]);
     }
 
@@ -1033,7 +1074,7 @@ mod tests {
     impl PayloadDecoder for OverlapDecoder {
         fn decrypt_simd_readings<'a>(&'a self, _encrypted: &'a str, _private_key: &'a str, _inner_config: &'a str) -> DecodeFuture<'a> {
             self.simd_started.notify_one();
-            Box::pin(async { Ok(serde_json::from_str(r#"{"ops":[1,2],"timestamp":5}"#).expect("json")) })
+            Box::pin(async { Ok(decoded(r#"{"ops":[1,2],"timestamp":5}"#)) })
         }
 
         fn decrypt_payload<'a>(&'a self, _payload: &'a str, _head_hash: &'a str, _bundle: &'a PoolBundleDecrypt) -> DecodeFuture<'a> {
@@ -1046,7 +1087,7 @@ mod tests {
                 if self.behaviour_fails {
                     return Err("decoder blew up".into());
                 }
-                Ok(serde_json::from_str(r#"{"collector1":[{"event":"click"}],"collector2":[],"collector3":[],"deviceCapability":"desktop","timestamp":1000}"#).expect("json"))
+                Ok(decoded(r#"{"collector1":[{"event":"click"}],"collector2":[],"collector3":[],"deviceCapability":"desktop","timestamp":1000}"#))
             })
         }
     }
@@ -1063,8 +1104,8 @@ mod tests {
         let executor: Arc<BundledSessions> = Arc::new(BundledSessions::default());
         let decoded: DecodedSubmission = decode_submission(executor.clone(), &OverlapDecoder::default(), Some("b"), Some("s")).await;
         assert_eq!(*executor.lookups.lock().expect("unpoisoned"), 1);
-        assert_eq!(decoded.behavioural.as_ref().and_then(|data| data.get("deviceCapability")), Some(&json!("desktop")));
-        assert_eq!(decoded.simd, Some(serde_json::from_str(r#"{"ops":[1,2]}"#).expect("json")));
+        assert_eq!(decoded.behavioural.as_ref().and_then(|data| data.get("deviceCapability")), Some(&DecodedValue::String("desktop".into())));
+        assert_eq!(decoded.simd, Some(decoded_text(r#"{"ops":[1,2]}"#)));
     }
 
     #[tokio::test]
@@ -1072,7 +1113,7 @@ mod tests {
         let decoder: OverlapDecoder = OverlapDecoder { behaviour_fails: true, ..OverlapDecoder::default() };
         let decoded: DecodedSubmission = decode_submission(Arc::new(BundledSessions::default()), &decoder, Some("b"), Some("s")).await;
         assert_eq!(decoded.behavioural, None);
-        assert_eq!(decoded.simd, Some(serde_json::from_str(r#"{"ops":[1,2]}"#).expect("json")));
+        assert_eq!(decoded.simd, Some(decoded_text(r#"{"ops":[1,2]}"#)));
     }
 
     #[tokio::test]
@@ -1118,7 +1159,7 @@ mod tests {
     }
 
     /// Answers every payload with `result`.
-    struct DetectorAnswers(Result<Map<String, Value>, String>, Mutex<Vec<(String, String, PoolBundleDecrypt)>>);
+    struct DetectorAnswers(Result<DecodedObject, String>, Mutex<Vec<(String, String, PoolBundleDecrypt)>>);
 
     impl PayloadDecoder for DetectorAnswers {
         fn decrypt_simd_readings<'a>(&'a self, _encrypted: &'a str, _private_key: &'a str, _inner_config: &'a str) -> DecodeFuture<'a> {
@@ -1137,7 +1178,7 @@ mod tests {
     }
 
     fn answering(result: Value) -> DetectorAnswers {
-        DetectorAnswers(Ok(result.as_object().expect("an object").clone()), Mutex::new(Vec::new()))
+        DetectorAnswers(Ok(object_from_json(result.as_object().expect("an object"))), Mutex::new(Vec::new()))
     }
 
     // getBotScore.unit.test.ts.
@@ -1213,7 +1254,7 @@ mod open_payload_tests {
             Box::pin(async { Err("unused".to_string()) })
         }
         fn open_payload<'a>(&'a self, _: &'a str, _: &'a str) -> DecodeFuture<'a> {
-            let opened = self.0.as_object().cloned().ok_or_else(|| "not an object".to_string());
+            let opened = self.0.as_object().map(crate::tasks::decoded::object_from_json).ok_or_else(|| "not an object".to_string());
             Box::pin(async move { opened })
         }
     }

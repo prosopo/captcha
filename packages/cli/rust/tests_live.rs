@@ -36,6 +36,7 @@ use prosopo_util_crypto::jwt::JwtIssueOptions;
 use prosopo_provider::api::healthz_geo::HealthzProbe;
 use prosopo_provider::http_replay::{answer, exchange, shown, Answer};
 use prosopo_provider::api::challenge::SeedSource;
+use prosopo_provider::tasks::decoded::{from_recorded_json, DecodedObject};
 use prosopo_provider::tasks::detection::{DecodeFuture, PayloadDecoder};
 use prosopo_types::config::ProsopoConfig;
 use prosopo_util_crypto::U8aLike;
@@ -1021,13 +1022,18 @@ async fn commands_run_as_the_node_ones_do() {
 }
 
 /// Each SIMD payload the challenge generator sent, and what decodeSimd.js read out of it.
-type DecodedPayloads = Vec<(String, Result<Map<String, Value>, String>)>;
+type DecodedPayloads = Vec<(String, Result<DecodedObject, String>)>;
+
+/// A decoder's answer as a generator recorded it.
+fn recorded_object(fields: &Map<String, Value>) -> DecodedObject {
+    fields.iter().map(|(key, value)| (key.clone(), from_recorded_json(value))).collect()
+}
 
 struct RecordedDecoder(DecodedPayloads);
 
 impl RecordedDecoder {
     fn recorded(&self, encrypted: &str) -> DecodeFuture<'_> {
-        let found: Result<Map<String, Value>, String> = self
+        let found: Result<DecodedObject, String> = self
             .0
             .iter()
             .find(|(ciphertext, _)| ciphertext == encrypted)
@@ -1557,7 +1563,7 @@ async fn challenges_are_issued_as_the_express_app_issues_them() {
         .map(|entry| {
             let ciphertext: String = entry["ciphertext"].as_str().expect("a payload").to_string();
             match entry["readings"].as_object() {
-                Some(readings) => (ciphertext, Ok(readings.clone())),
+                Some(readings) => (ciphertext, Ok(recorded_object(readings))),
                 None => (ciphertext, Err(entry["error"].as_str().unwrap_or_default().to_string())),
             }
         })
@@ -1768,7 +1774,7 @@ async fn pow_solutions_are_judged_as_the_express_app_judges_them() {
         .map(|entry| {
             let ciphertext: String = entry["ciphertext"].as_str().expect("a payload").to_string();
             match entry["readings"].as_object() {
-                Some(readings) => (ciphertext, Ok(readings.clone())),
+                Some(readings) => (ciphertext, Ok(recorded_object(readings))),
                 None => (ciphertext, Err(entry["error"].as_str().unwrap_or_default().to_string())),
             }
         })
@@ -1896,7 +1902,7 @@ async fn replay_solutions(vectors: &Value, collections: &[&str], extra_fresh: &[
         .map(|entry| {
             let ciphertext: String = entry["ciphertext"].as_str().expect("a payload").to_string();
             match entry["readings"].as_object() {
-                Some(readings) => (ciphertext, Ok(readings.clone())),
+                Some(readings) => (ciphertext, Ok(recorded_object(readings))),
                 None => (ciphertext, Err(entry["error"].as_str().unwrap_or_default().to_string())),
             }
         })
@@ -2109,7 +2115,7 @@ async fn frictionless_sessions_are_issued_as_the_express_app_issues_them() {
     let mut decoded: DecodedPayloads = Vec::new();
     for section in ["payloads", "simd"] {
         for (ciphertext, result) in vectors[section].as_object().expect("a table") {
-            decoded.push((ciphertext.clone(), Ok(result.as_object().expect("an object").clone())));
+            decoded.push((ciphertext.clone(), Ok(recorded_object(result.as_object().expect("an object")))));
         }
     }
     let clock: Arc<PinnedClock> = Arc::new(PinnedClock(AtomicI64::new(vectors["exchanges"][0]["at"].as_i64().expect("a time"))));
@@ -2274,7 +2280,7 @@ async fn routing_machines_route_as_the_express_app_routes() {
     let mut decoded: DecodedPayloads = Vec::new();
     for section in ["payloads", "simd", "behaviour"] {
         for (ciphertext, result) in vectors[section].as_object().expect("a table") {
-            decoded.push((ciphertext.clone(), Ok(result.as_object().expect("an object").clone())));
+            decoded.push((ciphertext.clone(), Ok(recorded_object(result.as_object().expect("an object")))));
         }
     }
     let clock: Arc<PinnedClock> = Arc::new(PinnedClock(AtomicI64::new(vectors["exchanges"][0]["at"].as_i64().expect("a time"))));

@@ -24,7 +24,7 @@ use crate::tasks::decision::{RoutingBaseline, RoutingContext};
 use crate::tasks::decision_machine::output::RoutingOutput;
 use crate::tasks::frictionless::{compute_frictionless_score, stringified_json};
 use crate::tasks::post_solve_routing::{session_routing_signals, PostSolveRoutingContext};
-use crate::tasks::detection::{DecodedSubmission, DetectionServices};
+use crate::tasks::detection::{collector_length, DecodedSubmission, DetectionServices, PackedBehaviour};
 use crate::tasks::frictionless::SessionStores;
 use crate::tasks::puzzle::PuzzleDifficultySamplers;
 use crate::tasks::usage_counters::build_all_window_increments;
@@ -254,9 +254,9 @@ impl PowSolutionServices<'_> {
         let mut routing_behaviour: Option<Value> = None;
         if submission.behavioral_data.is_some_and(|data| !data.is_empty()) {
             if let Some(behaviour) = &decoded.behavioural {
-                let collector = |key: &str| behaviour.get(key).filter(|value| !value.is_null()).cloned().unwrap_or_else(|| json!([]));
-                let length = |key: &str| behaviour.get(key).and_then(Value::as_array).map_or(0, Vec::len);
-                let device_capability: Value = behaviour.get("deviceCapability").cloned().unwrap_or(Value::Null);
+                let unpacked: PackedBehaviour = PackedBehaviour::of(behaviour);
+                let length = |key: &str| collector_length(behaviour, key);
+                let device_capability: Value = unpacked.device_capability.to_json();
                 self.logger.info(|| {
                     LogRecord::msg("Behavioral analysis completed").with_data(json!({
                         "userAccount": user_account,
@@ -270,12 +270,11 @@ impl PowSolutionServices<'_> {
                         "captchaResult": if correct { "passed" } else { "failed" },
                     }))
                 });
-                let packed: Value = json!({ "c1": collector("collector1"), "c2": collector("collector2"), "c3": collector("collector3"), "c4": collector("collector4"), "d": device_capability });
-                record_updates.insert("behavioralDataPacked", json_to_bson(&packed));
-                record_updates.insert("deviceCapability", json_to_bson(&device_capability));
-                let mut behaviour_packed: Map<String, Value> = ["c1", "c2", "c3", "c4"].iter().map(|key| (key.to_string(), collector(&format!("collector{}", &key[1..])))).collect();
+                record_updates.insert("behavioralDataPacked", unpacked.packed().to_bson());
+                record_updates.insert("deviceCapability", unpacked.device_capability.to_bson());
+                let mut behaviour_packed: Map<String, Value> = ["c1", "c2", "c3", "c4"].iter().zip(unpacked.collectors.iter()).map(|(key, collector)| (key.to_string(), collector.to_json())).collect();
                 if let Some(capability) = behaviour.get("deviceCapability") {
-                    behaviour_packed.insert("d".to_string(), capability.clone());
+                    behaviour_packed.insert("d".to_string(), capability.to_json());
                 }
                 routing_behaviour = Some(Value::Object(behaviour_packed));
             }

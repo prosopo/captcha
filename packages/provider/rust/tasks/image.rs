@@ -204,7 +204,7 @@ impl ImageSolutionServices<'_> {
         use prosopo_types::datasets::{CaptchaStatus, InputMethod};
         use prosopo_types::reasons::ResultReason;
         use prosopo_types::stored::SimdReadingsStage;
-        use prosopo_types_database::number::json_to_bson;
+        use crate::tasks::detection::{collector_length, PackedBehaviour};
         use prosopo_util_crypto::signature::signature_verify;
         use serde_json::{json, Value};
 
@@ -292,9 +292,9 @@ impl ImageSolutionServices<'_> {
         let mut device_capability: Option<String> = None;
         if submission.behavioral_data.is_some_and(|data| !data.is_empty()) {
             if let Some(behaviour) = &decoded.behavioural {
-                let collector = |key: &str| behaviour.get(key).filter(|value| !value.is_null()).cloned().unwrap_or_else(|| json!([]));
-                let length = |key: &str| behaviour.get(key).and_then(Value::as_array).map_or(0, Vec::len);
-                let capability: Value = behaviour.get("deviceCapability").cloned().unwrap_or(Value::Null);
+                let unpacked: PackedBehaviour = PackedBehaviour::of(behaviour);
+                let length = |key: &str| collector_length(behaviour, key);
+                let capability: Value = unpacked.device_capability.to_json();
                 self.logger.info(|| {
                     LogRecord::msg("Behavioral analysis completed").with_data(json!({
                         "userAccount": submission.user,
@@ -307,8 +307,7 @@ impl ImageSolutionServices<'_> {
                         "deviceCapability": capability,
                     }))
                 });
-                behavioral_data_packed =
-                    Some(json_to_bson(&json!({ "c1": collector("collector1"), "c2": collector("collector2"), "c3": collector("collector3"), "c4": collector("collector4"), "d": capability })));
+                behavioral_data_packed = Some(unpacked.packed().to_bson());
                 device_capability = capability.as_str().filter(|capability| !capability.is_empty()).map(str::to_string);
             }
         }
