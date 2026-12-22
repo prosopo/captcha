@@ -14,7 +14,7 @@
 
 //! The ipapi.is backend: a POST to the sidecar or the hosted API.
 
-use crate::js::parse_float;
+use crate::js::string_to_number;
 use prosopo_logger::Logger;
 use prosopo_types::ipapi::{IpApiResponse, IpInfoResponse, IpInfoResult, IpInfoSource};
 use prosopo_types::JsNumber;
@@ -114,13 +114,48 @@ pub struct IpapiBackendConfig {
 }
 
 /// `parseAbuserScore`: the number in an upstream score such as `"0.0012 (Low)"`, or `None`
-/// when it is absent or unparseable, which means unknown rather than clean.
+/// when it is absent, not wholly a number, or infinite, which means unknown rather than clean.
 pub fn parse_abuser_score(score: Option<&str>) -> Option<f64> {
     let head: &str = score?.split(' ').next().unwrap_or("");
     if head.is_empty() {
         return None;
     }
-    parse_float(head)
+    Some(string_to_number(head)).filter(|parsed: &f64| parsed.is_finite())
+}
+
+/// `parseDetectorRisk`: the reputation section's `detector_risk` when it is a number in
+/// [0, 1]. Anything else, including a string or an out-of-range value, is no evidence.
+pub fn parse_detector_risk(reputation: Option<&Value>) -> Option<f64> {
+    reputation?
+        .get("detector_risk")?
+        .as_f64()
+        .filter(|risk: &f64| (0.0..=1.0).contains(risk))
+}
+
+/// What `parseReputationScore` returns: the score and, when it is a non-empty string, its band.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReputationScore {
+    pub score: f64,
+    pub band: Option<String>,
+}
+
+/// `parseReputationScore`: the address's reputation score if the lookup returned one, read
+/// only from a `scored` assessment. `None` otherwise, never 0.
+pub fn parse_reputation_score(reputation: Option<&Value>) -> Option<ReputationScore> {
+    let assessment: &Value = reputation?.get("assessment")?;
+    if assessment.get("state").and_then(Value::as_str) != Some("scored") {
+        return None;
+    }
+    let score: f64 = assessment
+        .get("score")?
+        .as_f64()
+        .filter(|score: &f64| (0.0..=1.0).contains(score))?;
+    let band: Option<String> = assessment
+        .get("band")
+        .and_then(Value::as_str)
+        .filter(|band: &&str| !band.is_empty())
+        .map(str::to_string);
+    Some(ReputationScore { score, band })
 }
 
 /// `a || b` over two optional strings: an empty string falls through.

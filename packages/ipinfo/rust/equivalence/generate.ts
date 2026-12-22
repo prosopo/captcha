@@ -22,8 +22,10 @@ import { fileURLToPath } from "node:url";
 import type { Asn, City, Country, ReaderModel } from "@maxmind/geoip2-node";
 import type { LogRecordFn, Logger } from "@prosopo/logger";
 import { IpInfoService, isNonRoutable } from "../../src/IpInfoService.js";
-import { IpapiBackend, parseAbuserScore } from "../../src/backends/ipapi.js";
+import { IpapiBackend, parseAbuserScore, parseDetectorRisk, parseReputationScore } from "../../src/backends/ipapi.js";
 import { MaxMindBackend } from "../../src/backends/maxmind.js";
+import { LookupCache, type LookupCacheConfig } from "../../src/lookupCache.js";
+import type { IPInfoResponse } from "@prosopo/types";
 
 // The vectors are what Node 24, the production runtime, produces.
 if (!process.version.startsWith("v24.")) {
@@ -249,6 +251,71 @@ const ADDRESSES: string[] = [
 	"fe80::1%eth0", "fe80::1%", "fe80::1%en0.1", "fe80::1%a b", "::1.2.3.4", "1:2:3:4:5:6:1.2.3.4", "g::1", "12345::1", "1:::2", ":1:2::", "[::1]", "::0:0:0:0:0:0:0", "localhost",
 ];
 
+PARSE_SCORES.push("0.5abc (Low)", "Infinity (x)", "+Infinity", "0b11", "0o7", "0X1f", "-0x10", "0x", "1_0", "1e309", "-0", "\u00a00.25", "0.25\u00a0", "\ufeff1", "\u00851", "١", "NaN", "infinity", "inf", "1e-400", "00.5", "1.e2", ".e2");
+
+ROUTABILITY.push("172.16abc.0.1", "172.0016.0.1", "172.16\n.0.1", "172.١٦.0.1", "172.16 .0.1", "172.1e1.0.1", "172.0x10.0.1", "172.31", "172.32abc.0.1", "172.", "::ffff:172.16x.0.1", "172.016", "172.15.0.1");
+
+// The reputation section as it arrives: cast from JSON, so any shape. null stands for an
+// absent section.
+const REPUTATIONS: Json[] = [
+	null, {}, [], "x", 0, true,
+	{ detector_risk: 0.42 }, { detector_risk: 0 }, { detector_risk: 1 }, { detector_risk: -0 }, { detector_risk: null }, { detector_risk: -0.1 }, { detector_risk: 1.5 },
+	{ detector_risk: 1.0000000000000002 }, { detector_risk: "0.5" }, { detector_risk: true }, { detector_risk: [0.5] }, { detector_risk: 5e-324 },
+	{ assessment: { state: "scored", score: 0.476, band: "elevated" } }, { assessment: { state: "scored", score: 0 } }, { assessment: { state: "scored", score: 1 } },
+	{ assessment: { state: "scored", score: -0 } }, { assessment: { state: "no_evidence" } }, { assessment: { state: "no_evidence", score: 0.9 } }, { assessment: { score: 0.9 } },
+	{ assessment: { state: "scored", score: -0.1 } }, { assessment: { state: "scored", score: 1.5 } }, { assessment: { state: "scored", score: "0.9" } }, { assessment: { state: "scored", score: null } },
+	{ assessment: { state: "scored" } }, { assessment: { state: "Scored", score: 0.5 } }, { assessment: { state: "scored", score: 0.5, band: "" } }, { assessment: { state: "scored", score: 0.5, band: null } },
+	{ assessment: { state: "scored", score: 0.5, band: 3 } }, { assessment: null }, { assessment: "scored" }, { assessment: [] }, { assessment: { state: ["scored"], score: 0.5 } },
+	{ assessment: { state: "scored", score: 0.25, band: "low" }, detector_risk: 0.75, shared_reason: "mobile" },
+];
+
+// LookupCache runs against a fake clock (Date.now) and an inner lookup that answers from a
+// queue of outcomes. A "lookup" step starts every listed address at once and waits for them
+// all, so a repeated address in one step is a concurrent lookup.
+type CacheStep = { op: "lookup"; ips: string[] } | { op: "advance"; ms: number };
+type CacheScenario = { label: string; config: LookupCacheConfig; outcomes: ("valid" | "invalid")[]; steps: CacheStep[] };
+
+const cacheScenarios: CacheScenario[] = [
+	{ label: "repeat lookup is cached", config: { ttlMs: 1000, maxEntries: 10 }, outcomes: [], steps: [{ op: "lookup", ips: ["8.8.8.8"] }, { op: "lookup", ips: ["8.8.8.8"] }] },
+	{ label: "concurrent lookups share one call", config: { ttlMs: 1000, maxEntries: 10 }, outcomes: [], steps: [{ op: "lookup", ips: ["8.8.8.8", "8.8.8.8", "8.8.8.8", "1.1.1.1", "8.8.8.8"] }, { op: "lookup", ips: ["8.8.8.8"] }] },
+	{ label: "expiry", config: { ttlMs: 1000, maxEntries: 10 }, outcomes: [], steps: [{ op: "lookup", ips: ["8.8.8.8"] }, { op: "advance", ms: 999 }, { op: "lookup", ips: ["8.8.8.8"] }, { op: "advance", ms: 1 }, { op: "lookup", ips: ["8.8.8.8"] }, { op: "advance", ms: 1001 }, { op: "lookup", ips: ["8.8.8.8"] }] },
+	{ label: "a hit does not extend the ttl", config: { ttlMs: 1000, maxEntries: 10 }, outcomes: [], steps: [{ op: "lookup", ips: ["a"] }, { op: "advance", ms: 600 }, { op: "lookup", ips: ["a"] }, { op: "advance", ms: 600 }, { op: "lookup", ips: ["a"] }] },
+	{ label: "failed lookup is not remembered", config: { ttlMs: 1000, maxEntries: 10 }, outcomes: ["invalid", "valid"], steps: [{ op: "lookup", ips: ["8.8.8.8"] }, { op: "lookup", ips: ["8.8.8.8"] }, { op: "lookup", ips: ["8.8.8.8"] }] },
+	{ label: "concurrent callers share a failure", config: { ttlMs: 1000, maxEntries: 10 }, outcomes: ["invalid"], steps: [{ op: "lookup", ips: ["8.8.8.8", "8.8.8.8"] }, { op: "lookup", ips: ["8.8.8.8"] }] },
+	{ label: "lru eviction", config: { ttlMs: 1000, maxEntries: 2 }, outcomes: [], steps: [{ op: "lookup", ips: ["1.1.1.1"] }, { op: "lookup", ips: ["2.2.2.2"] }, { op: "lookup", ips: ["1.1.1.1"] }, { op: "lookup", ips: ["3.3.3.3"] }, { op: "lookup", ips: ["1.1.1.1"] }, { op: "lookup", ips: ["2.2.2.2"] }, { op: "lookup", ips: ["3.3.3.3"] }] },
+	{ label: "expired entries still count towards the bound", config: { ttlMs: 100, maxEntries: 2 }, outcomes: [], steps: [{ op: "lookup", ips: ["a", "b"] }, { op: "advance", ms: 200 }, { op: "lookup", ips: ["c"] }, { op: "lookup", ips: ["b"] }, { op: "lookup", ips: ["c"] }] },
+	{ label: "max entries 0 still keeps one", config: { ttlMs: 1000, maxEntries: 0 }, outcomes: [], steps: [{ op: "lookup", ips: ["a"] }, { op: "lookup", ips: ["a"] }, { op: "lookup", ips: ["b"] }, { op: "lookup", ips: ["a"] }, { op: "lookup", ips: ["b"] }] },
+	{ label: "max entries 1", config: { ttlMs: 1000, maxEntries: 1 }, outcomes: [], steps: [{ op: "lookup", ips: ["a", "b"] }, { op: "lookup", ips: ["a", "b"] }] },
+	{ label: "ttl 0 never hits", config: { ttlMs: 0, maxEntries: 10 }, outcomes: [], steps: [{ op: "lookup", ips: ["a"] }, { op: "lookup", ips: ["a"] }] },
+	{ label: "failures do not evict", config: { ttlMs: 1000, maxEntries: 1 }, outcomes: ["valid", "invalid"], steps: [{ op: "lookup", ips: ["a"] }, { op: "lookup", ips: ["b"] }, { op: "lookup", ips: ["a"] }] },
+];
+
+const runCacheScenario = async (scenario: CacheScenario): Promise<Json[]> => {
+	const cache = new LookupCache(scenario.config);
+	const outcomes = [...scenario.outcomes];
+	const results: Json[] = [];
+	for (const step of scenario.steps) {
+		if (step.op === "advance") {
+			fakeNow += step.ms;
+			continue;
+		}
+		const calls: string[] = [];
+		const lookup = async (ip: string): Promise<IPInfoResponse> => {
+			calls.push(ip);
+			await Promise.resolve();
+			return outcomes.shift() === "invalid"
+				? { isValid: false, error: "Request timed out after 700ms", ip }
+				: { isValid: true, ip, isVPN: false, isTor: false, isProxy: false, isDatacenter: false, isAbuser: false, isMobile: false, isSatellite: false, isCrawler: false };
+		};
+		const answers = await Promise.all(step.ips.map((ip) => cache.getOrLookup(ip, lookup)));
+		results.push({ calls, valid: answers.map((answer) => answer.isValid) });
+	}
+	return results;
+};
+
+let fakeNow = 1_767_225_600_000;
+const realDateNow = Date.now;
+
 const run = async (): Promise<void> => {
 	const maxmind = [];
 	for (const scenario of maxmindScenarios) {
@@ -350,6 +417,13 @@ const run = async (): Promise<void> => {
 		}
 	}
 
+	Date.now = (): number => fakeNow;
+	const lookupCache = [];
+	for (const scenario of cacheScenarios) {
+		lookupCache.push({ scenario, results: await runCacheScenario(scenario) });
+	}
+	Date.now = realDateNow;
+
 	const vectors = {
 		nonRoutable: ROUTABILITY.map((ip) => [ip, isNonRoutable(ip)]),
 		isIp: ADDRESSES.map((ip) => [ip, net.isIP(ip) !== 0]),
@@ -362,6 +436,12 @@ const run = async (): Promise<void> => {
 		ipapi,
 		service,
 		configured,
+		lookupCache,
+		reputation: REPUTATIONS.map((reputation) => {
+			const section = (reputation ?? undefined) as Parameters<typeof parseDetectorRisk>[0];
+			const score = parseReputationScore(section);
+			return { reputation, detectorRisk: parseDetectorRisk(section) ?? null, reputationScore: score ? { score: score.score, band: score.band ?? null } : null };
+		}),
 	};
 	const output = fileURLToPath(new URL("./vectors.json", import.meta.url));
 	writeFileSync(output, `${JSON.stringify(vectors, null, "\t")}\n`);

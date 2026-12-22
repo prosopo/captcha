@@ -17,15 +17,18 @@
 
 mod ipapi;
 mod js;
+mod lookup_cache;
 mod maxmind;
 mod net;
 mod non_routable;
 mod service;
 
 pub use ipapi::{
-    parse_abuser_score, Fetch, FetchError, FetchFuture, FetchRequest, FetchResponse, IpapiBackend,
-    IpapiBackendConfig, ReqwestFetch, DEFAULT_TIMEOUT_MS,
+    parse_abuser_score, parse_detector_risk, parse_reputation_score, Fetch, FetchError,
+    FetchFuture, FetchRequest, FetchResponse, IpapiBackend, IpapiBackendConfig, ReputationScore,
+    ReqwestFetch, DEFAULT_TIMEOUT_MS,
 };
+pub use lookup_cache::{LookupCache, LookupCacheConfig, DEFAULT_LOOKUP_CACHE};
 pub use maxmind::{
     map_user_type, AsnModel, CityModel, CountryModel, CountryRecord, GeoReader, Location,
     MaxMindBackend, MaxMindBackendConfig, MmdbReader, NamedRecord, Names, OpenReader, ReaderError,
