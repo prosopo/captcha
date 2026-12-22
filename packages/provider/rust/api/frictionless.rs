@@ -361,7 +361,12 @@ impl Manager<'_> {
         let mut decrypted: Option<DecodedDetectorPayload> = None;
         if let (Some((_, bundle)), Some(decoder)) = (&resolved, self.state.decoder.as_deref()) {
             self.logger.info(|| LogRecord::msg("Attempting to decrypt score").with_data(json!({ "key": redact_key(&bundle.key) })));
-            match get_bot_score(decoder, token, head_hash, bundle).await {
+            let decoded = if bundle.format.as_deref() == Some(prosopo_types::provider_api::OPEN_DETECTOR_FORMAT) {
+                crate::tasks::detection::decode_open_payload(decoder, token, head_hash, &bundle.key).await
+            } else {
+                get_bot_score(decoder, token, head_hash, bundle).await
+            };
+            match decoded {
                 Ok(result) => decrypted = Some(result),
                 Err(_) => self.logger.warn(|| LogRecord::msg("Error decrypting score: no more keys to try")),
             }

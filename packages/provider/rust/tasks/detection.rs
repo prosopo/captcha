@@ -314,6 +314,51 @@ pub trait PayloadDecoder: Send + Sync {
     /// `decode("payload", [payload, headHash, privateKey, innerConfig, payloadLayout, keyMap])`:
     /// the detector's `DetectorResult`, or why it could not be read.
     fn decrypt_payload<'a>(&'a self, payload: &'a str, head_hash: &'a str, bundle: &'a PoolBundleDecrypt) -> DecodeFuture<'a>;
+    /// openPayload.ts's envelope: an open-format token (`{ v: 1, key, iv, data }` JSON, the AES
+    /// key RSA-OAEP/SHA-256 sealed to the bundle's base64 PKCS8 key, the data AES-256-GCM with a
+    /// 12-byte IV and 16-byte tag) opened to the JSON object it carries, or why it could not be.
+    /// A build without it refuses every open-format token, which challenges the visitor as an
+    /// unreadable sealed payload does.
+    fn open_payload<'a>(&'a self, token: &'a str, private_key: &'a str) -> DecodeFuture<'a> {
+        let _ = (token, private_key);
+        Box::pin(async { Err("open-format payloads are not opened by this build".to_string()) })
+    }
+}
+
+/// openPayload.ts's `decodeOpenPayload`: the opened token checked against
+/// `OpenDetectorPayloadSchema` and bound to this request by its head hash. The bundle's public
+/// key ships in its JS, so the score is only as good as that binding and the timestamp.
+pub async fn decode_open_payload(decoder: &dyn PayloadDecoder, token: &str, head_hash: &str, private_key: &str) -> Result<DecodedDetectorPayload, String> {
+    let payload: Map<String, Value> = decoder.open_payload(token, private_key).await?;
+    let finite = |key: &str| payload.get(key).and_then(Value::as_f64).filter(|value| value.is_finite()).ok_or_else(|| format!("open detector payload has no finite {key}"));
+    let text = |key: &str| payload.get(key).and_then(Value::as_str).map(str::to_string).ok_or_else(|| format!("open detector payload has no {key}"));
+    let flag = |key: &str| match payload.get(key) {
+        None => Ok(None),
+        Some(Value::Bool(flag)) => Ok(Some(*flag)),
+        Some(_) => Err(format!("open detector payload {key} is not a boolean")),
+    };
+    let score: f64 = finite("score")?;
+    let timestamp: f64 = finite("timestamp")?;
+    let user_id: String = text("userId")?;
+    let user_agent: String = text("userAgent")?;
+    let payload_head_hash: String = text("headHash")?;
+    let is_web_view: Option<bool> = flag("isWebView")?;
+    let is_iframe: Option<bool> = flag("isIframe")?;
+    if head_hash.is_empty() || payload_head_hash != head_hash {
+        return Err("open detector token was produced for another request".to_string());
+    }
+    Ok(DecodedDetectorPayload {
+        base_bot_score: score,
+        timestamp,
+        user_id: Some(user_id),
+        user_agent: Some(user_agent),
+        is_web_view: is_web_view.unwrap_or(false),
+        is_iframe: is_iframe.unwrap_or(false),
+        decrypted_head_hash: payload_head_hash,
+        triggered_detectors: None,
+        shadow_dom_penalty: None,
+        d: payload.get("d").and_then(sanitise_detector_data),
+    })
 }
 
 const DETECTOR_MAX_KEYS: usize = 64;
@@ -1146,5 +1191,76 @@ mod tests {
         let services = DetectionServices { db: &db, write_queue: None, pool: None, decoder: None, logger: &logger };
         assert_eq!(services.resolve_bundle_by_session_id("").await, Ok(None));
         assert_eq!(services.resolve_bundle_by_session_id("session").await, Ok(None));
+    }
+}
+
+#[cfg(test)]
+mod open_payload_tests {
+    //! tests/unit/tasks/detection/openPayload.unit.test.ts, past the envelope the seam opens.
+    use super::*;
+    use serde_json::json;
+
+    struct Opens(Value);
+
+    impl PayloadDecoder for Opens {
+        fn decrypt_simd_readings<'a>(&'a self, _: &'a str, _: &'a str, _: &'a str) -> DecodeFuture<'a> {
+            Box::pin(async { Err("unused".to_string()) })
+        }
+        fn decrypt_behavioral_data<'a>(&'a self, _: &'a str, _: &'a str, _: &'a str) -> DecodeFuture<'a> {
+            Box::pin(async { Err("unused".to_string()) })
+        }
+        fn decrypt_payload<'a>(&'a self, _: &'a str, _: &'a str, _: &'a PoolBundleDecrypt) -> DecodeFuture<'a> {
+            Box::pin(async { Err("unused".to_string()) })
+        }
+        fn open_payload<'a>(&'a self, _: &'a str, _: &'a str) -> DecodeFuture<'a> {
+            let opened = self.0.as_object().cloned().ok_or_else(|| "not an object".to_string());
+            Box::pin(async move { opened })
+        }
+    }
+
+    fn payload() -> Value {
+        json!({ "score": 0.2, "timestamp": 1_700_000_000_000_i64, "userId": "u", "userAgent": "ua", "headHash": "hh", "isWebView": true, "d": { "k": 1 } })
+    }
+
+    #[tokio::test]
+    async fn decodes_a_token_produced_for_this_request() {
+        let decoded = decode_open_payload(&Opens(payload()), "token", "hh", "key").await.expect("decodes");
+        assert_eq!(decoded.base_bot_score, 0.2);
+        assert!(decoded.is_web_view && !decoded.is_iframe);
+        assert_eq!(decoded.decrypted_head_hash, "hh");
+        assert_eq!(decoded.d, Some(json!({ "k": 1 }).as_object().cloned().expect("an object")));
+    }
+
+    #[tokio::test]
+    async fn refuses_a_token_for_another_request_or_without_a_head_hash() {
+        assert!(decode_open_payload(&Opens(payload()), "token", "other", "key").await.is_err());
+        assert!(decode_open_payload(&Opens(payload()), "token", "", "key").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn refuses_a_payload_of_the_wrong_shape() {
+        let mut missing: Value = payload();
+        missing.as_object_mut().expect("an object").remove("userId");
+        assert!(decode_open_payload(&Opens(missing), "token", "hh", "key").await.is_err());
+        let mut flag: Value = payload();
+        flag["isIframe"] = json!("yes");
+        assert!(decode_open_payload(&Opens(flag), "token", "hh", "key").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_build_without_the_opener_refuses_every_token() {
+        struct Sealed;
+        impl PayloadDecoder for Sealed {
+            fn decrypt_simd_readings<'a>(&'a self, _: &'a str, _: &'a str, _: &'a str) -> DecodeFuture<'a> {
+                Box::pin(async { Err("unused".to_string()) })
+            }
+            fn decrypt_behavioral_data<'a>(&'a self, _: &'a str, _: &'a str, _: &'a str) -> DecodeFuture<'a> {
+                Box::pin(async { Err("unused".to_string()) })
+            }
+            fn decrypt_payload<'a>(&'a self, _: &'a str, _: &'a str, _: &'a PoolBundleDecrypt) -> DecodeFuture<'a> {
+                Box::pin(async { Err("unused".to_string()) })
+            }
+        }
+        assert!(decode_open_payload(&Sealed, "token", "hh", "key").await.is_err());
     }
 }
