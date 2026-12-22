@@ -181,7 +181,7 @@ fn driver_options(wanted: &Wanted) -> Document {
 }
 
 async fn list_indexes(executor: &dyn Executor, collection: &str) -> Result<Vec<Document>, MongoError> {
-    match executor.run(Operation::Raw(doc! { "listIndexes": collection, "cursor": {} })).await {
+    match executor.run(Operation::Raw(doc! { "listIndexes": collection })).await {
         Ok(Reply::Raw(reply)) => Ok(reply
             .get_document("cursor")
             .ok()
