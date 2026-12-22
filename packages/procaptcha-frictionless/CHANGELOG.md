@@ -1,5 +1,24 @@
 # @prosopo/procaptcha-frictionless
 
+## 2.26.24
+### Patch Changes
+
+- 81c3d08: Every captcha widget now notes in the page's input record when a challenge opens and when its answer is sent. The puzzle also notes when the piece is picked up, moved by a key and let go. So the provider can read a puzzle or icon-order trail from that record, and it stops storing the separate trail when the record already has it. Widgets still send the separate trail for now, so older providers keep working.
+  
+  The provider now stores only the part of the input record that an earlier answer from the same page has not already sent.
+- Updated dependencies [81c3d08]
+  - @prosopo/types@5.41.0
+  - @prosopo/procaptcha-common@2.25.0
+  - @prosopo/procaptcha-puzzle@2.18.33
+  - @prosopo/procaptcha-icon-order@0.4.23
+  - @prosopo/procaptcha-pow@2.14.41
+  - @prosopo/procaptcha-audio@0.3.33
+  - @prosopo/api@4.13.1
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.39
+  - @prosopo/procaptcha-react@2.14.52
+  - @prosopo/widget-skeleton@2.11.8
+
 ## 2.26.23
 ### Patch Changes
 
