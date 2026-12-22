@@ -31071,6 +31071,138 @@
 			]
 		},
 		{
+			"text": "{\"pronode6\":{\"url\":\"https://pronode6.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\"},\"pronode16\":{\"url\":\"https://pronode16.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":\"eu\"}}",
+			"ipMode": null,
+			"result": [
+				{
+					"address": "5A",
+					"url": "https://pronode16.prosopo.io",
+					"datasetId": "0xd",
+					"weight": 1,
+					"region": "eu"
+				},
+				{
+					"address": "5A",
+					"url": "https://pronode6.prosopo.io",
+					"datasetId": "0xd",
+					"weight": 1
+				}
+			]
+		},
+		{
+			"text": "{\"pronode6\":{\"url\":\"https://pronode6.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\"},\"pronode16\":{\"url\":\"https://pronode16.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":\"eu\"}}",
+			"ipMode": "ipv4",
+			"result": [
+				{
+					"address": "5A",
+					"url": "https://pronode16.prosopo.io",
+					"datasetId": "0xd",
+					"weight": 1,
+					"region": "eu"
+				},
+				{
+					"address": "5A",
+					"url": "https://pronode6.prosopo.io",
+					"datasetId": "0xd",
+					"weight": 1
+				}
+			]
+		},
+		{
+			"text": "{\"pronode6\":{\"url\":\"https://pronode6.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\"},\"pronode16\":{\"url\":\"https://pronode16.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":\"eu\"}}",
+			"ipMode": "ipv6",
+			"result": [
+				{
+					"address": "5A",
+					"url": "https://pronode16.prosopo.io",
+					"datasetId": "0xd",
+					"weight": 1,
+					"region": "eu"
+				},
+				{
+					"address": "5A",
+					"url": "https://pronode6.prosopo.io",
+					"datasetId": "0xd",
+					"weight": 1
+				}
+			]
+		},
+		{
+			"text": "{\"a\":{\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":1}}",
+			"ipMode": null,
+			"error": "Malformed provider entry in the provider list: {\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":1}",
+			"name": "Error"
+		},
+		{
+			"text": "{\"a\":{\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":1}}",
+			"ipMode": "ipv4",
+			"error": "Malformed provider entry in the provider list: {\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":1}",
+			"name": "Error"
+		},
+		{
+			"text": "{\"a\":{\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":1}}",
+			"ipMode": "ipv6",
+			"error": "Malformed provider entry in the provider list: {\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":1}",
+			"name": "Error"
+		},
+		{
+			"text": "{\"a\":{\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":null}}",
+			"ipMode": null,
+			"error": "Malformed provider entry in the provider list: {\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":null}",
+			"name": "Error"
+		},
+		{
+			"text": "{\"a\":{\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":null}}",
+			"ipMode": "ipv4",
+			"error": "Malformed provider entry in the provider list: {\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":null}",
+			"name": "Error"
+		},
+		{
+			"text": "{\"a\":{\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":null}}",
+			"ipMode": "ipv6",
+			"error": "Malformed provider entry in the provider list: {\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":null}",
+			"name": "Error"
+		},
+		{
+			"text": "{\"a\":{\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":\"\"},\"ipv4\":{\"b\":{\"url\":\"https://ipv4.b.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":\"eu\"}}}",
+			"ipMode": null,
+			"result": [
+				{
+					"address": "5A",
+					"url": "https://a.prosopo.io",
+					"datasetId": "0xd",
+					"weight": 1,
+					"region": ""
+				}
+			]
+		},
+		{
+			"text": "{\"a\":{\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":\"\"},\"ipv4\":{\"b\":{\"url\":\"https://ipv4.b.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":\"eu\"}}}",
+			"ipMode": "ipv4",
+			"result": [
+				{
+					"address": "5A",
+					"url": "https://ipv4.b.prosopo.io",
+					"datasetId": "0xd",
+					"weight": 1,
+					"region": "eu"
+				}
+			]
+		},
+		{
+			"text": "{\"a\":{\"url\":\"https://a.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":\"\"},\"ipv4\":{\"b\":{\"url\":\"https://ipv4.b.prosopo.io\",\"datasetId\":\"0xd\",\"address\":\"5A\",\"region\":\"eu\"}}}",
+			"ipMode": "ipv6",
+			"result": [
+				{
+					"address": "5A",
+					"url": "https://a.prosopo.io",
+					"datasetId": "0xd",
+					"weight": 1,
+					"region": ""
+				}
+			]
+		},
+		{
 			"text": "\"ab\"",
 			"ipMode": null,
 			"error": "Malformed provider entry in the provider list: \"a\"",
@@ -31380,7 +31512,7 @@
 			"result": [
 				{
 					"address": "self-hosted",
-					"url": "https://captcha.example.com/",
+					"url": "https://captcha.example.com",
 					"datasetId": "",
 					"weight": 1
 				}
@@ -31392,7 +31524,7 @@
 			"result": [
 				{
 					"address": "self-hosted",
-					"url": "https://captcha.example.com/",
+					"url": "https://captcha.example.com",
 					"datasetId": "",
 					"weight": 1
 				}
@@ -31404,7 +31536,7 @@
 			"result": [
 				{
 					"address": "self-hosted",
-					"url": "https://captcha.example.com/",
+					"url": "https://captcha.example.com",
 					"datasetId": "",
 					"weight": 1
 				}
@@ -31707,7 +31839,7 @@
 			"result": [
 				{
 					"address": "5",
-					"url": "https://x/",
+					"url": "https://x",
 					"datasetId": "0x",
 					"weight": 1
 				}
@@ -31719,7 +31851,7 @@
 			"result": [
 				{
 					"address": "5",
-					"url": "https://x/",
+					"url": "https://x",
 					"datasetId": "0x",
 					"weight": 1
 				}
@@ -31731,7 +31863,7 @@
 			"result": [
 				{
 					"address": "5",
-					"url": "https://x/",
+					"url": "https://x",
 					"datasetId": "0x",
 					"weight": 1
 				}
@@ -31761,7 +31893,7 @@
 		},
 		{
 			"override": " https://x// ",
-			"result": "https://x/"
+			"result": "https://x"
 		},
 		{
 			"override": "/",
@@ -31776,8 +31908,9 @@
 		{
 			"environment": "development",
 			"envError": {
-				"message": "CONFIG.UNKNOWN_ENVIRONMENT",
-				"translationKey": "CONFIG.UNKNOWN_ENVIRONMENT",
+				"message": "Unknown environment requested",
+				"code": "CONFIG_INVALID",
+				"errorSite": "LBAL-1",
 				"context": {
 					"environment": "development"
 				}

@@ -17,11 +17,9 @@
 
 use crate::error::{thrown, LoadBalancerError, Result};
 use crate::js::js_trim;
-use crate::overrides::{
-    get_development_provider_url, strip_trailing_slash, DEVELOPMENT_PROVIDER_URL_ENV,
-    PROVIDER_LIST_ENV,
-};
-use prosopo_common::{ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError};
+use crate::overrides::{get_development_provider_url, DEVELOPMENT_PROVIDER_URL_ENV, PROVIDER_LIST_ENV};
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, ProsopoError};
+use prosopo_util::strip_trailing_slashes;
 use prosopo_types::config::EnvironmentTypes;
 use prosopo_types::js_math_round;
 use prosopo_util_crypto::locale_compare;
@@ -40,6 +38,9 @@ pub struct HardcodedProvider {
     pub dataset_id: String,
     /// A capacity weight, 1 to 100.
     pub weight: u32,
+    /// The data-residency region the node is in, when the list says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
 }
 
 /// Selects the list's single-stack `ipv4` or `ipv6` sub-list.
@@ -82,12 +83,18 @@ fn parse_hardcoded_provider(value: &JsonValue) -> Result<HardcodedProvider> {
         Some(JsonValue::Number(weight)) => Some(*weight),
         Some(_) => None,
     };
-    match (text("address"), text("url"), text("datasetId"), weight) {
-        (Some(address), Some(url), Some(dataset_id), Some(weight)) => Ok(HardcodedProvider {
+    let region: Option<Option<String>> = match value.get("region") {
+        None => Some(None),
+        Some(JsonValue::String(region)) => Some(Some(region.clone())),
+        Some(_) => None,
+    };
+    match (text("address"), text("url"), text("datasetId"), weight, region) {
+        (Some(address), Some(url), Some(dataset_id), Some(weight), Some(region)) => Ok(HardcodedProvider {
             address,
             url,
             dataset_id,
             weight: js_math_round(weight).clamp(1.0, 100.0) as u32,
+            region,
         }),
         _ => Err(malformed(&json_stringify(value))),
     }
@@ -166,13 +173,14 @@ const SELF_HOSTED_DATASET_ID: &str = "";
 
 fn providers_from_url_list(raw: &str) -> Vec<HardcodedProvider> {
     raw.split(',')
-        .map(|url| strip_trailing_slash(js_trim(url)))
+        .map(|url| strip_trailing_slashes(js_trim(url)))
         .filter(|url| !url.is_empty())
         .map(|url| HardcodedProvider {
             address: SELF_HOSTED_ADDRESS.to_string(),
             url: url.to_string(),
             dataset_id: SELF_HOSTED_DATASET_ID.to_string(),
             weight: 1,
+            region: None,
         })
         .collect()
 }
@@ -197,7 +205,7 @@ pub fn get_provider_list_override(
             providers
                 .into_iter()
                 .map(|provider| HardcodedProvider {
-                    url: strip_trailing_slash(&provider.url).to_string(),
+                    url: strip_trailing_slashes(&provider.url).to_string(),
                     ..provider
                 })
                 .collect()
@@ -210,14 +218,9 @@ pub fn get_load_balancer_url(environment: EnvironmentTypes) -> Result<&'static s
         EnvironmentTypes::Production => Ok("https://provider-list.prosopo.io/"),
         EnvironmentTypes::Staging => Ok("https://provider-list.prosopo.io/staging.json"),
         EnvironmentTypes::Development => Err(LoadBalancerError::UnknownEnvironment(Box::new(
-            ProsopoError::new(
-                ErrorClass::Env,
-                ErrorSource::key("CONFIG.UNKNOWN_ENVIRONMENT"),
-                ErrorOptions {
-                    context: Some(ErrorContext::new().with("environment", environment.as_str())),
-                    ..ErrorOptions::default()
-                },
-            ),
+            ProsopoError::new(ErrorCode::ConfigInvalid, ErrorSite::new("LBAL-1"))
+                .with_message("Unknown environment requested")
+                .with_context(ErrorRecord::new().with("environment", environment.as_str())),
         ))),
     }
 }
@@ -300,6 +303,7 @@ impl LoadBalancer {
                 ),
                 dataset_id: DEVELOPMENT_DATASET_ID.to_string(),
                 weight: 1,
+                region: None,
             }]);
         }
         let url: &str = get_load_balancer_url(environment)?;

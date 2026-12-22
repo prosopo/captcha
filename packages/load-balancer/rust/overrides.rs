@@ -15,6 +15,7 @@
 //! developmentProviderUrl.ts and providerUrlOverride.ts: the two environment overrides.
 
 use crate::js::js_trim;
+use prosopo_util::strip_trailing_slashes;
 
 /// Where a development provider is looked for, unless `PROSOPO_PROVIDER_URL_DEVELOPMENT`
 /// says otherwise.
@@ -33,14 +34,10 @@ pub fn read_provider_list_override() -> Option<String> {
     std::env::var(PROVIDER_LIST_ENV).ok()
 }
 
-pub(crate) fn strip_trailing_slash(url: &str) -> &str {
-    url.strip_suffix('/').unwrap_or(url)
-}
-
 /// `getDevelopmentProviderUrl(override)`.
 pub fn get_development_provider_url(override_url: Option<&str>) -> String {
     match override_url.map(js_trim).filter(|url| !url.is_empty()) {
-        Some(url) => strip_trailing_slash(url).to_string(),
+        Some(url) => strip_trailing_slashes(url).to_string(),
         None => DEFAULT_DEVELOPMENT_PROVIDER_URL.to_string(),
     }
 }

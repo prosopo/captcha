@@ -124,6 +124,10 @@ const CONVERT: string[] = [
 	JSON.stringify({ a: [1] }),
 	JSON.stringify({ a: entry("x", { url: "https://a.io:8080" }), b: entry("x", { url: "https://a.io/x" }), c: entry("x", { url: "https://A.io" }), d: entry("x", { url: "https://a.io" }), e: entry("x", { url: "https://_x" }) }),
 	JSON.stringify({ a: entry("same"), b: entry("same", { address: "5B" }) }),
+	JSON.stringify({ pronode6: entry("pronode6"), pronode16: entry("pronode16", { region: "eu" }) }),
+	JSON.stringify({ a: entry("a", { region: 1 }) }),
+	JSON.stringify({ a: entry("a", { region: null }) }),
+	JSON.stringify({ a: entry("a", { region: "" }), ipv4: { b: entry("ipv4.b", { region: "eu" }) } }),
 	'"ab"',
 	'""',
 	'"😀"',
@@ -183,8 +187,8 @@ const loadBalancerUrls = (["development", "staging", "production"] as Environmen
 	try {
 		return { environment, result: getLoadBalancerUrl(environment) };
 	} catch (e) {
-		const error = e as Error & { translationKey?: string; context?: { [key: string]: Json } };
-		return { environment, envError: { message: error.message, translationKey: error.translationKey ?? null, context: error.context ?? null } };
+		const error = e as Error & { code?: string; errorSite?: string; context?: { [key: string]: Json } };
+		return { environment, envError: { message: error.message, code: error.code ?? null, errorSite: error.errorSite ?? null, context: error.context ?? null } };
 	}
 });
 

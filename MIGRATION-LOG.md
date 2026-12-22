@@ -194,6 +194,18 @@ One line per step: package | status | commit | what is left. Plan: `packages/pro
     - The new and changed unit tests (bypassKey, parseRedisRecords, policyInput, ruleApiRateLimits, the query and split-query escaping, transformRule) and the four new storage integration tests are ported.
     - 258 tests pass, with Redis.
   - The TS case of a schema transform that throws has no counterpart: the Rust schemas never throw.
+- load-balancer after the second main merge | DONE | this commit ("Bring load-balancer back to equivalence after the main merge") | Main's server-side changes:
+  - A provider entry's optional `region` must be a string; it is kept on the entry, and left off when absent.
+  - Trailing slashes go through `stripTrailingSlashes`, every one of them.
+  - The unknown-environment error is `CONFIG_INVALID` at `LBAL-1`.
+  - The provider list cache is stale-while-revalidate. After the first load no caller waits: an expired list is refreshed in the background while the last good one is served. A failed refresh keeps serving it and retries after 30 s. A failed miss reload falls back to it. `get_providers_within` and `find_provider_within` bound the loads they wait on by the caller's timeout.
+  - The widget-only region pinning (`getRandomActiveProvider`, `getRandomProviderFromList`) stays TS.
+  - Proof: the generator gains region entries (tagged, untagged, non-string, null) and records the error's code and site. All sections match.
+  - Ported tests:
+    - providers.unit.test.ts: the background refresh, never waiting on a refresh, serving the last good list after a failed refresh, the timeout bounds, and the fallback when a miss reload fails.
+    - productionProviderList.unit.test.ts: the two region tests.
+    - The region-pinning tests are widget-only.
+  - 51 tests pass.
 
 ## Node 24
 
