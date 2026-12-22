@@ -28,6 +28,7 @@ fn kind_name(kind: &Kind) -> String {
         Kind::ObjectId => "ObjectId".into(),
         Kind::Mixed => "Mixed".into(),
         Kind::IpHalf => "Decimal128".into(),
+        Kind::Buffer => "Buffer".into(),
         Kind::Array(element) => format!("Array<{}>", kind_name(element)),
         Kind::DocumentArray(_) => "DocumentArray".into(),
         Kind::Subdocument(_) => "Embedded".into(),

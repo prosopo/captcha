@@ -83,7 +83,9 @@ pub fn create(schema: &Schema, input: &Document, ids: &mut dyn Ids) -> Result<Do
         document.insert("updatedAt", created);
     }
     let mut sent: Document = minimize_schema(schema, document);
-    sent.insert("__v", 0);
+    if schema.version_key {
+        sent.insert("__v", 0);
+    }
     Ok(sent)
 }
 
@@ -390,7 +392,8 @@ fn construct_with(
     issues: &mut Vec<Issue>,
 ) -> Document {
     let mut tree_keys: Vec<&str> = schema.tree_keys();
-    if model {
+    let versioned: bool = model && schema.version_key;
+    if versioned {
         tree_keys.push("__v");
     }
     let mut document: Document = skeleton(&schema.fields);
@@ -399,7 +402,7 @@ fn construct_with(
         let value: &Bson = &input[key];
         let full: String = join(prefix, key);
         let target: Option<TopLevel> = match key {
-            "__v" if model => Some(TopLevel::Path(&VERSION_KEY)),
+            "__v" if versioned => Some(TopLevel::Path(&VERSION_KEY)),
             _ => top_level(schema, key),
         };
         match target {
@@ -632,6 +635,10 @@ pub(crate) fn cast(kind: &Kind, value: &Bson, path: &str, ids: &mut dyn Ids, iss
             _ => cast_issue(issues, path, "ObjectId"),
         },
         Kind::Mixed => Some(mixed(value)),
+        Kind::Buffer => match cast_buffer(value) {
+            Some(binary) => Some(Bson::Binary(binary)),
+            None => cast_issue(issues, path, "Buffer"),
+        },
         Kind::IpHalf => match value {
             Bson::Decimal128(_) => Some(value.clone()),
             Bson::Int64(long) => Some(Bson::Decimal128(decimal128_from_integer(i128::from(*long as u64)))),
@@ -700,6 +707,35 @@ pub(crate) fn cast(kind: &Kind, value: &Bson, path: &str, ids: &mut dyn Ids, iss
             }
             Some(Bson::Document(out))
         }
+    }
+}
+
+/// `SchemaBuffer.cast`: a binary keeps its subtype; a document stands for its `_id`; a string
+/// is its UTF-8 (`Buffer.from(string)`), a number a one-byte array, and an array (or a
+/// serialised `{ type: "Buffer", data }`) its elements each taken modulo 256, all of the generic
+/// subtype.
+fn cast_buffer(value: &Bson) -> Option<bson::Binary> {
+    let generic = |bytes: Vec<u8>| bson::Binary {
+        subtype: bson::spec::BinarySubtype::Generic,
+        bytes,
+    };
+    let byte = |item: &Bson| -> u8 {
+        let number: f64 = as_js_number(item).unwrap_or(f64::NAN);
+        let integer: f64 = if number.is_finite() { number.trunc() } else { 0.0 };
+        integer.rem_euclid(256.0) as u8
+    };
+    match value {
+        Bson::Document(document) if document.get("_id").is_some_and(|id| !matches!(id, Bson::Null | Bson::Undefined)) => {
+            cast_buffer(&document["_id"])
+        }
+        Bson::Binary(binary) => Some(binary.clone()),
+        Bson::String(text) => Some(generic(text.as_bytes().to_vec())),
+        Bson::Array(items) => Some(generic(items.iter().map(byte).collect())),
+        Bson::Document(document) if document.get_str("type").ok() == Some("Buffer") => match document.get("data") {
+            Some(Bson::Array(items)) => Some(generic(items.iter().map(byte).collect())),
+            _ => None,
+        },
+        number => as_js_number(number).map(|_| generic(vec![byte(number)])),
     }
 }
 
@@ -784,6 +820,7 @@ fn satisfies_required(kind: &Kind, value: Option<&Bson>) -> bool {
         (_, None | Some(Bson::Null | Bson::Undefined)) => false,
         (Kind::String, Some(Bson::String(text))) => !text.is_empty(),
         (Kind::String, Some(_)) => false,
+        (Kind::Buffer, Some(Bson::Binary(binary))) => !binary.bytes.is_empty(),
         _ => true,
     }
 }

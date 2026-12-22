@@ -161,7 +161,7 @@ fn walk(
         let key: &str = keys[index];
         let value: &Bson = &object[key];
         let path: String = join(prefix, key);
-        let target: Target = if path == "__v" { Target::Leaf(&VERSION_KEY) } else { resolve(schema, &path) };
+        let target: Target = if path == "__v" && schema.version_key { Target::Leaf(&VERSION_KEY) } else { resolve(schema, &path) };
         cast_values[index] = match (target, value) {
             (_, Bson::Undefined) => None,
             (Target::Leaf(leaf), _) if leaf.immutable && op != "$setOnInsert" => None,
@@ -260,7 +260,7 @@ pub fn cast_update_with(
     match method {
         UpdateMethod::UpdateOne | UpdateMethod::UpdateMany => {
             if upsert {
-                decorate_with_version_key(&mut raw);
+                decorate_with_version_key(schema, &mut raw);
             }
             apply_timestamps(schema, &mut raw, upsert, ids);
         }
@@ -268,7 +268,7 @@ pub fn cast_update_with(
             apply_timestamps(schema, &mut raw, upsert, ids);
             if upsert {
                 set_defaults_on_insert(schema, filter, &mut raw, false, ids);
-                decorate_with_version_key(&mut raw);
+                decorate_with_version_key(schema, &mut raw);
             }
         }
         UpdateMethod::FindOneAndUpdate => apply_timestamps(schema, &mut raw, upsert, ids),
@@ -330,7 +330,7 @@ pub fn cast_update_with(
         match method {
             UpdateMethod::UpdateOne | UpdateMethod::UpdateMany => set_defaults_on_insert(schema, filter, &mut ret, true, ids),
             UpdateMethod::FindOneAndUpdate => {
-                decorate_with_version_key(&mut ret);
+                decorate_with_version_key(schema, &mut ret);
                 set_defaults_on_insert(schema, filter, &mut ret, true, ids);
             }
             UpdateMethod::BulkWriteUpdateOne => {}
@@ -454,7 +454,10 @@ fn move_immutable_properties(schema: &Schema, update: &mut Document) {
     }
 }
 
-fn decorate_with_version_key(update: &mut Document) {
+fn decorate_with_version_key(schema: &Schema, update: &mut Document) {
+    if !schema.version_key {
+        return;
+    }
     let has = |key: &str, update: &Document| -> bool {
         update.contains_key(key)
             || ["$set", "$inc", "$setOnInsert"]
@@ -574,7 +577,7 @@ fn cast_conditions(schema: &Schema, filter: &Document, upsert: bool, ids: &mut d
     let mut issues: Vec<Issue> = Vec::new();
     if upsert {
         for key in filter.keys().filter(|key| !key.starts_with('$')) {
-            if key != "__v" && matches!(resolve(schema, key), Target::Unknown) {
+            if (key != "__v" || !schema.version_key) && matches!(resolve(schema, key), Target::Unknown) {
                 issues.push(Issue {
                     path: key.clone(),
                     kind: "strict".to_string(),
@@ -612,7 +615,7 @@ fn cast_filter_into(schema: &Schema, filter: &Document, ids: &mut dyn Ids, issue
         }
         let leaf: Option<&Path> = match resolve(schema, key) {
             Target::Leaf(leaf) => Some(leaf),
-            _ if key == "__v" => Some(&VERSION_KEY),
+            _ if key == "__v" && schema.version_key => Some(&VERSION_KEY),
             _ => None,
         };
         let Some(leaf) = leaf else {

@@ -69,6 +69,8 @@ const MODELS: [string, Schema][] = [
 	["Scheduler", schemas.ScheduledTaskRecordSchema],
 	["Session", schemas.SessionRecordSchema],
 	["DecisionMachine", schemas.DecisionMachineArtifactRecordSchema],
+	["DecisionMachineModule", schemas.DecisionMachineModuleRecordSchema],
+	["ScheduledTaskLease", schemas.ScheduledTaskLeaseRecordSchema],
 	["ClientContextEntropy", schemas.ClientContextEntropyRecordSchema],
 	["SpamEmailDomain", schemas.SpamEmailDomainRecordSchema],
 	["BannedDomain", schemas.BannedDomainRecordSchema],
@@ -79,6 +81,7 @@ const MODELS: [string, Schema][] = [
 	["PuzzleRenderSettings", schemas.PuzzleRenderSettingsSchema.clone()],
 	["AudioRenderSettings", schemas.AudioRenderSettingsSchema.clone()],
 	["TrafficCategoryPolicy", schemas.TrafficCategoryPolicySchema.clone()],
+	["StoredSession", schemas.StoredSessionRecordSchema],
 	["StoredUserCommitment", schemas.StoredUserCommitmentRecordSchema],
 	["StoredPoWCaptcha", schemas.StoredPoWCaptchaRecordSchema],
 	["StoredPuzzleCaptcha", schemas.StoredPuzzleCaptchaRecordSchema],
@@ -180,6 +183,13 @@ const valueFor = (type: SchemaType, depth: number): unknown => {
 			return type.isRequired ? Object.fromEntries([[pick(MIXED_KEYS), mixed(1)]]) : mixed(0);
 		case "Decimal128":
 			return ipHalf();
+		case "Buffer":
+			return pick<unknown>([
+				Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]),
+				Buffer.alloc(0),
+				"wasm text",
+				[1, 2, 255, 256, -1, 1.5],
+			]);
 		case "Embedded":
 			return chance(0.04) ? {} : document((type as NestedSchemaType).schema, depth + 1);
 		case "Map": {
@@ -305,6 +315,7 @@ const toRustInput = (value: unknown): unknown => {
 	if (value === undefined) return UNDEFINED_MARKER;
 	if (typeof value === "bigint") return mongoose.mongo.BSON.Decimal128.fromString(value.toString());
 	if (value instanceof Long) return Long.fromBits(value.low, value.high, false);
+	if (Buffer.isBuffer(value)) return new mongoose.mongo.BSON.Binary(value, 0);
 	if (Array.isArray(value)) return value.map(toRustInput);
 	if (typeof value === "object" && value !== null && Object.getPrototypeOf(value) === Object.prototype) {
 		return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, toRustInput(inner)]));
