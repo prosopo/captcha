@@ -801,11 +801,7 @@ async fn run_session_scenario(db: &ProviderDatabase, scenario: &Value, live: boo
             db.merge_session_dns_event(bson_str(&b[0]), &dns_observation(&b[1]), *b[2].as_datetime().expect("a date")).await,
         ),
         "mergeSessionSubmitDetectorData" => {
-            let data: serde_json::Map<String, Value> = match b[1].clone().into_relaxed_extjson() {
-                Value::Object(data) => data,
-                other => panic!("not detector data: {other}"),
-            };
-            check(scenario, db.merge_session_submit_detector_data(bson_str(&b[0]), &data).await)
+            check(scenario, db.merge_session_submit_detector_data(bson_str(&b[0]), b[1].as_document().expect("detector data")).await)
         }
         "getUnstoredSessionRecords" => {
             let (limit, after_id, _) = page(&b);

@@ -276,6 +276,11 @@ impl ProviderDatabase {
         Ok(self.find(operation).await?.into_iter().next())
     }
 
+    /// The session document as the verify paths read it: `SESSION_PROJECTION`.
+    pub async fn get_session_document_for_verify(&self, session_id: &str) -> Result<Option<Document>, Thrown> {
+        self.get_session_document_by_session_id(session_id).await
+    }
+
     /// `getSessionRecordByToken`.
     pub async fn get_session_record_by_token(&self, token: &str) -> Result<Option<Session>, Thrown> {
         self.find_session(doc! { "token": token }, None).await
@@ -406,8 +411,8 @@ impl ProviderDatabase {
     /// `mergeSessionSubmitDetectorData`: the detector data sent with a solution merged into the
     /// session's `dSubmit` one level deep, by dotted paths, so two submissions cannot overwrite
     /// each other's keys. Whether the session exists; false with nothing to write.
-    pub async fn merge_session_submit_detector_data(&self, session_id: &str, data: &serde_json::Map<String, serde_json::Value>) -> Result<bool, Thrown> {
-        let sets: Document = submit_detector_data_sets(data);
+    pub async fn merge_session_submit_detector_data(&self, session_id: &str, data: &Document) -> Result<bool, Thrown> {
+        let sets: Document = crate::submit_detector_data::submit_detector_data_sets(data);
         if sets.is_empty() {
             return Ok(false);
         }
@@ -435,56 +440,4 @@ impl ProviderDatabase {
     pub async fn mark_session_records_stored(&self, session_ids: &[String], as_of: Option<DateTime>) -> Result<(), Thrown> {
         self.mark_stored(collections::SESSION, &SESSION_RECORD, "sessionId", session_ids, as_of).await
     }
-}
-
-/// `/^[A-Za-z0-9_]+$/`: a key that cannot address another path.
-fn is_safe_key(key: &str) -> bool {
-    !key.is_empty() && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-}
-
-/// `submitDetectorDataSets`: `{ b: { x: [1] } }` as `{ "dSubmit.b.x": [1] }`, one level deep;
-/// keys with dots or `$` dropped.
-pub fn submit_detector_data_sets(data: &serde_json::Map<String, serde_json::Value>) -> Document {
-    let mut sets: Document = Document::new();
-    for (key, value) in data {
-        if !is_safe_key(key) {
-            continue;
-        }
-        match value {
-            serde_json::Value::Object(inner) => {
-                for (sub_key, sub_value) in inner {
-                    if is_safe_key(sub_key) {
-                        sets.insert(format!("dSubmit.{key}.{sub_key}"), prosopo_types_database::number::json_to_bson(sub_value));
-                    }
-                }
-            }
-            other => {
-                sets.insert(format!("dSubmit.{key}"), prosopo_types_database::number::json_to_bson(other));
-            }
-        }
-    }
-    sets
-}
-
-/// `mergeSubmitDetectorData`: `submitted` over `detected`, one level deep: a key both hold as
-/// objects is merged, anything else replaced.
-pub fn merge_submit_detector_data(
-    detected: Option<&serde_json::Map<String, serde_json::Value>>,
-    submitted: &serde_json::Map<String, serde_json::Value>,
-) -> serde_json::Map<String, serde_json::Value> {
-    let mut merged: serde_json::Map<String, serde_json::Value> = detected.cloned().unwrap_or_default();
-    for (key, value) in submitted {
-        let replacement: serde_json::Value = match (merged.get(key), value) {
-            (Some(serde_json::Value::Object(current)), serde_json::Value::Object(incoming)) => {
-                let mut combined = current.clone();
-                for (inner_key, inner_value) in incoming {
-                    combined.insert(inner_key.clone(), inner_value.clone());
-                }
-                serde_json::Value::Object(combined)
-            }
-            _ => value.clone(),
-        };
-        merged.insert(key.clone(), replacement);
-    }
-    merged
 }

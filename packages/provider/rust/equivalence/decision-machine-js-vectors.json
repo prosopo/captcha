@@ -1,0 +1,4343 @@
+{
+	"generatedBy": "packages/provider/rust/equivalence/generate-decision-machines-js.ts",
+	"execTimeoutMs": 600,
+	"loadTimeoutMs": 150,
+	"modules": {
+		"broken": "ed93736de27ea125c0884a156d00313767a7981dbda89fffdeec4710cae854e0",
+		"echo": "c152152769caac8e321c71bca9183d62bcfd76c9880badaf7e8e729d2d2cb8f6",
+		"trap": "7efbc3aa287104177e5f845c85c582dfc7bfa1f9d5f5d6e47b04757ca0b5f7d1"
+	},
+	"cases": [
+		{
+			"name": "async decide",
+			"source": "module.exports = { decide: async function (input) {\n\t\tawait null; await Promise.resolve();\n\t\tvar v = await new Promise(function (resolve) { resolve(input.score); });\n\t\treturn ({ decision: \"deny\", reason: \"async \" + v });\n\t}, route: function () { return { then: function (resolve) { resolve({ captchaType: \"image\", solvedImagesCount: 3 }); } }; } };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"reason": "async 0.5"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "async route",
+			"source": "module.exports = { decide: async function (input) {\n\t\tawait null; await Promise.resolve();\n\t\tvar v = await new Promise(function (resolve) { resolve(input.score); });\n\t\treturn ({ decision: \"deny\", reason: \"async \" + v });\n\t}, route: function () { return { then: function (resolve) { resolve({ captchaType: \"image\", solvedImagesCount: 3 }); } }; } };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				{
+					"captchaType": "image",
+					"solvedImagesCount": 3
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "async getRequiredCounters",
+			"source": "module.exports = { decide: async function (input) {\n\t\tawait null; await Promise.resolve();\n\t\tvar v = await new Promise(function (resolve) { resolve(input.score); });\n\t\treturn ({ decision: \"deny\", reason: \"async \" + v });\n\t}, route: function () { return { then: function (resolve) { resolve({ captchaType: \"image\", solvedImagesCount: 3 }); } }; } };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "async getDecisionRequirements",
+			"source": "module.exports = { decide: async function (input) {\n\t\tawait null; await Promise.resolve();\n\t\tvar v = await new Promise(function (resolve) { resolve(input.score); });\n\t\treturn ({ decision: \"deny\", reason: \"async \" + v });\n\t}, route: function () { return { then: function (resolve) { resolve({ captchaType: \"image\", solvedImagesCount: 3 }); } }; } };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "call-module decide",
+			"source": "module.exports = { decide: function () {\n\t\tvar out = [];\n\t\tout.push(callModule(\"echo\", \"hello ✓\", 2));\n\t\tout.push(callModule(\"echo\", \"too new\", 3));\n\t\tout.push(callModule(\"echo\", \"nan version\", NaN));\n\t\tout.push(callModule(\"echo\", 42));\n\t\tout.push(callModule(\"echo\", \"no version\"));\n\t\tout.push(callModule(\"missing\", \"x\"));\n\t\tout.push(callModule(\"broken\", \"x\"));\n\t\tout.push(callModule(\"trap\", \"!\"));\n\t\tout.push(callModule(\"trap\", \"a\"));\n\t\tout.push(callModule(\"trap\", \"b\"));\n\t\tout.push(callModule(\"trap\", \"!\"));\n\t\tout.push(callModule(\"trap\", \"c\"));\n\t\tout.push(typeof callModule(\"echo\", \"\"));\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify(out) });\n\t} };",
+			"modules": [
+				"broken",
+				"echo",
+				"trap"
+			],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"reason": "[\"v2:hello ✓\",null,\"v2:nan version\",null,\"v2:no version\",null,null,null,\"1\",\"2\",null,\"1\",\"string\"]"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "call-module route",
+			"source": "module.exports = { decide: function () {\n\t\tvar out = [];\n\t\tout.push(callModule(\"echo\", \"hello ✓\", 2));\n\t\tout.push(callModule(\"echo\", \"too new\", 3));\n\t\tout.push(callModule(\"echo\", \"nan version\", NaN));\n\t\tout.push(callModule(\"echo\", 42));\n\t\tout.push(callModule(\"echo\", \"no version\"));\n\t\tout.push(callModule(\"missing\", \"x\"));\n\t\tout.push(callModule(\"broken\", \"x\"));\n\t\tout.push(callModule(\"trap\", \"!\"));\n\t\tout.push(callModule(\"trap\", \"a\"));\n\t\tout.push(callModule(\"trap\", \"b\"));\n\t\tout.push(callModule(\"trap\", \"!\"));\n\t\tout.push(callModule(\"trap\", \"c\"));\n\t\tout.push(typeof callModule(\"echo\", \"\"));\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify(out) });\n\t} };",
+			"modules": [
+				"broken",
+				"echo",
+				"trap"
+			],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "call-module getRequiredCounters",
+			"source": "module.exports = { decide: function () {\n\t\tvar out = [];\n\t\tout.push(callModule(\"echo\", \"hello ✓\", 2));\n\t\tout.push(callModule(\"echo\", \"too new\", 3));\n\t\tout.push(callModule(\"echo\", \"nan version\", NaN));\n\t\tout.push(callModule(\"echo\", 42));\n\t\tout.push(callModule(\"echo\", \"no version\"));\n\t\tout.push(callModule(\"missing\", \"x\"));\n\t\tout.push(callModule(\"broken\", \"x\"));\n\t\tout.push(callModule(\"trap\", \"!\"));\n\t\tout.push(callModule(\"trap\", \"a\"));\n\t\tout.push(callModule(\"trap\", \"b\"));\n\t\tout.push(callModule(\"trap\", \"!\"));\n\t\tout.push(callModule(\"trap\", \"c\"));\n\t\tout.push(typeof callModule(\"echo\", \"\"));\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify(out) });\n\t} };",
+			"modules": [
+				"broken",
+				"echo",
+				"trap"
+			],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "call-module getDecisionRequirements",
+			"source": "module.exports = { decide: function () {\n\t\tvar out = [];\n\t\tout.push(callModule(\"echo\", \"hello ✓\", 2));\n\t\tout.push(callModule(\"echo\", \"too new\", 3));\n\t\tout.push(callModule(\"echo\", \"nan version\", NaN));\n\t\tout.push(callModule(\"echo\", 42));\n\t\tout.push(callModule(\"echo\", \"no version\"));\n\t\tout.push(callModule(\"missing\", \"x\"));\n\t\tout.push(callModule(\"broken\", \"x\"));\n\t\tout.push(callModule(\"trap\", \"!\"));\n\t\tout.push(callModule(\"trap\", \"a\"));\n\t\tout.push(callModule(\"trap\", \"b\"));\n\t\tout.push(callModule(\"trap\", \"!\"));\n\t\tout.push(callModule(\"trap\", \"c\"));\n\t\tout.push(typeof callModule(\"echo\", \"\"));\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify(out) });\n\t} };",
+			"modules": [
+				"broken",
+				"echo",
+				"trap"
+			],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "cycle decide",
+			"source": "module.exports = { decide: function () { var o = { decision: \"deny\", reason: \"cycle\" }; o.self = o; o.list = [o]; return o; } };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"reason": "cycle"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "cycle route",
+			"source": "module.exports = { decide: function () { var o = { decision: \"deny\", reason: \"cycle\" }; o.self = o; o.list = [o]; return o; } };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "cycle getRequiredCounters",
+			"source": "module.exports = { decide: function () { var o = { decision: \"deny\", reason: \"cycle\" }; o.self = o; o.list = [o]; return o; } };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "cycle getDecisionRequirements",
+			"source": "module.exports = { decide: function () { var o = { decision: \"deny\", reason: \"cycle\" }; o.self = o; o.list = [o]; return o; } };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "deep-recursion decide",
+			"source": "module.exports = { decide: function () { var depth = 0; var f = function () { depth++; f(); }; try { f(); } catch (e) { return ({ decision: \"deny\", reason: e.name }); } } };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"reason": "RangeError"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "deep-recursion route",
+			"source": "module.exports = { decide: function () { var depth = 0; var f = function () { depth++; f(); }; try { f(); } catch (e) { return ({ decision: \"deny\", reason: e.name }); } } };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "deep-recursion getRequiredCounters",
+			"source": "module.exports = { decide: function () { var depth = 0; var f = function () { depth++; f(); }; try { f(); } catch (e) { return ({ decision: \"deny\", reason: e.name }); } } };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "deep-recursion getDecisionRequirements",
+			"source": "module.exports = { decide: function () { var depth = 0; var f = function () { depth++; f(); }; try { f(); } catch (e) { return ({ decision: \"deny\", reason: e.name }); } } };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "default-function decide",
+			"source": "module.exports = function (input) { return ({ decision: \"deny\", reason: \"default \" + input.captchaType }); };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"reason": "default pow"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "default-function route",
+			"source": "module.exports = function (input) { return ({ decision: \"deny\", reason: \"default \" + input.captchaType }); };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "default-function getRequiredCounters",
+			"source": "module.exports = function (input) { return ({ decision: \"deny\", reason: \"default \" + input.captchaType }); };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "default-function getDecisionRequirements",
+			"source": "module.exports = function (input) { return ({ decision: \"deny\", reason: \"default \" + input.captchaType }); };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "esbuild-cjs decide",
+			"source": "\"use strict\";var o=Object.defineProperty;var r=Object.getOwnPropertyDescriptor;var c=Object.getOwnPropertyNames;var s=Object.prototype.hasOwnProperty;var u=(e,t)=>{for(var n in t)o(e,n,{get:t[n],enumerable:!0})},a=(e,t,n,d)=>{if(t&&typeof t==\"object\"||typeof t==\"function\")for(let i of c(t))!s.call(e,i)&&i!==n&&o(e,i,{get:()=>t[i],enumerable:!(d=r(t,i))||d.enumerable});return e};var p=e=>a(o({},\"__esModule\",{value:!0}),e);var l={};u(l,{decide:()=>f,requiredCounters:()=>q,requiredDecideCounters:()=>q,requiresAccountSighting:()=>g,route:()=>h});module.exports=p(l);const f=e=>({decision:e.score>.4?\"deny\":\"allow\",reason:\"score \"+e.score,score:e.score,tags:[\"a\"],shadowRules:[\"x\"]}),h=e=>({captchaType:\"puzzle\",puzzleTolerance:12,puzzle:{decoyCount:2,lookalikeDecoys:3},reason:\"r\"}),q=()=>[{kind:\"farMiss\",captchaType:\"puzzle\",dimension:\"deviceBucket\",window:\"6h\"}],g=()=>!0;",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"reason": "score 0.5",
+					"score": 0.5,
+					"tags": [
+						"a"
+					],
+					"shadowRules": [
+						"x"
+					]
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "esbuild-cjs route",
+			"source": "\"use strict\";var o=Object.defineProperty;var r=Object.getOwnPropertyDescriptor;var c=Object.getOwnPropertyNames;var s=Object.prototype.hasOwnProperty;var u=(e,t)=>{for(var n in t)o(e,n,{get:t[n],enumerable:!0})},a=(e,t,n,d)=>{if(t&&typeof t==\"object\"||typeof t==\"function\")for(let i of c(t))!s.call(e,i)&&i!==n&&o(e,i,{get:()=>t[i],enumerable:!(d=r(t,i))||d.enumerable});return e};var p=e=>a(o({},\"__esModule\",{value:!0}),e);var l={};u(l,{decide:()=>f,requiredCounters:()=>q,requiredDecideCounters:()=>q,requiresAccountSighting:()=>g,route:()=>h});module.exports=p(l);const f=e=>({decision:e.score>.4?\"deny\":\"allow\",reason:\"score \"+e.score,score:e.score,tags:[\"a\"],shadowRules:[\"x\"]}),h=e=>({captchaType:\"puzzle\",puzzleTolerance:12,puzzle:{decoyCount:2,lookalikeDecoys:3},reason:\"r\"}),q=()=>[{kind:\"farMiss\",captchaType:\"puzzle\",dimension:\"deviceBucket\",window:\"6h\"}],g=()=>!0;",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				{
+					"captchaType": "puzzle",
+					"reason": "r",
+					"puzzleTolerance": 12,
+					"puzzle": {
+						"decoyCount": 2,
+						"lookalikeDecoys": 3
+					}
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "esbuild-cjs getRequiredCounters",
+			"source": "\"use strict\";var o=Object.defineProperty;var r=Object.getOwnPropertyDescriptor;var c=Object.getOwnPropertyNames;var s=Object.prototype.hasOwnProperty;var u=(e,t)=>{for(var n in t)o(e,n,{get:t[n],enumerable:!0})},a=(e,t,n,d)=>{if(t&&typeof t==\"object\"||typeof t==\"function\")for(let i of c(t))!s.call(e,i)&&i!==n&&o(e,i,{get:()=>t[i],enumerable:!(d=r(t,i))||d.enumerable});return e};var p=e=>a(o({},\"__esModule\",{value:!0}),e);var l={};u(l,{decide:()=>f,requiredCounters:()=>q,requiredDecideCounters:()=>q,requiresAccountSighting:()=>g,route:()=>h});module.exports=p(l);const f=e=>({decision:e.score>.4?\"deny\":\"allow\",reason:\"score \"+e.score,score:e.score,tags:[\"a\"],shadowRules:[\"x\"]}),h=e=>({captchaType:\"puzzle\",puzzleTolerance:12,puzzle:{decoyCount:2,lookalikeDecoys:3},reason:\"r\"}),q=()=>[{kind:\"farMiss\",captchaType:\"puzzle\",dimension:\"deviceBucket\",window:\"6h\"}],g=()=>!0;",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[
+					{
+						"kind": "farMiss",
+						"captchaType": "puzzle",
+						"dimension": "deviceBucket",
+						"window": "6h"
+					}
+				]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "esbuild-cjs getDecisionRequirements",
+			"source": "\"use strict\";var o=Object.defineProperty;var r=Object.getOwnPropertyDescriptor;var c=Object.getOwnPropertyNames;var s=Object.prototype.hasOwnProperty;var u=(e,t)=>{for(var n in t)o(e,n,{get:t[n],enumerable:!0})},a=(e,t,n,d)=>{if(t&&typeof t==\"object\"||typeof t==\"function\")for(let i of c(t))!s.call(e,i)&&i!==n&&o(e,i,{get:()=>t[i],enumerable:!(d=r(t,i))||d.enumerable});return e};var p=e=>a(o({},\"__esModule\",{value:!0}),e);var l={};u(l,{decide:()=>f,requiredCounters:()=>q,requiredDecideCounters:()=>q,requiresAccountSighting:()=>g,route:()=>h});module.exports=p(l);const f=e=>({decision:e.score>.4?\"deny\":\"allow\",reason:\"score \"+e.score,score:e.score,tags:[\"a\"],shadowRules:[\"x\"]}),h=e=>({captchaType:\"puzzle\",puzzleTolerance:12,puzzle:{decoyCount:2,lookalikeDecoys:3},reason:\"r\"}),q=()=>[{kind:\"farMiss\",captchaType:\"puzzle\",dimension:\"deviceBucket\",window:\"6h\"}],g=()=>!0;",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [
+						{
+							"kind": "farMiss",
+							"captchaType": "puzzle",
+							"dimension": "deviceBucket",
+							"window": "6h"
+						}
+					],
+					"accountSighting": true
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "escape decide",
+			"source": "module.exports = { decide: function (input) {\n\t\tvar viaThis, viaBridge;\n\t\ttry { viaThis = typeof this.constructor.constructor(\"return process\")(); } catch (e) { viaThis = \"threw\"; }\n\t\ttry { viaBridge = typeof callModule.constructor(\"return process\")(); } catch (e) { viaBridge = \"threw\"; }\n\t\treturn ({ decision: \"deny\", reason: viaThis + \",\" + viaBridge });\n\t} };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"reason": "object,object"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "escape route",
+			"source": "module.exports = { decide: function (input) {\n\t\tvar viaThis, viaBridge;\n\t\ttry { viaThis = typeof this.constructor.constructor(\"return process\")(); } catch (e) { viaThis = \"threw\"; }\n\t\ttry { viaBridge = typeof callModule.constructor(\"return process\")(); } catch (e) { viaBridge = \"threw\"; }\n\t\treturn ({ decision: \"deny\", reason: viaThis + \",\" + viaBridge });\n\t} };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "escape getRequiredCounters",
+			"source": "module.exports = { decide: function (input) {\n\t\tvar viaThis, viaBridge;\n\t\ttry { viaThis = typeof this.constructor.constructor(\"return process\")(); } catch (e) { viaThis = \"threw\"; }\n\t\ttry { viaBridge = typeof callModule.constructor(\"return process\")(); } catch (e) { viaBridge = \"threw\"; }\n\t\treturn ({ decision: \"deny\", reason: viaThis + \",\" + viaBridge });\n\t} };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "escape getDecisionRequirements",
+			"source": "module.exports = { decide: function (input) {\n\t\tvar viaThis, viaBridge;\n\t\ttry { viaThis = typeof this.constructor.constructor(\"return process\")(); } catch (e) { viaThis = \"threw\"; }\n\t\ttry { viaBridge = typeof callModule.constructor(\"return process\")(); } catch (e) { viaBridge = \"threw\"; }\n\t\treturn ({ decision: \"deny\", reason: viaThis + \",\" + viaBridge });\n\t} };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "exports-object-only decide",
+			"source": "exports.decide = function () { return ({ decision: \"deny\", reason: \"exports\" }); };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "exports-object-only route",
+			"source": "exports.decide = function () { return ({ decision: \"deny\", reason: \"exports\" }); };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "exports-object-only getRequiredCounters",
+			"source": "exports.decide = function () { return ({ decision: \"deny\", reason: \"exports\" }); };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "exports-object-only getDecisionRequirements",
+			"source": "exports.decide = function () { return ({ decision: \"deny\", reason: \"exports\" }); };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "getter-throws decide",
+			"source": "module.exports = {}; Object.defineProperty(module.exports, \"decide\", { get: function () { throw new Error(\"getter\"); } });",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "getter-throws route",
+			"source": "module.exports = {}; Object.defineProperty(module.exports, \"decide\", { get: function () { throw new Error(\"getter\"); } });",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "getter-throws getRequiredCounters",
+			"source": "module.exports = {}; Object.defineProperty(module.exports, \"decide\", { get: function () { throw new Error(\"getter\"); } });",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "getter-throws getDecisionRequirements",
+			"source": "module.exports = {}; Object.defineProperty(module.exports, \"decide\", { get: function () { throw new Error(\"getter\"); } });",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "globals decide",
+			"source": "module.exports = { decide: function () {\n\t\tvar names = [\"require\", \"process\", \"Buffer\", \"setTimeout\", \"setInterval\", \"setImmediate\",\n\t\t\t\"clearTimeout\", \"queueMicrotask\", \"fetch\", \"performance\", \"atob\", \"btoa\", \"TextEncoder\",\n\t\t\t\"TextDecoder\", \"URL\", \"URLSearchParams\", \"structuredClone\", \"global\", \"self\", \"window\",\n\t\t\t\"Deno\", \"Bun\", \"console\", \"Intl\", \"callModule\", \"module\", \"exports\", \"globalThis\",\n\t\t\t\"eval\", \"Function\", \"Proxy\", \"Reflect\", \"WeakRef\", \"FinalizationRegistry\",\n\t\t\t\"SharedArrayBuffer\", \"Atomics\", \"BigInt\", \"Symbol\", \"Promise\", \"Iterator\",\n\t\t\t\"DisposableStack\", \"AsyncDisposableStack\", \"SuppressedError\", \"Float16Array\",\n\t\t\t\"InternalError\", \"DOMException\", \"escape\", \"unescape\"];\n\t\tvar out = {};\n\t\tnames.forEach(function (name) { out[name] = typeof globalThis[name]; });\n\t\tout.ownEnumerable = Object.keys(globalThis);\n\t\tout.consoleLog = typeof console.log;\n\t\tout.consoleCall = console.log(\"x\");\n\t\tout.importMeta = (function () { try { return typeof eval(\"import.meta\"); } catch (e) { return \"threw\"; } })();\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify(out) });\n\t} };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"reason": "{\"require\":\"undefined\",\"process\":\"undefined\",\"Buffer\":\"undefined\",\"setTimeout\":\"undefined\",\"setInterval\":\"undefined\",\"setImmediate\":\"undefined\",\"clearTimeout\":\"undefined\",\"queueMicrotask\":\"undefined\",\"fetch\":\"undefined\",\"performance\":\"undefined\",\"atob\":\"undefined\",\"btoa\":\"undefined\",\"TextEncoder\":\"undefined\",\"TextDecoder\":\"undefined\",\"URL\":\"undefined\",\"URLSearchParams\":\"undefined\",\"structuredClone\":\"undefined\",\"global\":\"undefined\",\"self\":\"undefined\",\"window\":\"undefined\",\"Deno\":\"undefined\",\"Bun\":\"undefined\",\"console\":\"object\",\"Intl\":\"object\",\"callModule\":\"function\",\"module\":\"object\",\"exports\":\"object\",\"globalThis\":\"object\",\"eval\":\"function\",\"Function\":\"function\",\"Proxy\":\"function\",\"Reflect\":\"object\",\"WeakRef\":\"function\",\"FinalizationRegistry\":\"function\",\"SharedArrayBuffer\":\"function\",\"Atomics\":\"object\",\"BigInt\":\"function\",\"Symbol\":\"function\",\"Promise\":\"function\",\"Iterator\":\"function\",\"DisposableStack\":\"function\",\"AsyncDisposableStack\":\"function\",\"SuppressedError\":\"function\",\"Float16Array\":\"function\",\"InternalError\":\"undefined\",\"DOMException\":\"undefined\",\"escape\":\"function\",\"unescape\":\"function\",\"ownEnumerable\":[\"module\",\"exports\",\"callModule\"],\"consoleLog\":\"function\",\"importMeta\":\"threw\"}"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "globals route",
+			"source": "module.exports = { decide: function () {\n\t\tvar names = [\"require\", \"process\", \"Buffer\", \"setTimeout\", \"setInterval\", \"setImmediate\",\n\t\t\t\"clearTimeout\", \"queueMicrotask\", \"fetch\", \"performance\", \"atob\", \"btoa\", \"TextEncoder\",\n\t\t\t\"TextDecoder\", \"URL\", \"URLSearchParams\", \"structuredClone\", \"global\", \"self\", \"window\",\n\t\t\t\"Deno\", \"Bun\", \"console\", \"Intl\", \"callModule\", \"module\", \"exports\", \"globalThis\",\n\t\t\t\"eval\", \"Function\", \"Proxy\", \"Reflect\", \"WeakRef\", \"FinalizationRegistry\",\n\t\t\t\"SharedArrayBuffer\", \"Atomics\", \"BigInt\", \"Symbol\", \"Promise\", \"Iterator\",\n\t\t\t\"DisposableStack\", \"AsyncDisposableStack\", \"SuppressedError\", \"Float16Array\",\n\t\t\t\"InternalError\", \"DOMException\", \"escape\", \"unescape\"];\n\t\tvar out = {};\n\t\tnames.forEach(function (name) { out[name] = typeof globalThis[name]; });\n\t\tout.ownEnumerable = Object.keys(globalThis);\n\t\tout.consoleLog = typeof console.log;\n\t\tout.consoleCall = console.log(\"x\");\n\t\tout.importMeta = (function () { try { return typeof eval(\"import.meta\"); } catch (e) { return \"threw\"; } })();\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify(out) });\n\t} };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "globals getRequiredCounters",
+			"source": "module.exports = { decide: function () {\n\t\tvar names = [\"require\", \"process\", \"Buffer\", \"setTimeout\", \"setInterval\", \"setImmediate\",\n\t\t\t\"clearTimeout\", \"queueMicrotask\", \"fetch\", \"performance\", \"atob\", \"btoa\", \"TextEncoder\",\n\t\t\t\"TextDecoder\", \"URL\", \"URLSearchParams\", \"structuredClone\", \"global\", \"self\", \"window\",\n\t\t\t\"Deno\", \"Bun\", \"console\", \"Intl\", \"callModule\", \"module\", \"exports\", \"globalThis\",\n\t\t\t\"eval\", \"Function\", \"Proxy\", \"Reflect\", \"WeakRef\", \"FinalizationRegistry\",\n\t\t\t\"SharedArrayBuffer\", \"Atomics\", \"BigInt\", \"Symbol\", \"Promise\", \"Iterator\",\n\t\t\t\"DisposableStack\", \"AsyncDisposableStack\", \"SuppressedError\", \"Float16Array\",\n\t\t\t\"InternalError\", \"DOMException\", \"escape\", \"unescape\"];\n\t\tvar out = {};\n\t\tnames.forEach(function (name) { out[name] = typeof globalThis[name]; });\n\t\tout.ownEnumerable = Object.keys(globalThis);\n\t\tout.consoleLog = typeof console.log;\n\t\tout.consoleCall = console.log(\"x\");\n\t\tout.importMeta = (function () { try { return typeof eval(\"import.meta\"); } catch (e) { return \"threw\"; } })();\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify(out) });\n\t} };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "globals getDecisionRequirements",
+			"source": "module.exports = { decide: function () {\n\t\tvar names = [\"require\", \"process\", \"Buffer\", \"setTimeout\", \"setInterval\", \"setImmediate\",\n\t\t\t\"clearTimeout\", \"queueMicrotask\", \"fetch\", \"performance\", \"atob\", \"btoa\", \"TextEncoder\",\n\t\t\t\"TextDecoder\", \"URL\", \"URLSearchParams\", \"structuredClone\", \"global\", \"self\", \"window\",\n\t\t\t\"Deno\", \"Bun\", \"console\", \"Intl\", \"callModule\", \"module\", \"exports\", \"globalThis\",\n\t\t\t\"eval\", \"Function\", \"Proxy\", \"Reflect\", \"WeakRef\", \"FinalizationRegistry\",\n\t\t\t\"SharedArrayBuffer\", \"Atomics\", \"BigInt\", \"Symbol\", \"Promise\", \"Iterator\",\n\t\t\t\"DisposableStack\", \"AsyncDisposableStack\", \"SuppressedError\", \"Float16Array\",\n\t\t\t\"InternalError\", \"DOMException\", \"escape\", \"unescape\"];\n\t\tvar out = {};\n\t\tnames.forEach(function (name) { out[name] = typeof globalThis[name]; });\n\t\tout.ownEnumerable = Object.keys(globalThis);\n\t\tout.consoleLog = typeof console.log;\n\t\tout.consoleCall = console.log(\"x\");\n\t\tout.importMeta = (function () { try { return typeof eval(\"import.meta\"); } catch (e) { return \"threw\"; } })();\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify(out) });\n\t} };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "intl decide",
+			"source": "module.exports = { decide: function () {\n\t\tvar at = new Date(Date.UTC(2026, 6, 15, 12));\n\t\tvar zones = [\"Asia/Kolkata\", \"asia/calcutta\", \"America/New_York\", \"Europe/London\", \"UTC\",\n\t\t\t\"Etc/GMT+5\", \"Australia/Adelaide\", \"Pacific/Chatham\", \"America/St_Johns\", \"Nowhere/Land\", \"\",\n\t\t\t\"Etc/UTC\", \"GMT\", \"Africa/Abidjan\", \"EST\", \"US/Eastern\", \"CET\", \"Factory\"];\n\t\tvar out = zones.map(function (zone) {\n\t\t\ttry {\n\t\t\t\tvar long = new Intl.DateTimeFormat(\"en-US\", { timeZone: zone, timeZoneName: \"longOffset\" });\n\t\t\t\tvar short = new Intl.DateTimeFormat(\"en-US\", { timeZone: zone, timeZoneName: \"shortOffset\" });\n\t\t\t\treturn [long.formatToParts(at), short.formatToParts(at.getTime()), long.format(at)];\n\t\t\t} catch (e) { return e.name; }\n\t\t});\n\t\tvar plain = new Intl.DateTimeFormat(\"en-US\", { timeZone: \"Asia/Tokyo\" }).formatToParts(at);\n\t\tvar historic = [new Date(Date.UTC(1847, 0, 1)), new Date(Date.UTC(1900, 0, 1))].map(function (when) {\n\t\t\treturn [\"Europe/London\", \"Asia/Kolkata\", \"America/New_York\"].map(function (zone) {\n\t\t\t\treturn new Intl.DateTimeFormat(\"en-US\", { timeZone: zone, timeZoneName: \"longOffset\" }).format(when);\n\t\t\t});\n\t\t});\n\t\tplain.push(historic);\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify([out, plain]) });\n\t} };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"reason": "[[[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+05:30\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+5:30\"}],\"7/15/2026, GMT+05:30\"],[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+05:30\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+5:30\"}],\"7/15/2026, GMT+05:30\"],[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT-04:00\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT-4\"}],\"7/15/2026, GMT-04:00\"],[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+01:00\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+1\"}],\"7/15/2026, GMT+01:00\"],[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+00:00\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+0\"}],\"7/15/2026, GMT+00:00\"],[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT-05:00\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT-5\"}],\"7/15/2026, GMT-05:00\"],[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+09:30\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+9:30\"}],\"7/15/2026, GMT+09:30\"],[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"16\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+12:45\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"16\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+12:45\"}],\"7/16/2026, GMT+12:45\"],[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT-02:30\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT-2:30\"}],\"7/15/2026, GMT-02:30\"],\"RangeError\",\"RangeError\",[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+00:00\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+0\"}],\"7/15/2026, GMT+00:00\"],[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+00:00\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+0\"}],\"7/15/2026, GMT+00:00\"],[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+00:00\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+0\"}],\"7/15/2026, GMT+00:00\"],[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT-05:00\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT-5\"}],\"7/15/2026, GMT-05:00\"],[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT-04:00\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT-4\"}],\"7/15/2026, GMT-04:00\"],[[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+02:00\"}],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"timeZoneName\",\"value\":\"GMT+2\"}],\"7/15/2026, GMT+02:00\"],\"RangeError\"],[{\"type\":\"month\",\"value\":\"7\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"day\",\"value\":\"15\"},{\"type\":\"literal\",\"value\":\"/\"},{\"type\":\"year\",\"value\":\"2026\"},[[\"12/31/1846, GMT-00:01:15\",\"1/1/1847, GMT+05:53:28\",\"12/31/1846, GMT-04:56:02\"],[\"1/1/1900, GMT+00:00\",\"1/1/1900, GMT+05:21:10\",\"12/31/1899, GMT-05:00\"]]]]"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "intl route",
+			"source": "module.exports = { decide: function () {\n\t\tvar at = new Date(Date.UTC(2026, 6, 15, 12));\n\t\tvar zones = [\"Asia/Kolkata\", \"asia/calcutta\", \"America/New_York\", \"Europe/London\", \"UTC\",\n\t\t\t\"Etc/GMT+5\", \"Australia/Adelaide\", \"Pacific/Chatham\", \"America/St_Johns\", \"Nowhere/Land\", \"\",\n\t\t\t\"Etc/UTC\", \"GMT\", \"Africa/Abidjan\", \"EST\", \"US/Eastern\", \"CET\", \"Factory\"];\n\t\tvar out = zones.map(function (zone) {\n\t\t\ttry {\n\t\t\t\tvar long = new Intl.DateTimeFormat(\"en-US\", { timeZone: zone, timeZoneName: \"longOffset\" });\n\t\t\t\tvar short = new Intl.DateTimeFormat(\"en-US\", { timeZone: zone, timeZoneName: \"shortOffset\" });\n\t\t\t\treturn [long.formatToParts(at), short.formatToParts(at.getTime()), long.format(at)];\n\t\t\t} catch (e) { return e.name; }\n\t\t});\n\t\tvar plain = new Intl.DateTimeFormat(\"en-US\", { timeZone: \"Asia/Tokyo\" }).formatToParts(at);\n\t\tvar historic = [new Date(Date.UTC(1847, 0, 1)), new Date(Date.UTC(1900, 0, 1))].map(function (when) {\n\t\t\treturn [\"Europe/London\", \"Asia/Kolkata\", \"America/New_York\"].map(function (zone) {\n\t\t\t\treturn new Intl.DateTimeFormat(\"en-US\", { timeZone: zone, timeZoneName: \"longOffset\" }).format(when);\n\t\t\t});\n\t\t});\n\t\tplain.push(historic);\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify([out, plain]) });\n\t} };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "intl getRequiredCounters",
+			"source": "module.exports = { decide: function () {\n\t\tvar at = new Date(Date.UTC(2026, 6, 15, 12));\n\t\tvar zones = [\"Asia/Kolkata\", \"asia/calcutta\", \"America/New_York\", \"Europe/London\", \"UTC\",\n\t\t\t\"Etc/GMT+5\", \"Australia/Adelaide\", \"Pacific/Chatham\", \"America/St_Johns\", \"Nowhere/Land\", \"\",\n\t\t\t\"Etc/UTC\", \"GMT\", \"Africa/Abidjan\", \"EST\", \"US/Eastern\", \"CET\", \"Factory\"];\n\t\tvar out = zones.map(function (zone) {\n\t\t\ttry {\n\t\t\t\tvar long = new Intl.DateTimeFormat(\"en-US\", { timeZone: zone, timeZoneName: \"longOffset\" });\n\t\t\t\tvar short = new Intl.DateTimeFormat(\"en-US\", { timeZone: zone, timeZoneName: \"shortOffset\" });\n\t\t\t\treturn [long.formatToParts(at), short.formatToParts(at.getTime()), long.format(at)];\n\t\t\t} catch (e) { return e.name; }\n\t\t});\n\t\tvar plain = new Intl.DateTimeFormat(\"en-US\", { timeZone: \"Asia/Tokyo\" }).formatToParts(at);\n\t\tvar historic = [new Date(Date.UTC(1847, 0, 1)), new Date(Date.UTC(1900, 0, 1))].map(function (when) {\n\t\t\treturn [\"Europe/London\", \"Asia/Kolkata\", \"America/New_York\"].map(function (zone) {\n\t\t\t\treturn new Intl.DateTimeFormat(\"en-US\", { timeZone: zone, timeZoneName: \"longOffset\" }).format(when);\n\t\t\t});\n\t\t});\n\t\tplain.push(historic);\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify([out, plain]) });\n\t} };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "intl getDecisionRequirements",
+			"source": "module.exports = { decide: function () {\n\t\tvar at = new Date(Date.UTC(2026, 6, 15, 12));\n\t\tvar zones = [\"Asia/Kolkata\", \"asia/calcutta\", \"America/New_York\", \"Europe/London\", \"UTC\",\n\t\t\t\"Etc/GMT+5\", \"Australia/Adelaide\", \"Pacific/Chatham\", \"America/St_Johns\", \"Nowhere/Land\", \"\",\n\t\t\t\"Etc/UTC\", \"GMT\", \"Africa/Abidjan\", \"EST\", \"US/Eastern\", \"CET\", \"Factory\"];\n\t\tvar out = zones.map(function (zone) {\n\t\t\ttry {\n\t\t\t\tvar long = new Intl.DateTimeFormat(\"en-US\", { timeZone: zone, timeZoneName: \"longOffset\" });\n\t\t\t\tvar short = new Intl.DateTimeFormat(\"en-US\", { timeZone: zone, timeZoneName: \"shortOffset\" });\n\t\t\t\treturn [long.formatToParts(at), short.formatToParts(at.getTime()), long.format(at)];\n\t\t\t} catch (e) { return e.name; }\n\t\t});\n\t\tvar plain = new Intl.DateTimeFormat(\"en-US\", { timeZone: \"Asia/Tokyo\" }).formatToParts(at);\n\t\tvar historic = [new Date(Date.UTC(1847, 0, 1)), new Date(Date.UTC(1900, 0, 1))].map(function (when) {\n\t\t\treturn [\"Europe/London\", \"Asia/Kolkata\", \"America/New_York\"].map(function (zone) {\n\t\t\t\treturn new Intl.DateTimeFormat(\"en-US\", { timeZone: zone, timeZoneName: \"longOffset\" }).format(when);\n\t\t\t});\n\t\t});\n\t\tplain.push(historic);\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify([out, plain]) });\n\t} };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "math decide",
+			"source": "module.exports = { decide: function () {\n\t\tvar xs = [0.1, 0.5, 1, 1.5, 2, 3, 10, 123.456, 1e-7, 1e21, -0.25];\n\t\tvar out = xs.map(function (x) { return [Math.exp(x), Math.log(Math.abs(x) + 1), Math.pow(x, 1.5), Math.sqrt(Math.abs(x)), Math.sin(x), Math.atan2(x, 3), x.toFixed(3), x.toString(), String(x * 1e15), (x / 3).toPrecision(8),\n\t\t\tMath.log2(Math.abs(x) + 2), Math.log10(Math.abs(x) + 3), Math.expm1(x), Math.cbrt(x), Math.tanh(x), Math.asinh(x), Math.cos(x * 7), Math.tan(x), Math.hypot(x, 3), Math.pow(Math.abs(x) + 0.5, -2.25)]; });\n\t\tout.push([Math.pow(1, Infinity), Math.pow(NaN, 0), Math.pow(-8, 1 / 3), Math.log.name, Math.log.length, Math.atan2.length, Math.pow(), Math.log(\"10\"), Math.log({ valueOf: function () { return 100; } }),\n\t\t\tMath.hypot(), Math.hypot(NaN, Infinity), Math.hypot(NaN, 1), Math.hypot(3, 4, 5), Math.hypot(-0), Math.hypot.length, Math.hypot(1e200, 1e200), Math.hypot(\"3\", [4]), Math.exp(1) === Math.E, 2 ** 0.5, (-2) ** 3, 10 ** -2]);\n\t\tout.push([parseFloat(\"1e400\"), Number(\"0x1f\"), (255).toString(16), (0.000001234).toExponential(2), [3, 1, 10, 2].sort(), \"ß\".toUpperCase(), \"İ\".toLowerCase(), \"a\\u0301\".normalize(\"NFC\").length]);\n\t\tout.push(JSON.stringify({ b: 1, a: [1, { \"2\": 2, \"1\": 1, z: undefined }], n: -0 }));\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify(out) });\n\t} };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"reason": "[[1.1051709180756477,0.09531017980432493,0.0316227766016838,0.31622776601683794,0.09983341664682815,0.033320995878247196,\"0.100\",\"0.1\",\"100000000000000\",\"0.033333333\",1.070389327891398,0.4913616938342727,0.10517091807564763,0.4641588833612779,0.09966799462495582,0.09983407889920758,0.7648421872844884,0.10033467208545055,3.0016662039607267,3.156164906854165],[1.6487212707001282,0.4054651081081644,0.3535533905932738,0.7071067811865476,0.479425538604203,0.16514867741462683,\"0.500\",\"0.5\",\"500000000000000\",\"0.16666667\",1.3219280948873624,0.5440680443502757,0.6487212707001282,0.7937005259840998,0.46211715726000974,0.48121182505960347,-0.9364566872907963,0.5463024898437905,3.0413812651491092,1],[2.718281828459045,0.6931471805599453,1,1,0.8414709848078965,0.3217505543966422,\"1.000\",\"1\",\"1000000000000000\",\"0.33333333\",1.584962500721156,0.6020599913279624,1.718281828459045,1,0.7615941559557649,0.881373587019543,0.7539022543433046,1.5574077246549023,3.1622776601683795,0.40160089049326436],[4.4816890703380645,0.9162907318741551,1.8371173070873836,1.224744871391589,0.9974949866040544,0.4636476090008061,\"1.500\",\"1.5\",\"1500000000000000\",\"0.50000000\",1.8073549220576042,0.6532125137753437,3.481689070338065,1.1447142425533319,0.9051482536448664,1.1947632172871094,-0.47553692799599256,14.101419947171719,3.3541019662496847,0.21022410381342863],[7.38905609893065,1.0986122886681096,2.8284271247461903,1.4142135623730951,0.9092974268256817,0.5880026035475675,\"2.000\",\"2\",\"2000000000000000\",\"0.66666667\",2,0.6989700043360189,6.38905609893065,1.2599210498948732,0.9640275800758169,1.4436354751788103,0.1367372182078336,-2.185039863261519,3.6055512754639896,0.1272433166027281],[20.085536923187668,1.3862943611198906,5.196152422706632,1.7320508075688772,0.1411200080598672,0.7853981633974483,\"3.000\",\"3\",\"3000000000000000\",\"1.0000000\",2.321928094887362,0.7781512503836436,19.085536923187668,1.4422495703074083,0.9950547536867305,1.8184464592320668,-0.5477292602242684,-0.1425465430742778,4.242640687119286,0.059682485364002016],[22026.465794806718,2.3978952727983707,31.622776601683793,3.1622776601683795,-0.5440211108893698,1.2793395323170296,\"10.000\",\"10\",\"10000000000000000\",\"3.3333333\",3.584962500721156,1.1139433523068367,22025.465794806718,2.154434690031884,0.9999999958776927,2.99822295029797,0.6333192030862999,0.6483608274590866,10.44030650891055,0.005038764687549734],[4.132944352778106e+53,4.823952239784821,1371.7289437796435,11.111075555498667,-0.8039373685728239,1.5465009526408184,\"123.456\",\"123.456\",\"123456000000000000\",\"41.152000\",6.9710376598302926,2.1019394402843945,4.132944352778106e+53,4.979327984674048,1,5.509048400149605,-0.9679099654349865,1.3518050821917635,123.49244485392619,0.00001950509208671501],[1.000000100000005,9.999999505838704e-8,3.1622776601683794e-11,0.00031622776601683794,9.999999999999982e-8,3.333333333333332e-8,\"0.000\",\"1e-7\",\"100000000\",\"3.3333333e-8\",1.0000000721347502,0.4771212691961449,1.0000000500000016e-7,0.004641588833612779,9.999999999999965e-8,9.999999999999984e-8,0.999999999999755,1.0000000000000033e-7,3.0000000000000013,4.756826319438774],[null,48.35428695287496,3.1622776601683793e+31,31622776601.683792,-0.6671201770718048,1.5707963267948966,\"1e+21\",\"1e+21\",\"1e+36\",\"3.3333333e+20\",69.7604899926346,21,null,10000000,1,49.047434133434905,0.38938602151581164,-0.8955232925542654,1e+21,5.623413251903491e-48],[0.7788007830714049,0.22314355131420976,null,0.5,-0.24740395925452294,-0.08314123188844122,\"-0.250\",\"-0.25\",\"-250000000000000\",\"-0.083333333\",1.1699250014423124,0.5118833609788743,-0.22119921692859512,-0.6299605249474366,-0.24491866240370913,-0.24746646154726346,-0.17824605564949209,-0.25534192122103627,3.0103986446980735,1.9103465454640745],[null,1,null,\"log\",1,2,null,2.302585092994046,4.605170185988092,0,null,null,7.0710678118654755,0,2,1.414213562373095e+200,5,true,1.4142135623730951,-8,0.01],[null,31,\"ff\",\"1.23e-6\",[1,10,2,3],\"SS\",\"i̇\",1],\"{\\\"b\\\":1,\\\"a\\\":[1,{\\\"1\\\":1,\\\"2\\\":2}],\\\"n\\\":0}\"]"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "math route",
+			"source": "module.exports = { decide: function () {\n\t\tvar xs = [0.1, 0.5, 1, 1.5, 2, 3, 10, 123.456, 1e-7, 1e21, -0.25];\n\t\tvar out = xs.map(function (x) { return [Math.exp(x), Math.log(Math.abs(x) + 1), Math.pow(x, 1.5), Math.sqrt(Math.abs(x)), Math.sin(x), Math.atan2(x, 3), x.toFixed(3), x.toString(), String(x * 1e15), (x / 3).toPrecision(8),\n\t\t\tMath.log2(Math.abs(x) + 2), Math.log10(Math.abs(x) + 3), Math.expm1(x), Math.cbrt(x), Math.tanh(x), Math.asinh(x), Math.cos(x * 7), Math.tan(x), Math.hypot(x, 3), Math.pow(Math.abs(x) + 0.5, -2.25)]; });\n\t\tout.push([Math.pow(1, Infinity), Math.pow(NaN, 0), Math.pow(-8, 1 / 3), Math.log.name, Math.log.length, Math.atan2.length, Math.pow(), Math.log(\"10\"), Math.log({ valueOf: function () { return 100; } }),\n\t\t\tMath.hypot(), Math.hypot(NaN, Infinity), Math.hypot(NaN, 1), Math.hypot(3, 4, 5), Math.hypot(-0), Math.hypot.length, Math.hypot(1e200, 1e200), Math.hypot(\"3\", [4]), Math.exp(1) === Math.E, 2 ** 0.5, (-2) ** 3, 10 ** -2]);\n\t\tout.push([parseFloat(\"1e400\"), Number(\"0x1f\"), (255).toString(16), (0.000001234).toExponential(2), [3, 1, 10, 2].sort(), \"ß\".toUpperCase(), \"İ\".toLowerCase(), \"a\\u0301\".normalize(\"NFC\").length]);\n\t\tout.push(JSON.stringify({ b: 1, a: [1, { \"2\": 2, \"1\": 1, z: undefined }], n: -0 }));\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify(out) });\n\t} };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "math getRequiredCounters",
+			"source": "module.exports = { decide: function () {\n\t\tvar xs = [0.1, 0.5, 1, 1.5, 2, 3, 10, 123.456, 1e-7, 1e21, -0.25];\n\t\tvar out = xs.map(function (x) { return [Math.exp(x), Math.log(Math.abs(x) + 1), Math.pow(x, 1.5), Math.sqrt(Math.abs(x)), Math.sin(x), Math.atan2(x, 3), x.toFixed(3), x.toString(), String(x * 1e15), (x / 3).toPrecision(8),\n\t\t\tMath.log2(Math.abs(x) + 2), Math.log10(Math.abs(x) + 3), Math.expm1(x), Math.cbrt(x), Math.tanh(x), Math.asinh(x), Math.cos(x * 7), Math.tan(x), Math.hypot(x, 3), Math.pow(Math.abs(x) + 0.5, -2.25)]; });\n\t\tout.push([Math.pow(1, Infinity), Math.pow(NaN, 0), Math.pow(-8, 1 / 3), Math.log.name, Math.log.length, Math.atan2.length, Math.pow(), Math.log(\"10\"), Math.log({ valueOf: function () { return 100; } }),\n\t\t\tMath.hypot(), Math.hypot(NaN, Infinity), Math.hypot(NaN, 1), Math.hypot(3, 4, 5), Math.hypot(-0), Math.hypot.length, Math.hypot(1e200, 1e200), Math.hypot(\"3\", [4]), Math.exp(1) === Math.E, 2 ** 0.5, (-2) ** 3, 10 ** -2]);\n\t\tout.push([parseFloat(\"1e400\"), Number(\"0x1f\"), (255).toString(16), (0.000001234).toExponential(2), [3, 1, 10, 2].sort(), \"ß\".toUpperCase(), \"İ\".toLowerCase(), \"a\\u0301\".normalize(\"NFC\").length]);\n\t\tout.push(JSON.stringify({ b: 1, a: [1, { \"2\": 2, \"1\": 1, z: undefined }], n: -0 }));\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify(out) });\n\t} };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "math getDecisionRequirements",
+			"source": "module.exports = { decide: function () {\n\t\tvar xs = [0.1, 0.5, 1, 1.5, 2, 3, 10, 123.456, 1e-7, 1e21, -0.25];\n\t\tvar out = xs.map(function (x) { return [Math.exp(x), Math.log(Math.abs(x) + 1), Math.pow(x, 1.5), Math.sqrt(Math.abs(x)), Math.sin(x), Math.atan2(x, 3), x.toFixed(3), x.toString(), String(x * 1e15), (x / 3).toPrecision(8),\n\t\t\tMath.log2(Math.abs(x) + 2), Math.log10(Math.abs(x) + 3), Math.expm1(x), Math.cbrt(x), Math.tanh(x), Math.asinh(x), Math.cos(x * 7), Math.tan(x), Math.hypot(x, 3), Math.pow(Math.abs(x) + 0.5, -2.25)]; });\n\t\tout.push([Math.pow(1, Infinity), Math.pow(NaN, 0), Math.pow(-8, 1 / 3), Math.log.name, Math.log.length, Math.atan2.length, Math.pow(), Math.log(\"10\"), Math.log({ valueOf: function () { return 100; } }),\n\t\t\tMath.hypot(), Math.hypot(NaN, Infinity), Math.hypot(NaN, 1), Math.hypot(3, 4, 5), Math.hypot(-0), Math.hypot.length, Math.hypot(1e200, 1e200), Math.hypot(\"3\", [4]), Math.exp(1) === Math.E, 2 ** 0.5, (-2) ** 3, 10 ** -2]);\n\t\tout.push([parseFloat(\"1e400\"), Number(\"0x1f\"), (255).toString(16), (0.000001234).toExponential(2), [3, 1, 10, 2].sort(), \"ß\".toUpperCase(), \"İ\".toLowerCase(), \"a\\u0301\".normalize(\"NFC\").length]);\n\t\tout.push(JSON.stringify({ b: 1, a: [1, { \"2\": 2, \"1\": 1, z: undefined }], n: -0 }));\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify(out) });\n\t} };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "memory-hog decide",
+			"source": "module.exports = { decide: function () { var a = []; for (;;) { a.push({ n: a.length, s: \"x\" + a.length }); } } };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "memory-hog route",
+			"source": "module.exports = { decide: function () { var a = []; for (;;) { a.push({ n: a.length, s: \"x\" + a.length }); } } };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "memory-hog getRequiredCounters",
+			"source": "module.exports = { decide: function () { var a = []; for (;;) { a.push({ n: a.length, s: \"x\" + a.length }); } } };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "memory-hog getDecisionRequirements",
+			"source": "module.exports = { decide: function () { var a = []; for (;;) { a.push({ n: a.length, s: \"x\" + a.length }); } } };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "module-null decide",
+			"source": "module = null;",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "module-null route",
+			"source": "module = null;",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Routing machine failed, falling back to baseline"
+					}
+				]
+			]
+		},
+		{
+			"name": "module-null getRequiredCounters",
+			"source": "module = null;",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[
+					{
+						"level": "warn",
+						"msg": "requiredCounters() failed, proceeding with no counters"
+					}
+				]
+			]
+		},
+		{
+			"name": "module-null getDecisionRequirements",
+			"source": "module = null;",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "warn",
+						"msg": "Decision machine requirements failed, proceeding with none"
+					}
+				]
+			]
+		},
+		{
+			"name": "module-replaced decide",
+			"source": "module = { exports: { decide: function () { return ({ decision: \"deny\", reason: \"replaced\" }); } } };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"reason": "replaced"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "module-replaced route",
+			"source": "module = { exports: { decide: function () { return ({ decision: \"deny\", reason: \"replaced\" }); } } };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "module-replaced getRequiredCounters",
+			"source": "module = { exports: { decide: function () { return ({ decision: \"deny\", reason: \"replaced\" }); } } };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "module-replaced getDecisionRequirements",
+			"source": "module = { exports: { decide: function () { return ({ decision: \"deny\", reason: \"replaced\" }); } } };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "never-settles decide",
+			"source": "module.exports = { decide: function () { return new Promise(function () {}); } };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "never-settles route",
+			"source": "module.exports = { decide: function () { return new Promise(function () {}); } };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "never-settles getRequiredCounters",
+			"source": "module.exports = { decide: function () { return new Promise(function () {}); } };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "never-settles getDecisionRequirements",
+			"source": "module.exports = { decide: function () { return new Promise(function () {}); } };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "not-a-function decide",
+			"source": "module.exports = { decide: 42, route: \"route\" };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "not-a-function route",
+			"source": "module.exports = { decide: 42, route: \"route\" };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "not-a-function getRequiredCounters",
+			"source": "module.exports = { decide: 42, route: \"route\" };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "not-a-function getDecisionRequirements",
+			"source": "module.exports = { decide: 42, route: \"route\" };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "outputs decide",
+			"source": "module.exports = {\n\t\tdecide: function (input) {\n\t\t\tswitch (input.captchaType) {\n\t\t\t\tcase \"pow\": return { decision: \"deny\", score: Infinity, reason: \"inf\" };\n\t\t\t\tcase \"image\": return { decision: \"deny\", score: NaN };\n\t\t\t\tcase \"puzzle\": return { decision: \"deny\", tags: [\"a\", undefined] };\n\t\t\t\tcase \"audio\": return { decision: \"deny\", reason: undefined, extra: function () {} };\n\t\t\t\tdefault: return { decision: \"deny\", when: new Date(0), shadowRules: [] };\n\t\t\t}\n\t\t},\n\t\troute: function (input) {\n\t\t\tswitch (input.phase) {\n\t\t\t\tcase \"route\": return { captchaType: \"image\", solvedImagesCount: Infinity };\n\t\t\t\tcase \"postPow\": return { captchaType: \"pow\", powDifficulty: Infinity, reason: \"inf difficulty\" };\n\t\t\t\tcase \"postImage\": return new Map();\n\t\t\t\tcase \"postPuzzle\": return { captchaType: \"puzzle\", puzzle: { decoyCount: 3, pieceScale: { min: 0.5, max: 0.4 } } };\n\t\t\t\tdefault: return Symbol(\"x\");\n\t\t\t}\n\t\t},\n\t\trequiredCounters: function () { var a = [{ kind: \"served\", captchaType: \"any\", dimension: \"ip\", window: \"1h\" }]; a[3] = a[0]; return a; },\n\t};",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"reason": "inf",
+					"score": null
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "outputs route",
+			"source": "module.exports = {\n\t\tdecide: function (input) {\n\t\t\tswitch (input.captchaType) {\n\t\t\t\tcase \"pow\": return { decision: \"deny\", score: Infinity, reason: \"inf\" };\n\t\t\t\tcase \"image\": return { decision: \"deny\", score: NaN };\n\t\t\t\tcase \"puzzle\": return { decision: \"deny\", tags: [\"a\", undefined] };\n\t\t\t\tcase \"audio\": return { decision: \"deny\", reason: undefined, extra: function () {} };\n\t\t\t\tdefault: return { decision: \"deny\", when: new Date(0), shadowRules: [] };\n\t\t\t}\n\t\t},\n\t\troute: function (input) {\n\t\t\tswitch (input.phase) {\n\t\t\t\tcase \"route\": return { captchaType: \"image\", solvedImagesCount: Infinity };\n\t\t\t\tcase \"postPow\": return { captchaType: \"pow\", powDifficulty: Infinity, reason: \"inf difficulty\" };\n\t\t\t\tcase \"postImage\": return new Map();\n\t\t\t\tcase \"postPuzzle\": return { captchaType: \"puzzle\", puzzle: { decoyCount: 3, pieceScale: { min: 0.5, max: 0.4 } } };\n\t\t\t\tdefault: return Symbol(\"x\");\n\t\t\t}\n\t\t},\n\t\trequiredCounters: function () { var a = [{ kind: \"served\", captchaType: \"any\", dimension: \"ip\", window: \"1h\" }]; a[3] = a[0]; return a; },\n\t};",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Routing machine failed, falling back to baseline"
+					}
+				]
+			]
+		},
+		{
+			"name": "outputs getRequiredCounters",
+			"source": "module.exports = {\n\t\tdecide: function (input) {\n\t\t\tswitch (input.captchaType) {\n\t\t\t\tcase \"pow\": return { decision: \"deny\", score: Infinity, reason: \"inf\" };\n\t\t\t\tcase \"image\": return { decision: \"deny\", score: NaN };\n\t\t\t\tcase \"puzzle\": return { decision: \"deny\", tags: [\"a\", undefined] };\n\t\t\t\tcase \"audio\": return { decision: \"deny\", reason: undefined, extra: function () {} };\n\t\t\t\tdefault: return { decision: \"deny\", when: new Date(0), shadowRules: [] };\n\t\t\t}\n\t\t},\n\t\troute: function (input) {\n\t\t\tswitch (input.phase) {\n\t\t\t\tcase \"route\": return { captchaType: \"image\", solvedImagesCount: Infinity };\n\t\t\t\tcase \"postPow\": return { captchaType: \"pow\", powDifficulty: Infinity, reason: \"inf difficulty\" };\n\t\t\t\tcase \"postImage\": return new Map();\n\t\t\t\tcase \"postPuzzle\": return { captchaType: \"puzzle\", puzzle: { decoyCount: 3, pieceScale: { min: 0.5, max: 0.4 } } };\n\t\t\t\tdefault: return Symbol(\"x\");\n\t\t\t}\n\t\t},\n\t\trequiredCounters: function () { var a = [{ kind: \"served\", captchaType: \"any\", dimension: \"ip\", window: \"1h\" }]; a[3] = a[0]; return a; },\n\t};",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[
+					{
+						"level": "warn",
+						"msg": "requiredCounters() failed, proceeding with no counters"
+					}
+				]
+			]
+		},
+		{
+			"name": "outputs getDecisionRequirements",
+			"source": "module.exports = {\n\t\tdecide: function (input) {\n\t\t\tswitch (input.captchaType) {\n\t\t\t\tcase \"pow\": return { decision: \"deny\", score: Infinity, reason: \"inf\" };\n\t\t\t\tcase \"image\": return { decision: \"deny\", score: NaN };\n\t\t\t\tcase \"puzzle\": return { decision: \"deny\", tags: [\"a\", undefined] };\n\t\t\t\tcase \"audio\": return { decision: \"deny\", reason: undefined, extra: function () {} };\n\t\t\t\tdefault: return { decision: \"deny\", when: new Date(0), shadowRules: [] };\n\t\t\t}\n\t\t},\n\t\troute: function (input) {\n\t\t\tswitch (input.phase) {\n\t\t\t\tcase \"route\": return { captchaType: \"image\", solvedImagesCount: Infinity };\n\t\t\t\tcase \"postPow\": return { captchaType: \"pow\", powDifficulty: Infinity, reason: \"inf difficulty\" };\n\t\t\t\tcase \"postImage\": return new Map();\n\t\t\t\tcase \"postPuzzle\": return { captchaType: \"puzzle\", puzzle: { decoyCount: 3, pieceScale: { min: 0.5, max: 0.4 } } };\n\t\t\t\tdefault: return Symbol(\"x\");\n\t\t\t}\n\t\t},\n\t\trequiredCounters: function () { var a = [{ kind: \"served\", captchaType: \"any\", dimension: \"ip\", window: \"1h\" }]; a[3] = a[0]; return a; },\n\t};",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "realm decide",
+			"source": "module.exports = { decide: function (input) {\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify({\n\t\t\tinputIsObject: input instanceof Object,\n\t\t\tinputConstructor: input.constructor === Object,\n\t\t\tarrayIsArray: Array.isArray(input.headers.accept),\n\t\t\tarrayInstance: input.headers.accept instanceof Array,\n\t\t\tthisIsObject: this instanceof Object,\n\t\t\tthisName: this && this.name,\n\t\t\tthisFn: this && typeof this.fn,\n\t\t\tstrict: (function () { return this === undefined; })(),\n\t\t\ttopLevelThis: topLevelThis,\n\t\t}) });\n\t} }; var topLevelThis = this === globalThis;",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"reason": "{\"inputIsObject\":false,\"inputConstructor\":false,\"arrayIsArray\":true,\"arrayInstance\":false,\"thisIsObject\":false,\"thisName\":\"decide\",\"thisFn\":\"function\",\"strict\":false,\"topLevelThis\":true}"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "realm route",
+			"source": "module.exports = { decide: function (input) {\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify({\n\t\t\tinputIsObject: input instanceof Object,\n\t\t\tinputConstructor: input.constructor === Object,\n\t\t\tarrayIsArray: Array.isArray(input.headers.accept),\n\t\t\tarrayInstance: input.headers.accept instanceof Array,\n\t\t\tthisIsObject: this instanceof Object,\n\t\t\tthisName: this && this.name,\n\t\t\tthisFn: this && typeof this.fn,\n\t\t\tstrict: (function () { return this === undefined; })(),\n\t\t\ttopLevelThis: topLevelThis,\n\t\t}) });\n\t} }; var topLevelThis = this === globalThis;",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "realm getRequiredCounters",
+			"source": "module.exports = { decide: function (input) {\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify({\n\t\t\tinputIsObject: input instanceof Object,\n\t\t\tinputConstructor: input.constructor === Object,\n\t\t\tarrayIsArray: Array.isArray(input.headers.accept),\n\t\t\tarrayInstance: input.headers.accept instanceof Array,\n\t\t\tthisIsObject: this instanceof Object,\n\t\t\tthisName: this && this.name,\n\t\t\tthisFn: this && typeof this.fn,\n\t\t\tstrict: (function () { return this === undefined; })(),\n\t\t\ttopLevelThis: topLevelThis,\n\t\t}) });\n\t} }; var topLevelThis = this === globalThis;",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "realm getDecisionRequirements",
+			"source": "module.exports = { decide: function (input) {\n\t\treturn ({ decision: \"deny\", reason: JSON.stringify({\n\t\t\tinputIsObject: input instanceof Object,\n\t\t\tinputConstructor: input.constructor === Object,\n\t\t\tarrayIsArray: Array.isArray(input.headers.accept),\n\t\t\tarrayInstance: input.headers.accept instanceof Array,\n\t\t\tthisIsObject: this instanceof Object,\n\t\t\tthisName: this && this.name,\n\t\t\tthisFn: this && typeof this.fn,\n\t\t\tstrict: (function () { return this === undefined; })(),\n\t\t\ttopLevelThis: topLevelThis,\n\t\t}) });\n\t} }; var topLevelThis = this === globalThis;",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "rejects decide",
+			"source": "module.exports = { decide: async function () { throw new TypeError(\"nope\"); },\n\t\troute: function () { return Promise.reject(\"string reason\"); } };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "rejects route",
+			"source": "module.exports = { decide: async function () { throw new TypeError(\"nope\"); },\n\t\troute: function () { return Promise.reject(\"string reason\"); } };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Routing machine failed, falling back to baseline"
+					}
+				]
+			]
+		},
+		{
+			"name": "rejects getRequiredCounters",
+			"source": "module.exports = { decide: async function () { throw new TypeError(\"nope\"); },\n\t\troute: function () { return Promise.reject(\"string reason\"); } };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "rejects getDecisionRequirements",
+			"source": "module.exports = { decide: async function () { throw new TypeError(\"nope\"); },\n\t\troute: function () { return Promise.reject(\"string reason\"); } };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "spin decide",
+			"source": "module.exports = { decide: function () { for (;;) {} }, route: function () { while (true) {} } };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "spin route",
+			"source": "module.exports = { decide: function () { for (;;) {} }, route: function () { while (true) {} } };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Routing machine failed, falling back to baseline"
+					}
+				]
+			]
+		},
+		{
+			"name": "spin getRequiredCounters",
+			"source": "module.exports = { decide: function () { for (;;) {} }, route: function () { while (true) {} } };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "spin getDecisionRequirements",
+			"source": "module.exports = { decide: function () { for (;;) {} }, route: function () { while (true) {} } };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "spin-at-load decide",
+			"source": "for (;;) {}",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "spin-at-load route",
+			"source": "for (;;) {}",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Routing machine failed, falling back to baseline"
+					}
+				]
+			]
+		},
+		{
+			"name": "spin-at-load getRequiredCounters",
+			"source": "for (;;) {}",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[
+					{
+						"level": "warn",
+						"msg": "requiredCounters() failed, proceeding with no counters"
+					}
+				]
+			]
+		},
+		{
+			"name": "spin-at-load getDecisionRequirements",
+			"source": "for (;;) {}",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "warn",
+						"msg": "Decision machine requirements failed, proceeding with none"
+					}
+				]
+			]
+		},
+		{
+			"name": "spin-microtasks decide",
+			"source": "module.exports = { decide: function () { var go = function () { return Promise.resolve().then(go); }; return go(); } };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "spin-microtasks route",
+			"source": "module.exports = { decide: function () { var go = function () { return Promise.resolve().then(go); }; return go(); } };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "spin-microtasks getRequiredCounters",
+			"source": "module.exports = { decide: function () { var go = function () { return Promise.resolve().then(go); }; return go(); } };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "spin-microtasks getDecisionRequirements",
+			"source": "module.exports = { decide: function () { var go = function () { return Promise.resolve().then(go); }; return go(); } };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "state decide",
+			"source": "var calls = 0; module.exports = { decide: function () { calls++; return ({ decision: \"deny\", reason: \"first call: \" + (calls === 1) }); } };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"reason": "first call: true"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "state route",
+			"source": "var calls = 0; module.exports = { decide: function () { calls++; return ({ decision: \"deny\", reason: \"first call: \" + (calls === 1) }); } };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "state getRequiredCounters",
+			"source": "var calls = 0; module.exports = { decide: function () { calls++; return ({ decision: \"deny\", reason: \"first call: \" + (calls === 1) }); } };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "state getDecisionRequirements",
+			"source": "var calls = 0; module.exports = { decide: function () { calls++; return ({ decision: \"deny\", reason: \"first call: \" + (calls === 1) }); } };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "syntax-error decide",
+			"source": "module.exports = { decide: function ( };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "syntax-error route",
+			"source": "module.exports = { decide: function ( };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Routing machine failed, falling back to baseline"
+					}
+				]
+			]
+		},
+		{
+			"name": "syntax-error getRequiredCounters",
+			"source": "module.exports = { decide: function ( };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[
+					{
+						"level": "warn",
+						"msg": "requiredCounters() failed, proceeding with no counters"
+					}
+				]
+			]
+		},
+		{
+			"name": "syntax-error getDecisionRequirements",
+			"source": "module.exports = { decide: function ( };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "warn",
+						"msg": "Decision machine requirements failed, proceeding with none"
+					}
+				]
+			]
+		},
+		{
+			"name": "throws decide",
+			"source": "module.exports = { decide: function () { throw new Error(\"boom\"); },\n\t\troute: function () { throw \"thrown string\"; },\n\t\trequiredCounters: function () { null.x; },\n\t\trequiredDecideCounters: function () { throw {}; } };",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "throws route",
+			"source": "module.exports = { decide: function () { throw new Error(\"boom\"); },\n\t\troute: function () { throw \"thrown string\"; },\n\t\trequiredCounters: function () { null.x; },\n\t\trequiredDecideCounters: function () { throw {}; } };",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Routing machine failed, falling back to baseline"
+					}
+				]
+			]
+		},
+		{
+			"name": "throws getRequiredCounters",
+			"source": "module.exports = { decide: function () { throw new Error(\"boom\"); },\n\t\troute: function () { throw \"thrown string\"; },\n\t\trequiredCounters: function () { null.x; },\n\t\trequiredDecideCounters: function () { throw {}; } };",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[
+					{
+						"level": "warn",
+						"msg": "requiredCounters() failed, proceeding with no counters"
+					}
+				]
+			]
+		},
+		{
+			"name": "throws getDecisionRequirements",
+			"source": "module.exports = { decide: function () { throw new Error(\"boom\"); },\n\t\troute: function () { throw \"thrown string\"; },\n\t\trequiredCounters: function () { null.x; },\n\t\trequiredDecideCounters: function () { throw {}; } };",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "warn",
+						"msg": "Decision machine requirements failed, proceeding with none"
+					}
+				]
+			]
+		},
+		{
+			"name": "throws-at-load decide",
+			"source": "throw new Error(\"at load\");",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "throws-at-load route",
+			"source": "throw new Error(\"at load\");",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Routing machine failed, falling back to baseline"
+					}
+				]
+			]
+		},
+		{
+			"name": "throws-at-load getRequiredCounters",
+			"source": "throw new Error(\"at load\");",
+			"modules": [],
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[
+					{
+						"level": "warn",
+						"msg": "requiredCounters() failed, proceeding with no counters"
+					}
+				]
+			]
+		},
+		{
+			"name": "throws-at-load getDecisionRequirements",
+			"source": "throw new Error(\"at load\");",
+			"modules": [],
+			"method": "getDecisionRequirements",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "warn",
+						"msg": "Decision machine requirements failed, proceeding with none"
+					}
+				]
+			]
+		},
+		{
+			"name": "outputs decide image",
+			"source": "module.exports = {\n\t\tdecide: function (input) {\n\t\t\tswitch (input.captchaType) {\n\t\t\t\tcase \"pow\": return { decision: \"deny\", score: Infinity, reason: \"inf\" };\n\t\t\t\tcase \"image\": return { decision: \"deny\", score: NaN };\n\t\t\t\tcase \"puzzle\": return { decision: \"deny\", tags: [\"a\", undefined] };\n\t\t\t\tcase \"audio\": return { decision: \"deny\", reason: undefined, extra: function () {} };\n\t\t\t\tdefault: return { decision: \"deny\", when: new Date(0), shadowRules: [] };\n\t\t\t}\n\t\t},\n\t\troute: function (input) {\n\t\t\tswitch (input.phase) {\n\t\t\t\tcase \"route\": return { captchaType: \"image\", solvedImagesCount: Infinity };\n\t\t\t\tcase \"postPow\": return { captchaType: \"pow\", powDifficulty: Infinity, reason: \"inf difficulty\" };\n\t\t\t\tcase \"postImage\": return new Map();\n\t\t\t\tcase \"postPuzzle\": return { captchaType: \"puzzle\", puzzle: { decoyCount: 3, pieceScale: { min: 0.5, max: 0.4 } } };\n\t\t\t\tdefault: return Symbol(\"x\");\n\t\t\t}\n\t\t},\n\t\trequiredCounters: function () { var a = [{ kind: \"served\", captchaType: \"any\", dimension: \"ip\", window: \"1h\" }]; a[3] = a[0]; return a; },\n\t};",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "image",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "outputs decide puzzle",
+			"source": "module.exports = {\n\t\tdecide: function (input) {\n\t\t\tswitch (input.captchaType) {\n\t\t\t\tcase \"pow\": return { decision: \"deny\", score: Infinity, reason: \"inf\" };\n\t\t\t\tcase \"image\": return { decision: \"deny\", score: NaN };\n\t\t\t\tcase \"puzzle\": return { decision: \"deny\", tags: [\"a\", undefined] };\n\t\t\t\tcase \"audio\": return { decision: \"deny\", reason: undefined, extra: function () {} };\n\t\t\t\tdefault: return { decision: \"deny\", when: new Date(0), shadowRules: [] };\n\t\t\t}\n\t\t},\n\t\troute: function (input) {\n\t\t\tswitch (input.phase) {\n\t\t\t\tcase \"route\": return { captchaType: \"image\", solvedImagesCount: Infinity };\n\t\t\t\tcase \"postPow\": return { captchaType: \"pow\", powDifficulty: Infinity, reason: \"inf difficulty\" };\n\t\t\t\tcase \"postImage\": return new Map();\n\t\t\t\tcase \"postPuzzle\": return { captchaType: \"puzzle\", puzzle: { decoyCount: 3, pieceScale: { min: 0.5, max: 0.4 } } };\n\t\t\t\tdefault: return Symbol(\"x\");\n\t\t\t}\n\t\t},\n\t\trequiredCounters: function () { var a = [{ kind: \"served\", captchaType: \"any\", dimension: \"ip\", window: \"1h\" }]; a[3] = a[0]; return a; },\n\t};",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "puzzle",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "outputs decide audio",
+			"source": "module.exports = {\n\t\tdecide: function (input) {\n\t\t\tswitch (input.captchaType) {\n\t\t\t\tcase \"pow\": return { decision: \"deny\", score: Infinity, reason: \"inf\" };\n\t\t\t\tcase \"image\": return { decision: \"deny\", score: NaN };\n\t\t\t\tcase \"puzzle\": return { decision: \"deny\", tags: [\"a\", undefined] };\n\t\t\t\tcase \"audio\": return { decision: \"deny\", reason: undefined, extra: function () {} };\n\t\t\t\tdefault: return { decision: \"deny\", when: new Date(0), shadowRules: [] };\n\t\t\t}\n\t\t},\n\t\troute: function (input) {\n\t\t\tswitch (input.phase) {\n\t\t\t\tcase \"route\": return { captchaType: \"image\", solvedImagesCount: Infinity };\n\t\t\t\tcase \"postPow\": return { captchaType: \"pow\", powDifficulty: Infinity, reason: \"inf difficulty\" };\n\t\t\t\tcase \"postImage\": return new Map();\n\t\t\t\tcase \"postPuzzle\": return { captchaType: \"puzzle\", puzzle: { decoyCount: 3, pieceScale: { min: 0.5, max: 0.4 } } };\n\t\t\t\tdefault: return Symbol(\"x\");\n\t\t\t}\n\t\t},\n\t\trequiredCounters: function () { var a = [{ kind: \"served\", captchaType: \"any\", dimension: \"ip\", window: \"1h\" }]; a[3] = a[0]; return a; },\n\t};",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "audio",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "outputs decide iconOrder",
+			"source": "module.exports = {\n\t\tdecide: function (input) {\n\t\t\tswitch (input.captchaType) {\n\t\t\t\tcase \"pow\": return { decision: \"deny\", score: Infinity, reason: \"inf\" };\n\t\t\t\tcase \"image\": return { decision: \"deny\", score: NaN };\n\t\t\t\tcase \"puzzle\": return { decision: \"deny\", tags: [\"a\", undefined] };\n\t\t\t\tcase \"audio\": return { decision: \"deny\", reason: undefined, extra: function () {} };\n\t\t\t\tdefault: return { decision: \"deny\", when: new Date(0), shadowRules: [] };\n\t\t\t}\n\t\t},\n\t\troute: function (input) {\n\t\t\tswitch (input.phase) {\n\t\t\t\tcase \"route\": return { captchaType: \"image\", solvedImagesCount: Infinity };\n\t\t\t\tcase \"postPow\": return { captchaType: \"pow\", powDifficulty: Infinity, reason: \"inf difficulty\" };\n\t\t\t\tcase \"postImage\": return new Map();\n\t\t\t\tcase \"postPuzzle\": return { captchaType: \"puzzle\", puzzle: { decoyCount: 3, pieceScale: { min: 0.5, max: 0.4 } } };\n\t\t\t\tdefault: return Symbol(\"x\");\n\t\t\t}\n\t\t},\n\t\trequiredCounters: function () { var a = [{ kind: \"served\", captchaType: \"any\", dimension: \"ip\", window: \"1h\" }]; a[3] = a[0]; return a; },\n\t};",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "iconOrder",
+				"score": 0.5,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "deny",
+					"shadowRules": []
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "outputs route postPow",
+			"source": "module.exports = {\n\t\tdecide: function (input) {\n\t\t\tswitch (input.captchaType) {\n\t\t\t\tcase \"pow\": return { decision: \"deny\", score: Infinity, reason: \"inf\" };\n\t\t\t\tcase \"image\": return { decision: \"deny\", score: NaN };\n\t\t\t\tcase \"puzzle\": return { decision: \"deny\", tags: [\"a\", undefined] };\n\t\t\t\tcase \"audio\": return { decision: \"deny\", reason: undefined, extra: function () {} };\n\t\t\t\tdefault: return { decision: \"deny\", when: new Date(0), shadowRules: [] };\n\t\t\t}\n\t\t},\n\t\troute: function (input) {\n\t\t\tswitch (input.phase) {\n\t\t\t\tcase \"route\": return { captchaType: \"image\", solvedImagesCount: Infinity };\n\t\t\t\tcase \"postPow\": return { captchaType: \"pow\", powDifficulty: Infinity, reason: \"inf difficulty\" };\n\t\t\t\tcase \"postImage\": return new Map();\n\t\t\t\tcase \"postPuzzle\": return { captchaType: \"puzzle\", puzzle: { decoyCount: 3, pieceScale: { min: 0.5, max: 0.4 } } };\n\t\t\t\tdefault: return Symbol(\"x\");\n\t\t\t}\n\t\t},\n\t\trequiredCounters: function () { var a = [{ kind: \"served\", captchaType: \"any\", dimension: \"ip\", window: \"1h\" }]; a[3] = a[0]; return a; },\n\t};",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "postPow",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				{
+					"captchaType": "pow",
+					"powDifficulty": null,
+					"reason": "inf difficulty"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "outputs route postImage",
+			"source": "module.exports = {\n\t\tdecide: function (input) {\n\t\t\tswitch (input.captchaType) {\n\t\t\t\tcase \"pow\": return { decision: \"deny\", score: Infinity, reason: \"inf\" };\n\t\t\t\tcase \"image\": return { decision: \"deny\", score: NaN };\n\t\t\t\tcase \"puzzle\": return { decision: \"deny\", tags: [\"a\", undefined] };\n\t\t\t\tcase \"audio\": return { decision: \"deny\", reason: undefined, extra: function () {} };\n\t\t\t\tdefault: return { decision: \"deny\", when: new Date(0), shadowRules: [] };\n\t\t\t}\n\t\t},\n\t\troute: function (input) {\n\t\t\tswitch (input.phase) {\n\t\t\t\tcase \"route\": return { captchaType: \"image\", solvedImagesCount: Infinity };\n\t\t\t\tcase \"postPow\": return { captchaType: \"pow\", powDifficulty: Infinity, reason: \"inf difficulty\" };\n\t\t\t\tcase \"postImage\": return new Map();\n\t\t\t\tcase \"postPuzzle\": return { captchaType: \"puzzle\", puzzle: { decoyCount: 3, pieceScale: { min: 0.5, max: 0.4 } } };\n\t\t\t\tdefault: return Symbol(\"x\");\n\t\t\t}\n\t\t},\n\t\trequiredCounters: function () { var a = [{ kind: \"served\", captchaType: \"any\", dimension: \"ip\", window: \"1h\" }]; a[3] = a[0]; return a; },\n\t};",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "postImage",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Routing machine failed, falling back to baseline"
+					}
+				]
+			]
+		},
+		{
+			"name": "outputs route postPuzzle",
+			"source": "module.exports = {\n\t\tdecide: function (input) {\n\t\t\tswitch (input.captchaType) {\n\t\t\t\tcase \"pow\": return { decision: \"deny\", score: Infinity, reason: \"inf\" };\n\t\t\t\tcase \"image\": return { decision: \"deny\", score: NaN };\n\t\t\t\tcase \"puzzle\": return { decision: \"deny\", tags: [\"a\", undefined] };\n\t\t\t\tcase \"audio\": return { decision: \"deny\", reason: undefined, extra: function () {} };\n\t\t\t\tdefault: return { decision: \"deny\", when: new Date(0), shadowRules: [] };\n\t\t\t}\n\t\t},\n\t\troute: function (input) {\n\t\t\tswitch (input.phase) {\n\t\t\t\tcase \"route\": return { captchaType: \"image\", solvedImagesCount: Infinity };\n\t\t\t\tcase \"postPow\": return { captchaType: \"pow\", powDifficulty: Infinity, reason: \"inf difficulty\" };\n\t\t\t\tcase \"postImage\": return new Map();\n\t\t\t\tcase \"postPuzzle\": return { captchaType: \"puzzle\", puzzle: { decoyCount: 3, pieceScale: { min: 0.5, max: 0.4 } } };\n\t\t\t\tdefault: return Symbol(\"x\");\n\t\t\t}\n\t\t},\n\t\trequiredCounters: function () { var a = [{ kind: \"served\", captchaType: \"any\", dimension: \"ip\", window: \"1h\" }]; a[3] = a[0]; return a; },\n\t};",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "postPuzzle",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Routing machine failed, falling back to baseline"
+					}
+				]
+			]
+		},
+		{
+			"name": "outputs route postAudio",
+			"source": "module.exports = {\n\t\tdecide: function (input) {\n\t\t\tswitch (input.captchaType) {\n\t\t\t\tcase \"pow\": return { decision: \"deny\", score: Infinity, reason: \"inf\" };\n\t\t\t\tcase \"image\": return { decision: \"deny\", score: NaN };\n\t\t\t\tcase \"puzzle\": return { decision: \"deny\", tags: [\"a\", undefined] };\n\t\t\t\tcase \"audio\": return { decision: \"deny\", reason: undefined, extra: function () {} };\n\t\t\t\tdefault: return { decision: \"deny\", when: new Date(0), shadowRules: [] };\n\t\t\t}\n\t\t},\n\t\troute: function (input) {\n\t\t\tswitch (input.phase) {\n\t\t\t\tcase \"route\": return { captchaType: \"image\", solvedImagesCount: Infinity };\n\t\t\t\tcase \"postPow\": return { captchaType: \"pow\", powDifficulty: Infinity, reason: \"inf difficulty\" };\n\t\t\t\tcase \"postImage\": return new Map();\n\t\t\t\tcase \"postPuzzle\": return { captchaType: \"puzzle\", puzzle: { decoyCount: 3, pieceScale: { min: 0.5, max: 0.4 } } };\n\t\t\t\tdefault: return Symbol(\"x\");\n\t\t\t}\n\t\t},\n\t\trequiredCounters: function () { var a = [{ kind: \"served\", captchaType: \"any\", dimension: \"ip\", window: \"1h\" }]; a[3] = a[0]; return a; },\n\t};",
+			"modules": [],
+			"method": "route",
+			"input": {
+				"phase": "postAudio",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {},
+					"userAgent": "Mozilla/5.0"
+				},
+				"counters": {}
+			},
+			"outputs": [
+				null
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Routing machine failed, falling back to baseline"
+					}
+				]
+			]
+		},
+		{
+			"name": "esbuild-cjs decide allows",
+			"source": "\"use strict\";var o=Object.defineProperty;var r=Object.getOwnPropertyDescriptor;var c=Object.getOwnPropertyNames;var s=Object.prototype.hasOwnProperty;var u=(e,t)=>{for(var n in t)o(e,n,{get:t[n],enumerable:!0})},a=(e,t,n,d)=>{if(t&&typeof t==\"object\"||typeof t==\"function\")for(let i of c(t))!s.call(e,i)&&i!==n&&o(e,i,{get:()=>t[i],enumerable:!(d=r(t,i))||d.enumerable});return e};var p=e=>a(o({},\"__esModule\",{value:!0}),e);var l={};u(l,{decide:()=>f,requiredCounters:()=>q,requiredDecideCounters:()=>q,requiresAccountSighting:()=>g,route:()=>h});module.exports=p(l);const f=e=>({decision:e.score>.4?\"deny\":\"allow\",reason:\"score \"+e.score,score:e.score,tags:[\"a\"],shadowRules:[\"x\"]}),h=e=>({captchaType:\"puzzle\",puzzleTolerance:12,puzzle:{decoyCount:2,lookalikeDecoys:3},reason:\"r\"}),q=()=>[{kind:\"farMiss\",captchaType:\"puzzle\",dimension:\"deviceBucket\",window:\"6h\"}],g=()=>!0;",
+			"modules": [],
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"score": 0.1,
+				"d": {
+					"hv": "Asia/Kolkata~-330~en-IN",
+					"list": [
+						1,
+						2,
+						3
+					]
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow",
+					"reason": "score 0.1",
+					"score": 0.1,
+					"tags": [
+						"a"
+					],
+					"shadowRules": [
+						"x"
+					]
+				}
+			],
+			"logs": [
+				[]
+			]
+		}
+	]
+}

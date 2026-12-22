@@ -333,58 +333,6 @@ mod safe_url {
     }
 }
 
-/// submitDetectorData.unit.test.ts.
-mod submit_detector_data {
-    use crate::session::{merge_submit_detector_data, submit_detector_data_sets};
-    use bson::{doc, Document};
-    use serde_json::{json, Map, Value};
-
-    fn object(value: Value) -> Map<String, Value> {
-        match value {
-            Value::Object(object) => object,
-            other => panic!("not an object: {other}"),
-        }
-    }
-
-    #[test]
-    fn sets_each_key_one_level_down_so_separate_submissions_do_not_collide() {
-        let sets: Document = submit_detector_data_sets(&object(json!({ "b": { "x": ["1"], "y": ["2"] } })));
-        assert_eq!(sets, doc! { "dSubmit.b.x": ["1"], "dSubmit.b.y": ["2"] });
-    }
-
-    #[test]
-    fn sets_a_top_level_value_that_is_not_an_object_whole() {
-        let sets: Document = submit_detector_data_sets(&object(json!({ "n": 3, "list": [1] })));
-        assert_eq!(sets, doc! { "dSubmit.n": 3, "dSubmit.list": [1] });
-    }
-
-    #[test]
-    fn drops_keys_that_could_address_another_path() {
-        let sets: Document = submit_detector_data_sets(&object(json!({ "a.b": 1, "$where": 2, "b": { "x.y": 3, "$set": 4, "ok": 5 } })));
-        assert_eq!(sets, doc! { "dSubmit.b.ok": 5 });
-    }
-
-    #[test]
-    fn merges_objects_one_level_deep_and_replaces_everything_else() {
-        let detected: Map<String, Value> = object(json!({ "b": { "first": ["x"] }, "k": 1, "n": 2 }));
-        let merged: Map<String, Value> = merge_submit_detector_data(Some(&detected), &object(json!({ "b": { "second": ["y"] }, "n": 3 })));
-        assert_eq!(Value::Object(merged), json!({ "b": { "first": ["x"], "second": ["y"] }, "k": 1, "n": 3 }));
-    }
-
-    #[test]
-    fn works_when_detection_reported_nothing() {
-        let merged: Map<String, Value> = merge_submit_detector_data(None, &object(json!({ "b": { "x": ["1"] } })));
-        assert_eq!(Value::Object(merged), json!({ "b": { "x": ["1"] } }));
-    }
-
-    #[test]
-    fn does_not_change_the_bag_it_was_given() {
-        let detected: Map<String, Value> = object(json!({ "b": { "first": ["x"] } }));
-        merge_submit_detector_data(Some(&detected), &object(json!({ "b": { "second": ["y"] } })));
-        assert_eq!(Value::Object(detected), json!({ "b": { "first": ["x"] } }));
-    }
-}
-
 mod captcha_label {
     use prosopo_types::stored::CaptchaLabel;
     use prosopo_types_database::provider::{POW_CAPTCHA_RECORD, USER_COMMITMENT_RECORD};

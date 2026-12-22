@@ -323,6 +323,30 @@ impl ProviderDatabase {
         Ok(found.and_then(decode))
     }
 
+    /// A read and the stored document it came from, for a verify path that hands the document on
+    /// to a decision machine; a failure is `Failed to get captcha` at `site`.
+    async fn find_challenge_document(&self, read: Operation, challenge: &str, site: u32) -> Result<Option<(ChallengeRecord, Document)>, Thrown> {
+        let found: Option<Document> = self
+            .find(read)
+            .await
+            .map_err(|error| Thrown::from(get_failed(site, Some(error), challenge)))?
+            .into_iter()
+            .next();
+        Ok(found.and_then(|document| decode(document.clone()).map(|record| (record, document))))
+    }
+
+    /// `getPowCaptchaRecordByChallenge` as the verify path reads it: the record and its document.
+    pub async fn get_pow_captcha_record_for_verify(&self, challenge: &str) -> Result<Option<(ChallengeRecord, Document)>, Thrown> {
+        let read: Operation = self.find_challenge_operation(collections::POW_CAPTCHA, &POW_CAPTCHA_RECORD, challenge, challenge_projection(true));
+        self.find_challenge_document(read, challenge, 20).await
+    }
+
+    /// The puzzle, audio and icon-order reads as the verify path makes them: the record and its
+    /// document.
+    pub async fn get_interactive_captcha_record_for_verify(&self, kind: Interactive, challenge: &str) -> Result<Option<(ChallengeRecord, Document)>, Thrown> {
+        self.find_challenge_document(self.interactive_read(kind, challenge), challenge, 25).await
+    }
+
     /// `getPowCaptchaRecordByChallenge`.
     pub async fn get_pow_captcha_record_by_challenge(&self, challenge: &str) -> Result<Option<ChallengeRecord>, Thrown> {
         let read: Operation = self.find_challenge_operation(collections::POW_CAPTCHA, &POW_CAPTCHA_RECORD, challenge, challenge_projection(true));

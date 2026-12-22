@@ -24,6 +24,8 @@ use crate::api::pipeline::{handle_errors, validate_address, RequestSignals};
 use crate::tasks::detection::{DetectionServices, DetectorBundlePool};
 use crate::tasks::image::{ImageSolutionError, ImageSolutionServices, ImageSubmission};
 use crate::tasks::interactive::{Answer, InteractiveServices, InteractiveSubmission};
+use crate::api::challenge::request_headers_document;
+use crate::tasks::post_solve_routing::{build_post_solve_routing_context, connection_signals, PostSolveRoutingContext};
 use crate::tasks::pow::{EscalationServices, PowSignatureError, PowSolutionError, PowSolutionServices, PowSubmission, PowVerified, SiteConstraints};
 use crate::tasks::request::settings_json;
 use axum::extract::Request;
@@ -55,7 +57,6 @@ fn thrown(error: PowSolutionError) -> ThrownError {
     match error {
         PowSolutionError::Signature(PowSignatureError::Invalid(error)) => ThrownError::from(error),
         PowSolutionError::Signature(PowSignatureError::Unreadable(message)) | PowSolutionError::Failed(message) => ThrownError::from(ErrorObject::new("Error", message)),
-        PowSolutionError::RoutingMachine(unsupported) => ThrownError::from(ErrorObject::new("Error", unsupported.to_string())),
     }
 }
 
@@ -76,6 +77,7 @@ struct Admitted<'a> {
     services: &'a Arc<crate::tasks::verify::VerifyServices>,
     settings: Option<Value>,
     provider_address: String,
+    client: prosopo_database::clients::ClientRecord,
 }
 
 /// What a failed submission's log line and error carry.
@@ -146,7 +148,7 @@ async fn admit<'a>(state: &'a ChallengeState, request: Request, schema: Schema, 
         return Err(failure.answer(&request, logger, ThrownError::from(ErrorObject::new("Error", "no provider pair"))));
     };
     let settings: Option<Value> = settings_json(&client);
-    Ok((request, Admitted { parsed, services, settings, provider_address }))
+    Ok((request, Admitted { parsed, services, settings, provider_address, client }))
 }
 
 /// A number setting, unless absent or null.
@@ -170,7 +172,7 @@ pub async fn pow_solution_route(state: &ChallengeState, request: Request) -> Res
         Ok(admitted) => admitted,
         Err(answer) => return answer,
     };
-    let Admitted { parsed, services, settings, provider_address } = admitted;
+    let Admitted { parsed, services, settings, provider_address, client } = admitted;
     let failed = |request: &Request, error: ThrownError| failure.answer(request, &logger, error);
     let text = |key: &str| parsed.get(key).and_then(Value::as_str);
     let pointer = |path: &str| parsed.pointer(path).and_then(Value::as_str).unwrap_or_default();
@@ -189,12 +191,15 @@ pub async fn pow_solution_route(state: &ChallengeState, request: Request) -> Res
     let client_meta_data: Option<ClientMetaData> = parsed.get("clientMetaData").and_then(|meta| serde_json::from_value(meta.clone()).ok());
     let pool: Arc<DetectorBundlePool> = state.pool.read().map_or_else(|poisoned| poisoned.into_inner().clone(), |pool| pool.clone());
     let now = services.db.source().now();
+    let routing: PostSolveRoutingContext =
+        build_post_solve_routing_context(signals.as_ref(), &request_headers_document(request.headers()), &ip, Some(client.tier.as_str()), client.settings.as_ref());
     let solution: PowSolutionServices<'_> = PowSolutionServices {
         services,
         detection: DetectionServices { db: &services.db, write_queue: services.write_queue(), pool: Some(&pool), decoder: state.decoder.as_deref(), logger: &logger },
         provider_address: &provider_address,
         now_ms: now.timestamp_millis() as f64,
         logger: &logger,
+        routing: Some(&routing),
     };
     let submission: PowSubmission<'_> = PowSubmission {
         challenge,
@@ -217,14 +222,7 @@ pub async fn pow_solution_route(state: &ChallengeState, request: Request) -> Res
             LogRecord::msg("post-PoW routing decision").with_data(json!({ "routedCaptchaType": routed.captcha_type.as_str(), "routingReason": routed.reason, "challenge": challenge }))
         });
     }
-    let mut per_connection: Map<String, Value> = Map::new();
-    if let Some(signals) = &signals {
-        for part in [serde_json::to_value(signals.timing), serde_json::to_value(&signals.raw_tls)].into_iter().flatten() {
-            if let Value::Object(fields) = part {
-                per_connection.extend(fields);
-            }
-        }
-    }
+    let per_connection: Map<String, Value> = connection_signals(signals.as_ref());
     let site: SiteConstraints = SiteConstraints {
         allowed: resolve_allowed_captcha_types(settings.as_ref()),
         image_max_rounds: setting(settings.as_ref(), "imageMaxRounds"),
@@ -287,7 +285,7 @@ pub async fn interactive_solution_route(state: &ChallengeState, route: Interacti
         Ok(admitted) => admitted,
         Err(answer) => return answer,
     };
-    let Admitted { parsed, services, settings, provider_address } = admitted;
+    let Admitted { parsed, services, settings, provider_address, .. } = admitted;
     let text = |key: &str| parsed.get(key).and_then(Value::as_str);
     let pointer = |path: &str| parsed.pointer(path).and_then(Value::as_str).unwrap_or_default();
     let number = |key: &str| parsed.get(key).and_then(Value::as_f64);

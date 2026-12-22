@@ -54,9 +54,9 @@ pub mod collections {
     pub const CLIENT: &str = "clients";
     pub const SESSION: &str = "sessions";
     pub const DECISION_MACHINE: &str = "decisionmachines";
+    pub const DECISION_MACHINE_MODULE: &str = "decisionmachinemodules";
     pub const SPAM_EMAIL_DOMAIN: &str = "spamemaildomains";
     pub const SCHEDULER_LEASE: &str = "schedulerleases";
-    pub const DECISION_MACHINE_MODULE: &str = "decisionmachinemodules";
 }
 
 /// A stored solution (`SolutionRecord`), as the dataset reads return it.
