@@ -12,13 +12,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Rust port of `@prosopo/common` (server-side subset): the `ProsopoError` hierarchy, which
-//! logs itself on construction, `unwrapError`, which turns any thrown error into the API error
-//! body, and `chunkIntoBatches` / `executeBatchesSequentially`.
+//! Rust port of `@prosopo/common` (server-side subset): the error model of `error.ts` and
+//! `errorCodes.ts` in [`coded`], and `chunkIntoBatches` / `executeBatchesSequentially`.
+//!
+//! The crate-root `ProsopoError` hierarchy, which logs itself on construction, and
+//! `unwrapError` are the error model main replaced in #3554. They stay until the crates that
+//! still throw them move to [`coded`], and are proven against vectors frozen from the TS
+//! before #3554.
 
 mod batches;
+pub mod coded;
 mod context;
 mod error;
+mod error_codes;
 mod unwrap;
 
 pub use batches::{chunk_into_batches, execute_batches_sequentially};
@@ -28,6 +34,12 @@ pub use prosopo_types::{ApiErrorMessage, ApiJsonError};
 pub use unwrap::{status_message, unwrap_error, UnwrappedError};
 
 #[cfg(test)]
-mod equivalence;
+mod coded_equivalence;
 #[cfg(test)]
-mod tests;
+mod coded_tests;
+#[cfg(test)]
+mod error_sites_tests;
+#[cfg(test)]
+mod legacy_equivalence;
+#[cfg(test)]
+mod legacy_tests;

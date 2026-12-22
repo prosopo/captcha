@@ -12,7 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Ports of src/tests/error.unit.test.ts and src/tests/utils/batches.unit.test.ts. The
+//! Ports of src/tests/error.unit.test.ts as it was at 3d02dad7e, before #3554 replaced the
+//! error model, and of src/tests/utils/batches.unit.test.ts. The
 //! objectUtils helpers are not ported (see MIGRATION-LOG.md), so neither are their tests.
 
 use crate::{
@@ -344,21 +345,6 @@ mod log_error {
 
 mod logger_unpack_error {
     use super::*;
-
-    #[test]
-    fn emits_the_translation_key_as_err_when_an_api_error_is_passed_as_err() {
-        let api_error: ProsopoError =
-            silent_api_error("CAPTCHA.NO_SESSION_FOUND", 400, &french_i18n());
-        assert_eq!(api_error.message(), "Aucune session trouvée");
-
-        let (logger, sink) = capturing_logger();
-        logger.error(|| LogRecord::default().with_err(api_error.to_error_object()));
-
-        let logs: Vec<CapturedLog> = sink.logs();
-        assert_eq!(logs.len(), 1);
-        assert_eq!(logs[0].record["err"], "CAPTCHA.NO_SESSION_FOUND");
-        assert_ne!(logs[0].record["err"], "Aucune session trouvée");
-    }
 
     #[test]
     fn falls_back_to_message_when_the_error_has_no_translation_key() {
