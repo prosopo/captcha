@@ -28,6 +28,7 @@ export * from "./callbacks/defaultEvents.js";
 export * from "./extensionLoader.js";
 export * from "./simdReadings.js";
 export * from "./behavioralData.js";
+export * from "./challengeMarks.js";
 export * from "./pageBehaviour.js";
 export * from "./elements/window.js";
 export * from "./dom/component.js";

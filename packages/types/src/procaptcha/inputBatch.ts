@@ -77,10 +77,78 @@ export const MODIFIER_CTRL = 2;
 export const MODIFIER_META = 4;
 export const MODIFIER_SHIFT = 8;
 
+/** Where a challenge board is on screen, in viewport CSS pixels. */
+export interface BoardRect {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+}
+
+/** A position on a challenge board, in board pixels. */
+export type BoardPoint = [x: number, y: number];
+
+interface MarkBase {
+	/** Epoch ms, on the batch's clock. */
+	t: number;
+	/** The challenge's id, as its solution is submitted with. */
+	cid: string;
+}
+
+/** A challenge was shown. A board challenge says where its board is and its size in board pixels. */
+export interface OpenMark extends MarkBase {
+	e: "open";
+	ck: string;
+	rect?: BoardRect;
+	board?: BoardPoint;
+}
+
+/** A puzzle piece was picked up: where the board was, where the piece was, and where on it the pointer took hold. */
+export interface GrabMark extends MarkBase {
+	e: "grab";
+	rect: BoardRect;
+	piece: BoardPoint;
+	offset: BoardPoint;
+}
+
+/** A puzzle piece moved by a key press, to `piece`. */
+export interface StepMark extends MarkBase {
+	e: "step";
+	piece: BoardPoint;
+}
+
+/** A held puzzle piece was let go at `piece`. */
+export interface ReleaseMark extends MarkBase {
+	e: "release";
+	piece: BoardPoint;
+}
+
+/** A challenge's answer was sent. */
+export interface SubmitMark extends MarkBase {
+	e: "submit";
+}
+
+export type ChallengeMark =
+	| OpenMark
+	| GrabMark
+	| StepMark
+	| ReleaseMark
+	| SubmitMark;
+
+/** A mark as a widget reports it; the recorder adds the time. */
+type WithoutTime<M> = M extends ChallengeMark ? Omit<M, "t"> : never;
+export type ChallengeMarkInput = WithoutTime<ChallengeMark>;
+
 export interface InputBatch {
 	v: typeof INPUT_BATCH_VERSION;
 	movements: BatchPath[];
 	events: BatchEvent[];
+	/** Each challenge the page showed, and what was done to it, in time order. */
+	marks?: ChallengeMark[];
+	/** The page's recording, the same on every batch one page load sends. */
+	rid?: string;
+	/** Input up to and including this epoch ms was sent with an earlier submit. */
+	from?: number;
 }
 
 const isRecordArray = (value: unknown): boolean =>

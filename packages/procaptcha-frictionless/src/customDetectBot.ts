@@ -515,6 +515,7 @@ const customDetectBot: BotDetectionFunction = async (
 		audioAlternativeAvailable: captcha.audioAlternativeAvailable,
 		...behaviour,
 		getSimdReadings: detectionResult.getSimdReadings,
+		markChallenge: detectionResult.markChallenge,
 	};
 };
 

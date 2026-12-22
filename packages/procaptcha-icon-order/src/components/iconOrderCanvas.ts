@@ -16,6 +16,7 @@ import type { Translator, WidgetTranslationKey } from "@prosopo/locale";
 import {
 	type AudioAlternativeFooterProps,
 	type AudioAlternativeOffer,
+	type ChallengeMarker,
 	type ChallengeSurfaceComponent,
 	type ChallengeSurfaceProps,
 	type Component,
@@ -25,6 +26,8 @@ import {
 	createElement,
 	mountAudioAlternativeFooter,
 	mountChallengeSurface,
+	sendChallengeMark,
+	settledBoardRect,
 } from "@prosopo/procaptcha-common";
 import type { IconClick, IconOrderEvent, PlacementType } from "@prosopo/types";
 import type { Theme } from "@prosopo/widget-skeleton";
@@ -48,6 +51,10 @@ export interface IconOrderCanvasProps {
 	audioAlternative?: AudioAlternativeOffer;
 	/** The page's CSP nonce, for the component's stylesheet. */
 	nonce?: string;
+	/** The challenge the solution is submitted with. */
+	challengeId?: string;
+	/** Records the board's opening in the page's input batch. */
+	markChallenge?: ChallengeMarker;
 }
 
 /**
@@ -346,10 +353,25 @@ export const mountIconOrderCanvas = (
 		surface.update(surfaceProps());
 	};
 
+	/** The trail is timed from here, so the batch's copy restarts here too. */
+	const markOpen = () => {
+		if (undefined === props.challengeId) {
+			return;
+		}
+		sendChallengeMark(props.markChallenge, {
+			e: "open",
+			cid: props.challengeId,
+			ck: "iconOrder",
+			rect: settledBoardRect(frame, panel),
+			board: [CONTAINER_WIDTH, CONTAINER_HEIGHT],
+		});
+	};
+
 	const clearAnswer = () => {
 		clicks = [];
 		events = [];
 		startedAt = Date.now();
+		markOpen();
 	};
 
 	/**
@@ -411,6 +433,7 @@ export const mountIconOrderCanvas = (
 	});
 
 	render();
+	markOpen();
 
 	// After the first paint, so the entrance transition runs.
 	const frameRequest = requestAnimationFrame(() => {
