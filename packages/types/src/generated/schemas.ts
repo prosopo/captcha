@@ -53,18 +53,13 @@ export const SubmitPowCaptchaSolutionBody = z.object({
 	user: z.string().max(256),
 	dapp: z.string().max(256),
 	nonce: z.number(),
-	behavioralData: z.string().max(131072).optional(),
+	behavioralData: z.string().max(524288).optional(),
 	salt: z.string().max(256).optional(),
 	simdReadings: z.string().max(131072).optional(),
 	clientMetaData: ClientMetaDataSchema.optional(),
 	fingerprintProof: z.string().max(131072).optional(),
 });
 
-/**
- * Event captured during a drag of the puzzle piece. `t` is milliseconds
- * since the drag started (not absolute), which is enough for behavioural
- * analysis and lets the trail be replay-portable.
- */
 export const PuzzleEventSchema = z.object({
 	x: z.number(),
 	y: z.number(),
@@ -86,7 +81,7 @@ export const SubmitPuzzleCaptchaSolutionBody = z.object({
 	}),
 	user: z.string().max(256),
 	dapp: z.string().max(256),
-	behavioralData: z.string().max(131072).optional(),
+	behavioralData: z.string().max(524288).optional(),
 	salt: z.string().max(256).optional(),
 	simdReadings: z.string().max(131072).optional(),
 	clientMetaData: ClientMetaDataSchema.optional(),
@@ -118,7 +113,7 @@ export const SubmitAudioCaptchaSolutionBody = z.object({
 	}),
 	user: z.string().max(256),
 	dapp: z.string().max(256),
-	behavioralData: z.string().max(131072).optional(),
+	behavioralData: z.string().max(524288).optional(),
 	salt: z.string().max(256).optional(),
 	simdReadings: z.string().max(131072).optional(),
 	clientMetaData: ClientMetaDataSchema.optional(),
@@ -144,7 +139,7 @@ export const SubmitIconOrderCaptchaSolutionBody = z.object({
 	}),
 	user: z.string().max(256),
 	dapp: z.string().max(256),
-	behavioralData: z.string().max(131072).optional(),
+	behavioralData: z.string().max(524288).optional(),
 	salt: z.string().max(256).optional(),
 	simdReadings: z.string().max(131072).optional(),
 	clientMetaData: ClientMetaDataSchema.optional(),

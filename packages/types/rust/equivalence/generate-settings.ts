@@ -21,6 +21,8 @@ import { fileURLToPath } from "node:url";
 import type { ZodTypeAny } from "zod";
 import { CaptchaType } from "../../src/client/captchaType/captchaType.js";
 import * as settings from "../../src/client/settings.js";
+import * as siteverify from "../../src/client/siteverify.js";
+import { Tier } from "../../src/client/user.js";
 import { RoutingMachineOutputSchema } from "../../src/decisionMachine/index.js";
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -70,6 +72,7 @@ const puzzle = {
 	decoyBodyBrightness: -5,
 	decoyHoleDarken: 0.4,
 	holeDarken: 0.6,
+	lookalikeDecoys: 2,
 	pieceScale: { min: 0.2, max: 0.4 },
 };
 const audio = {
@@ -88,6 +91,17 @@ const iconOrder = {
 	haloOpacity: 0.3,
 	backgroundClutter: 12,
 };
+const exception = {
+	action: "block",
+	captchaType: "image",
+	powDifficulty: 7,
+	countries: [" gb", "us"],
+	inMarket: false,
+	minAbuserScore: 0.4,
+	minReputationScore: 0.5,
+	mobile: false,
+	isp: true,
+};
 const policy = {
 	action: "challenge",
 	captchaType: "puzzle",
@@ -99,6 +113,9 @@ const policy = {
 	audio,
 	iconOrderTolerance: 1.5,
 	iconOrder,
+	exceptions: [exception, { action: "pass", inMarket: true }],
+	nameAllowlist: ["iCloud Private Relay"],
+	nameDenylist: ["Bright Data"],
 };
 const ipValidationRules = {
 	enabled: true,
@@ -111,9 +128,11 @@ const ipValidationRules = {
 	},
 	distanceThresholdKm: 250,
 	abuseScoreThreshold: 0.1,
+	reputationScoreThreshold: 0.4,
 	requireAllConditions: true,
 	countryOverrides: {
-		GB: { actions: { countryChangeAction: "reject" }, distanceThresholdKm: 10 },
+		GB: { actions: { countryChangeAction: "reject" }, distanceThresholdKm: 10, reputationScoreThreshold: 0.7 },
+		FR: { distanceThresholdKm: 5 },
 		"10": { actions: {}, requireAllConditions: false },
 		US: { actions: {} },
 	},
@@ -133,6 +152,7 @@ const trafficFilter = {
 	tor: { action: "block" },
 	abuser: { action: "challenge", captchaType: "image" },
 	abuserScoreThreshold: 0.3,
+	reputationScoreThreshold: 0.9,
 	datacenter: { action: "challenge", powDifficulty: 8 },
 	datacenterNameAllowlist: ["Cloudflare", "x"],
 	datacenterNameDenylist: ["iCloud Private Relay"],
@@ -140,21 +160,46 @@ const trafficFilter = {
 	mobile: { action: "challenge" },
 	satellite: { action: "challenge" },
 	crawler: { action: "block" },
+	marketCountries: ["gb", " DE "],
+};
+const appearance = {
+	theme: "dark",
+	shape: "square",
+	font: "  Inter, 'Helvetica Neue', sans-serif  ",
+	palette: {
+		primary: "#4e439f",
+		surface: "#FFF",
+		background: "#000000",
+		text: "#123",
+		textSecondary: "#abcdef",
+		border: "#aBc",
+		error: "#f00",
+	},
+};
+const captchaTimeouts = {
+	pow: { solutionTimeout: 5000, verifiedTimeout: 6000 },
+	image: { verifiedTimeout: 120000 },
+	puzzle: {},
+	iconOrder: { solutionTimeout: 1000 },
+	audio: { solutionTimeout: 600000 },
 };
 const fullSettings = {
 	captchaType: "puzzle",
 	domains: ["example.com", "*.example.org"],
 	verifiedTimeout: 60000,
 	solutionTimeout: 30000,
+	captchaTimeouts,
 	frictionlessThreshold: { frictionlessPuzzleThreshold: 0.4, frictionlessImageThreshold: 1.2 },
 	frictionlessTypes: { image: false, puzzle: true, iconOrder: false },
 	captchaTypeFeatureFlags: { puzzle: true, iconOrder: true, audio: false },
 	widgetFeatureFlags: { puzzleImageSwitch: true },
+	appearance,
 	powDifficulty: 5,
 	imageThreshold: 0.7,
 	imageMaxRounds: 6,
 	imageMinRounds: 3,
 	autoBanScoreThreshold: 2.5,
+	ipDetectorRiskWeight: 0.3,
 	puzzleTolerance: 25,
 	puzzleMaxDifficulty: 2,
 	puzzle,
@@ -167,11 +212,18 @@ const fullSettings = {
 	spamEmailDomainCheckEnabled: true,
 	spamFilter: { enabled: true, emailRules },
 	trafficFilter,
+	detectionRuleActions: { protectChallengeReferer: "deny", unmanagedWindowNoGpu: "challenge", "1": { k: 2 } },
 	storeMetadata: true,
+	redactedUrlParameters: ["token", "email"],
+	siteverify: { onTimeout: "reject", budgetMs: 3000 },
+	alwaysPass: true,
 	honeypot: { enabled: true, question: "What is 2+2?", encodingType: "semaphore" },
 	allowAgents: true,
 	assetOrigin: "https://assets.example.com",
+	mode: "invisible",
+	siteProfile: { b: 1, a: [2], "10": null, "2": "x" },
 	clientUrl: "/procaptcha",
+	datasetId: `0x${"ab".repeat(32)}`,
 };
 
 const URLS: Json[] = [
@@ -215,6 +267,21 @@ const SCHEMAS: [string, ZodTypeAny, Json[]][] = [
 			...numberBounds(1, 10, false).map((powDifficulty) => ({ domains: ["a"], powDifficulty })),
 			...numberBounds(5, 1000, true).map((puzzleTolerance) => ({ domains: ["a"], puzzleTolerance })),
 			...numberBounds(0, 4, true).map((puzzleMaxDifficulty) => ({ domains: ["a"], puzzleMaxDifficulty })),
+			...numberBounds(0, 1, false).map((ipDetectorRiskWeight) => ({ domains: ["a"], ipDetectorRiskWeight })),
+			...["", "0x", `0x${"a".repeat(64)}`, `0x${"A".repeat(63)}`, `0x${"g".repeat(64)}`, `0X${"a".repeat(64)}`, `0x${"a".repeat(65)}`].map(
+				(datasetId) => ({ domains: ["a"], datasetId }),
+			),
+			...["visible", "invisible", "Visible", 1].map((mode) => ({ domains: ["a"], mode })),
+			...[{}, [], null, { a: undefined }, "x"].map((siteProfile) => ({ domains: ["a"], siteProfile })),
+			{ domains: ["a"], redactedUrlParameters: [""] },
+			{ domains: ["a"], redactedUrlParameters: ["x".repeat(257)] },
+			{ domains: ["a"], redactedUrlParameters: Array.from({ length: 501 }, () => "p") },
+			{ domains: ["a"], detectionRuleActions: { protectChallengeReferer: "never" } },
+			{ domains: ["a"], detectionRuleActions: { otherRule: "never", protectChallengeReferer: "off" } },
+			{ domains: ["a"], ipValidationRules: {} },
+			{ domains: ["a"], ipValidationRules: { actions: {}, countryOverrides: { GB: {} } } },
+			{ domains: ["a"], trafficFilter: {} },
+			{ domains: ["a"], trafficFilter: { marketCountries: ["gbr"] } },
 		],
 	],
 	[
@@ -240,8 +307,104 @@ const SCHEMAS: [string, ZodTypeAny, Json[]][] = [
 		[...objectVariants(emailRules), { customRegexBlocklist: ["(?=x)", "(", "{1234}", "a".repeat(257)] }, { customRegexBlocklist: Array.from({ length: 51 }, () => "a") }],
 	],
 	["spamFilterRules", settings.SpamFilterRulesSchema, objectVariants({ enabled: true, emailRules })],
-	["trafficCategoryPolicy", settings.TrafficCategoryPolicySchema, [...objectVariants(policy), ...numberBounds(0, 5 * 1024 * 1024, true).map((padBytes) => ({ action: "block", padBytes }))]],
-	["trafficFilter", settings.TrafficFilterSchema, [...objectVariants(trafficFilter), { datacenterNameAllowlist: [""] }, { datacenterNameAllowlist: ["x".repeat(129)] }, { datacenterNameDenylist: Array.from({ length: 51 }, () => "x") }]],
+	[
+		"trafficCategoryPolicy",
+		settings.TrafficCategoryPolicySchema,
+		[
+			...objectVariants(policy),
+			...numberBounds(0, 5 * 1024 * 1024, true).map((padBytes) => ({ action: "block", padBytes })),
+			{ action: "pass" },
+			{ action: "block", exceptions: [] },
+			{ action: "block", exceptions: Array.from({ length: 21 }, () => ({ action: "pass", mobile: true })) },
+			{ action: "block", nameAllowlist: [""] },
+			{ action: "block", nameDenylist: Array.from({ length: 51 }, () => "x") },
+		],
+	],
+	[
+		"trafficCategoryException",
+		settings.TrafficCategoryExceptionSchema,
+		[
+			...objectVariants(exception),
+			{ action: "block" },
+			{ action: "block", countries: [] },
+			{ action: "block", countries: ["g"] },
+			{ action: "block", countries: ["gbr"] },
+			{ action: "block", countries: [" gb "] },
+			{ action: "block", countries: ["ß"] },
+			{ action: "block", countries: Array.from({ length: 251 }, () => "gb") },
+			{ action: "block", inMarket: true },
+			{ action: "block", minAbuserScore: 0 },
+			{ action: "block", minReputationScore: 1.1 },
+			{ action: "block", mobile: true },
+			{ action: "block", isp: false },
+			{ action: "nope", isp: false },
+			{ isp: false },
+		],
+	],
+	[
+		"trafficFilter",
+		settings.TrafficFilterSchema,
+		[
+			...objectVariants(trafficFilter),
+			{ datacenterNameAllowlist: [""] },
+			{ datacenterNameAllowlist: ["x".repeat(129)] },
+			{ datacenterNameDenylist: Array.from({ length: 51 }, () => "x") },
+			{ marketCountries: [] },
+			{ marketCountries: ["de", "fr "] },
+			{ reputationScoreThreshold: -0.1 },
+			{ abuserScoreThreshold: 2 },
+		],
+	],
+	[
+		"siteAppearance",
+		settings.SiteAppearanceSchema,
+		[
+			...objectVariants(appearance),
+			{ theme: "blue" },
+			{ shape: "round" },
+			{ font: "Inter; color: red" },
+			{ font: "x".repeat(201) },
+			{ font: `  ${"x".repeat(200)}  ` },
+			{ font: "" },
+			{ font: "   " },
+			{ font: "Ünïcode" },
+			{ font: "a\u00a0b" },
+			{ font: "url(x)" },
+			{ palette: { primary: "#12" } },
+			{ palette: { primary: "#1234" } },
+			{ palette: { primary: "123456" } },
+			{ palette: { primary: "#GGG" } },
+			{ palette: { surface: "#abcdeg", error: "red" } },
+			{ palette: {} },
+		],
+	],
+	["captchaTimeouts", settings.CaptchaTimeoutsSchema, [...objectVariants(captchaTimeouts), { frictionless: {} }]],
+	[
+		"captchaTypeTimeouts",
+		settings.CaptchaTypeTimeoutsSchema,
+		[...objectVariants({ solutionTimeout: 5000, verifiedTimeout: 6000 }), ...numberBounds(1000, 600000, true).map((solutionTimeout) => ({ solutionTimeout }))],
+	],
+	[
+		"detectionRuleActions",
+		settings.DetectionRuleActionsSchema,
+		[
+			...objectVariants({ protectChallengeReferer: "challenge" }),
+			{ protectChallengeReferer: "shadow", b: 1, a: { c: [1] }, "3": "x" },
+			{ protectChallengeReferer: "deny", unmanagedWindowNoGpu: { action: "deny", minScore: 0.5 } },
+			{ x: undefined },
+		],
+	],
+	["nonDenyingDetectionRuleAction", settings.NonDenyingDetectionRuleActionSchema, ["off", "shadow", "challenge", "deny", "Off"]],
+	[
+		"siteverifySettings",
+		siteverify.SiteverifySettingsSchema,
+		[
+			...objectVariants({ onTimeout: "approve", budgetMs: 5000 }),
+			{ onTimeout: "reject" },
+			{ onTimeout: "Approve" },
+			...numberBounds(2000, 8000, true).map((budgetMs) => ({ budgetMs })),
+		],
+	],
 	["honeypotSettings", settings.HoneypotSettingsSchema, objectVariants({ enabled: true, question: "q", encodingType: "morse" })],
 	[
 		"routingMachineOutput",
@@ -341,9 +504,56 @@ const asNumber = (value: Json): number =>
 
 const BOUNDS: settings.ImageRoundsBounds[] = [{}, { imageMinRounds: 3 }, { imageMaxRounds: 5 }, { imageMinRounds: 10, imageMaxRounds: 4 }, { imageMinRounds: 1, imageMaxRounds: 2 }, { imageMinRounds: -10, imageMaxRounds: 10 }];
 
-const FLAG_SETS: (Json | undefined)[] = [undefined, null, {}, { puzzle: false }, { iconOrder: true }, { audio: true, puzzle: true, iconOrder: false }];
+const FLAG_SETS: (Json | undefined)[] = [undefined, null, {}, { puzzle: false }, { iconOrder: true }, { audio: true, puzzle: true, iconOrder: false }, { iconOrder: false }];
+const TIERS: (Tier | undefined)[] = [undefined, ...Object.values(Tier)];
 const TYPE_SETS: (Json | undefined)[] = [undefined, null, {}, { image: false }, { puzzle: false, iconOrder: false }, { image: true, puzzle: true, iconOrder: true }];
 const THRESHOLDS: (Json | undefined)[] = [undefined, null, 0.3, 0, 1.4, {}, { frictionlessPuzzleThreshold: 0.7 }, { frictionlessImageThreshold: 0.2 }, { frictionlessPuzzleThreshold: 0.6, frictionlessImageThreshold: 0.4 }, { frictionlessPuzzleThreshold: 0.2, frictionlessImageThreshold: 2 }];
+
+const MARKET_SETTINGS: Json[] = [
+	{ domains: ["a"] },
+	{ domains: ["a"], trafficFilter: { reputationScoreThreshold: 0.9 } },
+	{ domains: ["a"], trafficFilter: { marketCountries: ["US"], skipExtrasOnValidDnsPath: true, vpn: { action: "block" } } },
+	{ domains: ["a"], trafficFilter: { vpn: { action: "block" }, marketCountries: [] } },
+];
+
+const CHALLENGE_TYPES = [CaptchaType.pow, CaptchaType.image, CaptchaType.puzzle, CaptchaType.iconOrder, CaptchaType.audio] as const;
+
+const TIMEOUT_SETTINGS: Json[] = [
+	{},
+	{ verifiedTimeout: 1000 },
+	{ verifiedTimeout: 1000, solutionTimeout: 2000 },
+	{ verifiedTimeout: 1000, solutionTimeout: 2000, captchaTimeouts },
+	{ captchaTimeouts },
+	{ solutionTimeout: 7000, captchaTimeouts: { puzzle: { verifiedTimeout: 3000 } } },
+];
+
+const SITEVERIFY_SETTINGS: (Json | undefined)[] = [undefined, null, {}, { onTimeout: "reject" }, { budgetMs: 2500 }, { onTimeout: "approve", budgetMs: 8000 }];
+
+/// A fixed run of sets and gets on a cache of three, with invalid settings, re-sets and
+/// evictions, recording the cache after each step.
+const siteverifyCacheRun = (): Json[] => {
+	const cache = new siteverify.SiteverifyPolicyCache(3);
+	const steps: [string, Json | undefined][] = [
+		["a", { onTimeout: "reject" }],
+		["b", undefined],
+		["b", { budgetMs: 1 }],
+		["b", { budgetMs: 3000 }],
+		["c", {}],
+		["a", { onTimeout: "approve", budgetMs: 4000 }],
+		["d", { onTimeout: "reject", budgetMs: 2000 }],
+		["e", { extra: 1 }],
+		["b", null],
+	];
+	return steps.map(([siteKey, value]) => {
+		cache.set(siteKey, value as siteverify.ISiteverifySettings | undefined);
+		return {
+			siteKey,
+			value: value === undefined ? "undefined" : value,
+			size: cache.size,
+			policies: Object.fromEntries(["a", "b", "c", "d", "e"].map((key) => [key, cache.get(key)])) as Json,
+		};
+	});
+};
 
 const schemaVectors: { schema: string; input: Input; result: Result }[] = [];
 for (const [name, schema, specific] of SCHEMAS) {
@@ -405,21 +615,47 @@ const vectors = {
 		resolved: settings.resolveFrictionlessTypes(configured as settings.IFrictionlessTypes | undefined),
 	})),
 	featureEnabled: Object.values(CaptchaType).flatMap((captchaType) =>
-		FLAG_SETS.map((flags) => ({
-			captchaType,
-			flags: flags ?? "undefined",
-			enabled: settings.isCaptchaTypeFeatureEnabled(captchaType, flags as settings.ICaptchaTypeFeatureFlags | undefined),
-		})),
+		FLAG_SETS.flatMap((flags) =>
+			TIERS.map((tier) => ({
+				captchaType,
+				flags: flags ?? "undefined",
+				tier: tier ?? "undefined",
+				enabled: settings.isCaptchaTypeFeatureEnabled(captchaType, flags as settings.ICaptchaTypeFeatureFlags | undefined, tier),
+			})),
+		),
 	),
 	allowedTypes: TYPE_SETS.flatMap((frictionlessTypes) =>
-		FLAG_SETS.map((captchaTypeFeatureFlags) => {
-			const configured = { frictionlessTypes, captchaTypeFeatureFlags } as Parameters<typeof settings.resolveAllowedCaptchaTypes>[0];
-			return {
-				settings: JSON.parse(JSON.stringify(configured)) as Json,
-				resolved: settings.resolveAllowedCaptchaTypes(configured),
-			};
-		}),
+		FLAG_SETS.flatMap((captchaTypeFeatureFlags) =>
+			TIERS.map((tier) => {
+				const configured = { frictionlessTypes, captchaTypeFeatureFlags } as Parameters<typeof settings.resolveAllowedCaptchaTypes>[0];
+				return {
+					settings: JSON.parse(JSON.stringify(configured)) as Json,
+					tier: tier ?? "undefined",
+					resolved: settings.resolveAllowedCaptchaTypes(configured, tier),
+				};
+			}),
+		),
 	),
+	marketCountries: MARKET_SETTINGS.flatMap((configured) =>
+		[undefined, [], ["GB"], ["DE", "FR"]].map((marketCountries) => ({
+			settings: configured,
+			marketCountries: marketCountries ?? "undefined",
+			result: JSON.parse(JSON.stringify(settings.withMarketCountries(configured as unknown as settings.IUserSettings, marketCountries))) as Json,
+		})),
+	),
+	captchaTimeouts: TIMEOUT_SETTINGS.flatMap((configured) =>
+		CHALLENGE_TYPES.map((captchaType) => ({
+			settings: configured,
+			captchaType,
+			solution: settings.resolveSolutionTimeout(configured as settings.CaptchaTimeoutSettings, captchaType) ?? "undefined",
+			verified: settings.resolveVerifiedTimeout(configured as settings.CaptchaTimeoutSettings, captchaType) ?? "undefined",
+		})),
+	),
+	siteverifyPolicies: SITEVERIFY_SETTINGS.map((configured) => ({
+		configured: configured ?? "undefined",
+		resolved: siteverify.resolveSiteverifyPolicy(configured as siteverify.ISiteverifySettings | undefined),
+	})),
+	siteverifyCache: siteverifyCacheRun(),
 	widgetFeature: [undefined, null, {}, { puzzleImageSwitch: true }, { puzzleImageSwitch: false }].map((flags) => ({
 		flags: flags ?? "undefined",
 		enabled: settings.isWidgetFeatureEnabled("puzzleImageSwitch", flags as settings.IWidgetFeatureFlags | undefined),
@@ -443,6 +679,14 @@ const vectors = {
 		frictionlessThresholdDefault: settings.frictionlessThresholdDefault,
 		frictionlessTypesDefault: settings.frictionlessTypesDefault,
 		captchaTypeFeatureFlagDefaults: settings.captchaTypeFeatureFlagDefaults,
+		captchaTypeFeatureFlagTierDefaults: settings.captchaTypeFeatureFlagTierDefaults,
+		siteverifyPolicyDefault: siteverify.siteverifyPolicyDefault,
+		siteverifyConstants: {
+			siteverifyTimeoutActionDefault: siteverify.siteverifyTimeoutActionDefault,
+			siteverifyBudgetMsDefault: siteverify.siteverifyBudgetMsDefault,
+			siteverifyBudgetMsMin: siteverify.siteverifyBudgetMsMin,
+			siteverifyBudgetMsMax: siteverify.siteverifyBudgetMsMax,
+		},
 		widgetFeatureFlagDefaults: settings.widgetFeatureFlagDefaults,
 		deviceContextTypes: settings.deviceContextTypes,
 		domainsDefault: settings.domainsDefault,
@@ -454,6 +698,8 @@ const vectors = {
 			ContextType: settings.ContextType,
 			TrafficFilterAction: settings.TrafficFilterAction,
 			EncodingType: settings.EncodingType,
+			DetectionRuleAction: settings.DetectionRuleAction,
+			SiteverifyTimeoutAction: siteverify.SiteverifyTimeoutAction,
 		}).map(([name, values]) => [name, Object.entries(values)]),
 	),
 };

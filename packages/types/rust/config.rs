@@ -27,6 +27,26 @@ use prosopo_api_route::schema::{
 };
 use serde_json::{json, Map, Value};
 
+pub const SPAM_EMAIL_DOMAINS_DEFAULT_EXPIRY_DAYS: f64 = 14.0;
+
+pub const SPAM_EMAIL_DOMAINS_DEFAULT_ALLOWLIST_URLS: [&str; 2] = [
+    "https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/de9d20d740fb58c972e54f0a9fe1f2112a31ac00/allowlist.conf",
+    "https://raw.githubusercontent.com/amieiro/disposable-email-domains/master/allowDomains.txt",
+];
+
+wire_enum! {
+    /// `ProviderRegionSchema`: the data-residency region a site's captcha traffic is held to,
+    /// on Prosopo's production network.
+    pub enum ProviderRegion {
+        Eu: "eu" = "eu",
+    }
+}
+
+/// `ProviderRegionSchema` (`z.enum`).
+pub fn provider_region_schema() -> Schema {
+    string_enum(&ProviderRegion::ALL.map(ProviderRegion::as_str))
+}
+
 pub const PENALTY_OLD_TIMESTAMP_DEFAULT: f64 = 0.2;
 pub const PENALTY_ACCESS_RULE_DEFAULT: f64 = 0.5;
 pub const PENALTY_UNVERIFIED_HOST_DEFAULT: f64 = 0.2;
@@ -307,6 +327,9 @@ pub fn prosopo_server_config_schema() -> Schema {
                 .optional()
                 .default(DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS),
         ),
+        // How long a verify may wait for the provider list when it is not cached yet.
+        // Unset, the load balancer's own default applies.
+        ("providerListTimeoutMs", number().int().positive().optional()),
     ]))
 }
 
@@ -368,6 +391,17 @@ pub fn prosopo_config_schema() -> Schema {
         ("ipApi", ip_api_service_schema().optional()),
         ("spamEmailDomainsUrls", array(string()).optional()),
         (
+            "spamEmailDomainsAllowlistUrls",
+            array(string()).default(json!(SPAM_EMAIL_DOMAINS_DEFAULT_ALLOWLIST_URLS)),
+        ),
+        (
+            "spamEmailDomainsExpiryDays",
+            number()
+                .int()
+                .positive()
+                .default(SPAM_EMAIL_DOMAINS_DEFAULT_EXPIRY_DAYS),
+        ),
+        (
             "redisConnection",
             object(vec![
                 ("url", string()),
@@ -387,6 +421,10 @@ pub fn prosopo_config_schema() -> Schema {
         ("maxmindAsnDbPath", string().optional()),
         ("authAccount", account_schema()),
         ("dnsServers", array(string()).optional()),
+        (
+            "stunProbe",
+            object(vec![("socketPath", string()), ("url", string())]).optional(),
+        ),
     ]))
 }
 
@@ -489,6 +527,8 @@ pub struct ProsopoConfig {
     pub ip_api: Option<IpApiService>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spam_email_domains_urls: Option<Vec<String>>,
+    pub spam_email_domains_allowlist_urls: Vec<String>,
+    pub spam_email_domains_expiry_days: crate::JsNumber,
     pub redis_connection: RedisConnectionConfig,
     pub rate_limits: crate::api_types::ApiPathRateLimits,
     pub proxy_count: crate::JsNumber,
@@ -503,6 +543,16 @@ pub struct ProsopoConfig {
     pub auth_account: AccountConfig,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dns_servers: Option<Vec<String>>,
+    /// The co-located stun-probe sidecar. Both set or the WebRTC check is off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stun_probe: Option<StunProbeConfig>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StunProbeConfig {
+    pub socket_path: String,
+    pub url: String,
 }
 
 /// `ProsopoCaptchaSolutionConfigSchema` output.
@@ -568,4 +618,6 @@ pub struct ProsopoServerConfig {
     pub server_url: Option<String>,
     pub timeouts: CaptchaTimeoutConfig,
     pub provider_request_timeout_ms: crate::JsNumber,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_list_timeout_ms: Option<crate::JsNumber>,
 }

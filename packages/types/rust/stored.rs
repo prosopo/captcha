@@ -32,6 +32,7 @@ wire_enum! {
         Bot: "bot" = "bot",
         Suspicious: "suspicious" = "suspicious",
         Unknown: "unknown" = "unknown",
+        Solver: "solver" = "solver",
     }
 }
 

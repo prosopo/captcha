@@ -2740,6 +2740,7 @@ dependencies = [
  "hex",
  "indexmap",
  "prosopo-api-route",
+ "prosopo-util",
  "prosopo-util-crypto",
  "regex",
  "regress",
@@ -2747,6 +2748,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "unicode-ident",
+ "url",
 ]
 
 [[package]]

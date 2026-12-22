@@ -16,12 +16,15 @@
 //! the wire types the widget shares (MIGRATION.md §5).
 
 pub mod api_params;
+pub mod bundle_headers;
+pub mod challenge_params;
 pub mod api_types;
 pub mod captcha_type;
 pub mod client;
 pub mod config;
 pub mod datasets;
 pub mod decision_machine;
+pub mod input_batch;
 pub mod ipapi;
 mod js_regex;
 pub mod keyring;
@@ -31,16 +34,20 @@ pub mod provider_api;
 pub mod reasons;
 pub mod sanitise;
 mod scale;
+mod schema_ext;
 pub mod settings;
 pub mod settings_types;
+pub mod siteverify;
 pub mod stored;
+pub mod tcp_probe;
 pub mod timeouts;
 pub mod token;
 pub mod typescript;
+pub mod webrtc;
 mod wire_enum;
 
 pub use api_params::ApiParams;
-pub use api_types::{ApiErrorMessage, ApiJsonError, ApiResponse};
+pub use api_types::{ApiErrorMessage, ApiJsonError, ApiResponse, PublicApiJsonError};
 pub use captcha_type::{
     captcha_type_schema, selectable_captcha_type_schema, CaptchaType, UnknownCaptchaType,
 };
@@ -74,6 +81,8 @@ mod config_equivalence;
 mod datasets_equivalence;
 #[cfg(test)]
 mod equivalence;
+#[cfg(test)]
+mod input_equivalence;
 #[cfg(test)]
 mod settings_equivalence;
 #[cfg(test)]

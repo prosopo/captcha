@@ -18,7 +18,13 @@
 use crate::decision_machine::routing_machine_output_schema;
 use crate::settings::*;
 use crate::settings_types::UserSettings;
-use crate::CaptchaType;
+use crate::siteverify::{
+    resolve_siteverify_policy, siteverify_settings_schema, SiteverifyPolicyCache,
+    SiteverifySettings, SiteverifyTimeoutAction, SITEVERIFY_BUDGET_MS_DEFAULT,
+    SITEVERIFY_BUDGET_MS_MAX, SITEVERIFY_BUDGET_MS_MIN, SITEVERIFY_POLICY_DEFAULT,
+    SITEVERIFY_TIMEOUT_ACTION_DEFAULT,
+};
+use crate::{CaptchaType, Tier};
 use prosopo_api_route::schema::{Data, Schema};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -39,6 +45,10 @@ struct Vectors {
     frictionless_types: Vec<Resolved>,
     feature_enabled: Vec<FeatureCase>,
     allowed_types: Vec<AllowedCase>,
+    market_countries: Vec<MarketCase>,
+    captcha_timeouts: Vec<TimeoutCase>,
+    siteverify_policies: Vec<Resolved>,
+    siteverify_cache: Vec<CacheStep>,
     widget_feature: Vec<WidgetCase>,
     thresholds: Vec<Resolved>,
     image_rounds: Vec<RoundsCase>,
@@ -110,6 +120,7 @@ struct Resolved {
 struct FeatureCase {
     captcha_type: String,
     flags: Value,
+    tier: String,
     enabled: bool,
 }
 
@@ -117,7 +128,34 @@ struct FeatureCase {
 #[serde(deny_unknown_fields)]
 struct AllowedCase {
     settings: Value,
+    tier: String,
     resolved: Value,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MarketCase {
+    settings: Value,
+    market_countries: Value,
+    result: Value,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TimeoutCase {
+    settings: Value,
+    captcha_type: String,
+    solution: Value,
+    verified: Value,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CacheStep {
+    site_key: String,
+    value: Value,
+    size: usize,
+    policies: Map<String, Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -181,7 +219,20 @@ fn schemas() -> BTreeMap<&'static str, Schema> {
         ("emailSpamRules", email_spam_rules_schema()),
         ("spamFilterRules", spam_filter_rules_schema()),
         ("trafficCategoryPolicy", traffic_category_policy_schema()),
+        (
+            "trafficCategoryException",
+            traffic_category_exception_schema(),
+        ),
         ("trafficFilter", traffic_filter_schema()),
+        ("siteAppearance", site_appearance_schema()),
+        ("captchaTimeouts", captcha_timeouts_schema()),
+        ("captchaTypeTimeouts", captcha_type_timeouts_schema()),
+        ("detectionRuleActions", detection_rule_actions_schema()),
+        (
+            "nonDenyingDetectionRuleAction",
+            non_denying_detection_rule_action_schema(),
+        ),
+        ("siteverifySettings", siteverify_settings_schema()),
         ("honeypotSettings", honeypot_settings_schema()),
         ("routingMachineOutput", routing_machine_output_schema()),
     ])
@@ -337,17 +388,72 @@ fn resolvers_match_the_ts() {
         let actual: Value = allowed_json(resolve_frictionless_types(argument(&case.configured)));
         assert_eq!(actual, case.resolved, "{:?}", case.configured);
     }
+    let tier = |tier: &str| (tier != "undefined").then(|| Tier::from_str(tier).expect("tier"));
     for case in &vectors.feature_enabled {
         let captcha_type: CaptchaType = CaptchaType::from_str(&case.captcha_type).expect("type");
         assert_eq!(
-            is_captcha_type_feature_enabled(captcha_type, argument(&case.flags)),
+            is_captcha_type_feature_enabled_for_tier(
+                captcha_type,
+                argument(&case.flags),
+                tier(&case.tier)
+            ),
             case.enabled,
             "{case:?}"
         );
+        if case.tier == "undefined" {
+            assert_eq!(
+                is_captcha_type_feature_enabled(captcha_type, argument(&case.flags)),
+                case.enabled,
+                "{case:?}"
+            );
+        }
     }
     for case in &vectors.allowed_types {
-        let actual: Value = allowed_json(resolve_allowed_captcha_types(Some(&case.settings)));
-        assert_eq!(actual, case.resolved, "{:?}", case.settings);
+        let actual: Value = allowed_json(resolve_allowed_captcha_types_for_tier(
+            Some(&case.settings),
+            tier(&case.tier),
+        ));
+        assert_eq!(actual, case.resolved, "{case:?}");
+    }
+    for case in &vectors.market_countries {
+        let countries: Option<Vec<String>> = argument(&case.market_countries)
+            .map(|countries| serde_json::from_value(countries.clone()).expect("strings"));
+        let actual: Value = with_market_countries(&case.settings, countries.as_deref());
+        assert!(same_json(&actual, &case.result), "{case:?}: {actual}");
+    }
+    for case in &vectors.captcha_timeouts {
+        let captcha_type: CaptchaType = CaptchaType::from_str(&case.captcha_type).expect("type");
+        let number = |value: Option<f64>| value.map_or(json!("undefined"), |value| json!(value));
+        assert!(
+            same_json(
+                &number(resolve_solution_timeout(&case.settings, captcha_type)),
+                &case.solution
+            ),
+            "{case:?}"
+        );
+        assert!(
+            same_json(
+                &number(resolve_verified_timeout(&case.settings, captcha_type)),
+                &case.verified
+            ),
+            "{case:?}"
+        );
+    }
+    for case in &vectors.siteverify_policies {
+        let configured: Option<SiteverifySettings> = argument(&case.configured)
+            .and_then(|value| serde_json::from_value(value.clone()).ok());
+        let actual: Value =
+            serde_json::to_value(resolve_siteverify_policy(configured.as_ref())).expect("json");
+        assert!(same_json(&actual, &case.resolved), "{case:?}: {actual}");
+    }
+    let mut cache: SiteverifyPolicyCache = SiteverifyPolicyCache::new(3);
+    for step in &vectors.siteverify_cache {
+        cache.set(&step.site_key, argument(&step.value));
+        assert_eq!(cache.len(), step.size, "{step:?}");
+        for (site_key, policy) in &step.policies {
+            let actual: Value = serde_json::to_value(cache.get(site_key)).expect("json");
+            assert!(same_json(&actual, policy), "{step:?}: {site_key} {actual}");
+        }
     }
     for case in &vectors.widget_feature {
         assert_eq!(
@@ -403,10 +509,6 @@ fn defaults_and_enums_match_the_ts() {
         ),
         ("MAX_PAD_BYTES", json!(MAX_PAD_BYTES)),
         (
-            "abuseScoreThresholdDefault",
-            json!(ABUSE_SCORE_THRESHOLD_DEFAULT),
-        ),
-        (
             "abuseScoreThresholdExceedActionDefault",
             json!(ABUSE_SCORE_THRESHOLD_EXCEED_ACTION_DEFAULT.as_str()),
         ),
@@ -427,6 +529,10 @@ fn defaults_and_enums_match_the_ts() {
         (
             "countryChangeActionDefault",
             json!(COUNTRY_CHANGE_ACTION_DEFAULT.as_str()),
+        ),
+        (
+            "detectionRuleActionDefault",
+            json!(DETECTION_RULE_ACTION_DEFAULT.as_str()),
         ),
         (
             "distanceExceedActionDefault",
@@ -464,6 +570,14 @@ fn defaults_and_enums_match_the_ts() {
         ("imageMinRoundsDefault", json!(IMAGE_MIN_ROUNDS_DEFAULT)),
         ("imageThresholdDefault", json!(IMAGE_THRESHOLD_DEFAULT)),
         (
+            "ipDetectorRiskWeightDefault",
+            json!(IP_DETECTOR_RISK_WEIGHT_DEFAULT),
+        ),
+        (
+            "ipValidationReputationScoreThresholdDefault",
+            json!(IP_VALIDATION_REPUTATION_SCORE_THRESHOLD_DEFAULT),
+        ),
+        (
             "ispChangeActionDefault",
             json!(ISP_CHANGE_ACTION_DEFAULT.as_str()),
         ),
@@ -487,6 +601,10 @@ fn defaults_and_enums_match_the_ts() {
         ),
         ("puzzleHoleDarkenDefault", json!(PUZZLE_HOLE_DARKEN_DEFAULT)),
         (
+            "puzzleLookalikeDecoysDefault",
+            json!(PUZZLE_LOOKALIKE_DECOYS_DEFAULT),
+        ),
+        (
             "puzzleMaxDifficultyDefault",
             json!(PUZZLE_MAX_DIFFICULTY_DEFAULT),
         ),
@@ -505,8 +623,8 @@ fn defaults_and_enums_match_the_ts() {
             json!(REQUIRE_ALL_CONDITIONS_DEFAULT),
         ),
         (
-            "trafficFilterAbuserScoreThresholdDefault",
-            json!(TRAFFIC_FILTER_ABUSER_SCORE_THRESHOLD_DEFAULT),
+            "trafficFilterReputationScoreThresholdDefault",
+            json!(TRAFFIC_FILTER_REPUTATION_SCORE_THRESHOLD_DEFAULT),
         ),
     ];
     let recorded: Vec<&str> = vectors.defaults.keys().map(String::as_str).collect();
@@ -532,6 +650,36 @@ fn defaults_and_enums_match_the_ts() {
         "audio": is_captcha_type_feature_enabled(CaptchaType::Audio, None),
     });
     assert_eq!(flags, objects["captchaTypeFeatureFlagDefaults"]);
+    let tier_defaults: Map<String, Value> = Tier::ALL
+        .iter()
+        .filter_map(|tier| {
+            let flags: Map<String, Value> = [CaptchaType::Puzzle, CaptchaType::IconOrder, CaptchaType::Audio]
+                .iter()
+                .filter_map(|captcha_type| {
+                    captcha_type_feature_flag_tier_default(*tier, *captcha_type)
+                        .map(|enabled| (captcha_type.as_str().to_string(), json!(enabled)))
+                })
+                .collect();
+            (!flags.is_empty()).then(|| (tier.as_str().to_string(), Value::Object(flags)))
+        })
+        .collect();
+    assert_eq!(
+        Value::Object(tier_defaults),
+        objects["captchaTypeFeatureFlagTierDefaults"]
+    );
+    assert!(same_json(
+        &serde_json::to_value(SITEVERIFY_POLICY_DEFAULT).expect("json"),
+        &objects["siteverifyPolicyDefault"]
+    ));
+    assert!(same_json(
+        &json!({
+            "siteverifyTimeoutActionDefault": SITEVERIFY_TIMEOUT_ACTION_DEFAULT.as_str(),
+            "siteverifyBudgetMsDefault": SITEVERIFY_BUDGET_MS_DEFAULT,
+            "siteverifyBudgetMsMin": SITEVERIFY_BUDGET_MS_MIN,
+            "siteverifyBudgetMsMax": SITEVERIFY_BUDGET_MS_MAX,
+        }),
+        &objects["siteverifyConstants"]
+    ));
     assert_eq!(
         json!({ "puzzleImageSwitch": is_puzzle_image_switch_enabled(None) }),
         objects["widgetFeatureFlagDefaults"]
@@ -557,6 +705,8 @@ fn defaults_and_enums_match_the_ts() {
         ("ContextType", entries!(ContextType)),
         ("TrafficFilterAction", entries!(TrafficFilterAction)),
         ("EncodingType", entries!(EncodingType)),
+        ("DetectionRuleAction", entries!(DetectionRuleAction)),
+        ("SiteverifyTimeoutAction", entries!(SiteverifyTimeoutAction)),
     ]);
     for (name, ts) in &vectors.enums {
         assert_eq!(&enums[name.as_str()], ts, "{name}");

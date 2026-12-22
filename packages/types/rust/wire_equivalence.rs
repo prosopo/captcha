@@ -21,7 +21,13 @@ use crate::decision_machine::{
     CounterKind, CounterSpec, CounterWindow, DecisionMachineDecision, DecisionMachineKind,
     DecisionMachineLanguage, DecisionMachineRuntime, DecisionMachineScope, COUNTER_CAPTCHA_ANY,
 };
+use crate::captcha_type::{
+    challenge_captcha_type_schema, concrete_captcha_type_schema, interactive_captcha_type_schema,
+    CHALLENGE_CAPTCHA_TYPES, CONCRETE_CAPTCHA_TYPES, INTERACTIVE_CAPTCHA_TYPES,
+};
+use crate::stored::{CaptchaLabel, IpAddressType, SimdReadingsStage};
 use crate::timeouts::TIMEOUTS;
+use crate::webrtc::{WebRtcClientStatus, WebRtcOutcome};
 use crate::*;
 use prosopo_api_route::schema::{number, object, Data, Schema};
 use serde::Deserialize;
@@ -34,6 +40,7 @@ const VECTORS: &str = include_str!("equivalence/wire-vectors.json");
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Vectors {
+    type_sets: TypeSets,
     enums: BTreeMap<String, Vec<(String, String)>>,
     api_params: Vec<(String, String)>,
     input_limits: Vec<(String, usize)>,
@@ -47,6 +54,24 @@ struct Vectors {
     blocking: Vec<BlockingVector>,
     schemas: Vec<String>,
     schema_vectors: Vec<SchemaVector>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TypeSets {
+    challenge: Vec<String>,
+    concrete: Vec<String>,
+    interactive: Vec<String>,
+    membership: Vec<Membership>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Membership {
+    captcha_type: Option<String>,
+    challenge: bool,
+    concrete: bool,
+    interactive: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -217,11 +242,38 @@ fn enums_match_the_ts() {
             "DecisionMachineDecision",
             enum_entries!(DecisionMachineDecision),
         ),
+        ("CaptchaLabel", enum_entries!(CaptchaLabel)),
+        ("IpAddressType", enum_entries!(IpAddressType)),
+        ("SimdReadingsStage", enum_entries!(SimdReadingsStage)),
+        ("WebRtcClientStatus", enum_entries!(WebRtcClientStatus)),
+        ("WebRtcOutcome", enum_entries!(WebRtcOutcome)),
     ]);
     let recorded: Vec<&str> = vectors.enums.keys().map(String::as_str).collect();
     assert_eq!(recorded, rust.keys().copied().collect::<Vec<&str>>());
     for (name, ts) in &vectors.enums {
         assert_eq!(&rust[name.as_str()], ts, "{name}");
+    }
+}
+
+#[test]
+fn captcha_type_sets_match_the_ts() {
+    let vectors: Vectors = vectors();
+    let names = |types: &[CaptchaType]| -> Vec<String> {
+        types.iter().map(|t| t.as_str().to_string()).collect()
+    };
+    assert_eq!(names(&CHALLENGE_CAPTCHA_TYPES), vectors.type_sets.challenge);
+    assert_eq!(names(&CONCRETE_CAPTCHA_TYPES), vectors.type_sets.concrete);
+    assert_eq!(names(&INTERACTIVE_CAPTCHA_TYPES), vectors.type_sets.interactive);
+    assert_eq!(vectors.type_sets.membership.len(), CaptchaType::ALL.len() + 1);
+    for case in &vectors.type_sets.membership {
+        let Some(name) = &case.captcha_type else {
+            assert!(!case.challenge && !case.concrete && !case.interactive);
+            continue;
+        };
+        let captcha_type: CaptchaType = CaptchaType::from_str(name).expect("type");
+        assert_eq!(captcha_type.is_challenge(), case.challenge, "{name}");
+        assert_eq!(captcha_type.is_concrete(), case.concrete, "{name}");
+        assert_eq!(captcha_type.is_interactive(), case.interactive, "{name}");
     }
 }
 
@@ -321,6 +373,10 @@ fn schemas() -> BTreeMap<&'static str, Schema> {
         ("boundedString4", bounded_string(4)),
         ("boundedStringId", bounded_string(InputLimits::ID)),
         ("boundedStringToken", bounded_string(InputLimits::TOKEN)),
+        (
+            "boundedStringBehaviouralData",
+            bounded_string(InputLimits::BEHAVIOURAL_DATA),
+        ),
         ("boundedStringDefault", bounded_string(InputLimits::TEXT)),
         ("safeText3", safe_text(3)),
         ("safeTextLong", safe_text(InputLimits::LONG_TEXT)),
@@ -337,6 +393,9 @@ fn schemas() -> BTreeMap<&'static str, Schema> {
             "decisionMachineCaptchaType",
             decision_machine_captcha_type_schema(),
         ),
+        ("challengeCaptchaType", challenge_captcha_type_schema()),
+        ("concreteCaptchaType", concrete_captcha_type_schema()),
+        ("interactiveCaptchaType", interactive_captcha_type_schema()),
         ("tier", Tier::schema()),
         ("mode", mode_schema()),
         ("inputMethod", InputMethod::schema()),

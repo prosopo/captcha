@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use prosopo_api_route::schema::{native_enum, Data, Schema};
+use prosopo_api_route::schema::{native_enum, string_enum, Data, Schema};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
@@ -100,17 +100,63 @@ impl CaptchaType {
         self != CaptchaType::Audio
     }
 
-    /// `DecisionMachineCaptchaTypeSchema`.
-    pub fn is_decision_machine_type(self) -> bool {
-        matches!(
-            self,
-            CaptchaType::Pow
-                | CaptchaType::Image
-                | CaptchaType::Puzzle
-                | CaptchaType::Audio
-                | CaptchaType::IconOrder
-        )
+    /// `isChallengeCaptchaType`: a challenge a user can be asked to solve, so one with a
+    /// verify endpoint, a usage counter and a decision-machine input.
+    pub fn is_challenge(self) -> bool {
+        CHALLENGE_CAPTCHA_TYPES.contains(&self)
     }
+
+    /// `isConcreteCaptchaType`: a challenge a session can be minted as. Audio is only ever the
+    /// accessibility alternative on a session that already exists.
+    pub fn is_concrete(self) -> bool {
+        CONCRETE_CAPTCHA_TYPES.contains(&self)
+    }
+
+    /// `isInteractiveCaptchaType`: a visual challenge a PoW solve can escalate into.
+    pub fn is_interactive(self) -> bool {
+        INTERACTIVE_CAPTCHA_TYPES.contains(&self)
+    }
+
+    /// `DecisionMachineCaptchaTypeSchema`, now `ChallengeCaptchaTypeSchema`.
+    pub fn is_decision_machine_type(self) -> bool {
+        self.is_challenge()
+    }
+}
+
+/// `CHALLENGE_CAPTCHA_TYPES`, in TS order.
+pub const CHALLENGE_CAPTCHA_TYPES: [CaptchaType; 5] = [
+    CaptchaType::Pow,
+    CaptchaType::Image,
+    CaptchaType::Puzzle,
+    CaptchaType::IconOrder,
+    CaptchaType::Audio,
+];
+
+/// `CONCRETE_CAPTCHA_TYPES`.
+pub const CONCRETE_CAPTCHA_TYPES: [CaptchaType; 4] = [
+    CaptchaType::Pow,
+    CaptchaType::Image,
+    CaptchaType::Puzzle,
+    CaptchaType::IconOrder,
+];
+
+/// `INTERACTIVE_CAPTCHA_TYPES`.
+pub const INTERACTIVE_CAPTCHA_TYPES: [CaptchaType; 3] =
+    [CaptchaType::Image, CaptchaType::Puzzle, CaptchaType::IconOrder];
+
+/// `ChallengeCaptchaTypeSchema`.
+pub fn challenge_captcha_type_schema() -> Schema {
+    string_enum(&CHALLENGE_CAPTCHA_TYPES.map(CaptchaType::as_str))
+}
+
+/// `ConcreteCaptchaTypeSchema`.
+pub fn concrete_captcha_type_schema() -> Schema {
+    string_enum(&CONCRETE_CAPTCHA_TYPES.map(CaptchaType::as_str))
+}
+
+/// `InteractiveCaptchaTypeSchema`.
+pub fn interactive_captcha_type_schema() -> Schema {
+    string_enum(&INTERACTIVE_CAPTCHA_TYPES.map(CaptchaType::as_str))
 }
 
 impl fmt::Display for CaptchaType {

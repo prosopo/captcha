@@ -33,7 +33,9 @@ use crate::config::environment_types_schema;
 use prosopo_api_route::schema::ZodModule;
 use crate::reasons::{FrictionlessReason, ResultReason};
 use crate::sanitise::InputLimits;
-use crate::settings::{ContextType, DeviceType, EncodingType, IPValidationAction, TrafficFilterAction};
+use crate::settings::{
+    ContextType, DetectionRuleAction, DeviceType, EncodingType, IPValidationAction, TrafficFilterAction,
+};
 use crate::stored::{CaptchaLabel, IpAddressType, SimdReadingsStage};
 use crate::timeouts::{TIMEOUTS, TIMEOUT_DOCS};
 
@@ -74,6 +76,7 @@ fn enums() -> Vec<TsEnum> {
         ts_enum!(EncodingType),
         ts_enum!(IPValidationAction),
         ts_enum!(TrafficFilterAction),
+        ts_enum!(DetectionRuleAction),
         ts_enum!(TestSiteKeyMode),
         ts_enum!(Tier),
         ts_enum!(ModeEnum),
@@ -119,6 +122,23 @@ fn jsdoc(doc: &str, indent: &str) -> String {
             format!("{indent}/**\n{body}{indent} */\n")
         }
     }
+}
+
+/// An integer as the TS writes it: digits grouped by `_` from a million up.
+fn ts_integer(value: usize) -> String {
+    let digits: String = value.to_string();
+    if value < 1_000_000 {
+        return digits;
+    }
+    let mut grouped: Vec<String> = Vec::new();
+    let mut end: usize = digits.len();
+    while end > 3 {
+        grouped.push(digits[end - 3..end].to_string());
+        end -= 3;
+    }
+    grouped.push(digits[..end].to_string());
+    grouped.reverse();
+    grouped.join("_")
 }
 
 /// A string as a TS double-quoted literal.
@@ -172,7 +192,8 @@ pub fn wire_module() -> String {
     }
     out.push_str("\nexport const INPUT_LIMITS = {\n");
     for ((name, limit), doc) in InputLimits::ENTRIES.iter().zip(InputLimits::DOCS) {
-        out.push_str(&format!("\t/** {doc} */\n\t{name}: {limit},\n"));
+        out.push_str(&jsdoc(doc, "\t"));
+        out.push_str(&format!("\t{name}: {},\n", ts_integer(*limit)));
     }
     out.push_str("} as const;\n\n");
     for (name, milliseconds) in TIMEOUTS {

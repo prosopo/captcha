@@ -89,6 +89,9 @@ export enum ApiParams {
 	background = "background",
 	piece = "piece",
 	pieceSize = "pieceSize",
+	pieceMask = "pieceMask",
+	pieceMaskCheck = "pieceMaskCheck",
+	puzzleKey = "puzzleKey",
 	legend = "legend",
 	legendIconSize = "legendIconSize",
 	clicks = "clicks",
@@ -107,15 +110,26 @@ export enum ApiParams {
 	 */
 	clientSessionId = "clientSessionId",
 	refreshOf = "refreshOf",
+	retryOf = "retryOf",
 	switchToImage = "switchToImage",
+	switchToPuzzle = "switchToPuzzle",
+	widgetSlot = "widgetSlot",
 	imageSwitchAvailable = "imageSwitchAvailable",
+	puzzleSwitchAvailable = "puzzleSwitchAvailable",
+	bypassKey = "bypassKey",
 	honeypot = "honeypot",
 	fingerprintProof = "fingerprintProof",
+	webrtc = "webrtc",
+	stunUrl = "stunUrl",
 	clip = "clip",
 	answer = "answer",
 	audioEvents = "audioEvents",
 	replays = "replays",
 	characterCount = "characterCount",
+	timedOut = "timedOut",
+	siteverifyPolicy = "siteverifyPolicy",
+	hostname = "hostname",
+	testKey = "testKey",
 }
 
 export enum CaptchaType {
@@ -187,6 +201,25 @@ export enum IPValidationAction {
 export enum TrafficFilterAction {
 	Block = "block",
 	Challenge = "challenge",
+	/**
+	 * No decision: the IP is treated as if its category had no policy, so the
+	 * site's own settings decide the captcha. The least harsh action — any other
+	 * exception that matches wins over it — which lets a policy act only on part
+	 * of a category ("challenge proxies outside the market, leave the rest").
+	 */
+	Pass = "pass",
+}
+
+/**
+ * What a site does when an individual detection rule matches. `shadow`
+ * records the match on the captcha record and changes nothing; `challenge`
+ * serves a captcha before the solve and does not deny after it.
+ */
+export enum DetectionRuleAction {
+	Off = "off",
+	Shadow = "shadow",
+	Challenge = "challenge",
+	Deny = "deny",
 }
 
 export enum TestSiteKeyMode {
@@ -256,6 +289,7 @@ export enum DappPayee {
 
 export enum DecisionMachineRuntime {
 	Node = "node",
+	Wasm = "wasm",
 }
 
 export enum DecisionMachineKind {
@@ -308,10 +342,10 @@ export enum ClientApiPaths {
 	SubmitIconOrderCaptchaSolution = "/v1/prosopo/provider/client/icon-order/solution",
 	VerifyIconOrderCaptchaSolution = "/v1/prosopo/provider/client/icon-order/verify",
 	/**
-	 * Verify path for Web Bot Auth authenticated sessions. Only accepts tokens
-	 * minted with captchaType=authenticated. Requires the operator to forward
-	 * the client IP so the session's `ipAddress` binding can be enforced;
-	 * a leaked authenticated token cannot be replayed from a different IP.
+	 * Verify path for authenticated sessions (minted when an Allow rule
+	 * matched). Only accepts tokens minted with captchaType=authenticated. A
+	 * forwarded client IP is checked against the site's IP validation rules,
+	 * the same as for the other captcha types.
 	 */
 	VerifyAuthenticatedSession = "/v1/prosopo/provider/client/authenticated/verify",
 	GetProviderStatus = "/v1/prosopo/provider/client/status",
@@ -339,6 +373,9 @@ export enum AdminApiPaths {
 	GetDecisionMachine = "/v1/prosopo/provider/admin/decision-machine/get",
 	RemoveDecisionMachine = "/v1/prosopo/provider/admin/decision-machine/remove",
 	RemoveAllDecisionMachines = "/v1/prosopo/provider/admin/decision-machine/remove-all",
+	UpdateDecisionMachineModule = "/v1/prosopo/provider/admin/decision-machine/module/update",
+	GetAllDecisionMachineModules = "/v1/prosopo/provider/admin/decision-machine/module/get-all",
+	RemoveDecisionMachineModule = "/v1/prosopo/provider/admin/decision-machine/module/remove",
 	ClearAllCounters = "/v1/prosopo/provider/admin/counters/clear-all",
 	SiteKeyRemove = "/v1/prosopo/provider/admin/sitekey/remove",
 	SiteKeysRemove = "/v1/prosopo/provider/admin/sitekeys/remove",
@@ -378,6 +415,7 @@ export enum CaptchaLabel {
 	bot = "bot",
 	suspicious = "suspicious",
 	unknown = "unknown",
+	solver = "solver",
 }
 
 /**
@@ -455,6 +493,12 @@ export enum FrictionlessReason {
 	PUZZLE_REFRESH_LIMIT = "PUZZLE_REFRESH_LIMIT",
 	/** The user asked to swap the puzzle for an image challenge. */
 	PUZZLE_USER_SWITCH = "PUZZLE_USER_SWITCH",
+	/**
+	 * The Referer is a full Protect challenge page URL. Browsers trim a
+	 * cross-site Referer to the origin, so the path only survives when the
+	 * header was set by hand, as automation that replays the page does.
+	 */
+	PROTECT_CHALLENGE_REFERER = "PROTECT_CHALLENGE_REFERER",
 }
 
 /**
@@ -533,10 +577,28 @@ export const INPUT_LIMITS = {
 	URL: 2048,
 	/** General short freetext. Default for `boundedString` / `safeText`. */
 	TEXT: 16384,
-	/** Longer freetext: messages, descriptions, decision-machine source. */
+	/** Longer freetext: messages, descriptions. */
 	LONG_TEXT: 65536,
-	/** Tokens, signatures, base64 payloads, behavioural/simd readings. */
+	/**
+	 * A JavaScript decision machine's compiled source. Every stored machine
+	 * comes back in one admin listing, so this bounds that response as well as
+	 * the upload.
+	 */
+	DECISION_MACHINE_SOURCE: 65536,
+	/** Tokens, signatures, base64 payloads, simd readings. */
 	TOKEN: 131072,
+	/**
+	 * Encrypted behavioural data. The widget keeps up to 2,200 pointer, touch,
+	 * press and scroll points, and the payload is base64-encoded twice, so a
+	 * full buffer is around 340 KB. A visitor who moves around the page for a
+	 * while fills it, and every answer they sent was rejected at TOKEN's size.
+	 */
+	BEHAVIOURAL_DATA: 524288,
+	/**
+	 * A base64 WebAssembly module or `wasm` decision machine (about 750 KB once
+	 * decoded). It has to fit inside the provider's 1 MB request body.
+	 */
+	WASM_MODULE: 1_000_000,
 } as const;
 
 /** The timeframe in which a user must complete an image captcha (1 minute) */

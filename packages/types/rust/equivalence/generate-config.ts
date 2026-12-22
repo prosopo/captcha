@@ -79,6 +79,8 @@ const full: { [key: string]: Json } = {
 	mongoClientUri: "mongodb://client",
 	ipApi: { apiKey: "k", baseUrl: "https://ipapi.example" },
 	spamEmailDomainsUrls: ["https://lists.example/a.txt"],
+	spamEmailDomainsAllowlistUrls: ["https://lists.example/allow.txt"],
+	spamEmailDomainsExpiryDays: 30,
 	redisConnection: { url: "redis://redis:6379", password: "pw", indexName: "idx" },
 	rateLimits: { [ClientApiPaths.GetPowCaptchaChallenge]: { windowMs: "30000", limit: "100" } },
 	proxyCount: 2,
@@ -88,6 +90,7 @@ const full: { [key: string]: Json } = {
 	maxmindAsnDbPath: "/m/asn",
 	authAccount: { address: "5D", secret: "s" },
 	dnsServers: ["1.1.1.1"],
+	stunProbe: { socketPath: "/run/stun-probe.sock", url: "stun:stun.example:3478" },
 };
 
 const clientFull: { [key: string]: Json } = {
@@ -139,7 +142,9 @@ const SCHEMAS: [string, ZodTypeAny, Json[]][] = [
 		config.ProsopoServerConfigSchema,
 		[
 			{ account: {} },
-			...variants({ ...clientFull, timeouts: timeoutsFull, providerRequestTimeoutMs: 2500 }),
+			...variants({ ...clientFull, timeouts: timeoutsFull, providerRequestTimeoutMs: 2500, providerListTimeoutMs: 1500 }),
+			{ account: {}, providerListTimeoutMs: 0 },
+			{ account: {}, providerListTimeoutMs: 2.5 },
 			{ account: {}, serverUrl: "not a url" },
 			{ account: {}, serverUrl: "http://localhost:9228" },
 			{ account: {}, providerRequestTimeoutMs: 1.5 },
@@ -160,8 +165,13 @@ const SCHEMAS: [string, ZodTypeAny, Json[]][] = [
 			{ ...minimal, redisConnection: { url: "redis://x" } },
 			{ ...minimal, captchas: { solved: { count: 0 } } },
 			{ ...minimal, lRules: { a: "1" } },
+			{ ...minimal, spamEmailDomainsAllowlistUrls: [] },
+			{ ...minimal, spamEmailDomainsExpiryDays: 0 },
+			{ ...minimal, spamEmailDomainsExpiryDays: 1.5 },
+			{ ...minimal, stunProbe: { socketPath: "/s" } },
 		],
 	],
+	["providerRegion", config.ProviderRegionSchema, ["eu", "EU", "us"]],
 ];
 
 const GENERIC: Json[] = [null, 0, "", [], {}];
@@ -179,6 +189,10 @@ writeFileSync(
 	output,
 	`${JSON.stringify(
 		{
+			spamEmailDomains: {
+				expiryDays: config.SPAM_EMAIL_DOMAINS_DEFAULT_EXPIRY_DAYS,
+				allowlistUrls: config.SPAM_EMAIL_DOMAINS_DEFAULT_ALLOWLIST_URLS,
+			},
 			penaltyDefaults: [
 				frictionless.PENALTY_OLD_TIMESTAMP_DEFAULT,
 				frictionless.PENALTY_ACCESS_RULE_DEFAULT,

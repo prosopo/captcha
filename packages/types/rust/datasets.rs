@@ -89,12 +89,28 @@ wire_enum! {
 /// signs that string.
 pub const POW_SEPARATOR: &str = "___";
 
-/// `PowChallengeIdSchema`: a string with exactly four `___`-separated parts. The TS calls
-/// `val.split` unguarded, so a non-string throws a `TypeError` out of `safeParse`; here it
-/// fails validation instead.
+/// `parseInteger(input, { min })` from util's parse.ts, as a check: the whole trimmed string
+/// must be a base-10 safe integer no less than `min`.
+fn is_parsed_integer_at_least(input: &str, min: f64) -> bool {
+    let trimmed: &str = prosopo_util::js_trim(input);
+    let unsigned: &str = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+    if unsigned.is_empty() || !unsigned.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let magnitude: f64 = prosopo_util::parse_int(unsigned, 10);
+    let value: f64 = if trimmed.starts_with('-') { -magnitude } else { magnitude };
+    let safe: bool = value.abs() <= 9_007_199_254_740_991.0;
+    safe && (if value == 0.0 { 0.0 } else { value }) >= min
+}
+
+/// `PowChallengeIdSchema`: a string with exactly four `___`-separated parts, the first a
+/// non-negative integer timestamp.
 pub fn pow_challenge_id_schema() -> Schema {
     custom(|value: &Input| match value {
-        Some(Value::String(challenge)) => challenge.split(POW_SEPARATOR).count() == 4,
+        Some(Value::String(challenge)) => {
+            let parts: Vec<&str> = challenge.split(POW_SEPARATOR).collect();
+            parts.len() == 4 && is_parsed_integer_at_least(parts[0], 0.0)
+        }
         _ => false,
     })
     .ts_expression("PowChallengeIdSchema", Vec::new(), vec![("PowChallengeIdSchema", "../datasets/captcha.js")])
