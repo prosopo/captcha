@@ -19,7 +19,10 @@
 mod env;
 mod provider;
 
-pub use env::{default_database_builder, is_maintenance_mode, DatabaseBuilder, DatabaseSettings, Environment};
+pub use env::{
+    default_database_builder, is_maintenance_mode, resolve_default_dataset_id, DatabaseBuilder, DatabaseSettings, Environment,
+    DEFAULT_DATASET_ID_ENV,
+};
 pub use provider::ProviderEnvironment;
 
 #[cfg(test)]

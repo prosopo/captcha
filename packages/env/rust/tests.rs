@@ -18,7 +18,7 @@
 
 use crate::{is_maintenance_mode, DatabaseBuilder, DatabaseSettings, Environment, ProviderEnvironment};
 use bson::{doc, Document};
-use prosopo_common::ProsopoError;
+use prosopo_common::coded::{JsError, ProsopoError, Thrown};
 use prosopo_database::mongo::{MongoConnectionTimeouts, MongoDatabase, MongoError};
 use prosopo_database::operation::{Executor, Operation, Reply, ReplyFuture};
 use prosopo_database::provider::{ProviderDatabase, RedisSettings};
@@ -154,7 +154,7 @@ fn builder(database: Arc<Database>, built: Arc<Mutex<Vec<DatabaseSettings>>>) ->
 }
 
 /// A database on a connection that cannot open, and gives up quickly.
-fn unreachable(_settings: &DatabaseSettings, logger: &Logger) -> Result<ProviderDatabase, ProsopoError> {
+fn unreachable(_settings: &DatabaseSettings, logger: &Logger) -> Result<ProviderDatabase, Thrown> {
     let mongo: MongoDatabase = MongoDatabase::new(
         "mongodb://127.0.0.1:1",
         Some("test"),
@@ -190,8 +190,8 @@ fn default_fixture() -> Fixture {
     fixture(config(json!({})))
 }
 
-fn key(error: &ProsopoError) -> Option<&str> {
-    error.translation_key()
+fn error_id(error: &ProsopoError) -> String {
+    error.error_id()
 }
 
 mod construction {
@@ -243,7 +243,7 @@ mod accessors {
     fn get_signer_fails_when_there_is_no_pair() {
         let mut env: Environment = default_fixture().env;
         env.pair = None;
-        assert_eq!(env.get_signer().err().as_ref().and_then(key), Some("CONTRACT.SIGNER_UNDEFINED"));
+        assert_eq!(env.get_signer().err().as_ref().map(error_id).as_deref(), Some("CONFIG_INVALID:ENV-1"));
     }
 
     #[test]
@@ -308,7 +308,7 @@ mod import_database {
     async fn wraps_a_construction_failure_in_a_database_import_failed_error() {
         let mut env: Environment = default_fixture().env;
         env.database_builder = Box::new(|_: &DatabaseSettings, _: &Logger| Err(super::env_test_error("bad config")));
-        assert_eq!(env.import_database().await.err().as_ref().and_then(key), Some("DATABASE.DATABASE_IMPORT_FAILED"));
+        assert_eq!(env.import_database().await.err().as_ref().map(error_id).as_deref(), Some("DB_QUERY_FAILED:ENV-7"));
     }
 
     #[tokio::test]
@@ -349,6 +349,43 @@ mod is_ready {
         let mut fixture: Fixture = default_fixture();
         fixture.env.is_ready().await.expect("ready");
         assert_eq!(fixture.env.dataset_id.as_deref(), Some("0xdataset"));
+    }
+
+    fn stored_dataset(dataset_id: &str) -> Document {
+        doc! { "datasetId": dataset_id, "datasetContentId": "0xcontent", "format": "SelectAll", "contentTree": [], "solutionTree": [] }
+    }
+
+    #[tokio::test]
+    async fn serves_the_pinned_dataset_rather_than_the_most_recent_upload() {
+        let database: Arc<Database> = Database::with_dataset("0xdataset");
+        *database.datasets.lock().expect("lock") = vec![stored_dataset("0xabcdef")];
+        let resolved = crate::resolve_default_dataset_id(&database.provider(), Some("0xabcdef")).await.expect("resolves");
+        assert_eq!(resolved.as_deref(), Some("0xabcdef"));
+        let finds: Vec<Document> = database.sent.lock().expect("lock").iter().filter(|sent| sent.contains_key("find")).cloned().collect();
+        assert_eq!(finds.len(), 1);
+        assert_eq!(finds[0].get_document("filter").expect("a filter"), &doc! { "datasetId": "0xabcdef" });
+    }
+
+    #[tokio::test]
+    async fn serves_no_dataset_when_the_pinned_one_is_not_stored() {
+        let database: Arc<Database> = Database::with_dataset("0xdataset");
+        database.datasets.lock().expect("lock").clear();
+        assert_eq!(crate::resolve_default_dataset_id(&database.provider(), Some("0xabcdef")).await.expect("resolves"), None);
+    }
+
+    #[tokio::test]
+    async fn serves_the_most_recent_upload_when_nothing_is_pinned() {
+        let database: Arc<Database> = Database::with_dataset("0xdataset");
+        for pinned in [None, Some("")] {
+            assert_eq!(crate::resolve_default_dataset_id(&database.provider(), pinned).await.expect("resolves").as_deref(), Some("0xdataset"));
+        }
+    }
+
+    #[tokio::test]
+    async fn passes_on_any_other_failure_of_the_pinned_lookup() {
+        let database: Arc<Database> = Database::with_dataset("0xdataset");
+        let failed = crate::resolve_default_dataset_id(&database.provider(), Some("not-hex")).await.expect_err("fails");
+        assert!(prosopo_common::coded::is_prosopo_error(&failed, &[prosopo_common::coded::ErrorCode::InvalidData]));
     }
 
     #[tokio::test]
@@ -433,7 +470,7 @@ mod is_ready {
                 ipapi: None,
             },
         );
-        assert_eq!(fixture.env.is_ready().await.err().as_ref().and_then(key), Some("GENERAL.ENVIRONMENT_NOT_READY"));
+        assert_eq!(fixture.env.is_ready().await.err().as_ref().map(error_id).as_deref(), Some("SERVICE_NOT_READY:ENV-6"));
     }
 
     #[tokio::test]
@@ -450,7 +487,7 @@ mod is_ready {
         let _guard = maintenance_mode(false).await;
         let mut fixture: Fixture = default_fixture();
         fixture.env.database_builder = Box::new(unreachable);
-        assert_eq!(fixture.env.is_ready().await.err().as_ref().and_then(key), Some("GENERAL.ENVIRONMENT_NOT_READY"));
+        assert_eq!(fixture.env.is_ready().await.err().as_ref().map(error_id).as_deref(), Some("SERVICE_NOT_READY:ENV-6"));
     }
 
     #[tokio::test]
@@ -626,15 +663,8 @@ mod cleanup {
     }
 }
 
-fn env_test_error(message: &str) -> ProsopoError {
-    ProsopoError::new(
-        prosopo_common::ErrorClass::Prosopo,
-        prosopo_common::ErrorSource::message(message),
-        prosopo_common::ErrorOptions {
-            silent: true,
-            ..prosopo_common::ErrorOptions::default()
-        },
-    )
+fn env_test_error(message: &str) -> Thrown {
+    Thrown::from(JsError::new(message))
 }
 
 fn no_settings() -> DatabaseSettings {

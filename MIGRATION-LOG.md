@@ -209,6 +209,13 @@ One line per step: package | status | commit | what is left. Plan: `packages/pro
 - api after the second main merge | DONE | this commit ("Bring api back to equivalence after the main merge") | Main's server-side change: the client's base URL goes through `stripTrailingSlashes`, so a base or prefix ending in slashes no longer gives `//` before a path.
   - Main's other changes are TS-only. The JSON body's bigint encoding has no Rust counterpart: Rust bodies hold no bigints. The widget's frictionless-challenge parameters and puzzle-key header, and the decision-machine-module admin client calls, stay TS (the module admin routes are the provider's).
   - Proof: the generator gains three trailing-slash cases (base, prefix, ApiClient); 84 vectors match. The new httpClientBase base-URL test is ported. 54 tests pass.
+- env after the second main merge | DONE | this commit ("Bring env back to equivalence after the main merge") | Main's changes:
+  - The IP information service gets `DEFAULT_LOOKUP_CACHE`.
+  - Every error is main's coded `ProsopoError`: ENV-1 and ENV-2 (signer undefined, the keyring's error as the cause), ENV-3 and ENV-5 (accessors before `isReady`), ENV-6 (`SERVICE_NOT_READY`, with the cause), and ENV-7 (`DB_QUERY_FAILED`, with the cause and the database type).
+  - `PROSOPO_DEFAULT_DATASET_ID` pins the default dataset. If the pinned dataset is not stored, no dataset is served rather than the last upload; any other failure of the lookup is passed on and logged. The log lines are main's.
+  - `Environment::new` and the database builder throw `Thrown`, as the TS constructor throws raw errors.
+  - ENV-4 (`getAssetsResolver`) has no counterpart: nothing assigns the TS's resolver outside a test, and the Rust provider serves assets itself.
+  - Proof: the changed accessor tests now check error ids. The pinned-dataset tests are ported (served, not stored, nothing pinned, another failure). 40 tests pass.
 
 ## Node 24
 

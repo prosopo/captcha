@@ -58,7 +58,7 @@ impl ProviderEnvironment {
         let tasks_db: Arc<ProviderDatabase> = db.clone();
         tasks.push(tokio::spawn(async move {
             if let Err(error) = tasks_db.cleanup_scheduled_task_status(ScheduledTaskStatus::Running).await {
-                error_log.error(|| LogRecord::msg("Failed to cleanup running scheduled tasks").with_err(error.to_string()));
+                error_log.error(|| LogRecord::msg("Failed to cleanup running scheduled tasks").with_err(prosopo_database::errors::thrown_message(&error)));
             }
         }));
         match db.get_redis_connection() {
@@ -66,7 +66,9 @@ impl ProviderEnvironment {
                 let queue: RedisWriteQueue = RedisWriteQueue::new(connection, self.logger.clone(), self.source.clone());
                 tasks.push(tokio::spawn(async move { queue.clear_all_session_records(None).await }));
             }
-            Err(error) => self.logger.warn(|| LogRecord::msg("Skipped Redis session cleanup — no Redis connection").with_err(error.to_string())),
+            Err(error) => self.logger.warn(|| {
+                LogRecord::msg("Skipped Redis session cleanup — no Redis connection").with_err(prosopo_database::errors::thrown_message(&error))
+            }),
         }
         tasks
     }
