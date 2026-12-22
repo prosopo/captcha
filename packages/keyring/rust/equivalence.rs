@@ -17,6 +17,7 @@
 //! reach any output, and the Rust makes none, so they are dropped.
 
 use crate::*;
+use prosopo_common::coded::Thrown;
 use prosopo_types::keyring::{KeyringOptions, KeyringPairJson, KeyringPairMeta};
 use prosopo_util_crypto::u8a::{hex_to_u8a, u8a_to_hex};
 use prosopo_util_crypto::{
@@ -412,15 +413,27 @@ fn pair_operations_match_the_ts() {
             check(
                 &format!("{context}: verified"),
                 field(vrf, "verified"),
-                pair.vrf_verify(U8aLike::Str(message), &output, context_arg, extra)
-                    .map(Value::Bool),
+                pair.vrf_verify(
+                    U8aLike::Str(message),
+                    &output,
+                    U8aLike::Bytes(&pair.public_key()),
+                    context_arg,
+                    extra,
+                )
+                .map(Value::Bool),
             );
             let tampered: String = format!("{message}!");
             check(
                 &format!("{context}: tampered"),
                 field(vrf, "tampered"),
-                pair.vrf_verify(U8aLike::Str(&tampered), &output, context_arg, extra)
-                    .map(Value::Bool),
+                pair.vrf_verify(
+                    U8aLike::Str(&tampered),
+                    &output,
+                    U8aLike::Bytes(&pair.public_key()),
+                    context_arg,
+                    extra,
+                )
+                .map(Value::Bool),
             );
         }
 
@@ -692,26 +705,37 @@ fn get_pair_matches_the_ts() {
         let ss58_format: Option<i32> = field(vector, "ss58").as_i64().map(|format| format as i32);
         let actual: Result<KeyringPair> =
             get_pair(secret, account, kind(field(vector, "type")), ss58_format);
-        match (vector.get("envError"), actual) {
+        match (vector.get("prosopoError"), actual) {
             (Some(expected), Err(KeyringError::MissingSecretKey(error))) => {
-                assert_eq!(error.message(), text(field(expected, "message")), "{label}");
                 assert_eq!(
-                    error.translation_key(),
-                    optional_text(field(expected, "translationKey")),
+                    error.code().as_str(),
+                    text(field(expected, "code")),
                     "{label}"
                 );
-                assert_eq!(error.error_type(), "ProsopoEnvError", "{label}");
-                let has_cause: bool = error
-                    .context()
-                    .and_then(|context| context.error())
-                    .is_some();
                 assert_eq!(
-                    Value::Bool(has_cause),
-                    *field(expected, "hasCause"),
+                    error.error_id(),
+                    text(field(expected, "errorId")),
+                    "{label}"
+                );
+                assert_eq!(error.message(), text(field(expected, "message")), "{label}");
+                assert_eq!(json!(error.status()), *field(expected, "status"), "{label}");
+                assert_eq!(
+                    json!(error.is_public()),
+                    *field(expected, "isPublic"),
+                    "{label}"
+                );
+                let cause: Option<&str> = match error.cause() {
+                    Some(Thrown::Error(cause)) => Some(cause.name()),
+                    Some(other) => panic!("{label}: cause {other:?}"),
+                    None => None,
+                };
+                assert_eq!(
+                    cause,
+                    optional_text(field(expected, "cause")),
                     "{label}: cause"
                 );
             }
-            (Some(_), other) => panic!("{label}: TS gave an env error, Rust gave {other:?}"),
+            (Some(_), other) => panic!("{label}: TS gave a ProsopoError, Rust gave {other:?}"),
             (None, actual) => check(label, vector, actual.and_then(|pair| state(&pair))),
         }
     }
@@ -743,5 +767,73 @@ fn test_keyring_matches_the_ts() {
             *field(vector, "pairs"),
             "createTestKeyring({format:?}, {is_derived})"
         );
+    }
+}
+
+fn signer_bytes(signer: &Value) -> Option<Vec<u8>> {
+    signer.get("bytes").map(|bytes| hex_to_u8a(text(bytes)))
+}
+
+/// main's #3785: `vrfVerify` checks against the signer it is given, in any form.
+#[test]
+fn vrf_verify_checks_the_given_signer_like_the_ts() {
+    let seed_pair = |byte: u8| -> KeyringPair {
+        Keyring::new(KeyringOptions::default())
+            .and_then(|mut keyring| {
+                keyring.add_from_seed(&[byte; 32], KeyringPairMeta::new(), None)
+            })
+            .expect("seed pair")
+    };
+    let (alice, bob): (KeyringPair, KeyringPair) = (seed_pair(1), seed_pair(2));
+    let vectors: Value = vectors();
+    let cases: &Vec<Value> = field(&vectors, "vrfSigners")
+        .as_array()
+        .expect("vrfSigners");
+    assert!(!cases.is_empty());
+    for case in cases {
+        let message: &str = text(field(case, "message"));
+        let context_arg: Option<U8aLike<'_>> =
+            optional_text(field(case, "context")).map(U8aLike::Str);
+        let extra: Option<U8aLike<'_>> = optional_text(field(case, "extra")).map(U8aLike::Str);
+        let label: String = format!("vrfSign({message}, {context_arg:?}, {extra:?})");
+        replayed(&label, field(case, "signed"), |rng| {
+            alice
+                .vrf_sign_with_rng(U8aLike::Str(message), context_arg, extra, rng)
+                .map(|output| json!(hex(&output)))
+        });
+        let output: Vec<u8> = hex_to_u8a(text(field(field(case, "signed"), "result")));
+        let checks: &Vec<Value> = field(case, "checks").as_array().expect("checks");
+        assert!(checks.iter().any(|c| c.get("result") == Some(&json!(true))));
+        assert!(checks
+            .iter()
+            .any(|c| c.get("result") == Some(&json!(false))));
+        assert!(checks.iter().any(|c| c.get("error").is_some()));
+        for check_case in checks {
+            let verifier: &KeyringPair = match field(check_case, "verifier").as_u64() {
+                Some(1) => &alice,
+                Some(2) => &bob,
+                other => panic!("verifier {other:?}"),
+            };
+            let signer: &Value = field(check_case, "signer");
+            let bytes: Option<Vec<u8>> = signer_bytes(signer);
+            let signer_arg: U8aLike<'_> = match &bytes {
+                Some(bytes) => U8aLike::Bytes(bytes),
+                None => U8aLike::Str(text(field(signer, "text"))),
+            };
+            let checked: &str = text(field(check_case, "message"));
+            check(
+                &format!("{label}: verify {checked} by {verifier:?} against {signer}"),
+                check_case,
+                verifier
+                    .vrf_verify(
+                        U8aLike::Str(checked),
+                        &output,
+                        signer_arg,
+                        context_arg,
+                        extra,
+                    )
+                    .map(Value::Bool),
+            );
+        }
     }
 }

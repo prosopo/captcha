@@ -28,9 +28,9 @@ use prosopo_util_crypto::scrypt::{scrypt_encode, scrypt_to_u8a, DEFAULT_PARAMS};
 use prosopo_util_crypto::sr25519::{sr25519_sign_with_rng, sr25519_vrf_sign_with_rng};
 use prosopo_util_crypto::u8a::u8a_to_u8a;
 use prosopo_util_crypto::{
-    jwt_verify_at, key_extract_path, key_from_path, signature_verify, sr25519_from_seed,
-    sr25519_jwt_issue_at, sr25519_vrf_verify, Jwt, JwtIssueOptions, JwtVerifyOptions,
-    JwtVerifyResult, Keypair, KeypairType, U8aLike,
+    decode_address, jwt_verify_at, key_extract_path, key_from_path, signature_verify,
+    sr25519_from_seed, sr25519_jwt_issue_at, sr25519_vrf_verify, Jwt, JwtIssueOptions,
+    JwtVerifyOptions, JwtVerifyResult, Keypair, KeypairType, U8aLike,
 };
 use rand_core::{CryptoRng, OsRng, RngCore};
 use serde_json::{json, Value};
@@ -541,23 +541,24 @@ impl KeyringPair {
         )?)
     }
 
-    /// Checks against this pair's own public key: the TS `vrfVerify` ignores its
-    /// `signerPublic` argument, so the Rust does not take one.
+    /// Checks against `signer_public`, an address or a public key (main's #3785; it used to
+    /// check against this pair's own key whoever signed).
     pub fn vrf_verify(
         &self,
         message: U8aLike<'_>,
         vrf_result: &[u8],
+        signer_public: U8aLike<'_>,
         context: Option<U8aLike<'_>>,
         extra: Option<U8aLike<'_>>,
     ) -> Result<bool> {
-        let Some(keyed) = self.keyed() else {
+        if self.keyed().is_none() {
             return Ok(false);
-        };
-        let public_key: Vec<u8> = Self::state(keyed).public_key.clone();
+        }
+        let signer_public: Vec<u8> = decode_address(Some(signer_public), false, None)?;
         Ok(sr25519_vrf_verify(
             message,
             vrf_result,
-            public_key.as_slice(),
+            signer_public.as_slice(),
             bytes(context),
             bytes(extra),
         )?)

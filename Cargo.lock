@@ -2587,7 +2587,6 @@ name = "prosopo-keyring"
 version = "6.0.0"
 dependencies = [
  "prosopo-common",
- "prosopo-logger",
  "prosopo-types",
  "prosopo-util-crypto",
  "rand_core 0.6.4",

@@ -12,14 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use prosopo_common::ProsopoError;
+use prosopo_common::coded::ProsopoError;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum KeyringError {
     /// A thrown `Error`, by its message.
     Message(String),
-    /// `getPair`'s `ProsopoEnvError("GENERAL.MISSING_SECRET_KEY")`.
+    /// `getPair`'s `CONFIG_INVALID` "Missing secret key", at `KEYR-1` with the cause or `KEYR-2`.
     MissingSecretKey(Box<ProsopoError>),
 }
 
