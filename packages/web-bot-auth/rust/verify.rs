@@ -25,7 +25,7 @@ use crate::signature_base::{build_signature_base, SignatureBaseInput};
 use crate::structured_fields::{parse_signature, parse_signature_input, ParamValue};
 
 const WEB_BOT_AUTH_TAG: &str = "web-bot-auth";
-const CLOCK_SKEW_SECONDS: f64 = 5.0;
+const CLOCK_SKEW_LEEWAY_SECONDS: f64 = 5.0;
 /// The draft recommends signers keep expiry within 24 hours.
 const MAX_VALIDITY_SECONDS: f64 = 24.0 * 60.0 * 60.0;
 
@@ -97,6 +97,7 @@ pub enum VerifyFailReason {
     JwksFetchFailed,
     NoMatchingKey,
     MalformedKey,
+    UnsupportedComponent,
     BadSignature,
 }
 
@@ -117,6 +118,7 @@ impl VerifyFailReason {
             VerifyFailReason::JwksFetchFailed => "jwks-fetch-failed",
             VerifyFailReason::NoMatchingKey => "no-matching-key",
             VerifyFailReason::MalformedKey => "malformed-key",
+            VerifyFailReason::UnsupportedComponent => "unsupported-component",
             VerifyFailReason::BadSignature => "bad-signature",
         }
     }
@@ -140,21 +142,15 @@ impl VerifyResult {
     }
 }
 
-/// The cases where the TS `verifyWebBotAuth` rejects instead of resolving.
+/// The cases where the TS `verifyWebBotAuth` rejects instead of resolving. There are none:
+/// every failure, including an unparseable Signature-Agent URL or a `null` JWKS entry, is a
+/// `VerifyFailReason`. The type stays so callers that propagate the error keep compiling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum VerifyError {
-    /// The Signature-Agent header names an unparseable URL.
-    InvalidSignatureAgentUrl,
-    /// The JWKS `keys` array has a `null` before any key matching the keyid.
-    NullJwk,
-}
+pub enum VerifyError {}
 
 impl fmt::Display for VerifyError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            VerifyError::InvalidSignatureAgentUrl => "Invalid URL",
-            VerifyError::NullJwk => "Cannot read properties of null (reading 'kid')",
-        })
+    fn fmt(&self, _f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {}
     }
 }
 
@@ -174,26 +170,14 @@ fn jwk_to_ed25519_public_key(jwk: &Jwk) -> Option<Vec<u8>> {
     (bytes.len() == 32).then_some(bytes)
 }
 
-fn find_jwk<'a>(jwks: &'a [Jwk], keyid: &str) -> Result<Option<&'a Jwk>, VerifyError> {
-    for jwk in jwks {
-        if jwk.0.is_null() {
-            return Err(VerifyError::NullJwk);
-        }
-        if jwk.kid() == Some(keyid) {
-            return Ok(Some(jwk));
-        }
-    }
-    Ok(None)
-}
-
-fn request_authority(url: &str) -> Option<String> {
-    let url: Url = Url::parse(url).ok()?;
+/// `url.host`, lowercased.
+fn authority_of(url: &Url) -> String {
     let host: &str = url.host_str().unwrap_or("");
     let authority: String = match url.port() {
         Some(port) => format!("{host}:{port}"),
         None => host.to_string(),
     };
-    Some(authority.to_lowercase())
+    authority.to_lowercase()
 }
 
 impl JwksResolver {
@@ -215,9 +199,7 @@ impl JwksResolver {
             return fail(Reason::NoSignatureHeaders);
         };
 
-        let Some(signer_url) = parse_signature_agent_header(&signature_agent_raw)
-            .map_err(|_| VerifyError::InvalidSignatureAgentUrl)?
-        else {
+        let Some(signer_url) = parse_signature_agent_header(&signature_agent_raw) else {
             return fail(Reason::UnparseableSignatureAgent);
         };
 
@@ -232,8 +214,8 @@ impl JwksResolver {
             Some(_) => return fail(Reason::UnsupportedAlg),
         }
 
-        // created, expires and the tag are the only replay defence: the
-        // signature covers just the authority and the agent header.
+        // created, expires and the tag are the only replay defence: most signers cover just
+        // the authority, method and agent header.
         if !matches!(params.get("tag"), Some(ParamValue::String(tag)) if tag == WEB_BOT_AUTH_TAG) {
             return fail(Reason::WrongTag);
         }
@@ -246,7 +228,7 @@ impl JwksResolver {
         if *expires < now_seconds {
             return fail(Reason::Expired);
         }
-        if *created > now_seconds + CLOCK_SKEW_SECONDS {
+        if *created > now_seconds + CLOCK_SKEW_LEEWAY_SECONDS {
             return fail(Reason::NotYetValid);
         }
         if expires - created > MAX_VALIDITY_SECONDS {
@@ -269,7 +251,10 @@ impl JwksResolver {
             return fail(Reason::JwksFetchFailed);
         };
 
-        let Some(jwk) = find_jwk(&jwks, &keyid)? else {
+        let Some(jwk) = jwks
+            .iter()
+            .find(|jwk: &&Jwk| jwk.kid() == Some(keyid.as_str()))
+        else {
             return fail(Reason::NoMatchingKey);
         };
 
@@ -277,19 +262,22 @@ impl JwksResolver {
             return fail(Reason::MalformedKey);
         };
 
-        let Some(authority) = request_authority(&request.url) else {
+        let Ok(url) = Url::parse(&request.url) else {
             return fail(Reason::BadSignature);
         };
 
         let Ok(signature_base) = build_signature_base(
             &input_entry.covered_components,
             &SignatureBaseInput {
-                authority,
+                authority: authority_of(&url),
+                method: request.method.clone(),
+                target_uri: request.url.clone(),
+                path: url.path().to_string(),
                 signature_agent: signature_agent_raw,
             },
             &input_entry.serialised_value,
         ) else {
-            return fail(Reason::BadSignature);
+            return fail(Reason::UnsupportedComponent);
         };
 
         if verify_zip215(&signature_bytes, signature_base.as_bytes(), &public_key) {

@@ -29,7 +29,9 @@ import {
 } from "../../src/parseSignatureAgent.js";
 import { buildSignatureBase } from "../../src/signatureBase.js";
 import {
+	type CoveredComponent,
 	type ParamValue,
+	getDictionaryMember,
 	parseSignature,
 	parseSignatureInput,
 } from "../../src/structuredFields.js";
@@ -218,9 +220,48 @@ const SIGNATURE_INPUT_HEADERS: string[] = [
 	'sig1=("@authority");x=1e3;y=0x10;z=Infinity',
 ];
 
+SIGNATURE_INPUT_HEADERS.push(
+	'g=("@target-uri" "@method" "signature-agent";key="g");keyid="k"',
+	'sig1=("signature-agent";key="g";x=1 "@method";a;b=?0);keyid="k"',
+	'sig1=(tok;key="g" tok2;bare);keyid="k"',
+	'sig1=("a";;key="g";;);keyid="k"',
+	'sig1=("a";key="x;y" "b");keyid="k"',
+	'sig1=("a";key=:AQID: "b";key=7);keyid="k"',
+	'sig1=("a";__proto__=:AQID:;length=1);keyid="k"',
+	'sig1=("a";__proto__=:AQID:;0=x;9=y);keyid="k"',
+	'sig1=("a";k="unterminated);keyid="k"',
+	'sig1=("a"x;y=1);keyid="k"',
+	'sig1=(;key="g");keyid="k"',
+	'sig1=("a" ;key="g");keyid="k"',
+);
+
+type ParamsJson = [string, ParamValueJson][];
+
+const paramsJson = (params: Record<string, ParamValue>): ParamsJson =>
+	Object.entries(params).map(
+		([k, v]: [string, ParamValue]): [string, ParamValueJson] => [
+			k,
+			paramValueJson(v),
+		],
+	);
+
+type CoveredComponentJson = {
+	name: string;
+	params: ParamsJson;
+	identifier: string;
+};
+
+const coveredComponentJson = (
+	component: CoveredComponent,
+): CoveredComponentJson => ({
+	name: component.name,
+	params: paramsJson(component.params),
+	identifier: component.identifier,
+});
+
 type SignatureInputJson = {
 	label: string;
-	coveredComponents: string[];
+	coveredComponents: CoveredComponentJson[];
 	params: [string, ParamValueJson][];
 	serialisedValue: string;
 } | null;
@@ -230,13 +271,8 @@ const signatureInputVectors = SIGNATURE_INPUT_HEADERS.map((header: string) => {
 	const result: SignatureInputJson = entry
 		? {
 				label: entry.label,
-				coveredComponents: entry.coveredComponents,
-				params: Object.entries(entry.params).map(
-					([k, v]: [string, ParamValue]): [string, ParamValueJson] => [
-						k,
-						paramValueJson(v),
-					],
-				),
+				coveredComponents: entry.coveredComponents.map(coveredComponentJson),
+				params: paramsJson(entry.params),
 				serialisedValue: entry.serialisedValue,
 			}
 		: null;
@@ -323,6 +359,14 @@ const SIGNATURE_AGENT_HEADERS: string[] = [
 	'"http://chatgpt.com."',
 ];
 
+SIGNATURE_AGENT_HEADERS.push(
+	'"https://[signer"',
+	'g="https://[signer"',
+	'"https://chatgpt.com///"',
+	'"https://chatgpt.com/a//"',
+	'g="http://a:99999", o="https://chatgpt.com"',
+);
+
 const signatureAgentVectors = SIGNATURE_AGENT_HEADERS.map((header: string) => ({
 	header,
 	result: attempt(() => parseSignatureAgentHeader(header)),
@@ -349,6 +393,16 @@ const NORMALISE_INPUTS: string[] = [
 	"https://a.com:443",
 ];
 
+NORMALISE_INPUTS.push(
+	"https://a.com///",
+	"https://a.com/b///",
+	"foo://",
+	"foo:///",
+	"foo:////",
+	"https://a.com/?x=/",
+	"https://a.com/#/",
+);
+
 const normaliseVectors = NORMALISE_INPUTS.map((input: string) => ({
 	input,
 	result: attempt(() => normaliseSignatureAgentUrl(input)),
@@ -356,63 +410,135 @@ const normaliseVectors = NORMALISE_INPUTS.map((input: string) => ({
 
 // ---------------------------------------------------------------- signature base
 
+// The covered components come from parsing `covered` as an inner list, as
+// the verifier gets them; the vector records them so the Rust side builds
+// from the same values without reparsing.
 type SignatureBaseCase = {
-	covered: string[];
+	covered: string;
 	authority: string;
+	method: string;
+	targetUri: string;
+	path: string;
 	signatureAgent: string;
 	params: string;
 };
 
+const coveredFrom = (innerList: string): CoveredComponent[] => {
+	const entry = parseSignatureInput(`sig1=${innerList}`);
+	if (!entry) throw new Error(`unparseable covered list ${innerList}`);
+	return entry.coveredComponents;
+};
+
+const baseCase = (
+	covered: string,
+	overrides: Partial<Omit<SignatureBaseCase, "covered">> = {},
+): SignatureBaseCase => ({
+	covered,
+	authority: "example.com",
+	method: "POST",
+	targetUri: "https://example.com/v1/thing?q=1",
+	path: "/v1/thing",
+	signatureAgent: '"https://chatgpt.com"',
+	params: `${covered};keyid="k"`,
+	...overrides,
+});
+
 const SIGNATURE_BASE_CASES: SignatureBaseCase[] = [
-	{
-		covered: ["@authority", "signature-agent"],
-		authority: "example.com",
-		signatureAgent: '"https://chatgpt.com"',
+	baseCase('("@authority" "signature-agent")', {
 		params: BASE_INPUT.slice("sig1=".length),
-	},
-	{
-		covered: ["signature-agent", "@authority"],
-		authority: "example.com",
+	}),
+	baseCase('("signature-agent" "@authority")', {
 		signatureAgent: 'g="https://agent.bot.goog"',
-		params: '("signature-agent" "@authority");keyid="k"',
-	},
-	{ covered: [], authority: "x", signatureAgent: "y", params: "()" },
-	{
-		covered: ["@authority", "@authority"],
+	}),
+	baseCase("()", { authority: "x", signatureAgent: "y", params: "()" }),
+	baseCase('("@authority" "@authority")', {
 		authority: "a:8080",
 		signatureAgent: "",
 		params: "",
-	},
-	{
-		covered: ["@method"],
-		authority: "example.com",
-		signatureAgent: '""',
-		params: "()",
-	},
-	{
-		covered: ["@authority", "Signature-Agent"],
-		authority: "example.com",
-		signatureAgent: "x",
-		params: "()",
-	},
-	{
-		covered: [""],
-		authority: "example.com",
-		signatureAgent: "x",
-		params: "()",
-	},
+	}),
+	baseCase('("@method")', { signatureAgent: '""', params: "()" }),
+	baseCase('("@authority" "Signature-Agent")', { signatureAgent: "x" }),
+	baseCase('("")', { signatureAgent: "x" }),
+	baseCase('("@target-uri" "@method" "@path")'),
+	baseCase('("@query")'),
+	baseCase('("@request-target")'),
+	baseCase('("@METHOD")'),
+	baseCase('(@method "@path")', { method: "get", path: "" }),
+	baseCase('("@authority" "@method" "signature-agent")'),
+	baseCase('("@target-uri" "@method" "signature-agent";key="g")', {
+		signatureAgent: 'g="https://agent.bot.goog"',
+	}),
+	baseCase('("signature-agent";key="g")', {
+		signatureAgent: 'a="https://other.example", g="https://agent.bot.goog"',
+	}),
+	baseCase('("signature-agent";key="g")', {
+		signatureAgent: ' a="x" ,, g = "y";p=1 , g="z"',
+	}),
+	baseCase('("signature-agent";key="g")', {
+		signatureAgent: 'a="x,g=\"y\"", g=z',
+	}),
+	baseCase('("signature-agent";key="g")', { signatureAgent: "g" }),
+	baseCase('("signature-agent";key="x")'),
+	baseCase('("signature-agent";key="")', { signatureAgent: '="empty label"' }),
+	baseCase('("signature-agent";key=1)', { signatureAgent: '1="one"' }),
+	baseCase('("signature-agent";key)'),
+	baseCase('("signature-agent";key=:AQID:)'),
+	baseCase('("signature-agent";key="g";key="h")', {
+		signatureAgent: 'g="1", h="2"',
+	}),
+	baseCase('("signature-agent";other="g")'),
+	baseCase('("@authority";key="g")'),
+	baseCase('("signature-agent";key="G")', { signatureAgent: 'g="lower"' }),
 ];
 
 const signatureBaseVectors = SIGNATURE_BASE_CASES.map(
-	(c: SignatureBaseCase) => ({
-		...c,
-		result: attempt(() =>
-			buildSignatureBase(
-				c.covered,
-				{ authority: c.authority, signatureAgent: c.signatureAgent },
-				c.params,
+	(c: SignatureBaseCase) => {
+		const components = coveredFrom(c.covered);
+		return {
+			...c,
+			components: components.map(coveredComponentJson),
+			result: attempt(() =>
+				buildSignatureBase(
+					components,
+					{
+						authority: c.authority,
+						method: c.method,
+						targetUri: c.targetUri,
+						path: c.path,
+						signatureAgent: c.signatureAgent,
+					},
+					c.params,
+				),
 			),
-		),
+		};
+	},
+);
+
+const DICTIONARY_MEMBER_CASES: [string, string][] = [
+	['g="https://agent.bot.goog"', "g"],
+	['a="1", g="2"', "g"],
+	['a="1", g="2", g="3"', "g"],
+	['a="1",g="2"', "a"],
+	[' g = "x" ;p=1 ', "g"],
+	['a="g=1"', "g"],
+	['a="x,g=2"', "g"],
+	["g", "g"],
+	["g=", "g"],
+	['=v', ""],
+	['G="1"', "g"],
+	["", "g"],
+	[",,", "g"],
+	['a=(1 2);x, g=:AQID:', "g"],
+	['a=(1 2);x, g=:AQID:', "a"],
+	['"g"="q"', "g"],
+	['"g"="q"', '"g"'],
+];
+
+const dictionaryMemberVectors = DICTIONARY_MEMBER_CASES.map(
+	([header, key]: [string, string]) => ({
+		header,
+		key,
+		result: getDictionaryMember(header, key),
 	}),
 );
 
@@ -769,6 +895,41 @@ const JWKS_CASES: JwksCase[] = [
 	]),
 ];
 
+JWKS_CASES.push(
+	...[
+		"https://signer.example.com///",
+		"https://signer.example.com/agent",
+		"https://signer.example.com/agent/",
+		"https://signer.example.com/agent//",
+		"https://signer.example.com//agent",
+		"https://signer.example.com?q=1",
+		"https://signer.example.com/agent?q=1",
+		"https://",
+	].map(
+		(signerUrl: string): JwksCase => ({
+			name: `signer ${signerUrl}`,
+			signerUrl,
+			options: {},
+			response: okJson(KEYS_BODY),
+			stepTimesMs: [START_MS],
+		}),
+	),
+	...[
+		"<html>",
+		'{"keys":[[1],{"kid":"a"},true,{}]}',
+		'{"keys":[null]}',
+		'{"keys":[{"kid":"a"}],"x":null}',
+	].map(
+		(body: string): JwksCase => ({
+			name: `body ${body.slice(0, 40)}`,
+			signerUrl: "https://s.example.com",
+			options: {},
+			response: okJson(body),
+			stepTimesMs: [START_MS],
+		}),
+	),
+);
+
 const resolverOptions = (
 	o: ResolverOptionsJson,
 	fetch: JwksFetch,
@@ -1065,6 +1226,7 @@ const okp = (kid: string, publicKey: Uint8Array): Record<string, string> => ({
 type VerifyCase = {
 	name: string;
 	nowMs: number;
+	method: string;
 	url: string;
 	headers: Record<string, string>;
 	allowLocalSigners: boolean;
@@ -1077,7 +1239,11 @@ type SignedCaseInput = {
 	authority?: string;
 	url?: string;
 	paramsValue?: string;
-	covered?: string[];
+	// Components to sign over: names, or an inner list to parse. The default
+	// is the inner list in paramsValue.
+	covered?: string[] | "fromParams";
+	method?: string;
+	signedMethod?: string;
 	label?: string;
 	signatureLabel?: string;
 	signatureOverride?: string;
@@ -1093,11 +1259,29 @@ const signedCase = (input: SignedCaseInput): VerifyCase => {
 	const agent = input.agent ?? '"https://signer.example.com"';
 	const authority = input.authority ?? "target.example.com";
 	const paramsValue = input.paramsValue ?? params();
-	const covered = input.covered ?? ["@authority", "signature-agent"];
 	const label = input.label ?? "sig1";
+	const covered =
+		input.covered === "fromParams"
+			? (parseSignatureInput(`${label}=${paramsValue}`)?.coveredComponents ??
+				[])
+			: coveredFrom(
+					`(${(input.covered ?? ["@authority", "signature-agent"]).map((n: string) => `"${n}"`).join(" ")})`,
+				);
+	const method = input.method ?? "GET";
+	const url = input.url ?? `https://${authority}/api/thing`;
+	let path = "";
+	try {
+		path = new URL(url).pathname;
+	} catch {}
 	const base = buildSignatureBase(
 		covered,
-		{ authority, signatureAgent: agent },
+		{
+			authority,
+			method: input.signedMethod ?? method,
+			targetUri: url,
+			path,
+			signatureAgent: agent,
+		},
 		paramsValue,
 	);
 	const headers: Record<string, string> = {
@@ -1110,7 +1294,8 @@ const signedCase = (input: SignedCaseInput): VerifyCase => {
 	return {
 		name: input.name,
 		nowMs: input.nowMs ?? NOW_S * 1000,
-		url: input.url ?? `https://${authority}/api/thing`,
+		method,
+		url,
 		headers,
 		allowLocalSigners: input.allowLocalSigners ?? false,
 		response: input.response ?? jwksFor([okp(KEY_ID, SIGNER_PUB)]),
@@ -1119,9 +1304,12 @@ const signedCase = (input: SignedCaseInput): VerifyCase => {
 
 const flippedSignature = (() => {
 	const base = buildSignatureBase(
-		["@authority", "signature-agent"],
+		coveredFrom(COVERED),
 		{
 			authority: "target.example.com",
+			method: "GET",
+			targetUri: "https://target.example.com/api/thing",
+			path: "/api/thing",
 			signatureAgent: '"https://signer.example.com"',
 		},
 		params(),
@@ -1445,6 +1633,7 @@ const VERIFY_CASES: VerifyCase[] = [
 	{
 		name: "unsigned",
 		nowMs: NOW_S * 1000,
+		method: "GET",
 		url: "https://target.example.com/",
 		headers: {},
 		allowLocalSigners: false,
@@ -1453,6 +1642,7 @@ const VERIFY_CASES: VerifyCase[] = [
 	{
 		name: "uppercase header names are not found",
 		nowMs: NOW_S * 1000,
+		method: "GET",
 		url: "https://target.example.com/",
 		headers: {
 			"Signature-Agent": '"https://signer.example.com"',
@@ -1463,6 +1653,141 @@ const VERIFY_CASES: VerifyCase[] = [
 		response: jwksFor([]),
 	},
 ];
+
+// Signatures captured from production frictionless requests on 2026-10-27
+// (from src/tests/verify.test.ts), verified against each signer's key then.
+const FRICTIONLESS_URL =
+	"https://pronode12.prosopo.io/v1/prosopo/provider/client/captcha/frictionless";
+
+const CAPTURED: {
+	name: string;
+	keyid: string;
+	publicKey: string;
+	verifiedAt: number;
+	headers: Record<string, string>;
+}[] = [
+	{
+		name: "captured ChatGPT agent",
+		keyid: "ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY",
+		publicKey: "P_1c4SX6fCavDcq6FRegWcVvaOKsp_aXHPEN1FcKDIA",
+		verifiedAt: 1793096048,
+		headers: {
+			"signature-agent": '"https://chatgpt.com"',
+			"signature-input":
+				'sig1=("@authority" "@method" "signature-agent");created=1793096046;keyid="ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY";alg="ed25519";expires=1793099646;nonce="s80YihcxjXBtgoFHk3IWCEkE9QT1FqnPC5sf1cNW_Nb-_gyi3kjyXGG9NOP5l3_hJ8yG4bzwnC8cRjj7AKU_OQ";tag="web-bot-auth"',
+			signature:
+				"sig1=:zGfxBgX2xnFbbdGgsGqKS7Ek4EIX4P3qSm/DdTCMghRaTFClH5TQypxF5ga4C+joP5uHdYoLxOjmZZ6KgmmZDQ==:",
+		},
+	},
+	{
+		name: "captured Google agent",
+		keyid: "DYiMjA",
+		publicKey: "0cFRtAeGOa46EsjXFVKw1o_pMPFBGq4ReeznYs_RBrs",
+		verifiedAt: 1793094580,
+		headers: {
+			"signature-agent": 'g="https://agent.bot.goog"',
+			"signature-input":
+				'g=("@target-uri" "@method" "signature-agent";key="g");created=1793094577;expires=1793094877;keyid="DYiMjA";alg="ed25519";tag="web-bot-auth"',
+			signature:
+				"g=:tAIAbJkdRHeFhPSlvjf2oIbSQt89dxpiwclp90TZR66bd78TeYlh/oXuXrW+2hGVlVVAwRRarTGUU6cbLaivBg==:",
+		},
+	},
+];
+
+for (const captured of CAPTURED) {
+	for (const [method, url] of [
+		["POST", FRICTIONLESS_URL],
+		["GET", FRICTIONLESS_URL],
+		["post", FRICTIONLESS_URL],
+		["POST", `${FRICTIONLESS_URL}?x=1`],
+		["POST", FRICTIONLESS_URL.replace("pronode12", "PRONODE12")],
+	] as [string, string][]) {
+		VERIFY_CASES.push({
+			name: `${captured.name} ${method} ${url}`,
+			nowMs: captured.verifiedAt * 1000,
+			method,
+			url,
+			headers: captured.headers,
+			allowLocalSigners: false,
+			response: jwksFor([
+				{ kty: "OKP", crv: "Ed25519", kid: captured.keyid, x: captured.publicKey },
+			]),
+		});
+	}
+}
+
+VERIFY_CASES.push(
+	signedCase({
+		name: "unparseable Signature-Agent URL is a failure",
+		headerOverrides: { "signature-agent": '"https://[signer"' },
+	}),
+	signedCase({
+		name: "unparseable dictionary Signature-Agent URL is a failure",
+		agent: 'g="https://[signer"',
+	}),
+	signedCase({
+		name: "null and scalar JWKS entries before the key are skipped",
+		response: jwksFor([null, 7, "x", [], okp(KEY_ID, SIGNER_PUB)]),
+	}),
+	signedCase({
+		name: "only null JWKS entries",
+		response: jwksFor([null]),
+	}),
+	signedCase({
+		name: "@query cannot be reconstructed",
+		paramsValue: params({ covered: '("@authority" "signature-agent" "@query")' }),
+	}),
+	signedCase({
+		name: "@method signed and matching",
+		covered: "fromParams",
+		method: "POST",
+		paramsValue: params({ covered: '("@authority" "@method" "signature-agent")' }),
+	}),
+	signedCase({
+		name: "@method signed for another method",
+		covered: "fromParams",
+		method: "GET",
+		signedMethod: "POST",
+		paramsValue: params({ covered: '("@authority" "@method" "signature-agent")' }),
+	}),
+	signedCase({
+		name: "@target-uri and @path signed",
+		covered: "fromParams",
+		url: "https://target.example.com/a/b%20c?x=1&y=2#frag",
+		paramsValue: params({ covered: '("@target-uri" "@path" "signature-agent")' }),
+	}),
+	signedCase({
+		name: "@path of an unnormalised url",
+		covered: "fromParams",
+		url: "https://target.example.com/a/../b/./c",
+		paramsValue: params({ covered: '("@path")' }),
+	}),
+	signedCase({
+		name: "keyed signature-agent member",
+		covered: "fromParams",
+		agent: 'a="https://other.example", g="https://agent.bot.goog"',
+		paramsValue: params({ covered: '("@authority" "signature-agent";key="a")' }),
+	}),
+	signedCase({
+		name: "keyed signature-agent member missing",
+		covered: ["@authority"],
+		agent: 'g="https://agent.bot.goog"',
+		paramsValue: params({ covered: '("@authority" "signature-agent";key="x")' }),
+	}),
+	signedCase({
+		name: "keyed signature-agent with a numeric key",
+		covered: ["@authority"],
+		agent: 'g="https://agent.bot.goog"',
+		paramsValue: params({ covered: '("@authority" "signature-agent";key=1)' }),
+	}),
+	signedCase({
+		name: "created at the leeway edge plus one",
+		paramsValue: params({
+			created: String(NOW_S + 6),
+			expires: String(NOW_S + 66),
+		}),
+	}),
+);
 
 type VerifyResultJson =
 	| { verified: true; signerUrl: string; keyid: string }
@@ -1478,7 +1803,7 @@ for (const c of VERIFY_CASES) {
 	const seen: string[] = [];
 	const result: Outcome<VerifyResultJson> = await attemptAsync(() =>
 		verifyWebBotAuth(
-			{ method: "GET", url: c.url, headers: c.headers },
+			{ method: c.method, url: c.url, headers: c.headers },
 			{
 				fetch: mockFetch(c.response, seen),
 				allowLocalSigners: c.allowLocalSigners,
@@ -1498,6 +1823,7 @@ const data = {
 	parseSignatureAgentHeader: signatureAgentVectors,
 	normaliseSignatureAgentUrl: normaliseVectors,
 	buildSignatureBase: signatureBaseVectors,
+	getDictionaryMember: dictionaryMemberVectors,
 	resolveJwks: jwksVectors,
 	ed25519Sign: signingVectors,
 	ed25519Verify: rawVerifyVectors,

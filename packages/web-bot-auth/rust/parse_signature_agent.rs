@@ -58,11 +58,16 @@ pub fn normalise_signature_agent_url(raw: &str) -> Result<String, InvalidUrl> {
     if url.path() == "/" {
         url.set_path("");
     }
-    let serialised: &str = url.as_str();
-    Ok(serialised
-        .strip_suffix('/')
-        .unwrap_or(serialised)
-        .to_string())
+    Ok(strip_trailing_slashes(url.as_str()).to_string())
+}
+
+/// `stripTrailingSlashes` from `@prosopo/util`: every trailing `/` goes, except from a bare
+/// `scheme://`.
+pub(crate) fn strip_trailing_slashes(url: &str) -> &str {
+    if url.ends_with("://") {
+        return url;
+    }
+    url.trim_end_matches('/')
 }
 
 /// `^"(https?:\/\/[^"]+)"$`
@@ -96,13 +101,10 @@ fn match_dict_entry(s: &str) -> Option<&str> {
     (!rest.is_empty()).then_some(url)
 }
 
-/// The signer URL named by a `Signature-Agent` header, normalised. `Ok(None)`
-/// when the header is in neither form; `Err` when it names an unparseable URL
-/// (the TS throws there).
-pub fn parse_signature_agent_header(raw: &str) -> Result<Option<String>, InvalidUrl> {
+/// The signer URL named by a `Signature-Agent` header, normalised. `None` when the header is
+/// in neither form or names an unparseable URL.
+pub fn parse_signature_agent_header(raw: &str) -> Option<String> {
     let trimmed: &str = js_trim(raw);
-    match match_bare_quoted(trimmed).or_else(|| match_dict_entry(trimmed)) {
-        Some(url) => normalise_signature_agent_url(url).map(Some),
-        None => Ok(None),
-    }
+    let url: &str = match_bare_quoted(trimmed).or_else(|| match_dict_entry(trimmed))?;
+    normalise_signature_agent_url(url).ok()
 }
