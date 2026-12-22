@@ -62,6 +62,9 @@ pub struct FrictionlessConfig {
     pub l_rules: Option<Map<String, Value>>,
     pub host: String,
     pub phrase_bank: crate::honeypot::PhraseBank,
+    /// `config.stunProbe`: the node's STUN probe, whose URL widgets are handed and whose
+    /// socket the WebRTC report is checked against.
+    pub stun_probe: Option<prosopo_types::config::StunProbeConfig>,
 }
 
 /// The session fields `setSessionParams` holds and each send overlays, a key absent where the
@@ -449,7 +452,15 @@ impl Manager<'_> {
                 get_bot_score(decoder, token, head_hash, bundle).await
             };
             match decoded {
-                Ok(result) => decrypted = Some(result),
+                Ok(result) => {
+                    if let Some(count) = result.out_of_range_detector_ids.filter(|count| *count != 0.0 && !count.is_nan()) {
+                        if let Some(metrics) = &self.state.metrics {
+                            metrics.record_out_of_range_detector_ids(count);
+                        }
+                        self.logger.warn(|| LogRecord::msg("Dropped triggered-detector ids outside the catalogue").with_data(json!({ "count": count })));
+                    }
+                    decrypted = Some(result);
+                }
                 Err(_) => self.logger.warn(|| LogRecord::msg("Error decrypting score: no more keys to try")),
             }
         }

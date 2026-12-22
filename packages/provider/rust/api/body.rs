@@ -43,12 +43,10 @@ pub const DETECTOR_POOL_LIMIT: usize = 128 * 1024 * 1024;
 /// admin account.
 pub type PoolPushKeys = std::sync::Arc<Vec<std::sync::Arc<dyn prosopo_api_router::AdminKey>>>;
 
-/// `hasValidAdminJwt`: a bearer token either key verifies with no further options.
+/// `verifiedAdminSubject(...) !== undefined`: a bearer token either key verifies, carrying a
+/// subject.
 fn has_valid_admin_jwt(headers: &HeaderMap, keys: &PoolPushKeys) -> bool {
-    let Some(jwt) = header(headers, "authorization").and_then(|value| value.strip_prefix("Bearer ").map(str::to_string)) else {
-        return false;
-    };
-    keys.iter().any(|key| key.jwt_verify(&jwt, &prosopo_util_crypto::jwt::JwtVerifyOptions::default()).is_ok_and(|result| result.is_valid))
+    matches!(crate::api::pipeline::verified_admin_subject(headers, keys), Some(Some(_)))
 }
 
 fn is_token_byte(byte: u8) -> bool {

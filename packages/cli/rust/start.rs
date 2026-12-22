@@ -241,6 +241,7 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
             l_rules: config.l_rules.as_ref().map(|rules| rules.iter().map(|(language, penalty)| (language.clone(), serde_json::json!(penalty.get()))).collect()),
             host: config.host.clone(),
             phrase_bank: prosopo_provider::honeypot::PhraseBank::default(),
+            stun_probe: config.stun_probe.clone(),
         },
     });
     let captcha: Arc<CaptchaState> = Arc::new(CaptchaState { challenge, db: db.clone(), maintenance, metrics: metrics.clone(), dns_servers: config.dns_servers.clone() });

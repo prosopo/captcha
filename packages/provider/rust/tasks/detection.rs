@@ -357,6 +357,7 @@ pub async fn decode_open_payload(decoder: &dyn PayloadDecoder, token: &str, head
         is_iframe: is_iframe.unwrap_or(false),
         decrypted_head_hash: payload_head_hash,
         triggered_detectors: None,
+        out_of_range_detector_ids: None,
         shadow_dom_penalty: None,
         d: payload.get("d").and_then(sanitise_decoded_detector_data),
     })
@@ -448,6 +449,8 @@ pub struct DecodedDetectorPayload {
     pub is_iframe: bool,
     pub decrypted_head_hash: String,
     pub triggered_detectors: Option<Vec<f64>>,
+    /// How many triggered-detector ids the decoder dropped for lying outside the catalogue.
+    pub out_of_range_detector_ids: Option<f64>,
     pub shadow_dom_penalty: Option<bool>,
     pub d: Option<Map<String, Value>>,
 }
@@ -471,6 +474,7 @@ pub async fn get_bot_score(decoder: &dyn PayloadDecoder, payload: &str, head_has
             is_iframe: false,
             decrypted_head_hash: String::new(),
             triggered_detectors: None,
+            out_of_range_detector_ids: None,
             shadow_dom_penalty: None,
             d: None,
         });
@@ -485,6 +489,7 @@ pub async fn get_bot_score(decoder: &dyn PayloadDecoder, payload: &str, head_has
         is_iframe: result.get("isIframe").and_then(DecodedValue::as_bool).unwrap_or(false),
         decrypted_head_hash: text("decryptedHeadHash").unwrap_or_default(),
         triggered_detectors: result.get("triggeredDetectors").and_then(DecodedValue::as_array).map(|items| items.iter().filter_map(DecodedValue::as_f64).collect()),
+        out_of_range_detector_ids: result.get("outOfRangeDetectorIds").and_then(DecodedValue::as_f64),
         shadow_dom_penalty: result.get("shadowDomPenalty").and_then(DecodedValue::as_bool),
         d: result.get("d").and_then(sanitise_decoded_detector_data),
     })
@@ -1195,9 +1200,18 @@ mod tests {
             is_iframe: true,
             decrypted_head_hash: "hh".into(),
             triggered_detectors: Some(vec![1.0, 2.0]),
+            out_of_range_detector_ids: None,
             shadow_dom_penalty: Some(true),
             d: Some(json!({ "a": 1 }).as_object().expect("an object").clone()),
         });
+    }
+
+    #[tokio::test]
+    async fn carries_the_count_of_triggered_detector_ids_the_decoder_dropped() {
+        let decoder = answering(json!({ "score": 0.4, "timestamp": 1000, "decryptedHeadHash": "hh", "triggeredDetectors": [0, 1], "outOfRangeDetectorIds": 9 }));
+        let decoded = get_bot_score(&decoder, "payload", "head", &decrypt_bundle()).await.expect("decodes");
+        assert_eq!(decoded.triggered_detectors, Some(vec![0.0, 1.0]));
+        assert_eq!(decoded.out_of_range_detector_ids, Some(9.0));
     }
 
     #[tokio::test]
