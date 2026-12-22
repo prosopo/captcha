@@ -19,6 +19,7 @@ pub mod client_meta_data;
 pub mod composite_ip;
 pub mod device_platform;
 pub mod dns;
+pub mod fingerprint_summary;
 pub mod hashing;
 pub mod honeypot;
 pub mod tasks;
@@ -29,6 +30,7 @@ pub mod mobile_signals;
 pub mod pairs;
 pub mod stored_behaviour;
 pub mod util;
+pub mod webrtc_signal;
 
 #[cfg(any(test, feature = "testing"))]
 pub mod http_replay;
