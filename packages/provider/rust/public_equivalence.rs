@@ -32,7 +32,7 @@
 
 use crate::api::healthz_geo::{read_healthz_geo_config, CountryLookup, HealthzGeoConfig, HealthzGeoRouter, HealthzProbe, TargetHealthMonitor};
 use crate::api::provider_app;
-use crate::api::public::{PublicState, RedisStatus, RedisStatuses};
+use crate::api::public::{ExternalStoreCompletedAtReader, ExternalStoreStatus, PublicState, RedisStatus, RedisStatuses};
 use base64::Engine;
 use prosopo_common::{ErrorClass, ErrorOptions, ErrorSource, ProsopoError};
 use prosopo_logger::{get_logger, LogLevel};
@@ -66,6 +66,26 @@ impl RedisStatuses for FixedRedis {
     fn redis_statuses(&self) -> Result<[RedisStatus; 2], ProsopoError> {
         self.0.ok_or_else(|| ProsopoError::new(ErrorClass::Db, ErrorSource::message("no redis"), ErrorOptions { silent: true, ..ErrorOptions::default() }))
     }
+}
+
+/// The last completed external store run the generator's database holds.
+struct FixedExternalStore(Value);
+
+impl ExternalStoreStatus for FixedExternalStore {
+    fn last_completed_ms(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Option<i64>, String>> + Send + '_>> {
+        let at = |key: &str| self.0[key].as_str().map(|text| chrono_free_ms(text));
+        let outcome: Result<Option<i64>, String> = match &self.0 {
+            Value::String(text) if text == "throws" => Err("mongo down".to_string()),
+            Value::Object(_) => Ok(at("updated").or_else(|| at("datetime"))),
+            _ => Ok(None),
+        };
+        Box::pin(async move { outcome })
+    }
+}
+
+/// An ISO timestamp's epoch milliseconds.
+fn chrono_free_ms(text: &str) -> i64 {
+    bson::DateTime::parse_rfc3339_str(text).expect("an ISO timestamp").timestamp_millis()
 }
 
 fn string_map(value: &Value) -> HashMap<String, String> {
@@ -153,6 +173,12 @@ async fn the_public_router_answers_as_the_express_app_does() {
             env: Arc::new(|_: &str| None),
             rest: crate::api::not_found_only(),
             pool_push_keys: Arc::new(Vec::new()),
+            // What the TS build runs, as its version is what the TS build reports.
+            decision_machine_runtimes: vec!["node".to_string(), "wasm".to_string()],
+            external_store: app["mongoCaptchaUri"]
+                .as_str()
+                .filter(|uri| !uri.is_empty())
+                .map(|_| Arc::new(ExternalStoreCompletedAtReader::new(Arc::new(FixedExternalStore(app["externalStore"].clone()))))),
         };
         let listener: tokio::net::TcpListener = tokio::net::TcpListener::bind("[::]:0").await.expect("binds");
         let port: u16 = listener.local_addr().expect("an address").port();

@@ -20,6 +20,7 @@ import type { AddressInfo } from "node:net";
 import net from "node:net";
 import { fileURLToPath } from "node:url";
 import { deflateSync, gzipSync } from "node:zlib";
+import { handleErrors } from "@prosopo/api-express-router";
 import type { ProviderEnvironment } from "@prosopo/env";
 import { getLogger } from "@prosopo/logger";
 import type { IIpInfoService } from "@prosopo/types-env";
@@ -59,6 +60,10 @@ interface AppSettings {
 	countries: Record<string, string>;
 	healthyHosts: string[];
 	db: "none" | "noRedis" | { general: RedisStatus; uap: RedisStatus };
+	// config.mongoCaptchaUri, which makes the details report the last external store run.
+	mongoCaptchaUri?: string;
+	// The last completed StoreCommitmentsExternal record the database holds.
+	externalStore?: "throws" | null | { updated?: string; datetime: string };
 }
 
 const GEO_ROUTES = JSON.stringify({ de: "node-de.example.com", FR: "node-fr.example.com", gb: "pronode1.prosopo.io", us: "node-us.example.com" });
@@ -135,6 +140,36 @@ const settings: AppSettings[] = [
 		countries: COUNTRIES,
 		healthyHosts: ["node-de.example.com"],
 		db: { general: { ready: true, awaitingMs: 0 }, uap: { ready: true, awaitingMs: 0 } },
+	},
+	...(
+		[
+			["external store updated", { updated: "2026-12-01T10:00:00.123Z", datetime: "2026-12-01T09:59:00.000Z" }],
+			["external store without an update time", { datetime: "2026-12-01T09:59:00.000Z" }],
+			["external store never completed", null],
+			["external store unreadable", "throws"],
+		] as const
+	).map(
+		([name, externalStore]): AppSettings => ({
+			name,
+			host: "pronode1.prosopo.io",
+			env: {},
+			ipInfoAvailable: true,
+			countries: COUNTRIES,
+			healthyHosts: [],
+			db: { general: { ready: true, awaitingMs: 0 }, uap: { ready: true, awaitingMs: 0 } },
+			mongoCaptchaUri: "mongodb://captcha.example/db",
+			externalStore,
+		}),
+	),
+	{
+		name: "external store without a database",
+		host: "pronode1.prosopo.io",
+		env: {},
+		ipInfoAvailable: true,
+		countries: COUNTRIES,
+		healthyHosts: [],
+		db: "none",
+		mongoCaptchaUri: "mongodb://captcha.example/db",
 	},
 ];
 
@@ -296,10 +331,18 @@ const send = (port: number, bytes: Buffer): Promise<Buffer> =>
 		socket.on("error", reject);
 	});
 
-const fakeDb = (db: AppSettings["db"]) => {
+const fakeDb = (db: AppSettings["db"], externalStore: AppSettings["externalStore"]) => {
 	if (db === "none") return undefined;
 	const connection = (status: RedisStatus) => ({ isReady: () => status.ready, getAwaitingTimeMs: () => status.awaitingMs });
 	return {
+		getLastScheduledTaskStatus: async () => {
+			if (externalStore === "throws") throw new Error("mongo down");
+			if (!externalStore) return undefined;
+			return {
+				datetime: new Date(externalStore.datetime),
+				...(externalStore.updated !== undefined && { updated: new Date(externalStore.updated) }),
+			};
+		},
 		getRedisConnection: () => {
 			if (db === "noRedis") throw new Error("no redis");
 			return connection(db.general);
@@ -325,9 +368,9 @@ const runApp = async (app: AppSettings): Promise<Exchange[]> => {
 		isAvailable: () => app.ipInfoAvailable,
 		country: (ip: string) => app.countries[ip],
 	} as unknown as IIpInfoService;
-	const db = fakeDb(app.db);
+	const db = fakeDb(app.db, app.externalStore);
 	const env = {
-		config: { host: app.host },
+		config: { host: app.host, ...(app.mongoCaptchaUri && { mongoCaptchaUri: app.mongoCaptchaUri }) },
 		logger: quiet,
 		ipInfoService,
 		getDb: () => {
@@ -341,6 +384,8 @@ const runApp = async (app: AppSettings): Promise<Exchange[]> => {
 	expressApp.use(cors(providerCorsOptions));
 	expressApp.use(express.json({ limit: "1mb" }));
 	expressApp.use(publicRouter(env));
+	// startProviderApi's last stage, which answers the body parser's errors.
+	expressApp.use(handleErrors);
 	const server = expressApp.listen(0, "::");
 	await new Promise<void>((resolve) => server.once("listening", () => resolve()));
 	await new Promise<void>((resolve) => setTimeout(resolve, 100));
@@ -432,7 +477,7 @@ for (const env of [GEO_ENVS[0], GEO_ENVS[2], GEO_ENVS[20]] as Record<string, str
 
 const apps: Json[] = [];
 for (const app of settings) {
-	apps.push({ ...app, db: app.db as unknown as Json, exchanges: (await runApp(app)) as unknown as Json });
+	apps.push({ ...app, db: app.db as unknown as Json, externalStore: (app.externalStore ?? null) as unknown as Json, exchanges: (await runApp(app)) as unknown as Json });
 }
 
 writeFileSync(

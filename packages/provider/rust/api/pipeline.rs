@@ -14,29 +14,34 @@
 
 //! startProviderApi.ts after the public router, in its order: the rate limits, the robots
 //! headers, the non-API 404, the request logger and language, the request signals (JA4,
-//! handshake timing, raw TLS signals, IP information), the header check on the client routes,
-//! the admin JWT gate, the access-policy block, and the client routes' domain check. Routes the
-//! Rust provider does not serve yet end in express's 404.
+//! handshake timing, raw TLS signals, IP information), the header check and the referer
+//! redaction on the client routes, the verify router (with the spam check), the admin JWT gate,
+//! the access-policy block, and the client routes' domain check. Routes the Rust provider does
+//! not serve yet end in express's 404.
 
 use crate::api::block::BlockState;
 use crate::api::captcha::CaptchaState;
 use crate::api::domain::DomainState;
 use crate::api::express::{self, client_ip, header, send, send_json, Requested};
-use crate::api::signals::{get_handshake_timing, get_ja4, get_raw_tls_signals, node_base64_decode, HandshakeTiming, RawTlsSignals};
+use crate::api::maintenance::MaintenanceMode;
+use crate::api::signals::{get_handshake_timing, get_ja4, get_raw_tls_signals, HandshakeTiming, RawTlsSignals};
 use axum::extract::{ConnectInfo, Request, State};
 use axum::middleware::{from_fn, from_fn_with_state, Next};
 use axum::response::Response;
 use axum::Router;
 use http::header::{HeaderValue, CONTENT_TYPE};
 use http::{HeaderMap, StatusCode};
-use prosopo_api_router::{auth_middleware, i18n_middleware, request_logger_middleware, AuthState, RequestI18n, RequestLog};
+use prosopo_api_router::{auth_middleware, i18n_middleware, request_logger_middleware, AdminKey, AuthState, RequestBody, RequestI18n, RequestLog};
+use prosopo_common::coded::{self, describe_error, is_severe_error, to_api_error, to_public_error, ErrorCode, ErrorOrigin, ErrorRecord, ErrorSite, Thrown};
 use prosopo_common::{unwrap_error, ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError, ThrownError, UnwrappedError};
+use prosopo_database::provider::ProviderDatabase;
+use prosopo_util_crypto::js::JsonValue;
 use prosopo_types::ipapi::IpInfoResponse;
 use prosopo_locale::{I18n, I18nLookup};
 use prosopo_logger::{LogObject, LogRecord, Logger};
 use prosopo_types::provider_api::{AdminApiPaths, ClientApiPaths, API_PREFIX};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
@@ -63,6 +68,14 @@ pub fn client_paths_expecting_headers() -> Vec<&'static str> {
         .collect()
 }
 
+/// `getServerVerifyPaths`: the client routes a site's backend calls to verify a token.
+pub fn server_verify_paths() -> Vec<&'static str> {
+    ClientApiPaths::ALL.iter().map(|path| path.as_str()).filter(|path| path.ends_with("/verify")).collect()
+}
+
+/// siteverify.ts's `SITEVERIFY_PATH`, which the Rust provider does not serve yet.
+pub const SITEVERIFY_PATH: &str = "/siteverify";
+
 fn now_ms() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |elapsed| elapsed.as_millis() as f64)
 }
@@ -72,11 +85,12 @@ fn now_ms() -> f64 {
 pub enum RateLimitKey {
     /// `req.ip`.
     Ip,
-    /// The admin JWT's `sub`, else the IP.
-    AdminUser,
-    /// `Prosopo-Site-Key`, else the IP, so verify calls from shared lambdas are not limited
-    /// together.
-    SiteKey,
+    /// `adminRateLimitKey`: the subject of an admin token one of the provider's keys signed,
+    /// else the IP, so a forged `sub` cannot mint fresh counters.
+    Admin,
+    /// `verifyRateLimitKey`: the site whose dapp signature over the token checks out, else the
+    /// IP, so naming another site's key cannot use up its allowance.
+    Verify,
 }
 
 /// One `rateLimit({ windowMs, limit, handler, keyGenerator })` with its memory store: each key
@@ -117,22 +131,65 @@ impl RateLimiter {
     }
 }
 
-/// `getUserFromJWT`'s `sub`, as a store key: its type kept, as a JS `Map` key keeps it. An
-/// object or array is a new key each time, as each parse makes a new object.
-pub fn jwt_subject(headers: &HeaderMap) -> Option<String> {
-    let authorization: String = header(headers, "authorization")?;
-    let jwt: String = authorization.replacen("Bearer ", "", 1);
-    let parts: Vec<&str> = jwt.split('.').collect();
-    if parts.len() != 3 || parts[1].is_empty() {
-        return None;
+/// A value as a JS template string shows it.
+fn template(value: &JsonValue) -> String {
+    match value {
+        JsonValue::Null => "null".to_string(),
+        JsonValue::Bool(flag) => flag.to_string(),
+        JsonValue::Number(number) => prosopo_util::number_to_string(*number),
+        JsonValue::String(text) => text.clone(),
+        JsonValue::Array(items) => items.iter().map(|item| if matches!(item, JsonValue::Null) { String::new() } else { template(item) }).collect::<Vec<String>>().join(","),
+        JsonValue::Object(_) => "[object Object]".to_string(),
     }
-    let payload: Value = serde_json::from_str(&String::from_utf8_lossy(&node_base64_decode(parts[1]))).ok()?;
-    match payload.get("sub")? {
-        Value::String(sub) if !sub.is_empty() => Some(format!("string:{sub}")),
-        Value::Number(sub) if sub.as_f64().is_some_and(|sub| sub != 0.0 && !sub.is_nan()) => Some(format!("number:{sub}")),
-        Value::Bool(true) => Some("boolean:true".to_string()),
-        Value::Array(_) | Value::Object(_) => Some(format!("object:{}", uuid::Uuid::new_v4())),
-        _ => None,
+}
+
+/// `verifiedAdminSubject`: the `sub` of the bearer token, as a template string shows it, once
+/// the auth account or else the provider's pair verifies its signature; claim checks are the
+/// auth middleware's. `Some(None)` is a verified token without a subject.
+pub fn verified_admin_subject(headers: &HeaderMap, keys: &[Arc<dyn AdminKey>]) -> Option<Option<String>> {
+    let authorization: String = header(headers, "authorization")?;
+    let jwt: &str = authorization.strip_prefix("Bearer ")?;
+    for key in keys {
+        if let Ok(result) = key.jwt_verify(jwt, &prosopo_util_crypto::jwt::JwtVerifyOptions::default()) {
+            if let (true, Some(JsonValue::Object(payload))) = (result.is_valid, &result.payload) {
+                return Some(payload.iter().rev().find(|(key, _)| key == "sub").map(|(_, sub)| template(sub)));
+            }
+            if result.is_valid && result.payload.is_some() {
+                return Some(None);
+            }
+        }
+    }
+    None
+}
+
+/// `adminRateLimitKey`.
+pub fn admin_rate_limit_key(headers: &HeaderMap, keys: &[Arc<dyn AdminKey>], ip: &str) -> String {
+    match verified_admin_subject(headers, keys) {
+        Some(Some(subject)) => format!("admin:{subject}"),
+        _ => format!("ip:{}", if ip.is_empty() { "unknown" } else { ip }),
+    }
+}
+
+/// `isSignatureValid`: whether `address` signed `message`, a signature or address that does
+/// not decode being as invalid as a wrong one.
+pub fn is_signature_valid(message: &str, signature: &str, address: &str) -> bool {
+    use prosopo_util_crypto::u8a::U8aLike;
+    prosopo_util_crypto::signature::signature_verify(U8aLike::Bytes(message.as_bytes()), U8aLike::Str(signature), U8aLike::Str(address))
+        .is_ok_and(|verification| verification.is_valid)
+}
+
+/// `verifyRateLimitKey`: `site:<dapp>` once the body's dapp signature over its token's
+/// timestamp checks out, else `ip:<ip>`.
+pub fn verify_rate_limit_key(body: &Value, ip: &str) -> String {
+    let site: Option<String> = (|| {
+        let token: &str = body.get("token")?.as_str()?;
+        let signature: &str = body.get("dappSignature")?.as_str()?;
+        let output = prosopo_types::token::decode_procaptcha_output(token).ok()?;
+        is_signature_valid(&output.timestamp, signature, &output.dapp).then_some(output.dapp)
+    })();
+    match site.filter(|site| !site.is_empty()) {
+        Some(site) => format!("site:{site}"),
+        None => format!("ip:{}", if ip.is_empty() { "unknown" } else { ip }),
     }
 }
 
@@ -165,6 +222,13 @@ pub struct PipelineState {
     pub logger: Logger,
     pub node_env: Option<String>,
     pub ip_info: Option<Arc<dyn IpInfoLookup>>,
+    /// The auth account, then the provider's pair: whose admin tokens key the admin limits.
+    pub admin_keys: Vec<Arc<dyn AdminKey>>,
+    /// Paths outside the API prefix the non-API 404 lets through (siteverify, when enabled).
+    pub allowed_paths: HashSet<String>,
+    /// Where the referer redaction reads a site's settings.
+    pub db: Option<Arc<ProviderDatabase>>,
+    pub maintenance: Arc<MaintenanceMode>,
 }
 
 /// The rate limits applying to the request, in mount order; the first exceeded answers 429.
@@ -175,8 +239,11 @@ async fn rate_limits(State(state): State<Arc<PipelineState>>, ConnectInfo(remote
     for limiter in state.limiters.iter().filter(|limiter| mounted(&path, &limiter.path)) {
         let key: String = match limiter.key {
             RateLimitKey::Ip => ip.clone(),
-            RateLimitKey::AdminUser => jwt_subject(request.headers()).unwrap_or_else(|| ip.clone()),
-            RateLimitKey::SiteKey => header(request.headers(), "prosopo-site-key").filter(|key| !key.is_empty()).unwrap_or_else(|| ip.clone()),
+            RateLimitKey::Admin => admin_rate_limit_key(request.headers(), &state.admin_keys, &ip),
+            RateLimitKey::Verify => {
+                let body: Value = request.extensions().get::<RequestBody>().map_or(Value::Null, |body| body.0.clone());
+                verify_rate_limit_key(&body, &ip)
+            }
         };
         let now: f64 = now_ms();
         let (hits, reset) = limiter.increment(&key, now);
@@ -195,9 +262,8 @@ async fn rate_limits(State(state): State<Arc<PipelineState>>, ConnectInfo(remote
                     "siteKey": header(request.headers(), "prosopo-site-key"),
                 }))
             });
-            let message: &str = "Too many requests, please try again later.";
-            let html = vec![(CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"))];
-            let mut response: Response = send(&Requested::of(&request), StatusCode::TOO_MANY_REQUESTS, html, message.as_bytes().to_vec());
+            let error: coded::ProsopoError = coded::ProsopoError::new(ErrorCode::RateLimited, ErrorSite::new("PROV-93")).with_status(429);
+            let mut response: Response = send_prosopo_error(&Requested::of(&request), &error);
             apply_if_absent(response.headers_mut(), &headers);
             return response;
         }
@@ -232,10 +298,11 @@ async fn robots(request: Request, next: Next) -> Response {
 }
 
 /// ignoreMiddleware: a URL without the API prefix is not found, unless it names `/healthz`
-/// anywhere.
-async fn ignore(request: Request, next: Next) -> Response {
+/// anywhere or its path is one of the allowed paths.
+async fn ignore(State(state): State<Arc<PipelineState>>, request: Request, next: Next) -> Response {
     let url: &str = request.uri().path_and_query().map_or("", |url| url.as_str());
-    if url.contains("/healthz") || url.contains(API_PREFIX) {
+    let path: &str = url.split('?').next().unwrap_or_default();
+    if url.contains("/healthz") || state.allowed_paths.contains(path) || url.contains(API_PREFIX) {
         return next.run(request).await;
     }
     let html = vec![(CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"))];
@@ -269,16 +336,57 @@ async fn request_signals(State(state): State<Arc<PipelineState>>, ConnectInfo(re
         rebind(&mut request, serde_json::to_value(&raw_tls).unwrap_or(Value::Null), "rawTlsSignals");
     }
     let ip: String = client_ip(&remote, request.headers());
+    // Verify calls come from the site's backend, and every verify handler reads its IP
+    // information from the challenge record or the body, so a lookup of the caller is wasted.
+    let path: &str = request.uri().path();
+    let skipped: bool = path == SITEVERIFY_PATH || server_verify_paths().contains(&path);
     let ip_info: Option<IpInfoResponse> = match &state.ip_info {
-        Some(lookup) if !ip.is_empty() && lookup.is_available() => Some(lookup.lookup(&ip).await),
+        Some(lookup) if !skipped && !ip.is_empty() && lookup.is_available() => Some(lookup.lookup(&ip).await),
         _ => None,
     };
     request.extensions_mut().insert(RequestSignals { ip, ja4, timing, raw_tls, ip_info });
     next.run(request).await
 }
 
-/// `handleErrors` with the request's language, as `res.send` writes it.
-pub fn handle_errors(request: &Request, error: &ThrownError) -> Response {
+/// `sendProsopoError`: an error a handler raised on purpose, answered with its public form.
+/// Not logged: the handler logs its own decision.
+pub fn send_prosopo_error(requested: &Requested, error: &coded::ProsopoError) -> Response {
+    let status: StatusCode = StatusCode::from_u16(error.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    let body: Value = json!({ "error": to_public_error(error, ErrorOrigin::Backend) });
+    send_json(requested, status, Vec::new(), &body)
+}
+
+/// `logUnhandledError`: a fault as an error, a client's mistake only at debug.
+pub fn log_unhandled_error(logger: Option<&Logger>, error: &coded::ProsopoError) {
+    let Some(logger) = logger else {
+        return;
+    };
+    let record = || LogRecord::msg(error.error_id()).with_data(json!({ "error": describe_error(&Thrown::from(error.clone())).to_json() }));
+    if is_severe_error(error) {
+        logger.error(record);
+    } else {
+        logger.debug(record);
+    }
+}
+
+/// `handleErrors`: anything thrown, answered as `toApiError` makes it (a fallback site of
+/// `APIX-7`) and logged with the request's logger, when it has one.
+pub fn handle_errors_with(requested: &Requested, err: impl Into<Thrown>, logger: Option<&Logger>) -> Response {
+    let api = to_api_error(err, ErrorSite::new("APIX-7"));
+    log_unhandled_error(logger, &api.error);
+    let status: StatusCode = StatusCode::from_u16(api.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    send_json(requested, status, Vec::new(), &serde_json::to_value(&api.body).unwrap_or(Value::Null))
+}
+
+/// `handleErrors` on a request.
+pub fn handle_errors(request: &Request, err: impl Into<Thrown>) -> Response {
+    let logger: Option<Logger> = request.extensions().get::<RequestLog>().map(|log| log.logger.clone());
+    handle_errors_with(&Requested::of(request), err, logger.as_ref())
+}
+
+/// The answer the routes not yet brought to main's error codes still give: a translated
+/// `ProsopoApiError`, as the handler before #3554 wrote it.
+pub fn handle_legacy_errors(request: &Request, error: &ThrownError) -> Response {
     let i18n: Option<&RequestI18n> = request.extensions().get::<RequestI18n>();
     let lookup = i18n.map(RequestI18n::lookup);
     let UnwrappedError { code, status_message, json_error } = unwrap_error(error, lookup.as_ref().map(|lookup| lookup as &dyn I18nLookup));
@@ -292,7 +400,7 @@ pub fn handle_errors(request: &Request, error: &ThrownError) -> Response {
     response
 }
 
-/// `validateAddr`: a polkadot address in prefix 42 form, else a 400 under `key`.
+/// The legacy `validateAddr` the routes not yet brought to main's error codes still use.
 pub fn validate_address(address: &str, key: &str) -> Result<(), ProsopoError> {
     match prosopo_util_crypto::validate_address(Some(address), false, Some(42)) {
         Ok(true) => Ok(()),
@@ -307,6 +415,25 @@ pub fn validate_address(address: &str, key: &str) -> Result<(), ProsopoError> {
     }
 }
 
+/// `validateAddr`: a polkadot address in prefix 42 form, else `code` at `PROV-35`.
+pub fn validate_addr(address: &str, code: ErrorCode) -> Result<(), coded::ProsopoError> {
+    let checked = prosopo_util_crypto::validate_address(Some(address), false, Some(42));
+    if matches!(checked, Ok(true)) {
+        return Ok(());
+    }
+    let mut error: coded::ProsopoError =
+        coded::ProsopoError::new(code, ErrorSite::new("PROV-35")).with_context(ErrorRecord::new().with("siteKey", address));
+    if let Err(cause) = checked {
+        error = error.with_cause(coded::JsError::new(cause.to_string()));
+    }
+    Err(error)
+}
+
+/// `validateSiteKey`.
+pub fn validate_site_key(site_key: &str) -> Result<(), coded::ProsopoError> {
+    validate_addr(site_key, ErrorCode::SiteKeyInvalid)
+}
+
 /// headerCheckMiddleware on the client routes that expect `Prosopo-User` and
 /// `Prosopo-Site-Key`.
 async fn header_check(mut request: Request, next: Next) -> Response {
@@ -316,16 +443,57 @@ async fn header_check(mut request: Request, next: Next) -> Response {
     }
     let user: Option<String> = header(request.headers(), "prosopo-user").filter(|user| !user.is_empty());
     let site_key: Option<String> = header(request.headers(), "prosopo-site-key").filter(|key| !key.is_empty());
-    let (Some(user), Some(site_key)) = (user, site_key) else {
-        let body: Value = json!({ "error": "Unauthorized", "message": "Unauthorized" });
-        return send_json(&Requested::of(&request), StatusCode::UNAUTHORIZED, Vec::new(), &body);
+    let Some(user) = user else {
+        let error = coded::ProsopoError::new(ErrorCode::Unauthorized, ErrorSite::new("PROV-86")).with_message("Missing prosopo-user header");
+        return send_prosopo_error(&Requested::of(&request), &error);
     };
-    let checked = validate_address(&site_key, "API.INVALID_SITE_KEY").and_then(|()| validate_address(&user, "CONTRACT.INVALID_ADDRESS"));
-    if let Err(error) = checked {
-        return handle_errors(&request, &ThrownError::from(error));
+    let Some(site_key) = site_key else {
+        let error = coded::ProsopoError::new(ErrorCode::Unauthorized, ErrorSite::new("PROV-87")).with_message("Missing prosopo-site-key header");
+        return send_prosopo_error(&Requested::of(&request), &error);
+    };
+    if let Err(error) = validate_site_key(&site_key).and_then(|()| validate_addr(&user, ErrorCode::InvalidRequest)) {
+        return handle_errors(&request, error);
     }
     rebind(&mut request, json!({ "user": user, "siteKey": site_key }), "header-check");
     request.extensions_mut().insert(RequestAccount { user, site_key });
+    next.run(request).await
+}
+
+/// redactUrlParametersMiddleware on the client routes that expect the Prosopo headers: the
+/// values of the site's `redactedUrlParameters` taken out of the referer once, before any
+/// handler stores the request's headers.
+async fn redact_url_parameters(State(state): State<Arc<PipelineState>>, mut request: Request, next: Next) -> Response {
+    let path: String = request.uri().path().to_string();
+    if !client_paths_expecting_headers().iter().any(|mount| mounted(&path, mount)) || state.maintenance.get() {
+        return next.run(request).await;
+    }
+    let (Some(referer), Some(site_key)) = (header(request.headers(), "referer"), header(request.headers(), "prosopo-site-key")) else {
+        return next.run(request).await;
+    };
+    let names: Result<Vec<String>, String> = match &state.db {
+        None => Err("db not setup! Please call isReady() first".to_string()),
+        Some(db) => db.get_client_record(&site_key).await.map_err(|error| error.to_string()).map(|record| {
+            record
+                .and_then(|record| record.settings)
+                .and_then(|settings| settings.get_array("redactedUrlParameters").ok().cloned())
+                .map(|names| names.iter().filter_map(|name| name.as_str().map(str::to_string)).collect())
+                .unwrap_or_default()
+        }),
+    };
+    match names {
+        Ok(names) if !names.is_empty() => {
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            if let Ok(value) = HeaderValue::from_str(&prosopo_util::strip_url_param_values(&referer, Some(&names))) {
+                request.headers_mut().insert(http::header::REFERER, value);
+            }
+        }
+        Ok(_) => {}
+        Err(error) => {
+            if let Some(log) = request.extensions().get::<RequestLog>() {
+                log.logger.warn(|| LogRecord::msg("Could not load client settings to redact the referer").with_err(error));
+            }
+        }
+    }
     next.run(request).await
 }
 
@@ -377,6 +545,7 @@ pub fn pipeline(
     domain: Arc<DomainState>,
     captcha: Arc<CaptchaState>,
 ) -> Router {
+    let captcha_for_spam: Arc<CaptchaState> = captcha.clone();
     Router::new()
         .fallback(not_found)
         .layer(from_fn_with_state(captcha, crate::api::captcha::captcha_routes))
@@ -385,27 +554,30 @@ pub fn pipeline(
         .layer(from_fn_with_state(admin, crate::api::admin::admin_routes))
         .layer(from_fn_with_state(auth.rules.clone(), crate::api::rules::rule_routes))
         .layer(from_fn_with_state(auth, admin_auth))
+        .layer(from_fn_with_state(captcha_for_spam, crate::api::captcha::spam_route))
         .layer(from_fn_with_state(verify, crate::api::verify::verify_routes))
+        .layer(from_fn_with_state(state.clone(), redact_url_parameters))
         .layer(from_fn(header_check))
         .layer(from_fn_with_state(state.clone(), request_signals))
         .layer(from_fn_with_state(i18n, i18n_middleware))
         .layer(from_fn(final_handler_headers))
         .layer(from_fn_with_state(request_logger, request_logger_middleware))
-        .layer(from_fn(ignore))
+        .layer(from_fn_with_state(state.clone(), ignore))
         .layer(from_fn(robots))
         .layer(from_fn_with_state(state, rate_limits))
 }
 
 /// The limiters startProviderApi mounts: each configured route's, then each access-rule
-/// route's, keyed by the admin user on admin routes and by site key on the two verify routes.
+/// route's, keyed by the verified admin on admin routes and by the signing site on verify
+/// routes.
 pub fn rate_limiters(routes: impl IntoIterator<Item = (String, f64, f64)>) -> Vec<RateLimiter> {
     routes
         .into_iter()
         .map(|(path, window_ms, limit)| {
             let key: RateLimitKey = if AdminApiPaths::ALL.iter().any(|admin| admin.as_str() == path) {
-                RateLimitKey::AdminUser
-            } else if path == ClientApiPaths::VerifyImageCaptchaSolutionDapp.as_str() || path == ClientApiPaths::VerifyPowCaptchaSolution.as_str() {
-                RateLimitKey::SiteKey
+                RateLimitKey::Admin
+            } else if server_verify_paths().contains(&path.as_str()) {
+                RateLimitKey::Verify
             } else {
                 RateLimitKey::Ip
             };

@@ -20,7 +20,7 @@ use bson::Document;
 
 /// In the TS key order. `headers` is projected key by key: the stored headers can carry a
 /// multi-kilobyte `x-tls-clienthello` that nothing reads back.
-pub const SESSION_PROJECTION_FIELDS: [&str; 75] = [
+pub const SESSION_PROJECTION_FIELDS: [&str; 78] = [
     "sessionId",
     "token",
     "score",
@@ -78,6 +78,8 @@ pub const SESSION_PROJECTION_FIELDS: [&str; 75] = [
     "ipTos",
     "tcpOptsFlags",
     "tcpOptsOrder",
+    "tcpProbe",
+    "tlsHandshakeRttUs",
     "headers.user-agent",
     "headers.accept",
     "headers.accept-language",
@@ -95,6 +97,7 @@ pub const SESSION_PROJECTION_FIELDS: [&str; 75] = [
     "headers.prosopo-user",
     "headers.prosopo-site-key",
     "headers.prosopo-type",
+    "headers.x-prosopo-integration",
     "headers.x-tls-version",
 ];
 

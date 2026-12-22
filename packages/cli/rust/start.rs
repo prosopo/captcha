@@ -174,8 +174,17 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
             router: std::sync::OnceLock::new(),
         }),
     };
-    let pipeline_state: Arc<PipelineState> = Arc::new(PipelineState { limiters, logger: logger.clone(), node_env, ip_info: ip_info.clone() });
     let maintenance: Arc<MaintenanceMode> = Arc::new(MaintenanceMode::from_env(env("MAINTENANCE_MODE").as_deref()));
+    let pipeline_state: Arc<PipelineState> = Arc::new(PipelineState {
+        limiters,
+        logger: logger.clone(),
+        node_env,
+        ip_info: ip_info.clone(),
+        admin_keys: gate.auth.auth_account.iter().chain(gate.auth.pair.iter()).cloned().collect(),
+        allowed_paths: std::collections::HashSet::new(),
+        db: db.clone(),
+        maintenance: maintenance.clone(),
+    });
     let services: Option<Arc<VerifyServices>> = db.clone().map(|db| {
             Arc::new(VerifyServices {
                 decisions: Arc::new(DecisionGate::new(db.clone())),
@@ -236,6 +245,9 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
     });
     let captcha: Arc<CaptchaState> = Arc::new(CaptchaState { challenge, db: db.clone(), maintenance, metrics: metrics.clone(), dns_servers: config.dns_servers.clone() });
     let rest: Router = pipeline(pipeline_state, request_logger(log_level), i18n, gate, admin, verify, block, domain, captcha);
+    let external_store = config.mongo_captcha_uri.as_deref().filter(|uri| !uri.is_empty()).map(|_| {
+        Arc::new(prosopo_provider::api::public::ExternalStoreCompletedAtReader::new(Arc::new(DatabaseRedisStatuses(db.clone()))))
+    });
     let state: PublicState = PublicState {
         host: config.host.clone(),
         version,
@@ -246,6 +258,8 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
         env,
         rest,
         pool_push_keys,
+        decision_machine_runtimes: prosopo_provider::api::public::SUPPORTED_DECISION_MACHINE_RUNTIMES.iter().map(|runtime| runtime.to_string()).collect(),
+        external_store,
     };
     (provider_app(Arc::new(state)), geo)
 }

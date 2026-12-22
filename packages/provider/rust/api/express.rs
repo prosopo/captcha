@@ -252,10 +252,15 @@ pub async fn powered_by(request: Request, next: Next) -> Response {
     response
 }
 
-const ALLOWED_HEADERS: &str = "Accept,Accept-Language,Authorization,Content-Language,Content-Type,Prosopo-Lang,Prosopo-Site-Key,Prosopo-User,x-prosopo-meta";
+/// Every header the widget sends, so the browser caches one preflight; one missing here fails
+/// the preflight, so the provider must accept a new widget header before any widget sends it.
+pub const ALLOWED_HEADERS: &str = "Accept,Accept-Language,Authorization,Content-Language,Content-Type,Prosopo-Lang,X-Prosopo-Bundle-Version,X-Prosopo-Bundle-Origin,x-prosopo-integration,Prosopo-Site-Key,Prosopo-User,x-prosopo-meta";
 
-/// `cors(providerCorsOptions)`: any origin, `x-prosopo-meta` exposed, and a preflight answered
-/// at once with the allowed methods and headers, cached for a day.
+/// `x-prosopo-meta` (the honeypot payload) and `PUZZLE_KEY_HEADER`.
+const EXPOSED_HEADERS: &str = "x-prosopo-meta,x-prosopo-trace";
+
+/// `cors(providerCorsOptions)`: any origin, the widget's response headers exposed, and a
+/// preflight answered at once with the allowed methods and headers, cached for a day.
 pub async fn cors(request: Request, next: Next) -> Response {
     if request.method() == Method::OPTIONS {
         let mut response: Response = Response::new(Body::empty());
@@ -265,14 +270,14 @@ pub async fn cors(request: Request, next: Next) -> Response {
         headers.insert("access-control-allow-methods", HeaderValue::from_static("GET,HEAD,PUT,PATCH,POST,DELETE"));
         headers.insert("access-control-allow-headers", HeaderValue::from_static(ALLOWED_HEADERS));
         headers.insert("access-control-max-age", HeaderValue::from_static("86400"));
-        headers.insert("access-control-expose-headers", HeaderValue::from_static("x-prosopo-meta"));
+        headers.insert("access-control-expose-headers", HeaderValue::from_static(EXPOSED_HEADERS));
         headers.insert(CONTENT_LENGTH, HeaderValue::from_static("0"));
         return response;
     }
     let mut response: Response = next.run(request).await;
     let headers: &mut HeaderMap = response.headers_mut();
     headers.insert("access-control-allow-origin", HeaderValue::from_static("*"));
-    headers.insert("access-control-expose-headers", HeaderValue::from_static("x-prosopo-meta"));
+    headers.insert("access-control-expose-headers", HeaderValue::from_static(EXPOSED_HEADERS));
     response
 }
 

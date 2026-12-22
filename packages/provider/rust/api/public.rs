@@ -24,13 +24,18 @@ use axum::extract::{ConnectInfo, Request, State};
 use axum::response::Response;
 use http::header::{HeaderName, HeaderValue, CACHE_CONTROL, CONTENT_TYPE};
 use http::{Method, StatusCode};
-use prosopo_common::{unwrap_error, ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError, ThrownError, UnwrappedError};
+use crate::api::pipeline::handle_errors_with;
+use prosopo_common::coded::{self, ErrorCode, ErrorSite};
+use prosopo_common::{ErrorClass, ErrorOptions, ErrorSource, ProsopoError};
 use prosopo_database::provider::ProviderDatabase;
 use prosopo_logger::{LogRecord, Logger};
 use serde_json::{json, Map, Value};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::future::Future;
+use std::pin::Pin;
 use std::time::Instant;
+use prosopo_types::client::{ScheduledTaskNames, ScheduledTaskStatus};
 
 pub const HEALTHZ: &str = "/healthz";
 pub const PROVIDER_DETAILS: &str = "/v1/prosopo/provider/public/details";
@@ -60,6 +65,66 @@ impl RedisStatuses for DatabaseRedisStatuses {
     }
 }
 
+/// When this node last finished sending its records to the central database.
+pub trait ExternalStoreStatus: Send + Sync {
+    /// The last completed `StoreCommitmentsExternal` run's `updated`, else its `datetime`, in
+    /// epoch milliseconds; `None` when no run has completed.
+    fn last_completed_ms(&self) -> Pin<Box<dyn Future<Output = Result<Option<i64>, String>> + Send + '_>>;
+}
+
+impl ExternalStoreStatus for DatabaseRedisStatuses {
+    fn last_completed_ms(&self) -> Pin<Box<dyn Future<Output = Result<Option<i64>, String>> + Send + '_>> {
+        Box::pin(async move {
+            let db: &Arc<ProviderDatabase> = self.0.as_ref().ok_or_else(|| "db not setup! Please call isReady() first".to_string())?;
+            let record = db
+                .get_last_scheduled_task_status(ScheduledTaskNames::StoreCommitmentsExternal, Some(ScheduledTaskStatus::Completed))
+                .await
+                .map_err(|error| error.to_string())?;
+            Ok(record.map(|record| record.updated.unwrap_or(record.datetime).timestamp_millis()))
+        })
+    }
+}
+
+/// How long a read of the external store status is served again: the details route is public
+/// and not rate limited.
+pub const EXTERNAL_STORE_STATUS_CACHE_MS: u128 = 60 * 1000;
+
+/// `createExternalStoreCompletedAtReader`: the status as an ISO string, or null, cached for a
+/// minute; a failed read is not cached.
+pub struct ExternalStoreCompletedAtReader {
+    source: Arc<dyn ExternalStoreStatus>,
+    cached: std::sync::Mutex<Option<(Instant, Value)>>,
+}
+
+impl ExternalStoreCompletedAtReader {
+    pub fn new(source: Arc<dyn ExternalStoreStatus>) -> ExternalStoreCompletedAtReader {
+        ExternalStoreCompletedAtReader { source, cached: std::sync::Mutex::new(None) }
+    }
+
+    fn fresh(&self) -> Option<Value> {
+        let cached = self.cached.lock().ok()?;
+        cached.as_ref().filter(|(read_at, _)| read_at.elapsed().as_millis() < EXTERNAL_STORE_STATUS_CACHE_MS).map(|(_, value)| value.clone())
+    }
+
+    fn keep(&self, value: &Value) {
+        if let Ok(mut cached) = self.cached.lock() {
+            *cached = Some((Instant::now(), value.clone()));
+        }
+    }
+
+    pub async fn read(&self) -> Result<Value, String> {
+        if let Some(value) = self.fresh() {
+            return Ok(value);
+        }
+        let value: Value = match self.source.last_completed_ms().await? {
+            Some(ms) => Value::String(prosopo_logger::iso_timestamp(ms)),
+            None => Value::Null,
+        };
+        self.keep(&value);
+        Ok(value)
+    }
+}
+
 /// The environment variables a route reads per request, as `process.env` gives them.
 pub type EnvReader = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
@@ -78,7 +143,17 @@ pub struct PublicState {
     pub rest: axum::Router,
     /// The keys whose admin token earns a detector pool push the larger body limit.
     pub pool_push_keys: crate::api::body::PoolPushKeys,
+    /// The decision machine runtimes this build runs, which the details route reports.
+    pub decision_machine_runtimes: Vec<String>,
+    /// Set when `config.mongoCaptchaUri` is: the details then report the last external store.
+    pub external_store: Option<Arc<ExternalStoreCompletedAtReader>>,
 }
+
+/// The decision machine runtimes the Rust provider runs: none yet, as a `node` machine is
+/// JavaScript it cannot run and the wasm runtime has not landed. The TS reports `node` and
+/// `wasm`; reporting what this build can run keeps a fleet from routing a machine to a node
+/// that would refuse it.
+pub const SUPPORTED_DECISION_MACHINE_RUNTIMES: [&str; 0] = [];
 
 impl PublicState {
     /// The node's own name, or the request's host when none is configured.
@@ -128,14 +203,18 @@ fn seconds(ms: i64) -> Value {
     serde_json::Number::from_f64(if seconds == 0.0 { 0.0 } else { seconds }).map_or(Value::Null, Value::Number)
 }
 
-fn details(state: &PublicState, request: &Request) -> Response {
-    let requested: Requested = Requested::of(request);
-    match state.redis.redis_statuses() {
-        Ok([(general_ready, general_ms), (uap_ready, uap_ms)]) => {
+async fn details(state: &PublicState, requested: Requested, own_host: Option<String>) -> Response {
+    let statuses: Result<[RedisStatus; 2], String> = state.redis.redis_statuses().map_err(|error| error.to_string());
+    let external: Result<Option<Value>, String> = match (&statuses, &state.external_store) {
+        (Ok(_), Some(reader)) => reader.read().await.map(Some),
+        _ => Ok(None),
+    };
+    match statuses.and_then(|statuses| external.map(|external| (statuses, external))) {
+        Ok(([(general_ready, general_ms), (uap_ready, uap_ms)], external)) => {
             let mut body: Map<String, Value> = Map::new();
             body.insert("version".to_string(), json!(state.version));
             body.insert("message".to_string(), json!("Provider online"));
-            if let Some(host) = state.own_host(request) {
+            if let Some(host) = own_host {
                 body.insert("host".to_string(), json!(host));
             }
             body.insert(
@@ -145,36 +224,20 @@ fn details(state: &PublicState, request: &Request) -> Response {
                     { "actor": "UAP", "isReady": uap_ready, "awaitingTimeSeconds": seconds(uap_ms) },
                 ]),
             );
+            body.insert("decisionMachineRuntimes".to_string(), json!(state.decision_machine_runtimes));
+            if let Some(external) = external {
+                body.insert("externalStoreCompletedAt".to_string(), external);
+            }
             send_json(&requested, StatusCode::OK, Vec::new(), &Value::Object(body))
         }
         Err(error) => {
             state.logger.error(|| {
-                LogRecord::msg("Error getting provider details").with_err(error.to_string()).with_data(json!({ "reqParams": {} }))
+                LogRecord::msg("Error getting provider details").with_err(error.clone()).with_data(json!({ "reqParams": {} }))
             });
-            let error: ProsopoError = ProsopoError::new(
-                ErrorClass::Api,
-                ErrorSource::key("API.BAD_REQUEST"),
-                ErrorOptions {
-                    context: Some(ErrorContext::new().with("code", 500)),
-                    ..ErrorOptions::default()
-                },
-            );
-            handle_errors(&requested, &ThrownError::from(error))
+            let error = coded::ProsopoError::new(ErrorCode::Unexpected, ErrorSite::new("PROV-34")).with_message("BadRequest");
+            handle_errors_with(&requested, error, None)
         }
     }
-}
-
-/// `handleErrors` in the public router, which runs before the request has a language.
-fn handle_errors(requested: &Requested, error: &ThrownError) -> Response {
-    let UnwrappedError { code, status_message, json_error } = unwrap_error(error, None);
-    let status: StatusCode = StatusCode::from_u16(code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    let mut response: Response = send_json(requested, status, Vec::new(), &json!({ "error": json_error }));
-    if status.canonical_reason() != Some(status_message) {
-        if let Ok(phrase) = hyper::ext::ReasonPhrase::try_from(status_message.as_bytes().to_vec()) {
-            response.extensions_mut().insert(phrase);
-        }
-    }
-    response
 }
 
 /// `JSON.stringify` of a string, with `<` and `>` escaped for a script element.
@@ -229,7 +292,8 @@ pub async fn public_routes(State(state): State<Arc<PublicState>>, ConnectInfo(re
         }
     }
     if get && route_matches(path, PROVIDER_DETAILS) {
-        return details(&state, &request);
+        let own_host: Option<String> = state.own_host(&request);
+        return details(&state, Requested::of(&request), own_host).await;
     }
     if get {
         if let Some(response) = asset_document(&request) {

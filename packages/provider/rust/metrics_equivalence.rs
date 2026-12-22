@@ -63,6 +63,7 @@ fn replay(metrics: &ProviderMetrics, op: &Value) {
                 "real" => VerifySource::Real,
                 "test_key" => VerifySource::TestKey,
                 "maintenance" => VerifySource::Maintenance,
+                "always_pass" => VerifySource::AlwaysPass,
                 _ => VerifySource::Cached,
             };
             metrics.record_captcha_verify(captcha_type(op), op["verified"].as_bool().expect("verified"), source);
@@ -72,6 +73,7 @@ fn replay(metrics: &ProviderMetrics, op: &Value) {
         "domain" => metrics.record_domain_validation(text(op, "value")),
         "spam" => metrics.record_spam_email(text(op, "value")),
         "botScore" => metrics.record_bot_score(number(op, "score")),
+        "outOfRange" => metrics.record_out_of_range_detector_ids(number(op, "count")),
         "detectors" => {
             let detectors: Vec<String> = op["detectors"]
                 .as_array()
@@ -239,6 +241,9 @@ async fn metrics_and_the_request_counter_are_served_as_the_express_app_serves_th
         env,
         rest: crate::api::not_found_only(),
             pool_push_keys: Arc::new(Vec::new()),
+            // What the TS build runs, as its version is what the TS build reports.
+            decision_machine_runtimes: vec!["node".to_string(), "wasm".to_string()],
+            external_store: None,
     };
     let listener: tokio::net::TcpListener = tokio::net::TcpListener::bind("[::]:0").await.expect("binds");
     let port: u16 = listener.local_addr().expect("an address").port();

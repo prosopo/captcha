@@ -41,7 +41,9 @@ import {
 	recordDomainValidation,
 	recordFrictionlessDecision,
 	recordHealthzGeoOutcome,
+	recordOutOfRangeDetectorIds,
 	recordSpamEmail,
+	recordSyncSpan,
 	setMaintenanceModeGauge,
 } from "../../src/api/metrics.js";
 import { publicRouter } from "../../src/api/public.js";
@@ -61,10 +63,11 @@ delete process.env.PROSOPO_METRICS_PUBLIC;
 
 type Op =
 	| { op: "issued" | "issueError"; type: CaptchaType }
-	| { op: "verify"; type: CaptchaType; verified: boolean; source: "real" | "test_key" | "maintenance" | "cached" }
+	| { op: "verify"; type: CaptchaType; verified: boolean; source: "real" | "test_key" | "maintenance" | "cached" | "always_pass" }
 	| { op: "frictionless" | "blocked" | "domain" | "spam"; value: string }
 	| { op: "botScore"; score: number }
 	| { op: "detectors"; detectors: (string | number)[] }
+	| { op: "outOfRange"; count: number }
 	| { op: "geo"; outcome: "steered" | "not_steered" | "target_down" | "geo_unavailable" }
 	| { op: "maintenance"; on: boolean }
 	| { op: "decoder"; decoder: string; outcome: "ok" | "error"; seconds: number }
@@ -81,6 +84,7 @@ const ops: Op[] = [
 	{ op: "verify", type: CaptchaType.pow, verified: false, source: "cached" },
 	{ op: "verify", type: CaptchaType.image, verified: true, source: "test_key" },
 	{ op: "verify", type: CaptchaType.pow, verified: true, source: "real" },
+	{ op: "verify", type: CaptchaType.puzzle, verified: true, source: "always_pass" },
 	{ op: "frictionless", value: "pow" },
 	{ op: "frictionless", value: "image" },
 	{ op: "botScore", score: 0 },
@@ -91,6 +95,8 @@ const ops: Op[] = [
 	{ op: "botScore", score: 12 },
 	{ op: "botScore", score: -0.5 },
 	{ op: "detectors", detectors: ["webdriver", 3, "webdriver"] },
+	{ op: "outOfRange", count: 2 },
+	{ op: "outOfRange", count: 1 },
 	{ op: "blocked", value: 'quote " back \\ newline \n end' },
 	{ op: "blocked", value: "ip" },
 	{ op: "domain", value: "valid" },
@@ -132,6 +138,8 @@ const run = (op: Op): void => {
 			return recordBotScore(op.score);
 		case "detectors":
 			return recordDetectorTriggered(op.detectors);
+		case "outOfRange":
+			return recordOutOfRangeDetectorIds(op.count);
 		case "geo":
 			return recordHealthzGeoOutcome(op.outcome);
 		case "maintenance":
@@ -139,11 +147,7 @@ const run = (op: Op): void => {
 		case "decoder":
 			return recordDecoderOutcome(op.decoder, op.outcome, op.seconds);
 		case "span":
-			// What measureSync records, with the time fixed.
-			m.syncSpanCallsTotal.inc({ span: op.span });
-			m.syncSpanWallSecondsTotal.inc({ span: op.span }, op.seconds);
-			m.syncSpanDuration.observe({ span: op.span }, op.seconds);
-			return;
+			return recordSyncSpan(op.span, op.seconds);
 		case "http": {
 			// What metricsMiddleware records, with the time fixed.
 			const labels = { route: op.route, method: op.method, status: op.status };

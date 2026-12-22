@@ -1305,9 +1305,14 @@ fn rerendered_puzzles(served: &[ServedPuzzle], side: &str, records: &[Value], fa
                 decoy_body_brightness: number(&settings["decoyBodyBrightness"]),
                 hole_darken: number(&settings["holeDarken"]),
                 decoy_hole_darken: number(&settings["decoyHoleDarken"]),
+                lookalike_decoys: settings["lookalikeDecoys"].as_f64(),
             },
             seed("backgroundSeed"),
             seed("renderSeed"),
+            render["renderer"]
+                .as_f64()
+                .and_then(|version| prosopo_puzzle_assets::PuzzleRendererVersion::from_number(version as u8))
+                .unwrap_or(prosopo_puzzle_assets::PuzzleRendererVersion::V1),
         );
         let rendered = match rendered {
             Ok(rendered) => rendered,

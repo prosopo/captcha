@@ -621,6 +621,8 @@ pub static SESSION_RECORD: LazyLock<Schema> = LazyLock::new(|| {
         "tcpOptsFlags",
         "tcpOptsOrder",
     ]));
+    fields.push(field("tcpProbe", mixed()));
+    fields.extend(numbers(&["tlsHandshakeRttUs"]));
     fields.push(field("dnsEvent", subdocument(&DNS_EVENT)));
     fields.push(field("clientMetaData", subdocument(&CLIENT_META_DATA)));
     Schema::new(fields)

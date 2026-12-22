@@ -27,7 +27,7 @@ use crate::api::metrics::ProviderMetrics;
 use crate::api::assets::ItemAssetsResolver;
 use crate::api::padding::send_json_padded;
 use crate::api::public::EnvReader;
-use crate::api::pipeline::{handle_errors, validate_address, RequestSignals};
+use crate::api::pipeline::{handle_legacy_errors, validate_address, RequestSignals};
 use crate::composite_ip::get_composite_ip_address;
 use crate::tasks::audio::{render_audio_clip, resolve_audio_render_settings, AudioBufferOptions, AudioChallengeBuffer, AudioRenderer, RenderedAudioClip};
 use crate::tasks::detection::{DetectionServices, DetectorBundlePool, PayloadDecoder};
@@ -676,6 +676,7 @@ async fn issue_puzzle(state: &ChallengeState, services: &VerifyServices, pair: &
     render.insert("settings".to_string(), stored_render_settings(&render_settings));
     render.insert("backgroundSeed".to_string(), json!(images.background_seed));
     render.insert("renderSeed".to_string(), json!(images.render_seed));
+    render.insert("renderer".to_string(), json!(images.renderer_version));
     let patched: Result<(), String> = match to_bson_document(&json!({ "render": render })) {
         Ok(update) => services.db.update_interactive_captcha_record(Interactive::Puzzle, &minted.challenge, &update).await.map_err(|error| error.to_string()),
         Err(error) => Err(error.to_string()),
@@ -786,7 +787,7 @@ pub async fn challenge_route(state: &ChallengeState, route: ChallengeRoute, requ
     let (user, dapp) = (text("user").unwrap_or_default(), text("dapp").unwrap_or_default());
     for (address, key) in [(dapp, "API.INVALID_SITE_KEY"), (user, "CONTRACT.INVALID_ADDRESS")] {
         if let Err(error) = validate_address(address, key) {
-            return handle_errors(&request, &ThrownError::from(error));
+            return handle_legacy_errors(&request, &ThrownError::from(error));
         }
     }
     let requested: Requested = Requested::of(&request);
@@ -800,7 +801,7 @@ pub async fn challenge_route(state: &ChallengeState, route: ChallengeRoute, requ
         }
         match route.maintenance_response(user, dapp, state) {
             Ok(body) => send_json(&requested, StatusCode::OK, Vec::new(), &body),
-            Err(error) => handle_errors(&request, &ThrownError::from(prosopo_logger::ErrorObject::new("Error", error))),
+            Err(error) => handle_legacy_errors(&request, &ThrownError::from(prosopo_logger::ErrorObject::new("Error", error))),
         }
     };
     if state.maintenance.get() {
@@ -824,7 +825,7 @@ pub async fn challenge_route(state: &ChallengeState, route: ChallengeRoute, requ
     };
     let (Some(services), Some(pair)) = (state.services.as_ref(), state.pair.as_ref()) else {
         let error = ProsopoError::new(ErrorClass::Env, ErrorSource::message("db not setup! Please call isReady() first"), ErrorOptions::default());
-        return handle_errors(&request, &ThrownError::from(error));
+        return handle_legacy_errors(&request, &ThrownError::from(error));
     };
     let challenge_request: ChallengeRequest<'_> = ChallengeRequest {
         user,
@@ -1029,7 +1030,7 @@ pub async fn image_challenge_route(state: &ChallengeState, request: Request) -> 
     };
     for (address, key) in [(dapp, "API.INVALID_SITE_KEY"), (user, "CONTRACT.INVALID_ADDRESS")] {
         if let Err(error) = validate_address(address, key) {
-            return handle_errors(&request, &ThrownError::from(error));
+            return handle_legacy_errors(&request, &ThrownError::from(error));
         }
     }
     let requested: Requested = Requested::of(&request);
@@ -1044,7 +1045,7 @@ pub async fn image_challenge_route(state: &ChallengeState, request: Request) -> 
     }
     let (Some(services), Some(pair)) = (state.services.as_ref(), state.pair.as_ref()) else {
         let error = ProsopoError::new(ErrorClass::Env, ErrorSource::message("db not setup! Please call isReady() first"), ErrorOptions::default());
-        return handle_errors(&request, &ThrownError::from(error));
+        return handle_legacy_errors(&request, &ThrownError::from(error));
     };
     let challenge_request: ChallengeRequest<'_> = ChallengeRequest {
         user,

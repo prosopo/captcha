@@ -34,6 +34,7 @@ mod scale;
 pub mod settings;
 pub mod settings_types;
 pub mod stored;
+pub mod tcp_probe;
 pub mod timeouts;
 pub mod token;
 pub mod typescript;

@@ -165,6 +165,8 @@ record! {
             pub ip_tos: f64,
             pub tcp_opts_flags: f64,
             pub tcp_opts_order: f64,
+            pub tcp_probe: Bson,
+            pub tls_handshake_rtt_us: f64,
             pub dns_event: DnsEvent,
             pub client_meta_data: ClientMetaData,
         }

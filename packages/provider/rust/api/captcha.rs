@@ -12,15 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! captcha.ts, the client routes' router, for the routes ported so far: the spam email check
-//! (captcha/checkSpamEmail.ts) and the PoW, icon-order and audio challenges (api/challenge.rs).
+//! captcha.ts, the client routes' router, for the routes ported so far, and the spam email check
+//! (captcha/checkSpamEmail.ts), which main mounts on the verify router instead.
 
 use crate::api::challenge::{challenge_route, image_challenge_route, ChallengeRoute, ChallengeState};
 use crate::api::solution::InteractiveRoute;
 use crate::api::express::{send_json, Requested};
 use crate::api::maintenance::MaintenanceMode;
 use crate::api::metrics::ProviderMetrics;
-use crate::api::pipeline::handle_errors;
+use crate::api::pipeline::handle_legacy_errors;
 use crate::api::public::route_matches;
 use crate::tasks::spam::check_spam_email;
 use axum::extract::{Request, State};
@@ -65,7 +65,7 @@ pub(crate) fn api_error(request: &Request, key: &str, context: ErrorContext, log
             ..ErrorOptions::default()
         },
     );
-    handle_errors(request, &ThrownError::from(error))
+    handle_legacy_errors(request, &ThrownError::from(error))
 }
 
 /// What the spam check decides, before it is answered.
@@ -144,11 +144,17 @@ async fn check_spam_email_route(state: &CaptchaState, request: Request) -> Respo
     }
 }
 
-/// The client routes ported so far; anything else goes on.
-pub async fn captcha_routes(State(state): State<Arc<CaptchaState>>, request: Request, next: Next) -> Response {
+/// The spam email check, which main mounts on the verify router, ahead of the admin gate, the
+/// block and the domain check.
+pub async fn spam_route(State(state): State<Arc<CaptchaState>>, request: Request, next: Next) -> Response {
     if request.method() == Method::POST && route_matches(request.uri().path(), ClientApiPaths::CheckSpamEmail.as_str()) {
         return check_spam_email_route(&state, request).await;
     }
+    next.run(request).await
+}
+
+/// The client routes ported so far; anything else goes on.
+pub async fn captcha_routes(State(state): State<Arc<CaptchaState>>, request: Request, next: Next) -> Response {
     let challenges = [
         (ClientApiPaths::GetPowCaptchaChallenge, ChallengeRoute::Pow),
         (ClientApiPaths::GetIconOrderCaptchaChallenge, ChallengeRoute::IconOrder),

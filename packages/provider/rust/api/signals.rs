@@ -20,7 +20,10 @@ use crate::api::express::header;
 use http::HeaderMap;
 use num_bigint::BigUint;
 use num_traits::ToPrimitive;
+use prosopo_types::tcp_probe::tcp_probe_record_schema;
+use prosopo_util::{parse_integer, NumberBounds, NumericInput, ParseIntegerOptions};
 use serde::Serialize;
+use serde_json::{json, Map, Value};
 
 pub const DEFAULT_JA4: &str = "ja4";
 
@@ -65,10 +68,12 @@ pub fn get_ja4(headers: &HeaderMap, node_env: Option<&str>) -> String {
     prosopo_ja4::Ja4::from_client_hello(&client_hello).map_or_else(|_| DEFAULT_JA4.to_string(), |parsed| parsed.ja4)
 }
 
-/// `Number.parseInt(value, 10)` of a header, when it is a number from 0 to `max`.
-fn int_header(headers: &HeaderMap, name: &str, max: f64) -> Option<f64> {
-    let parsed: f64 = prosopo_util::parse_int(&header(headers, name)?, 10);
-    (!parsed.is_nan() && parsed >= 0.0 && parsed <= max).then_some(parsed)
+/// `parseInteger(value, { min: 0, max })` of a header: wholly a safe integer from 0 to `max`,
+/// so `12abc` is malformed rather than 12.
+fn int_header(headers: &HeaderMap, name: &str, max: Option<f64>) -> Option<f64> {
+    let value: String = header(headers, name)?;
+    let options: ParseIntegerOptions = ParseIntegerOptions { bounds: NumberBounds { min: Some(0.0), max }, ..ParseIntegerOptions::default() };
+    parse_integer(NumericInput::Str(&value), options).ok()
 }
 
 /// `getHandshakeTiming`, in microseconds.
@@ -83,16 +88,21 @@ pub struct HandshakeTiming {
 
 pub fn get_handshake_timing(headers: &HeaderMap) -> HandshakeTiming {
     HandshakeTiming {
-        tcp_to_chello_us: int_header(headers, "x-tls-tcp-to-chello-us", f64::INFINITY),
-        chello_to_handshake_us: int_header(headers, "x-tls-chello-to-handshake-us", f64::INFINITY),
+        tcp_to_chello_us: int_header(headers, "x-tls-tcp-to-chello-us", None),
+        chello_to_handshake_us: int_header(headers, "x-tls-chello-to-handshake-us", None),
     }
 }
 
 /// `RawTlsSignals`: each field the client's SYN carried, as JS numbers, since that is how the
-/// session record stores them.
+/// session record stores them. Serialised as the logger binds them: all but the tcp-probe
+/// record.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RawTlsSignals {
+    /// The whole tcp-probe v2 record, as `TcpProbeRecordSchema` parses it. Unlike the fields
+    /// below it covers IPv6 and the packets after the ClientHello.
+    #[serde(skip)]
+    pub tcp_probe: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub syn_ns: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -135,12 +145,60 @@ pub struct RawTlsSignals {
     pub tcp_opts_flags: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tcp_opts_order: Option<f64>,
+    /// Microseconds from the server's TLS flight to the client's reply: a round trip to what
+    /// terminates TLS, where `synackNs` to `ackNs` is one to what opened the TCP connection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls_handshake_rtt_us: Option<f64>,
 }
 
-const MAX_NS: f64 = 9_223_372_036_854_775_808.0;
-const MAX_U8: f64 = 255.0;
-const MAX_U16: f64 = 65_535.0;
-const MAX_U32: f64 = 4_294_967_295.0;
+impl RawTlsSignals {
+    /// `getRawTlsSignals`'s object as JSON shows it: the tcp-probe record first.
+    pub fn to_json(&self) -> Value {
+        let mut object: Map<String, Value> = Map::new();
+        if let Some(probe) = &self.tcp_probe {
+            object.insert("tcpProbe".to_string(), probe.clone());
+        }
+        if let Ok(Value::Object(scalars)) = serde_json::to_value(self) {
+            object.extend(scalars);
+        }
+        Value::Object(object)
+    }
+
+    /// `rawTlsSignalsFromRecord`: the defined fields in `RAW_TLS_SIGNAL_KEYS` order, the
+    /// tcp-probe record and the TLS round trip last.
+    pub fn record_entries(&self) -> Vec<(String, Value)> {
+        let mut entries: Vec<(String, Value)> = Vec::new();
+        if let Ok(Value::Object(scalars)) = serde_json::to_value(self) {
+            entries.extend(scalars.into_iter().filter(|(key, _)| key != "tlsHandshakeRttUs"));
+        }
+        if let Some(probe) = &self.tcp_probe {
+            entries.push(("tcpProbe".to_string(), probe.clone()));
+        }
+        if let Some(rtt) = self.tls_handshake_rtt_us {
+            entries.push(("tlsHandshakeRttUs".to_string(), json!(rtt)));
+        }
+        entries
+    }
+}
+
+/// A full record is about 3 KB of base64url; anything far larger is not chaddy's.
+const MAX_TCP_PROBE_HEADER_CHARS: usize = 8192;
+
+/// `parseTcpProbeHeader`: the base64url JSON record in `x-tcp-probe`, when it has the shape
+/// `TcpProbeRecordSchema` takes.
+pub fn parse_tcp_probe_header(headers: &HeaderMap) -> Option<Value> {
+    let value: String = header(headers, "x-tcp-probe")?;
+    if value.encode_utf16().count() > MAX_TCP_PROBE_HEADER_CHARS {
+        return None;
+    }
+    let decoded: Value = serde_json::from_str(&String::from_utf8_lossy(&node_base64_decode(&value))).ok()?;
+    tcp_probe_record_schema().validate(Some(&decoded)).ok()
+}
+
+const MAX_NS: Option<f64> = Some(9_223_372_036_854_775_808.0);
+const MAX_U8: Option<f64> = Some(255.0);
+const MAX_U16: Option<f64> = Some(65_535.0);
+const MAX_U32: Option<f64> = Some(4_294_967_295.0);
 
 /// The packed option kinds: a decimal u64, its bytes least significant first, up to the first
 /// zero. Absent when not a plain decimal, beyond u64, or zero.
@@ -156,6 +214,7 @@ fn opts_kinds(headers: &HeaderMap) -> Option<Vec<u8>> {
 
 pub fn get_raw_tls_signals(headers: &HeaderMap) -> RawTlsSignals {
     RawTlsSignals {
+        tcp_probe: parse_tcp_probe_header(headers),
         syn_ns: int_header(headers, "x-tls-syn-ns", MAX_NS),
         synack_ns: int_header(headers, "x-tls-synack-ns", MAX_NS),
         ack_ns: int_header(headers, "x-tls-ack-ns", MAX_NS),
@@ -177,5 +236,6 @@ pub fn get_raw_tls_signals(headers: &HeaderMap) -> RawTlsSignals {
         ip_tos: int_header(headers, "x-tls-ip-tos", MAX_U8),
         tcp_opts_flags: int_header(headers, "x-tls-tcp-opts-flags", MAX_U8),
         tcp_opts_order: int_header(headers, "x-tls-tcp-opts-order", MAX_U32),
+        tls_handshake_rtt_us: int_header(headers, "x-tls-handshake-rtt-us", MAX_U32),
     }
 }

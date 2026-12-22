@@ -13,14 +13,16 @@
 // limitations under the License.
 
 //! `express.json({ limit: "1mb" })` (body-parser 1.20): a JSON body read into `req.body`, and
-//! the request refused, through express's final handler, when the body cannot be read.
+//! the request refused when the body cannot be read, with the JSON error the app-level
+//! `handleErrors` gives body-parser's exposed 4xx (`INVALID_REQUEST` at its status).
 //!
 //! What it refuses that the TS reads: a body in a `utf-*` charset other than UTF-8 and
 //! UTF-16LE/BE, and JSON that `JSON.parse` accepts but a JSON value cannot hold (a lone
 //! surrogate escape, a number beyond the double range) or that nests 128 or more deep, a
 //! bound kept so that a 1 MB body cannot exhaust the stack.
 
-use crate::api::express::{error_page, header};
+use crate::api::express::{header, Requested};
+use crate::api::pipeline::handle_errors_with;
 use axum::body::{to_bytes, Body};
 use axum::extract::Request;
 use axum::middleware::Next;
@@ -299,14 +301,19 @@ pub async fn json_body_within(request: Request, limit: usize) -> Result<Request,
         request.extensions_mut().insert(RequestBody(json!({})));
         return Ok(request);
     }
-    let method: http::Method = request.method().clone();
+    let requested: Requested = Requested::of(&request);
     match read(request, content_type.as_deref().unwrap_or_default(), limit).await {
         Ok((parts, value)) => {
             let mut request: Request = Request::from_parts(parts, Body::empty());
             request.extensions_mut().insert(RequestBody(value));
             Ok(request)
         }
-        Err(Refusal::Status(status)) => Err(Box::new(error_page(&method, status))),
+        Err(Refusal::Status(status)) => {
+            let error = prosopo_common::coded::JsError::new(status.canonical_reason().unwrap_or_default())
+                .with_prop("status", json!(status.as_u16()))
+                .with_prop("expose", json!(true));
+            Err(Box::new(handle_errors_with(&requested, error, None)))
+        }
     }
 }
 

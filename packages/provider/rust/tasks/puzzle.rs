@@ -380,6 +380,8 @@ pub struct RenderedPuzzleImages {
     pub piece_size: u32,
     pub background_seed: String,
     pub render_seed: String,
+    /// The renderer that drew it, which a replay must use again.
+    pub renderer_version: u8,
 }
 
 /// The process-wide puzzle state of puzzleRenderer.ts and backgroundBuffer.ts: the background
@@ -428,6 +430,7 @@ pub fn render_puzzle_images(buffer: &PuzzleBackgroundBuffer, placement: NotchPla
         piece_size: rendered.piece_size,
         background_seed: hex::encode(&background.seed),
         render_seed: hex::encode(&rendered.seed),
+        renderer_version: rendered.renderer_version.number(),
     })
 }
 

@@ -20,7 +20,7 @@ use crate::api::body_summary::summarise_request_body;
 use crate::api::captcha::api_error;
 use crate::api::challenge::{logger_of, ChallengeState};
 use crate::api::express::{header, send_json, Requested};
-use crate::api::pipeline::{handle_errors, validate_address, RequestSignals};
+use crate::api::pipeline::{handle_legacy_errors, validate_address, RequestSignals};
 use crate::tasks::detection::{DetectionServices, DetectorBundlePool};
 use crate::tasks::image::{ImageSolutionError, ImageSolutionServices, ImageSubmission};
 use crate::tasks::interactive::{Answer, InteractiveServices, InteractiveSubmission};
@@ -126,7 +126,7 @@ async fn admit<'a>(state: &'a ChallengeState, request: Request, schema: Schema, 
     let (dapp, user) = (text("dapp"), text("user"));
     for (address, key) in [(dapp, "API.INVALID_SITE_KEY"), (user, "CONTRACT.INVALID_ADDRESS")] {
         if let Err(error) = validate_address(address, key) {
-            return Err(handle_errors(&request, &ThrownError::from(error)));
+            return Err(handle_legacy_errors(&request, &ThrownError::from(error)));
         }
     }
     if let Some(mode) = get_test_site_key_mode(dapp) {
@@ -135,7 +135,7 @@ async fn admit<'a>(state: &'a ChallengeState, request: Request, schema: Schema, 
     }
     let Some(services) = state.services.as_ref() else {
         let error = ProsopoError::new(ErrorClass::Env, ErrorSource::message("db not setup! Please call isReady() first"), ErrorOptions::default());
-        return Err(handle_errors(&request, &ThrownError::from(error)));
+        return Err(handle_legacy_errors(&request, &ThrownError::from(error)));
     };
     let client = match services.db.get_client_record(dapp).await {
         Ok(Some(client)) => client,
