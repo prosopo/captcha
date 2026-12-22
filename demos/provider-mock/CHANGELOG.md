@@ -1,5 +1,11 @@
 # @prosopo/provider-mock
 
+## 2.8.251
+### Patch Changes
+
+- Updated dependencies [eb459fe]
+  - @prosopo/provider@5.40.3
+
 ## 2.8.250
 ### Patch Changes
 

@@ -1,5 +1,10 @@
 # @prosopo/provider
 
+## 5.40.3
+### Patch Changes
+
+- eb459fe: Rebuild the provider's behaviour decoder so it keeps the challenge marks, the page id and the "already sent up to" time in a solve's input batch. The previous build dropped them, so the provider stored the batch without marks and kept storing the separate puzzle and icon-order trails.
+
 ## 5.40.2
 ### Patch Changes
 
