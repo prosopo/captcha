@@ -339,6 +339,7 @@ fn harshness(rule: &AccessRule) -> f64 {
     captcha_policy_severity(&CaptchaPolicySeverityInput {
         captcha_type: rule.policy.captcha_type.map(|captcha_type| captcha_type.as_str()),
         solved_images_count: rule.policy.solved_images_count().map(|count| count.get()),
+        severity: None,
         pow_difficulty: rule.policy.pow_difficulty.map(|difficulty| difficulty.get()),
     })
 }
