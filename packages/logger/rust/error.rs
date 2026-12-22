@@ -66,6 +66,9 @@ pub struct ErrorProperty {
 pub struct ErrorObject {
     pub name: String,
     pub props: Vec<ErrorProperty>,
+    /// Getters its class defines (zod's `ZodError.message`): read like properties, but not
+    /// own, so `JSON.stringify` and the logged `errData` leave them out.
+    pub getters: Vec<ErrorProperty>,
 }
 
 impl ErrorObject {
@@ -83,6 +86,7 @@ impl ErrorObject {
         ErrorObject {
             name: name.into(),
             props: Vec::new(),
+            getters: Vec::new(),
         }
     }
 
@@ -123,6 +127,17 @@ impl ErrorObject {
         self.with_own(key, value.into(), true)
     }
 
+    /// A getter on the error's class, which an own property of the same key shadows.
+    pub fn with_getter(mut self, key: impl Into<String>, value: impl Into<LogErr>) -> ErrorObject {
+        let key: String = key.into();
+        let value: LogErr = value.into();
+        match self.getters.iter_mut().find(|p| p.key == key) {
+            Some(existing) => existing.value = value,
+            None => self.getters.push(ErrorProperty { key, value, enumerable: false }),
+        }
+        self
+    }
+
     fn with_own(mut self, key: impl Into<String>, value: LogErr, enumerable: bool) -> ErrorObject {
         let key = key.into();
         match self.props.iter_mut().find(|p| p.key == key) {
@@ -144,6 +159,9 @@ impl ErrorObject {
     fn get(&self, key: &str) -> Option<LogErr> {
         if let Some(value) = self.own(key) {
             return Some(value.clone());
+        }
+        if let Some(getter) = self.getters.iter().find(|p| p.key == key) {
+            return Some(getter.value.clone());
         }
         match key {
             "name" => Some(LogErr::Value(Value::String(self.name.clone()))),

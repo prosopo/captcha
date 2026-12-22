@@ -39,6 +39,7 @@ prosopo-locale = { path = "../locale" }
 prosopo-provider = { path = "../provider" }
 prosopo-user-access-policy = { path = "../user-access-policy" }
 prosopo-util-crypto = { path = "../util-crypto" }
+libc = "0.2"
 tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "rt-multi-thread", "signal"] }
 prosopo-api-route = { path = "../api-route" }
 prosopo-common = { path = "../common" }

@@ -2794,6 +2794,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bson",
+ "libc",
  "mongodb",
  "prosopo-api",
  "prosopo-api-route",

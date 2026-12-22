@@ -16,8 +16,31 @@
 //! with wrap-ansi 9), for `--help` and above the message of a refused command line. The texts
 //! are argv.ts's and the commands' definitions.
 
-/// yargs' wrap when stdout is not a terminal, as in the provider container.
-const WRAP: usize = 80;
+/// yargs' widest wrap, and its wrap when stdout is not a terminal, as in the provider container.
+const MAX_WRAP: usize = 80;
+
+/// `windowWidth()`: stdout's terminal width (`process.stdout.columns`), at most 80; 80 when
+/// stdout is not a terminal.
+pub fn wrap_width() -> usize {
+    terminal_columns().filter(|columns| *columns > 0).map_or(MAX_WRAP, |columns| columns.min(MAX_WRAP))
+}
+
+#[cfg(unix)]
+fn terminal_columns() -> Option<usize> {
+    use std::io::IsTerminal;
+    if !std::io::stdout().is_terminal() {
+        return None;
+    }
+    let mut size: libc::winsize = libc::winsize { ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0 };
+    // SAFETY: TIOCGWINSZ writes a `winsize` into the one it is given, which lives for the call.
+    let read: libc::c_int = unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut size) };
+    (read == 0).then_some(usize::from(size.ws_col))
+}
+
+#[cfg(not(unix))]
+fn terminal_columns() -> Option<usize> {
+    None
+}
 
 const TOP_USAGE: &str = "Usage: $0 [global options] <command> [options]";
 
@@ -199,40 +222,45 @@ pub fn guessed_version() -> String {
     "unknown".to_string()
 }
 
-/// The help yargs prints: the top-level help, or a command's when `command` names one.
+/// The help yargs prints: the top-level help, or a command's when `command` names one, wrapped
+/// to the terminal as yargs wraps it.
 pub fn help(script: &str, command: Option<&str>) -> String {
-    let mut ui: Ui = Ui::new(WRAP);
+    help_wrapped(script, command, wrap_width())
+}
+
+fn help_wrapped(script: &str, command: Option<&str>, wrap: usize) -> String {
+    let mut ui: Ui = Ui::new(wrap);
     let found: Option<&Command> = command.and_then(|name| COMMANDS.iter().find(|candidate| command_name(candidate) == name));
     match found {
         None => {
             ui.div(vec![Col::text(TOP_USAGE.replace("$0", script))]);
             ui.div(vec![Col::from_string("")]);
             ui.div(vec![Col::from_string("Commands:")]);
-            let width: usize = COMMANDS.iter().map(|command| width_of(&format!("{script} {}", command.command))).max().unwrap_or(0).min(WRAP / 2) + 4;
+            let width: usize = COMMANDS.iter().map(|command| width_of(&format!("{script} {}", command.command))).max().unwrap_or(0).min(wrap / 2) + 4;
             for command in &COMMANDS {
                 ui.span(vec![Col::text(format!("{script} {}", command.command)).padding([0, 2, 0, 2]).width(width), Col::text(command.describe.to_string())]);
                 ui.div(vec![Col::from_string("")]);
             }
             ui.div(vec![Col::from_string("")]);
-            group(&mut ui, "Options:", &GLOBAL_OPTIONS.iter().collect::<Vec<&Entry>>());
+            group(&mut ui, wrap, "Options:", &GLOBAL_OPTIONS.iter().collect::<Vec<&Entry>>());
         }
         Some(command) => {
             ui.div(vec![Col::text(format!("{script} {}", command.command))]);
             ui.div(vec![Col::text(command.describe.to_string()).padding([1, 0, 0, 0])]);
             ui.div(vec![Col::from_string("")]);
-            group(&mut ui, "Positionals:", &command.positionals.iter().collect::<Vec<&Entry>>());
-            group(&mut ui, "Options:", &GLOBAL_OPTIONS.iter().chain(command.options).collect::<Vec<&Entry>>());
+            group(&mut ui, wrap, "Positionals:", &command.positionals.iter().collect::<Vec<&Entry>>());
+            group(&mut ui, wrap, "Options:", &GLOBAL_OPTIONS.iter().chain(command.options).collect::<Vec<&Entry>>());
         }
     }
     trim_end_whitespace(&ui.render())
 }
 
-fn group(ui: &mut Ui, name: &str, entries: &[&Entry]) {
+fn group(ui: &mut Ui, wrap: usize, name: &str, entries: &[&Entry]) {
     if entries.is_empty() {
         return;
     }
     ui.div(vec![Col::from_string(name)]);
-    let width: usize = entries.iter().map(|entry| width_of(&entry.switch())).max().unwrap_or(0).min(WRAP / 2) + 4;
+    let width: usize = entries.iter().map(|entry| width_of(&entry.switch())).max().unwrap_or(0).min(wrap / 2) + 4;
     for entry in entries {
         ui.span(vec![Col::text(entry.switch()).padding([0, 2, 0, 2]).width(width), Col::from_string(entry.describe)]);
         let extra: String = entry.extra();
@@ -246,8 +274,8 @@ fn group(ui: &mut Ui, name: &str, entries: &[&Entry]) {
 }
 
 /// What yargs writes to stderr for a refused command line: the help, a blank line, the message.
-pub fn refusal(script: &str, command: Option<&str>, message: &str) -> String {
-    format!("{}\n\n{message}\n", help(script, command))
+pub(crate) fn refusal_wrapped(script: &str, command: Option<&str>, message: &str, wrap: usize) -> String {
+    format!("{}\n\n{message}\n", help_wrapped(script, command, wrap))
 }
 
 /// `.replace(/\s*$/, "")`.
@@ -535,7 +563,7 @@ mod tests {
                 other => crate::commands::thrown_before_ready(other).unwrap_or_else(|| panic!("{line:?} is not refused: {refused:?}")),
             };
             assert_eq!(case["exit"], serde_json::json!(1), "{line:?}");
-            match refusal.output(script) {
+            match refusal.output_wrapped(script, MAX_WRAP) {
                 Some(output) => assert_eq!(output, expected, "{line:?}"),
                 None => assert!(expected.lines().any(|text| text == refusal.crash_line()), "{line:?}: {expected}"),
             }
@@ -553,9 +581,32 @@ mod tests {
             let crate::commands::Invocation::Help(command) = crate::commands::invocation(&line) else {
                 panic!("{line:?} does not ask for help");
             };
-            assert_eq!(format!("{}\n", help(script, command.as_deref())), case["stdout"].as_str().expect("stdout"), "{line:?}");
+            assert_eq!(format!("{}\n", help_wrapped(script, command.as_deref(), MAX_WRAP)), case["stdout"].as_str().expect("stdout"), "{line:?}");
             assert_eq!(case["exit"], serde_json::json!(0));
         }
+    }
+
+    #[test]
+    fn wraps_to_a_narrow_terminal_as_yargs_does() {
+        let vectors: Value = serde_json::from_str(VECTORS).expect("vectors");
+        let script: &str = vectors["scriptName"].as_str().expect("a script name");
+        let cases: &Vec<Value> = vectors["narrow"].as_array().expect("narrow");
+        for case in cases {
+            let columns: usize = usize::try_from(case["columns"].as_u64().expect("columns")).expect("columns");
+            let line: Vec<String> = serde_json::from_value(case["line"].clone()).expect("a line");
+            match crate::commands::invocation(&line) {
+                crate::commands::Invocation::Help(command) => {
+                    assert_eq!(format!("{}\n", help_wrapped(script, command.as_deref(), columns)), case["stdout"].as_str().expect("stdout"), "{columns} {line:?}");
+                    assert_eq!(case["exit"], serde_json::json!(0));
+                }
+                crate::commands::Invocation::Refused(refusal) => {
+                    assert_eq!(refusal.output_wrapped(script, columns).as_deref(), case["stderr"].as_str(), "{columns} {line:?}");
+                    assert_eq!(case["exit"], serde_json::json!(1));
+                }
+                other => panic!("{line:?}: {other:?}"),
+            }
+        }
+        assert_eq!(cases.len(), 16);
     }
 
     #[test]

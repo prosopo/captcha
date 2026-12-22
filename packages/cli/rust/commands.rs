@@ -254,9 +254,14 @@ impl Refusal {
         Refusal { message: message.into(), command: None, thrown: Some(name.to_string()), crash: true }
     }
 
-    /// What yargs writes to stderr, the program named `script`; none for a crash, whose report
-    /// is Node's own.
+    /// What yargs writes to stderr, the program named `script`, wrapped to the terminal; none for
+    /// a crash, whose report is Node's own.
     pub fn output(&self, script: &str) -> Option<String> {
+        self.output_wrapped(script, crate::usage::wrap_width())
+    }
+
+    /// [`Refusal::output`] wrapped to `wrap` columns.
+    pub fn output_wrapped(&self, script: &str, wrap: usize) -> Option<String> {
         if self.crash {
             return None;
         }
@@ -264,7 +269,7 @@ impl Refusal {
             Some(name) => format!("{name}: {}", self.message),
             None => self.message.clone(),
         };
-        Some(crate::usage::refusal(script, self.command.as_deref(), &message))
+        Some(crate::usage::refusal_wrapped(script, self.command.as_deref(), &message, wrap))
     }
 
     /// The line naming the error in Node's report of an uncaught one.
@@ -694,10 +699,12 @@ pub fn detector_pool_set_exit(written: Result<usize, ErrorObject>, logger: &Logg
     }
 }
 
-/// zod's `ZodError`. Its `message` is a getter, which a logged `ErrorObject` holds as an own
-/// property instead, so the log's `errData` also carries the message.
+/// zod's `ZodError`: own `issues` and `name`, and `message` a getter on its class.
 fn zod_error(error: &ValidationError) -> ErrorObject {
-    ErrorObject::new("ZodError", error.message()).with_prop("issues", issues(error)).with_prop("name", json!("ZodError"))
+    ErrorObject::without_message("ZodError")
+        .with_getter("message", json!(error.message()))
+        .with_prop("issues", issues(error))
+        .with_prop("name", json!("ZodError"))
 }
 
 /// `detector_pool_set`'s handler on the pool it read: the bundles this node can load written to
@@ -1071,15 +1078,7 @@ mod tests {
             let exit: CommandExit = detector_pool_set_exit(detector_pool_set(input, dir.path(), &logger), &logger);
             assert_eq!(json!(if exit == CommandExit::Success { 0 } else { 1 }), case["exit"], "{input:?}");
             assert_eq!(recorded(&streams.stdout), case["stdout"], "{input:?}");
-            let mut stderr: Value = recorded(&streams.stderr);
-            // DEVIATION: zod's `message` is a getter, so Node's errData leaves it out; the
-            // logger crate has no getters, so the Rust's carries it. Everything else is compared.
-            for record in stderr.as_array_mut().expect("records") {
-                if record["errData"]["name"] == json!("ZodError") {
-                    record["errData"].as_object_mut().expect("errData").remove("message");
-                }
-            }
-            assert_eq!(stderr, case["stderr"], "{input:?}");
+            assert_eq!(recorded(&streams.stderr), case["stderr"], "{input:?}");
             let mut files: Vec<String> = std::fs::read_dir(dir.path()).expect("the dir").map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).collect();
             files.sort();
             assert_eq!(json!(files), case["files"], "{input:?}");

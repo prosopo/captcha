@@ -17,7 +17,9 @@
 // it (`node <dir>/provider.cli.bundle.js`, from that directory, stdio not a terminal), since
 // yargs prints its usage text and exits the process. Run on Node 24.
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 if (!process.version.startsWith("v24.")) {
@@ -69,8 +71,42 @@ const run = (line: string[]) => {
 const outcomes = lines.map(run);
 const help = helpLines.map(run);
 
+// The same with stdout a terminal of `columns` columns, which yargs wraps to (`util-linux`'s
+// `script` gives the process a pty of that size). A refusal's stderr goes to a file; `--help`
+// goes through the pty, whose line discipline writes each newline as CRLF.
+const quote = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
+const narrowLines: string[][] = [
+	["foo"],
+	["site_key_register", SITE],
+	["spam_email_domain_set", "--domain", "a.example", "--kind", "maybe"],
+	["site_key_register_api", SITE, "http://x", "--tier", "gold"],
+	["--help"],
+	["site_key_register", "--help"],
+	["update_spam_email_domains", "--help"],
+	["detector_pool_set", "--help"],
+];
+const stderrFile = path.join(mkdtempSync(path.join(tmpdir(), "usage-")), "stderr");
+const narrow = [40, 61].flatMap((columns) =>
+	narrowLines.map((line) => {
+		const command = [process.execPath, "--import", "tsx", script, ...line].map(quote).join(" ");
+		const ran = spawnSync("script", ["-q", "-e", "-c", `stty cols ${columns}; ${command} 2>${quote(stderrFile)}`, "/dev/null"], {
+			cwd: dir,
+			env: { ...process.env, CADDY_DOMAIN: "h", PROSOPO_IPAPI_KEY: "k", PROSOPO_IPAPI_URL: "https://x" },
+			stdio: ["ignore", "pipe", "pipe"],
+			encoding: "utf8",
+		});
+		return {
+			columns,
+			line,
+			stdout: withoutCheckout(ran.stdout.replaceAll("\r\n", "\n")),
+			stderr: withoutCheckout(readFileSync(stderrFile, "utf8")),
+			exit: ran.status,
+		};
+	}),
+);
+
 writeFileSync(
 	fileURLToPath(new URL("./usage-vectors.json", import.meta.url)),
-	`${JSON.stringify({ scriptName: "provider.cli.bundle.js", outcomes, help }, null, "\t")}\n`,
+	`${JSON.stringify({ scriptName: "provider.cli.bundle.js", outcomes, help, narrow }, null, "\t")}\n`,
 );
 console.log(`wrote usage-vectors.json (${outcomes.length} command lines)`);

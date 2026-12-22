@@ -147,3 +147,27 @@ fn detector_pool_set_writes_the_pool_from_stdin_and_exits_1_on_a_bad_one() {
     assert!(String::from_utf8_lossy(&refused.stderr).contains("Error writing detector pool"));
     assert!(dir.path().join("b1.js").exists(), "a refused pool leaves the last one in place");
 }
+
+#[test]
+fn wraps_the_help_to_the_terminal_stdout_is() {
+    let dir: tempfile::TempDir = tempfile::tempdir().expect("a dir");
+    let stderr: std::path::PathBuf = dir.path().join("stderr");
+    let binary: &str = env!("CARGO_BIN_EXE_prosopo-provider");
+    let command: String = format!("stty cols 40; '{binary}' foo 2>'{}'", stderr.display());
+    let status = Command::new("script")
+        .args(["-q", "-e", "-c", &command, "/dev/null"])
+        .env("CADDY_DOMAIN", "pronode9.example")
+        .env("PROSOPO_IPAPI_KEY", "key")
+        .env("PROSOPO_IPAPI_URL", "https://api.ipapi.is")
+        .env("PROSOPO_PROVIDER_MNEMONIC", "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
+        .env("PROSOPO_ADMIN_ADDRESS", "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status()
+        .expect("util-linux script runs");
+    assert_eq!(status.code(), Some(1));
+    let written: String = std::fs::read_to_string(&stderr).expect("the stderr");
+    assert!(written.starts_with("Usage: prosopo-provider [global options]\n<command> [options]\n"), "{written}");
+    assert!(written.lines().all(|line| line.chars().count() <= 40), "{written}");
+    assert!(written.ends_with("\n\nUnknown command: foo\n"), "{written}");
+}

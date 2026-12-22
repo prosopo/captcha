@@ -770,5 +770,175 @@
 			"stdout": "provider.cli.bundle.js spam_email_domain_set\n\nHand-add a spam email domain the list sync never expires (block) or never flags\n(allow)\n\nOptions:\n  --help      Show help                                                [boolean]\n  --version   Show version number                                      [boolean]\n  --api                                               [boolean] [default: false]\n  --adminApi                                          [boolean] [default: false]\n  --domain    The email domain                               [string] [required]\n  --kind      block: always flag it; allow: never flag it\n                                          [required] [choices: \"block\", \"allow\"]\n",
 			"exit": 0
 		}
+	],
+	"narrow": [
+		{
+			"columns": 40,
+			"line": [
+				"foo"
+			],
+			"stdout": "",
+			"stderr": "Usage: provider.cli.bundle.js [global\noptions] <command> [options]\n\nCommands:\n  provider.cli.bundle.  Ensure indexes\n  js ensure_indexes     for internal\n                        database\n  provider.cli.bundle.  Ensure indexes\n  js ensure_external_i  for external\n  ndexes                database\n  provider.cli.bundle.  Add a dataset as\n  js provider_set_data  a Provider\n  _set\n  provider.cli.bundle.  Replace the\n  js detector_pool_set  detector pool\n                        with one read\n                        from stdin.\n                        Restart the\n                        provider to load\n                        it.\n  provider.cli.bundle.  Store captcha\n  js store_captchas     records\n                        externally for\n                        billing purposes\n  provider.cli.bundle.  Update spam\n  js update_spam_email  email domains\n  _domains              from configured\n                        URLs\n  provider.cli.bundle.  Hand-add a spam\n  js spam_email_domain  email domain the\n  _set                  list sync never\n                        expires (block)\n                        or never flags\n                        (allow)\n  provider.cli.bundle.  Register a Site\n  js site_key_register  Key\n  <sitekey> <tier>\n  provider.cli.bundle.  Register a Site\n  js site_key_register  Key\n  _api <sitekey> <url>\n  provider.cli.bundle.  Return the\n  js version            version of the\n                        software\n\nOptions:\n  --help      Show help        [boolean]\n  --version   Show version number\n                               [boolean]\n  --api       [boolean] [default: false]\n  --adminApi  [boolean] [default: false]\n\nUnknown command: foo\n",
+			"exit": 1
+		},
+		{
+			"columns": 40,
+			"line": [
+				"site_key_register",
+				"5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y"
+			],
+			"stdout": "",
+			"stderr": "provider.cli.bundle.js site_key_register\n<sitekey> <tier>\n\nRegister a Site Key\n\nPositionals:\n  sitekey  The AccountId of the\n           application to register the\n           Site Key with\n                     [string] [required]\n\nOptions:\n  --help                Show help\n                               [boolean]\n  --version             Show version\n                        number [boolean]\n  --api       [boolean] [default: false]\n  --adminApi  [boolean] [default: false]\n  --tier                The AccountId of\n                        the application\n                        to register the\n                        Site Key with\n                                [string]\n  --captcha_type        Captcha type for\n                        settings[string]\n  --domains             Domains for\n                        settings [array]\n  --frictionless_thres  Score above\n  hold                  which a puzzle\n                        is served (lower\n                        rung of the\n                        ladder) [number]\n  --frictionless_image  Score at or\n  _threshold            above which an\n                        image captcha is\n                        served (upper\n                        rung of the\n                        ladder) [number]\n  --pow_difficulty      POW difficulty\n                        for settings\n                                [number]\n  --image_threshold     Image threshold\n                        for settings\n                                [number]\n  --image_max_rounds    Image max rounds\n                        for settings\n                                [number]\n  --image_min_rounds    Image min rounds\n                        for settings\n                                [number]\n\nNot enough non-option arguments: got 1, need at least 2\n",
+			"exit": 1
+		},
+		{
+			"columns": 40,
+			"line": [
+				"spam_email_domain_set",
+				"--domain",
+				"a.example",
+				"--kind",
+				"maybe"
+			],
+			"stdout": "",
+			"stderr": "provider.cli.bundle.js\nspam_email_domain_set\n\nHand-add a spam email domain the list\nsync never expires (block) or never\nflags (allow)\n\nOptions:\n  --help      Show help        [boolean]\n  --version   Show version number\n                               [boolean]\n  --api       [boolean] [default: false]\n  --adminApi  [boolean] [default: false]\n  --domain    The email domain\n                     [string] [required]\n  --kind      block: always flag it;\n              allow: never flag it\n  [required] [choices: \"block\", \"allow\"]\n\nInvalid values:\n  Argument: kind, Given: \"maybe\", Choices: \"block\", \"allow\"\n",
+			"exit": 1
+		},
+		{
+			"columns": 40,
+			"line": [
+				"site_key_register_api",
+				"5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
+				"http://x",
+				"--tier",
+				"gold"
+			],
+			"stdout": "",
+			"stderr": "provider.cli.bundle.js\nsite_key_register_api <sitekey> <url>\n\nRegister a Site Key\n\nPositionals:\n  sitekey  The AccountId of the\n           application to register the\n           Site Key with\n                     [string] [required]\n  tier     The tier of the account\n       [choices: \"free\", \"professional\",\n                           \"enterprise\"]\n\nOptions:\n  --help                Show help\n                               [boolean]\n  --version             Show version\n                        number [boolean]\n  --api       [boolean] [default: false]\n  --adminApi  [boolean] [default: false]\n  --url                 Provider URL to\n                        register the\n                        Site Key with\n                     [string] [required]\n  --captcha_type        Captcha type for\n                        settings[string]\n  --frictionless_thres  Score above\n  hold                  which a puzzle\n                        is served (lower\n                        rung of the\n                        ladder) [number]\n  --frictionless_image  Score at or\n  _threshold            above which an\n                        image captcha is\n                        served (upper\n                        rung of the\n                        ladder) [number]\n  --domains             URLs for\n                        settings [array]\n  --pow_difficulty      POW difficulty\n                        for settings\n                                [number]\n  --image_threshold     Image threshold\n                        for settings\n                                [number]\n  --image_max_rounds    Max image rounds\n                                [number]\n  --image_min_rounds    Min image rounds\n                                [number]\n\nInvalid values:\n  Argument: tier, Given: \"gold\", Choices: \"free\", \"professional\", \"enterprise\"\n",
+			"exit": 1
+		},
+		{
+			"columns": 40,
+			"line": [
+				"--help"
+			],
+			"stdout": "Usage: provider.cli.bundle.js [global\noptions] <command> [options]\n\nCommands:\n  provider.cli.bundle.  Ensure indexes\n  js ensure_indexes     for internal\n                        database\n  provider.cli.bundle.  Ensure indexes\n  js ensure_external_i  for external\n  ndexes                database\n  provider.cli.bundle.  Add a dataset as\n  js provider_set_data  a Provider\n  _set\n  provider.cli.bundle.  Replace the\n  js detector_pool_set  detector pool\n                        with one read\n                        from stdin.\n                        Restart the\n                        provider to load\n                        it.\n  provider.cli.bundle.  Store captcha\n  js store_captchas     records\n                        externally for\n                        billing purposes\n  provider.cli.bundle.  Update spam\n  js update_spam_email  email domains\n  _domains              from configured\n                        URLs\n  provider.cli.bundle.  Hand-add a spam\n  js spam_email_domain  email domain the\n  _set                  list sync never\n                        expires (block)\n                        or never flags\n                        (allow)\n  provider.cli.bundle.  Register a Site\n  js site_key_register  Key\n  <sitekey> <tier>\n  provider.cli.bundle.  Register a Site\n  js site_key_register  Key\n  _api <sitekey> <url>\n  provider.cli.bundle.  Return the\n  js version            version of the\n                        software\n\nOptions:\n  --help      Show help        [boolean]\n  --version   Show version number\n                               [boolean]\n  --api       [boolean] [default: false]\n  --adminApi  [boolean] [default: false]\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"columns": 40,
+			"line": [
+				"site_key_register",
+				"--help"
+			],
+			"stdout": "provider.cli.bundle.js site_key_register\n<sitekey> <tier>\n\nRegister a Site Key\n\nPositionals:\n  sitekey  The AccountId of the\n           application to register the\n           Site Key with\n                     [string] [required]\n\nOptions:\n  --help                Show help\n                               [boolean]\n  --version             Show version\n                        number [boolean]\n  --api       [boolean] [default: false]\n  --adminApi  [boolean] [default: false]\n  --tier                The AccountId of\n                        the application\n                        to register the\n                        Site Key with\n                                [string]\n  --captcha_type        Captcha type for\n                        settings[string]\n  --domains             Domains for\n                        settings [array]\n  --frictionless_thres  Score above\n  hold                  which a puzzle\n                        is served (lower\n                        rung of the\n                        ladder) [number]\n  --frictionless_image  Score at or\n  _threshold            above which an\n                        image captcha is\n                        served (upper\n                        rung of the\n                        ladder) [number]\n  --pow_difficulty      POW difficulty\n                        for settings\n                                [number]\n  --image_threshold     Image threshold\n                        for settings\n                                [number]\n  --image_max_rounds    Image max rounds\n                        for settings\n                                [number]\n  --image_min_rounds    Image min rounds\n                        for settings\n                                [number]\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"columns": 40,
+			"line": [
+				"update_spam_email_domains",
+				"--help"
+			],
+			"stdout": "provider.cli.bundle.js\nupdate_spam_email_domains\n\nUpdate spam email domains from\nconfigured URLs\n\nOptions:\n  --help      Show help        [boolean]\n  --version   Show version number\n                               [boolean]\n  --api       [boolean] [default: false]\n  --adminApi  [boolean] [default: false]\n  --dryRun    Report the before/after\n              domain counts without\n              writing\n              [boolean] [default: false]\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"columns": 40,
+			"line": [
+				"detector_pool_set",
+				"--help"
+			],
+			"stdout": "provider.cli.bundle.js detector_pool_set\n\nReplace the detector pool with one read\nfrom stdin. Restart the provider to load\nit.\n\nOptions:\n  --help      Show help        [boolean]\n  --version   Show version number\n                               [boolean]\n  --api       [boolean] [default: false]\n  --adminApi  [boolean] [default: false]\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"columns": 61,
+			"line": [
+				"foo"
+			],
+			"stdout": "",
+			"stderr": "Usage: provider.cli.bundle.js [global options] <command>\n[options]\n\nCommands:\n  provider.cli.bundle.js          Ensure indexes for internal\n  ensure_indexes                  database\n  provider.cli.bundle.js          Ensure indexes for external\n  ensure_external_indexes         database\n  provider.cli.bundle.js          Add a dataset as a Provider\n  provider_set_data_set\n  provider.cli.bundle.js          Replace the detector pool\n  detector_pool_set               with one read from stdin.\n                                  Restart the provider to\n                                  load it.\n  provider.cli.bundle.js          Store captcha records\n  store_captchas                  externally for billing\n                                  purposes\n  provider.cli.bundle.js          Update spam email domains\n  update_spam_email_domains       from configured URLs\n  provider.cli.bundle.js          Hand-add a spam email\n  spam_email_domain_set           domain the list sync never\n                                  expires (block) or never\n                                  flags (allow)\n  provider.cli.bundle.js          Register a Site Key\n  site_key_register <sitekey>\n  <tier>\n  provider.cli.bundle.js          Register a Site Key\n  site_key_register_api\n  <sitekey> <url>\n  provider.cli.bundle.js version  Return the version of the\n                                  software\n\nOptions:\n  --help      Show help                             [boolean]\n  --version   Show version number                   [boolean]\n  --api                            [boolean] [default: false]\n  --adminApi                       [boolean] [default: false]\n\nUnknown command: foo\n",
+			"exit": 1
+		},
+		{
+			"columns": 61,
+			"line": [
+				"site_key_register",
+				"5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y"
+			],
+			"stdout": "",
+			"stderr": "provider.cli.bundle.js site_key_register <sitekey> <tier>\n\nRegister a Site Key\n\nPositionals:\n  sitekey  The AccountId of the application to register the\n           Site Key with                  [string] [required]\n\nOptions:\n  --help                          Show help         [boolean]\n  --version                       Show version number\n                                                    [boolean]\n  --api                            [boolean] [default: false]\n  --adminApi                       [boolean] [default: false]\n  --tier                          The AccountId of the\n                                  application to register the\n                                  Site Key with      [string]\n  --captcha_type                  Captcha type for settings\n                                                     [string]\n  --domains                       Domains for settings[array]\n  --frictionless_threshold        Score above which a puzzle\n                                  is served (lower rung of\n                                  the ladder)        [number]\n  --frictionless_image_threshold  Score at or above which an\n                                  image captcha is served\n                                  (upper rung of the ladder)\n                                                     [number]\n  --pow_difficulty                POW difficulty for settings\n                                                     [number]\n  --image_threshold               Image threshold for\n                                  settings           [number]\n  --image_max_rounds              Image max rounds for\n                                  settings           [number]\n  --image_min_rounds              Image min rounds for\n                                  settings           [number]\n\nNot enough non-option arguments: got 1, need at least 2\n",
+			"exit": 1
+		},
+		{
+			"columns": 61,
+			"line": [
+				"spam_email_domain_set",
+				"--domain",
+				"a.example",
+				"--kind",
+				"maybe"
+			],
+			"stdout": "",
+			"stderr": "provider.cli.bundle.js spam_email_domain_set\n\nHand-add a spam email domain the list sync never expires\n(block) or never flags (allow)\n\nOptions:\n  --help      Show help                             [boolean]\n  --version   Show version number                   [boolean]\n  --api                            [boolean] [default: false]\n  --adminApi                       [boolean] [default: false]\n  --domain    The email domain            [string] [required]\n  --kind      block: always flag it; allow: never flag it\n                       [required] [choices: \"block\", \"allow\"]\n\nInvalid values:\n  Argument: kind, Given: \"maybe\", Choices: \"block\", \"allow\"\n",
+			"exit": 1
+		},
+		{
+			"columns": 61,
+			"line": [
+				"site_key_register_api",
+				"5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
+				"http://x",
+				"--tier",
+				"gold"
+			],
+			"stdout": "",
+			"stderr": "provider.cli.bundle.js site_key_register_api <sitekey> <url>\n\nRegister a Site Key\n\nPositionals:\n  sitekey  The AccountId of the application to register the\n           Site Key with                  [string] [required]\n  tier     The tier of the account\n              [choices: \"free\", \"professional\", \"enterprise\"]\n\nOptions:\n  --help                          Show help         [boolean]\n  --version                       Show version number\n                                                    [boolean]\n  --api                            [boolean] [default: false]\n  --adminApi                       [boolean] [default: false]\n  --url                           Provider URL to register\n                                  the Site Key with\n                                          [string] [required]\n  --captcha_type                  Captcha type for settings\n                                                     [string]\n  --frictionless_threshold        Score above which a puzzle\n                                  is served (lower rung of\n                                  the ladder)        [number]\n  --frictionless_image_threshold  Score at or above which an\n                                  image captcha is served\n                                  (upper rung of the ladder)\n                                                     [number]\n  --domains                       URLs for settings   [array]\n  --pow_difficulty                POW difficulty for settings\n                                                     [number]\n  --image_threshold               Image threshold for\n                                  settings           [number]\n  --image_max_rounds              Max image rounds   [number]\n  --image_min_rounds              Min image rounds   [number]\n\nInvalid values:\n  Argument: tier, Given: \"gold\", Choices: \"free\", \"professional\", \"enterprise\"\n",
+			"exit": 1
+		},
+		{
+			"columns": 61,
+			"line": [
+				"--help"
+			],
+			"stdout": "Usage: provider.cli.bundle.js [global options] <command>\n[options]\n\nCommands:\n  provider.cli.bundle.js          Ensure indexes for internal\n  ensure_indexes                  database\n  provider.cli.bundle.js          Ensure indexes for external\n  ensure_external_indexes         database\n  provider.cli.bundle.js          Add a dataset as a Provider\n  provider_set_data_set\n  provider.cli.bundle.js          Replace the detector pool\n  detector_pool_set               with one read from stdin.\n                                  Restart the provider to\n                                  load it.\n  provider.cli.bundle.js          Store captcha records\n  store_captchas                  externally for billing\n                                  purposes\n  provider.cli.bundle.js          Update spam email domains\n  update_spam_email_domains       from configured URLs\n  provider.cli.bundle.js          Hand-add a spam email\n  spam_email_domain_set           domain the list sync never\n                                  expires (block) or never\n                                  flags (allow)\n  provider.cli.bundle.js          Register a Site Key\n  site_key_register <sitekey>\n  <tier>\n  provider.cli.bundle.js          Register a Site Key\n  site_key_register_api\n  <sitekey> <url>\n  provider.cli.bundle.js version  Return the version of the\n                                  software\n\nOptions:\n  --help      Show help                             [boolean]\n  --version   Show version number                   [boolean]\n  --api                            [boolean] [default: false]\n  --adminApi                       [boolean] [default: false]\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"columns": 61,
+			"line": [
+				"site_key_register",
+				"--help"
+			],
+			"stdout": "provider.cli.bundle.js site_key_register <sitekey> <tier>\n\nRegister a Site Key\n\nPositionals:\n  sitekey  The AccountId of the application to register the\n           Site Key with                  [string] [required]\n\nOptions:\n  --help                          Show help         [boolean]\n  --version                       Show version number\n                                                    [boolean]\n  --api                            [boolean] [default: false]\n  --adminApi                       [boolean] [default: false]\n  --tier                          The AccountId of the\n                                  application to register the\n                                  Site Key with      [string]\n  --captcha_type                  Captcha type for settings\n                                                     [string]\n  --domains                       Domains for settings[array]\n  --frictionless_threshold        Score above which a puzzle\n                                  is served (lower rung of\n                                  the ladder)        [number]\n  --frictionless_image_threshold  Score at or above which an\n                                  image captcha is served\n                                  (upper rung of the ladder)\n                                                     [number]\n  --pow_difficulty                POW difficulty for settings\n                                                     [number]\n  --image_threshold               Image threshold for\n                                  settings           [number]\n  --image_max_rounds              Image max rounds for\n                                  settings           [number]\n  --image_min_rounds              Image min rounds for\n                                  settings           [number]\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"columns": 61,
+			"line": [
+				"update_spam_email_domains",
+				"--help"
+			],
+			"stdout": "provider.cli.bundle.js update_spam_email_domains\n\nUpdate spam email domains from configured URLs\n\nOptions:\n  --help      Show help                             [boolean]\n  --version   Show version number                   [boolean]\n  --api                            [boolean] [default: false]\n  --adminApi                       [boolean] [default: false]\n  --dryRun    Report the before/after domain counts without\n              writing              [boolean] [default: false]\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"columns": 61,
+			"line": [
+				"detector_pool_set",
+				"--help"
+			],
+			"stdout": "provider.cli.bundle.js detector_pool_set\n\nReplace the detector pool with one read from stdin. Restart\nthe provider to load it.\n\nOptions:\n  --help      Show help                             [boolean]\n  --version   Show version number                   [boolean]\n  --api                            [boolean] [default: false]\n  --adminApi                       [boolean] [default: false]\n",
+			"stderr": "",
+			"exit": 0
+		}
 	]
 }

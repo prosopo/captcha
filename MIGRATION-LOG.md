@@ -329,13 +329,17 @@ One line per step: package | status | commit | what is left. Plan: `packages/pro
   - DEVIATIONS:
     - Node's stack frames (JS source paths) are not printed.
     - A middleware throw (an invalid site key) crashes Node with its uncaught-error report, the JS source excerpt and inspected properties. The Rust prints the `ProsopoError: <message>` line from that report and exits 1.
-    - A ZodError's message is a getter, so Node's errData leaves it out. The logger crate has no getters, so the Rust's errData carries it; the test says so.
     - A token that is an astral character is named by its first UTF-16 unit, a lone surrogate that Rust text cannot hold. It is written as U+FFFD, which the vectors record.
-    - A terminal narrower than 80 columns wraps Node's help narrower; the Rust always uses 80.
   - Timing taken out of two tests:
     - `tops_back_up_on_its_timer_without_overfilling` waits up to 60 s for the refill, which renders on a blocking thread, then checks it has not overfilled.
     - The wasm machine equivalence gives every machine except `spin` a 60 s limit. Only `spin` is meant to time out, and it does at the vectors' 400 ms whatever the load.
     - Both pass five runs in a row with twice as many CPU spinners as cores.
+- logger getters, help wrapped to the terminal | DONE | this commit ("Give the logger class getters and wrap the cli help to the terminal") |
+  - The logger's `ErrorObject` gains getters (`with_getter`). A getter is read like a property, but it is not own, so `errData` leaves it out, as Node does for zod's `ZodError.message`.
+    - Proof: three logger vectors from the TS logger, recorded on Node 24 with getters defined on a prototype: a ZodError-shaped message getter, an own message shadowing a getter, and an `errorId` getter. Removing the getter lookup breaks them.
+    - `detector_pool_set`'s ZodError uses one, and pool-set-vectors.json is now compared whole.
+  - The cli wraps its help as yargs does: to stdout's terminal width, read with `TIOCGWINSZ` as `process.stdout.columns` is, at most 80, and 80 when stdout is not a terminal.
+    - Proof: usage-vectors.json gains 16 cases at 40 and 61 columns: four refusals (stderr) and four `--help` lines (stdout), recorded by running the Node CLI under a pty of that size. A binary test runs the Rust under a 40-column pty.
 
 ## Node 24
 
