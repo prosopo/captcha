@@ -14,5 +14,7 @@
 
 mod encode;
 mod piece_readability;
+mod placement;
+mod presentation;
 mod puzzle_assets;
 mod render_replay;

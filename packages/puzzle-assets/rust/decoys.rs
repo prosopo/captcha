@@ -19,7 +19,8 @@
 
 use crate::background::clamp_to_byte;
 use crate::jsmath;
-use crate::notch::{coverage_from_distance, create_notch_shape};
+use crate::notch::{coverage_from_distance, create_notch_shape, NotchShape};
+use crate::presentation::{recess_shadow, towards_grey, RecessStyle};
 use crate::prng::Prng;
 use crate::types::{NotchPlacement, RgbaImage};
 
@@ -30,6 +31,23 @@ const NOTCH_CLEARANCE: f64 = 0.0;
 /// Placement retries per decoy before giving up on that slot.
 const PLACEMENT_ATTEMPTS: u32 = 8;
 
+/// How renderer 2+ lays out its decoys.
+///
+/// `lookalikes` decoys copy the real outline; every other decoy draws its own,
+/// so the count comes from the difficulty level. The copies keep `clearance`
+/// (centre to centre, in notch sizes) from the real hole and from each other,
+/// since piled-up copies read as a cut deeper than the real one; the other
+/// decoys only keep off the real hole.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DecoyLayout {
+    pub lookalikes: f64,
+    pub clearance: f64,
+    pub attempts: u32,
+}
+
+pub const DECOY_CLEARANCE: f64 = 1.0;
+pub const DECOY_PLACEMENT_ATTEMPTS: u32 = 32;
+
 /// Mirrors `HOLE_INNER_SHADOW` in `compose.rs`, smaller so decoys read as
 /// shallower cuts than the real hole.
 const DECOY_INNER_SHADOW: f64 = 0.35;
@@ -38,19 +56,20 @@ const DECOY_INNER_SHADOW: f64 = 0.35;
 /// jigsaw regions".
 const COUNT_JITTER: f64 = 0.3;
 
-/// Composite one decoy centred on `(cx, cy)`, clipped at the frame edge.
+/// Composite one decoy of `shape` centred on `(cx, cy)`, clipped at the frame
+/// edge.
 #[allow(clippy::too_many_arguments)]
 pub fn paint_decoy_piece(
     background: &mut RgbaImage,
-    prng: &mut Prng,
+    shape: &NotchShape,
     size: u32,
     cx: f64,
     cy: f64,
     edge_darkness: f64,
     body_brightness: f64,
     hole_darken: f64,
+    style: Option<&RecessStyle>,
 ) {
-    let shape = create_notch_shape(prng, size);
     let half = f64::from(size) / 2.0;
     let left = jsmath::round(cx - half);
     let top = jsmath::round(cy - half);
@@ -78,15 +97,21 @@ pub fn paint_decoy_piece(
 
             // Multiplicative darken with an inner shadow, matching the real
             // cut, so the real hole is not the only deep region on the frame.
-            let edge = if d > -3.0 {
-                DECOY_INNER_SHADOW * (1.0 + d / 3.0)
-            } else {
-                0.0
+            let edge = match style {
+                Some(style) => {
+                    recess_shadow(d, lxf, lyf, f64::from(size), DECOY_INNER_SHADOW, style)
+                }
+                None if d > -3.0 => DECOY_INNER_SHADOW * (1.0 + d / 3.0),
+                None => 0.0,
             };
             let factor = hole_darken * (1.0 - edge);
-            let dr = r * factor;
-            let dg = g * factor;
-            let db = b * factor;
+            let [sr, sg, sb] = match style {
+                Some(style) => towards_grey(r, g, b, style.desaturate),
+                None => [r, g, b],
+            };
+            let dr = sr * factor;
+            let dg = sg * factor;
+            let db = sb * factor;
 
             let edge_dark = if d > -3.0 {
                 edge_darkness * (1.0 + d / 3.0)
@@ -106,19 +131,55 @@ pub fn paint_decoy_piece(
     }
 }
 
-/// Paint roughly `target_count` decoys anywhere on the frame. A slot that
-/// cannot be placed within [`PLACEMENT_ATTEMPTS`] is silently dropped.
-#[allow(clippy::too_many_arguments)]
-pub fn paint_decoys(
-    background: &mut RgbaImage,
+/// `paintDecoys`'s options after `background` and `prng`.
+#[derive(Clone, Copy, Debug)]
+pub struct DecoyOptions<'a> {
+    pub target_count: f64,
+    pub shape: Option<&'a NotchShape>,
+    pub notch_size: u32,
+    pub notch: NotchPlacement,
+    pub edge_darkness: f64,
+    pub body_brightness: f64,
+    pub hole_darken: f64,
+    pub style: Option<&'a RecessStyle>,
+    pub layout: Option<DecoyLayout>,
+}
+
+#[derive(Clone, Copy)]
+struct Centre {
+    cx: f64,
+    cy: f64,
+}
+
+fn place(
     prng: &mut Prng,
-    target_count: f64,
-    notch_size: u32,
-    notch: &NotchPlacement,
-    edge_darkness: f64,
-    body_brightness: f64,
-    hole_darken: f64,
-) {
+    width: f64,
+    height: f64,
+    attempts: u32,
+    clear_of: &[Centre],
+    clearance_sq: f64,
+) -> Option<Centre> {
+    for _ in 0..attempts {
+        let cx = prng.range(0.0, width);
+        let cy = prng.range(0.0, height);
+        let crowded = clear_of.iter().any(|other| {
+            let dx = cx - other.cx;
+            let dy = cy - other.cy;
+            dx * dx + dy * dy < clearance_sq
+        });
+        if !crowded {
+            return Some(Centre { cx, cy });
+        }
+    }
+    None
+}
+
+/// Paint roughly `target_count` decoys. Without a `layout`, decoys avoid only
+/// the real notch and may overlap each other, and every decoy takes `shape`
+/// when one is given or otherwise draws its own. A slot that cannot be placed
+/// within the allowed attempts is silently dropped.
+pub fn paint_decoys(background: &mut RgbaImage, prng: &mut Prng, options: &DecoyOptions) {
+    let target_count = options.target_count;
     if target_count <= 0.0 {
         return;
     }
@@ -129,33 +190,79 @@ pub fn paint_decoys(
         return;
     }
 
-    let notch_clearance_sq = jsmath::pow(f64::from(notch_size) * NOTCH_CLEARANCE, 2.0);
+    let notch_size = options.notch_size;
+    let paint = |background: &mut RgbaImage, shape: &NotchShape, at: Centre| {
+        paint_decoy_piece(
+            background,
+            shape,
+            notch_size,
+            at.cx,
+            at.cy,
+            options.edge_darkness,
+            options.body_brightness,
+            options.hole_darken,
+            options.style,
+        );
+    };
     // Centres may sit anywhere on the frame; overhang is clipped by
     // `paint_decoy_piece`, matching the real piece.
-    let max_x = f64::from(background.width);
-    let max_y = f64::from(background.height);
+    let width = f64::from(background.width);
+    let height = f64::from(background.height);
+    let target = Centre {
+        cx: options.notch.target_x,
+        cy: options.notch.target_y,
+    };
 
-    let mut i = 0.0;
-    while i < count {
-        for _ in 0..PLACEMENT_ATTEMPTS {
-            let cx = prng.range(0.0, max_x);
-            let cy = prng.range(0.0, max_y);
-            let dx = cx - notch.target_x;
-            let dy = cy - notch.target_y;
-            if dx * dx + dy * dy < notch_clearance_sq {
-                continue;
-            }
-            paint_decoy_piece(
-                background,
+    let (Some(layout), Some(shared)) = (options.layout, options.shape) else {
+        let notch_clearance_sq = jsmath::pow(f64::from(notch_size) * NOTCH_CLEARANCE, 2.0);
+        let mut i = 0.0;
+        while i < count {
+            if let Some(at) = place(
                 prng,
-                notch_size,
-                cx,
-                cy,
-                edge_darkness,
-                body_brightness,
-                hole_darken,
-            );
-            break;
+                width,
+                height,
+                PLACEMENT_ATTEMPTS,
+                &[target],
+                notch_clearance_sq,
+            ) {
+                match options.shape {
+                    Some(shape) => paint(background, shape, at),
+                    None => {
+                        let shape = create_notch_shape(prng, notch_size);
+                        paint(background, &shape, at);
+                    }
+                }
+            }
+            i += 1.0;
+        }
+        return;
+    };
+
+    let clearance_sq = jsmath::pow(f64::from(notch_size) * layout.clearance, 2.0);
+    let lookalikes = jsmath::min(count, layout.lookalikes);
+    // Look-alikes go on last so the outlines a human compares stay intact
+    // where the freely placed decoys overlap them.
+    let mut i = lookalikes;
+    while i < count {
+        if let Some(at) = place(
+            prng,
+            width,
+            height,
+            layout.attempts,
+            &[target],
+            clearance_sq,
+        ) {
+            let shape = create_notch_shape(prng, notch_size);
+            paint(background, &shape, at);
+        }
+        i += 1.0;
+    }
+    let mut spaced = vec![target];
+    let mut i = 0.0;
+    while i < lookalikes {
+        if let Some(at) = place(prng, width, height, layout.attempts, &spaced, clearance_sq) {
+            spaced.push(at);
+            paint(background, shared, at);
         }
         i += 1.0;
     }

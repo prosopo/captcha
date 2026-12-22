@@ -37,7 +37,7 @@ struct Blob {
 
 /// Film grain, which doubles as a noise floor an edge detector has to clear to
 /// find the notch boundary.
-const GRAIN_AMPLITUDE: f64 = 5.0;
+pub(crate) const GRAIN_AMPLITUDE: f64 = 5.0;
 
 const VIGNETTE_STRENGTH: f64 = 0.16;
 
