@@ -12,7 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { BehavioralData, TouchEventPoint } from "@prosopo/types";
+import type {
+	BehavioralData,
+	ChallengeMarkInput,
+	TouchEventPoint,
+} from "@prosopo/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -161,5 +165,18 @@ describe("customDetectBot behavioural data on /frictionless", () => {
 
 		expect(result.behaviorCollector2?.getData()).toEqual([tap]);
 		expect(result.deviceCapability).toBe("mobile");
+	});
+
+	it("hands the challenge marker on to the widget the result mounts", async () => {
+		const markChallenge = vi.fn<(mark: ChallengeMarkInput) => void>();
+		mocks.detect.mockResolvedValue({ ...detectionResult(), markChallenge });
+
+		const result = await customDetectBot(
+			baseConfig,
+			undefined,
+			() => undefined,
+		);
+
+		expect(result.markChallenge).toBe(markChallenge);
 	});
 });

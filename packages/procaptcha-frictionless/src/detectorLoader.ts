@@ -15,6 +15,7 @@
 import type {
 	Account,
 	BehavioralData,
+	ChallengeMarkInput,
 	ClickEventPoint,
 	MouseMovementPoint,
 	PackedBehavioralData,
@@ -69,6 +70,7 @@ export type DetectorType = (
 	encryptBehavioralData?: (data: string) => Promise<string>;
 	packBehavioralData?: (behavioralData: BehavioralData) => PackedBehavioralData;
 	getSimdReadings?: (timeoutMs?: number) => Promise<string | undefined>;
+	markChallenge?: (mark: ChallengeMarkInput) => void;
 	userAccount: Account;
 }>;
 

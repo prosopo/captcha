@@ -20,6 +20,8 @@ import {
 	CaptchaType,
 	type DecisionMachineInput,
 	type IconOrderCaptchaStored,
+	type IconOrderEvent,
+	type InputBatch,
 	type KeyringPair,
 	type PoWChallengeId,
 	ResultReason,
@@ -105,6 +107,34 @@ const renderedImages = (): RenderedIconOrderImages => ({
 		seed: "00112233445566778899aabbccddeeff",
 	},
 });
+
+// The board opened at t=1000 at (100, 50); the pointer crossed it once and
+// pressed once.
+const batchWithIconOrder = (cid: string): InputBatch => ({
+	v: 2,
+	movements: [
+		{ x: 160, y: 100, t: 1100, dx: [], dy: [], dt: [], pk: 0, sr: 0 },
+	],
+	events: [{ x: 280, y: 140, t: 1200, e: "mouseup0" }],
+	marks: [
+		{
+			t: 1000,
+			cid,
+			e: "open",
+			ck: "iconOrder",
+			rect: { x: 100, y: 50, w: 300, h: 200 },
+			board: [300, 200],
+		},
+		{ t: 1300, cid, e: "submit" },
+	],
+});
+
+const rounded = (events: IconOrderEvent[] | undefined): IconOrderEvent[] =>
+	(events ?? []).map(({ x, y, t }) => ({
+		x: Math.round(x),
+		y: Math.round(y),
+		t,
+	}));
 
 class DecideFieldsProbe extends IconOrderCaptchaManager {
 	fieldsFor(record: IconOrderCaptchaRecord): Partial<DecisionMachineInput> {
@@ -542,6 +572,40 @@ describe("IconOrderCaptchaManager", () => {
 			});
 		});
 
+		it("leaves the sent trail off the record when the input batch carries it", async () => {
+			vi.mocked(db.getIconOrderCaptchaRecordByChallenge).mockResolvedValue(
+				storedRecord({ sessionId: "session-1" }),
+			);
+			vi.spyOn(manager, "resolveBundleBySessionId").mockResolvedValue({
+				key: "test-key",
+				innerConfig: {},
+			} as unknown as Awaited<
+				ReturnType<typeof manager.resolveBundleBySessionId>
+			>);
+			vi.spyOn(manager, "decryptBehavioralData").mockResolvedValue({
+				deviceCapability: "desktop",
+				input: batchWithIconOrder(challenge),
+			} as unknown as Awaited<
+				ReturnType<typeof manager.decryptBehavioralData>
+			>);
+			const clicks = [{ x: 5, y: 5 }];
+
+			await manager.verifyIconOrderCaptchaSolution({
+				challenge,
+				providerChallengeSignature: "0xprovider",
+				clicks,
+				iconOrderEvents: [{ x: 5, y: 5, t: 12 }],
+				timeout: 60000,
+				userTimestampSignature: "0xuser",
+				ipAddress: ip,
+				behavioralData: "encrypted-blob",
+			});
+
+			expect(db.updateIconOrderCaptchaRecord).toHaveBeenCalledWith(challenge, {
+				clicks,
+			});
+		});
+
 		it("checks both signatures before touching the database", async () => {
 			vi.mocked(db.getIconOrderCaptchaRecordByChallenge).mockResolvedValue(
 				null,
@@ -578,6 +642,22 @@ describe("IconOrderCaptchaManager", () => {
 				iconOrderEvents,
 				iconOrderClicks: clicks,
 			});
+		});
+
+		it("reads the pointer trail from the input batch when none was stored", () => {
+			const probe = new DecideFieldsProbe({
+				db,
+				pair,
+				config: mockEnv.config,
+			});
+			const challenge = "1___user___dapp___1";
+			const fields = probe.fieldsFor(
+				asRecord({ challenge, input: batchWithIconOrder(challenge) }),
+			);
+			expect(rounded(fields.iconOrderEvents)).toEqual([
+				{ x: 60, y: 50, t: 100 },
+				{ x: 180, y: 90, t: 200 },
+			]);
 		});
 	});
 });

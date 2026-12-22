@@ -31,6 +31,7 @@ import {
 	pickIpMode,
 	pickRegion,
 	providerRetry,
+	sendChallengeMark,
 	widgetRequestHeaders,
 } from "@prosopo/procaptcha-common";
 import {
@@ -367,6 +368,10 @@ export const Manager = (
 				type: "bytes",
 			});
 
+			sendChallengeMark(frictionlessState?.markChallenge, {
+				e: "submit",
+				cid: challenge.challenge,
+			});
 			const encryptedBehavioralData =
 				await encryptBehavioralDataForSubmit(frictionlessState);
 

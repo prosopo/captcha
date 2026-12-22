@@ -18,6 +18,7 @@ import {
 	type CaptchaSolutionEscalation,
 	CaptchaStatus,
 	CaptchaType,
+	type InputBatch,
 	type KeyringPair,
 	type PoWChallengeId,
 	type PuzzleCaptchaStored,
@@ -214,6 +215,68 @@ describe("post-solve routing of puzzle and audio solves", () => {
 
 			await expect(drop(101, 99)).resolves.toEqual({ verified: true });
 			expect(escalate).not.toHaveBeenCalled();
+		});
+
+		it("hands the machine the trail the input batch carries over the one sent beside it", async () => {
+			const board = { x: 0, y: 0, w: 300, h: 200 };
+			const input: InputBatch = {
+				v: 2,
+				movements: [
+					{ x: 40, y: 70, t: 100, dx: [60], dy: [30], dt: [50], pk: 0, sr: 0 },
+				],
+				events: [],
+				marks: [
+					{
+						t: 50,
+						cid: CHALLENGE,
+						e: "open",
+						ck: "puzzle",
+						rect: board,
+						board: [300, 200],
+					},
+					{
+						t: 100,
+						cid: CHALLENGE,
+						e: "grab",
+						rect: board,
+						piece: [30, 60],
+						offset: [10, 10],
+					},
+					{ t: 200, cid: CHALLENGE, e: "submit" },
+				],
+			};
+			vi.spyOn(manager, "resolveBundleBySessionId").mockResolvedValue({
+				key: "test-key",
+				innerConfig: {},
+			} as unknown as Awaited<
+				ReturnType<typeof manager.resolveBundleBySessionId>
+			>);
+			vi.spyOn(manager, "decryptBehavioralData").mockResolvedValue({
+				deviceCapability: "desktop",
+				input,
+			} as unknown as Awaited<
+				ReturnType<typeof manager.decryptBehavioralData>
+			>);
+			vi.mocked(applyRouter).mockResolvedValue({
+				captchaType: CaptchaType.puzzle,
+			});
+
+			await manager.verifyPuzzleCaptchaSolution({
+				challenge: CHALLENGE,
+				providerChallengeSignature: "0xprovider",
+				finalX: 101,
+				finalY: 99,
+				puzzleEvents,
+				timeout: 60000,
+				userTimestampSignature: "0xuser",
+				ipAddress: IP,
+				behavioralData: "encrypted-blob",
+				postSolve,
+			});
+
+			expect(
+				vi.mocked(applyRouter).mock.calls[0]?.[0].ctx.raw?.puzzleEvents,
+			).toEqual([{ x: 90, y: 90, t: 150 }]);
 		});
 
 		it("never asks the machine about a wrong answer", async () => {

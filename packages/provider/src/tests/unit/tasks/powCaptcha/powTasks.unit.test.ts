@@ -25,6 +25,7 @@ import {
 	FrictionlessReason,
 	type IIPValidationRules,
 	IPValidationAction,
+	type InputBatch,
 	type KeyringPair,
 	POW_SEPARATOR,
 	type PoWCaptchaStored,
@@ -232,6 +233,83 @@ describe("PowCaptchaManager", () => {
 	});
 
 	describe("verifyPowCaptchaSolution", () => {
+		it("stores only the input an earlier submit from the page did not send", async () => {
+			const userAccount = "testUserAccount";
+			const challenge: PoWChallengeId = `123456789${POW_SEPARATOR}${userAccount}${POW_SEPARATOR}${pair.address}`;
+			const ipAddress = getIPAddress("1.1.1.1");
+			const input: InputBatch = {
+				v: 2,
+				from: 900,
+				movements: [
+					{ x: 1, y: 1, t: 500, dx: [], dy: [], dt: [], pk: 0, sr: 0 },
+					{ x: 2, y: 2, t: 1000, dx: [], dy: [], dt: [], pk: 0, sr: 0 },
+				],
+				events: [
+					{ x: 1, y: 1, t: 600, e: "mouseup0" },
+					{ x: 2, y: 2, t: 1100, e: "mouseup0" },
+				],
+				marks: [
+					{ t: 700, cid: "earlier", e: "submit" },
+					{ t: 1200, cid: challenge, e: "submit" },
+				],
+			};
+			const challengeRecord: PoWCaptchaStored = {
+				challenge,
+				difficulty: 4,
+				dappAccount: pair.address,
+				userAccount,
+				requestedAtTimestamp: new Date(123456789),
+				submittedAtTimestamp: new Date(),
+				result: { status: CaptchaStatus.pending },
+				userSubmitted: false,
+				serverChecked: false,
+				ipAddress: getCompositeIpAddress(ipAddress),
+				headers: {},
+				ja4: "ja4",
+				providerSignature: "testSignature",
+				lastUpdatedTimestamp: new Date(),
+				sessionId: "session-1",
+			};
+			vi.mocked(verifyRecency).mockReturnValue(true);
+			vi.mocked(checkPowSignature).mockImplementation(() => undefined);
+			vi.mocked(validateSolution).mockReturnValue(true);
+			vi.mocked(db.getPowCaptchaRecordByChallenge).mockResolvedValue(
+				challengeRecord as PoWCaptchaRecord,
+			);
+			vi.mocked(db.updatePowCaptchaRecordResult).mockResolvedValue(undefined);
+			vi.spyOn(powCaptchaManager, "resolveBundleBySessionId").mockResolvedValue(
+				{
+					key: "test-key",
+					innerConfig: {},
+				} as unknown as Awaited<
+					ReturnType<typeof powCaptchaManager.resolveBundleBySessionId>
+				>,
+			);
+			vi.spyOn(powCaptchaManager, "decryptBehavioralData").mockResolvedValue({
+				deviceCapability: "desktop",
+				input,
+			} as unknown as Awaited<
+				ReturnType<typeof powCaptchaManager.decryptBehavioralData>
+			>);
+
+			await powCaptchaManager.verifyPowCaptchaSolution({
+				challenge,
+				providerChallengeSignature: "testSignature",
+				nonce: 12345,
+				timeout: 1000,
+				userTimestampSignature: "testTimestampSignature",
+				ipAddress,
+				behavioralData: "encrypted-blob",
+			});
+
+			const stored = vi
+				.mocked(db.updatePowCaptchaRecord)
+				.mock.calls.find(([, patch]) => patch.input)?.[1].input;
+			expect(stored?.movements.map((path) => path.t)).toEqual([1000]);
+			expect(stored?.events.map((event) => event.t)).toEqual([1100]);
+			expect(stored?.marks?.map((mark) => mark.cid)).toEqual([challenge]);
+		});
+
 		it("should verify a valid PoW captcha solution", async () => {
 			const requestedAtTimestamp = 123456789;
 			const userAccount = "testUserAccount";
