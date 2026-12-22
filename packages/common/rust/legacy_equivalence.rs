@@ -12,10 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Replays rust/equivalence/vectors.json, written by generate.ts from the TS. Each case
+//! Replays rust/equivalence/legacy-vectors.json, written from the TS as it was at 3d02dad7e,
+//! before main replaced this error model (#3554); its generator is in that commit. Each case
 //! describes an error as JSON; the Rust builds the same error and must produce the same error
 //! state, the same log lines (byte for byte, except that a stack is only checked to be
-//! there), the same line when logged as `err`, and the same `unwrapError` result.
+//! there) and the same `unwrapError` result.
 
 use crate::{
     unwrap_error, ContextValue, ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError,
@@ -24,14 +25,14 @@ use crate::{
 use prosopo_locale::{default_locales_directory, FixedT, I18n, I18nLookup, TranslateOptions};
 use prosopo_logger::{
     get_logger_with_runtime, parse_log_level, Clock, ConsoleMethod, DirectiveStore, ErrorObject,
-    LogLevel, LogRecord, LogRuntime, Logger, Sink,
+    LogLevel, LogRuntime, Logger, Sink,
 };
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
 
-const VECTORS: &str = include_str!("equivalence/vectors.json");
+const VECTORS: &str = include_str!("equivalence/legacy-vectors.json");
 const STACK_PLACEHOLDER: &str = "<stack>";
 
 #[derive(Debug, Deserialize)]
@@ -127,8 +128,10 @@ struct StateVector {
     translation_key: Option<String>,
     code: Option<u16>,
     json: String,
+    /// How the logger wrote this error as `err` before #3554. The logger now follows main,
+    /// which logs the message there, and is proven by its own vectors.
     #[serde(rename = "asErr")]
-    as_err: String,
+    _as_err: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -370,8 +373,6 @@ fn every_case_matches_the_ts() {
                     state.json,
                     "{label}: JSON.stringify"
                 );
-                logger.error(|| LogRecord::default().with_err(error.to_error_object()));
-                assert_eq!(sink.take(), vec![state.as_err.clone()], "{label}: as err");
             }
             (ThrownError::Prosopo(_), None) => panic!("{label}: no recorded state"),
             (_, state) => assert!(state.is_none(), "{label}: unexpected state"),

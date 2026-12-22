@@ -264,7 +264,7 @@ impl ErrorContext {
     }
 }
 
-fn array_index(key: &str) -> Option<u32> {
+pub(crate) fn array_index(key: &str) -> Option<u32> {
     let canonical: bool = key == "0" || (!key.is_empty() && !key.starts_with('0'));
     if !canonical || !key.bytes().all(|b| b.is_ascii_digit()) {
         return None;
