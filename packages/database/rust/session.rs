@@ -179,6 +179,21 @@ pub struct DnsObservation {
     pub path_valid: Option<bool>,
 }
 
+/// What `SESSION_PROJECTION` selects that `session_projection()` does not yet.
+const VERIFY_SESSION_FIELDS: [&str; 11] = [
+    "escalationDepth",
+    "dSubmit",
+    "solveDevice",
+    "webrtc",
+    "webBotAuthAgent",
+    "matchedRule",
+    "shadowRules",
+    "fingerprintSummary",
+    "tcpProbe",
+    "tlsHandshakeRttUs",
+    "headers.x-prosopo-integration",
+];
+
 impl Session {
     fn to_document(&self) -> Result<Document, String> {
         bson::serialize_to_document(self).map_err(|error| error.to_string())
@@ -262,6 +277,19 @@ impl ProviderDatabase {
     pub async fn get_session_document_by_session_id(&self, session_id: &str) -> Result<Option<Document>, ProsopoError> {
         let filter: Document = self.filter(&SESSION_RECORD, doc! { "sessionId": session_id });
         let operation: Operation = Operation::find(collections::SESSION, filter).with_limit(1).with_projection(session_projection());
+        Ok(self.find(operation).await?.into_iter().next())
+    }
+
+    /// The session document as the verify paths read it: `SESSION_PROJECTION` with the fields
+    /// the TS projection has gained that this port's has not taken up yet, all of which the
+    /// decision machines read.
+    pub async fn get_session_document_for_verify(&self, session_id: &str) -> Result<Option<Document>, ProsopoError> {
+        let filter: Document = self.filter(&SESSION_RECORD, doc! { "sessionId": session_id });
+        let mut projection: Document = session_projection();
+        for field in VERIFY_SESSION_FIELDS {
+            projection.insert(field, 1);
+        }
+        let operation: Operation = Operation::find(collections::SESSION, filter).with_limit(1).with_projection(projection);
         Ok(self.find(operation).await?.into_iter().next())
     }
 

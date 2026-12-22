@@ -145,6 +145,10 @@ fn details(state: &PublicState, request: &Request) -> Response {
                     { "actor": "UAP", "isReady": uap_ready, "awaitingTimeSeconds": seconds(uap_ms) },
                 ]),
             );
+            body.insert(
+                "decisionMachineRuntimes".to_string(),
+                Value::from(crate::tasks::decision::SUPPORTED_DECISION_MACHINE_RUNTIMES.iter().map(|runtime| runtime.as_str()).collect::<Vec<&str>>()),
+            );
             send_json(&requested, StatusCode::OK, Vec::new(), &Value::Object(body))
         }
         Err(error) => {

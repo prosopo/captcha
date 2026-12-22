@@ -460,6 +460,69 @@ mod ipapi {
         });
         assert!(!backend.lookup(IP).await.is_valid());
     }
+
+    /// ipapi.unit.test.ts, `parseAccountSighting`: "reads a known account".
+    #[test]
+    fn parse_account_sighting_reads_a_known_account() {
+        let sighting = parse_account_sighting(&json!({ "known": true, "user_agents_7d": 3, "device_types": ["iOS", "Mac"] }));
+        assert_eq!(serde_json::to_value(sighting).expect("JSON"), json!({ "userAgents7d": 3, "deviceTypes": ["iOS", "Mac"] }));
+    }
+
+    /// "has no answer for an unknown account or a malformed body".
+    #[test]
+    fn parse_account_sighting_has_no_answer_for_an_unknown_account_or_a_malformed_body() {
+        for body in [json!({ "known": false }), Value::Null, json!({ "known": true }), json!({ "known": true, "user_agents_7d": -1 }), json!({ "known": true, "user_agents_7d": 1.5 })] {
+            assert_eq!(parse_account_sighting(&body), None, "{body}");
+        }
+    }
+
+    /// "drops device types that are not strings".
+    #[test]
+    fn parse_account_sighting_drops_device_types_that_are_not_strings() {
+        let body: Value = serde_json::from_str(r#"{"known":true,"user_agents_7d":1,"device_types":["iOS",3,null]}"#).expect("JSON");
+        assert_eq!(parse_account_sighting(&body).map(|sighting| sighting.device_types), Some(vec!["iOS".to_string()]));
+    }
+
+    /// `IpapiBackend.accountSighting`: "asks for the site's account by path".
+    #[tokio::test]
+    async fn account_sighting_asks_for_the_sites_account_by_path() {
+        let (backend, requests) = backend(ok(json!({ "known": true, "user_agents_7d": 2, "device_types": [] })));
+        let sighting = backend.account_sighting("5Site", "5User/x").await;
+        assert_eq!(serde_json::to_value(sighting).expect("JSON"), json!({ "userAgents7d": 2, "deviceTypes": [] }));
+        let requests = requests.lock().expect("requests lock");
+        assert_eq!(requests[0].url, "https://api.ipapi.test/v1/account/5Site/5User%2Fx");
+        assert_eq!(requests[0].method, "GET");
+    }
+
+    /// "has no answer when the DB has no account data".
+    #[tokio::test]
+    async fn account_sighting_has_no_answer_when_the_db_has_no_account_data() {
+        let (backend, _) = backend(respond_with(json!({ "error": "not found" }), 404, "Not Found"));
+        assert_eq!(backend.account_sighting("5Site", "5User").await, None);
+    }
+
+    /// "has no answer when the DB cannot be reached".
+    #[tokio::test]
+    async fn account_sighting_has_no_answer_when_the_db_cannot_be_reached() {
+        let (backend, _) = backend(Box::new(|_| Some(Err(FetchError::Failed("connection refused".to_string())))));
+        assert_eq!(backend.account_sighting("5Site", "5User").await, None);
+    }
+
+    /// "has no answer when the DB is too slow".
+    #[tokio::test]
+    async fn account_sighting_has_no_answer_when_the_db_is_too_slow() {
+        let (backend, _) = backend_with(respond_never(), None, Some(5), None);
+        assert_eq!(backend.account_sighting("5Site", "5User").await, None);
+    }
+
+    /// "does not call out without a site or an account".
+    #[tokio::test]
+    async fn account_sighting_does_not_call_out_without_a_site_or_an_account() {
+        let (backend, requests) = backend(ok(json!({})));
+        assert_eq!(backend.account_sighting("", "5User").await, None);
+        assert_eq!(backend.account_sighting("5Site", "").await, None);
+        assert!(requests.lock().expect("requests lock").is_empty());
+    }
 }
 
 mod maxmind {
@@ -1253,6 +1316,10 @@ mod service {
                 .push(ip.to_string());
             let answer: IpInfoResponse = self.answer.clone();
             Box::pin(async move { answer })
+        }
+
+        fn account_sighting<'a>(&'a self, _site_key: &'a str, _account: &'a str) -> SightingFuture<'a> {
+            Box::pin(async { None })
         }
     }
 

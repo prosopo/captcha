@@ -67,6 +67,32 @@ pub fn lean_json(value: &Bson) -> Value {
     }
 }
 
+/// A stored value as `JSON.stringify` writes what a lean read gave the TS: an ObjectId as its
+/// hex string, a date as its ISO string, a non-finite number as `null`, an `undefined` field left
+/// out.
+pub fn stringified_json(value: &Bson) -> Value {
+    match value {
+        Bson::ObjectId(id) => Value::String(id.to_hex()),
+        Bson::DateTime(date) => Value::String(prosopo_logger::iso_timestamp(date.timestamp_millis())),
+        Bson::Double(number) if !number.is_finite() => Value::Null,
+        Bson::Document(document) => Value::Object(document.iter().filter(|(_, value)| !matches!(value, Bson::Undefined)).map(|(key, value)| (key.clone(), stringified_json(value))).collect()),
+        Bson::Array(items) => Value::Array(items.iter().map(|item| if matches!(item, Bson::Undefined) { Value::Null } else { stringified_json(item) }).collect()),
+        Bson::Undefined => Value::Null,
+        other => other.clone().into_relaxed_extjson(),
+    }
+}
+
+/// JavaScript's truthiness of a JSON value.
+pub fn js_truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(flag) => *flag,
+        Value::Number(number) => number.as_f64().is_some_and(|number| number != 0.0 && !number.is_nan()),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+    }
+}
+
 /// An address computed for this request, as `bigIntReplacer` writes its halves into the cache
 /// (`"__bigint__:<digits>"`), where one read back from Mongo is a Decimal128.
 pub fn tag_fresh_address(cached: &mut Map<String, Value>) {

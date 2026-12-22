@@ -410,6 +410,10 @@
 			[
 				"Node",
 				"node"
+			],
+			[
+				"Wasm",
+				"wasm"
 			]
 		],
 		"DecisionMachineKind": [
@@ -1600,189 +1604,387 @@
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "1m",
 				"captchaType": "pow"
 			},
 			"value": "日本",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:ip:日本:1m"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:served:pow:deviceBucket:日本:1m"
 		},
 		{
 			"dapp": "",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "1m",
 				"captchaType": "iconOrder"
 			},
 			"value": "a:b:c",
-			"key": "cnt::solved:iconOrder:ip:a:b:c:1m"
+			"key": "cnt::served:iconOrder:deviceBucket:a:b:c:1m"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "1m",
 				"captchaType": "any"
 			},
 			"value": "1.2.3.4",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:ip:1.2.3.4:1m"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:served:any:deviceBucket:1.2.3.4:1m"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "10m",
 				"captchaType": "pow"
 			},
 			"value": "",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:ip::10m"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:served:pow:deviceBucket::10m"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "10m",
 				"captchaType": "iconOrder"
 			},
 			"value": "::1",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:ip:::1:10m"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:served:iconOrder:deviceBucket:::1:10m"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "10m",
 				"captchaType": "any"
 			},
 			"value": "2001:db8::1",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:ip:2001:db8::1:10m"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:served:any:deviceBucket:2001:db8::1:10m"
 		},
 		{
 			"dapp": "",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "1h",
 				"captchaType": "pow"
 			},
 			"value": "user",
-			"key": "cnt::solved:pow:ip:user:1h"
+			"key": "cnt::served:pow:deviceBucket:user:1h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "1h",
 				"captchaType": "iconOrder"
 			},
 			"value": "日本",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:ip:日本:1h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:served:iconOrder:deviceBucket:日本:1h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "1h",
 				"captchaType": "any"
 			},
 			"value": "a:b:c",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:ip:a:b:c:1h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:served:any:deviceBucket:a:b:c:1h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "3h",
 				"captchaType": "pow"
 			},
 			"value": "1.2.3.4",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:ip:1.2.3.4:3h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:served:pow:deviceBucket:1.2.3.4:3h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "3h",
 				"captchaType": "iconOrder"
 			},
 			"value": "",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:ip::3h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:served:iconOrder:deviceBucket::3h"
 		},
 		{
 			"dapp": "",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "3h",
 				"captchaType": "any"
 			},
 			"value": "::1",
-			"key": "cnt::solved:any:ip:::1:3h"
+			"key": "cnt::served:any:deviceBucket:::1:3h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "6h",
 				"captchaType": "pow"
 			},
 			"value": "2001:db8::1",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:ip:2001:db8::1:6h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:served:pow:deviceBucket:2001:db8::1:6h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "6h",
 				"captchaType": "iconOrder"
 			},
 			"value": "user",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:ip:user:6h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:served:iconOrder:deviceBucket:user:6h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "ip",
+				"kind": "served",
+				"dimension": "deviceBucket",
 				"window": "6h",
 				"captchaType": "any"
 			},
 			"value": "日本",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:ip:日本:6h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:served:any:deviceBucket:日本:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "served",
+				"dimension": "deviceBucket",
+				"window": "24h",
+				"captchaType": "pow"
+			},
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:served:pow:deviceBucket:a:b:c:24h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "served",
+				"dimension": "deviceBucket",
+				"window": "24h",
+				"captchaType": "iconOrder"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt::served:iconOrder:deviceBucket:1.2.3.4:24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "served",
+				"dimension": "deviceBucket",
+				"window": "24h",
+				"captchaType": "any"
+			},
+			"value": "",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:served:any:deviceBucket::24h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
 				"kind": "solved",
 				"dimension": "ip",
-				"window": "24h",
+				"window": "1m",
 				"captchaType": "pow"
 			},
-			"value": "a:b:c",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:ip:a:b:c:24h"
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:ip:::1:1m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
+				"window": "1m",
+				"captchaType": "iconOrder"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:ip:2001:db8::1:1m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
+				"window": "1m",
+				"captchaType": "any"
+			},
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:ip:user:1m"
 		},
 		{
 			"dapp": "",
 			"spec": {
 				"kind": "solved",
 				"dimension": "ip",
+				"window": "10m",
+				"captchaType": "pow"
+			},
+			"value": "日本",
+			"key": "cnt::solved:pow:ip:日本:10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
+				"window": "10m",
+				"captchaType": "iconOrder"
+			},
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:ip:a:b:c:10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
+				"window": "10m",
+				"captchaType": "any"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:ip:1.2.3.4:10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
+				"window": "1h",
+				"captchaType": "pow"
+			},
+			"value": "",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:ip::1h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
+				"window": "1h",
+				"captchaType": "iconOrder"
+			},
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:ip:::1:1h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
+				"window": "1h",
+				"captchaType": "any"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt::solved:any:ip:2001:db8::1:1h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
+				"window": "3h",
+				"captchaType": "pow"
+			},
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:ip:user:3h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
+				"window": "3h",
+				"captchaType": "iconOrder"
+			},
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:ip:日本:3h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
+				"window": "3h",
+				"captchaType": "any"
+			},
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:ip:a:b:c:3h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
+				"window": "6h",
+				"captchaType": "pow"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:ip:1.2.3.4:6h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
+				"window": "6h",
+				"captchaType": "iconOrder"
+			},
+			"value": "",
+			"key": "cnt::solved:iconOrder:ip::6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
+				"window": "6h",
+				"captchaType": "any"
+			},
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:ip:::1:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
+				"window": "24h",
+				"captchaType": "pow"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:ip:2001:db8::1:24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "ip",
 				"window": "24h",
 				"captchaType": "iconOrder"
 			},
-			"value": "1.2.3.4",
-			"key": "cnt::solved:iconOrder:ip:1.2.3.4:24h"
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:ip:user:24h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
@@ -1792,8 +1994,19 @@
 				"window": "24h",
 				"captchaType": "any"
 			},
-			"value": "",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:ip::24h"
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:ip:日本:24h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "solved",
+				"dimension": "userAccount",
+				"window": "1m",
+				"captchaType": "pow"
+			},
+			"value": "a:b:c",
+			"key": "cnt::solved:pow:userAccount:a:b:c:1m"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
@@ -1801,21 +2014,10 @@
 				"kind": "solved",
 				"dimension": "userAccount",
 				"window": "1m",
-				"captchaType": "pow"
-			},
-			"value": "::1",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:userAccount:::1:1m"
-		},
-		{
-			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
-			"spec": {
-				"kind": "solved",
-				"dimension": "userAccount",
-				"window": "1m",
 				"captchaType": "iconOrder"
 			},
-			"value": "2001:db8::1",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:userAccount:2001:db8::1:1m"
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:userAccount:1.2.3.4:1m"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
@@ -1825,19 +2027,19 @@
 				"window": "1m",
 				"captchaType": "any"
 			},
-			"value": "user",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:userAccount:user:1m"
+			"value": "",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:userAccount::1m"
 		},
 		{
-			"dapp": "",
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
 				"kind": "solved",
 				"dimension": "userAccount",
 				"window": "10m",
 				"captchaType": "pow"
 			},
-			"value": "日本",
-			"key": "cnt::solved:pow:userAccount:日本:10m"
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:userAccount:::1:10m"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
@@ -1847,74 +2049,74 @@
 				"window": "10m",
 				"captchaType": "iconOrder"
 			},
-			"value": "a:b:c",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:userAccount:a:b:c:10m"
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:userAccount:2001:db8::1:10m"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "solved",
+				"dimension": "userAccount",
+				"window": "10m",
+				"captchaType": "any"
+			},
+			"value": "user",
+			"key": "cnt::solved:any:userAccount:user:10m"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
 				"kind": "solved",
 				"dimension": "userAccount",
-				"window": "10m",
+				"window": "1h",
+				"captchaType": "pow"
+			},
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:userAccount:日本:1h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "userAccount",
+				"window": "1h",
+				"captchaType": "iconOrder"
+			},
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:userAccount:a:b:c:1h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "userAccount",
+				"window": "1h",
 				"captchaType": "any"
 			},
 			"value": "1.2.3.4",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:userAccount:1.2.3.4:10m"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:userAccount:1.2.3.4:1h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
 				"kind": "solved",
 				"dimension": "userAccount",
-				"window": "1h",
+				"window": "3h",
 				"captchaType": "pow"
 			},
 			"value": "",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:userAccount::1h"
-		},
-		{
-			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
-			"spec": {
-				"kind": "solved",
-				"dimension": "userAccount",
-				"window": "1h",
-				"captchaType": "iconOrder"
-			},
-			"value": "::1",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:userAccount:::1:1h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:userAccount::3h"
 		},
 		{
 			"dapp": "",
 			"spec": {
 				"kind": "solved",
 				"dimension": "userAccount",
-				"window": "1h",
-				"captchaType": "any"
-			},
-			"value": "2001:db8::1",
-			"key": "cnt::solved:any:userAccount:2001:db8::1:1h"
-		},
-		{
-			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
-			"spec": {
-				"kind": "solved",
-				"dimension": "userAccount",
-				"window": "3h",
-				"captchaType": "pow"
-			},
-			"value": "user",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:userAccount:user:3h"
-		},
-		{
-			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
-			"spec": {
-				"kind": "solved",
-				"dimension": "userAccount",
 				"window": "3h",
 				"captchaType": "iconOrder"
 			},
-			"value": "日本",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:userAccount:日本:3h"
+			"value": "::1",
+			"key": "cnt::solved:iconOrder:userAccount:::1:3h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
@@ -1924,8 +2126,8 @@
 				"window": "3h",
 				"captchaType": "any"
 			},
-			"value": "a:b:c",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:userAccount:a:b:c:3h"
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:userAccount:2001:db8::1:3h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
@@ -1933,76 +2135,65 @@
 				"kind": "solved",
 				"dimension": "userAccount",
 				"window": "6h",
+				"captchaType": "pow"
+			},
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:userAccount:user:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "userAccount",
+				"window": "6h",
+				"captchaType": "iconOrder"
+			},
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:userAccount:日本:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "userAccount",
+				"window": "6h",
+				"captchaType": "any"
+			},
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:userAccount:a:b:c:6h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "solved",
+				"dimension": "userAccount",
+				"window": "24h",
 				"captchaType": "pow"
 			},
 			"value": "1.2.3.4",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:userAccount:1.2.3.4:6h"
+			"key": "cnt::solved:pow:userAccount:1.2.3.4:24h"
 		},
 		{
-			"dapp": "",
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
 				"kind": "solved",
 				"dimension": "userAccount",
-				"window": "6h",
+				"window": "24h",
 				"captchaType": "iconOrder"
 			},
 			"value": "",
-			"key": "cnt::solved:iconOrder:userAccount::6h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:userAccount::24h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
 				"kind": "solved",
 				"dimension": "userAccount",
-				"window": "6h",
+				"window": "24h",
 				"captchaType": "any"
 			},
 			"value": "::1",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:userAccount:::1:6h"
-		},
-		{
-			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
-			"spec": {
-				"kind": "solved",
-				"dimension": "userAccount",
-				"window": "24h",
-				"captchaType": "pow"
-			},
-			"value": "2001:db8::1",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:userAccount:2001:db8::1:24h"
-		},
-		{
-			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
-			"spec": {
-				"kind": "solved",
-				"dimension": "userAccount",
-				"window": "24h",
-				"captchaType": "iconOrder"
-			},
-			"value": "user",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:userAccount:user:24h"
-		},
-		{
-			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
-			"spec": {
-				"kind": "solved",
-				"dimension": "userAccount",
-				"window": "24h",
-				"captchaType": "any"
-			},
-			"value": "日本",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:userAccount:日本:24h"
-		},
-		{
-			"dapp": "",
-			"spec": {
-				"kind": "solved",
-				"dimension": "peerIp",
-				"window": "1m",
-				"captchaType": "pow"
-			},
-			"value": "a:b:c",
-			"key": "cnt::solved:pow:peerIp:a:b:c:1m"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:userAccount:::1:24h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
@@ -2010,10 +2201,10 @@
 				"kind": "solved",
 				"dimension": "peerIp",
 				"window": "1m",
-				"captchaType": "iconOrder"
+				"captchaType": "pow"
 			},
-			"value": "1.2.3.4",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:peerIp:1.2.3.4:1m"
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:peerIp:2001:db8::1:1m"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
@@ -2021,10 +2212,21 @@
 				"kind": "solved",
 				"dimension": "peerIp",
 				"window": "1m",
+				"captchaType": "iconOrder"
+			},
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:peerIp:user:1m"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "solved",
+				"dimension": "peerIp",
+				"window": "1m",
 				"captchaType": "any"
 			},
-			"value": "",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:peerIp::1m"
+			"value": "日本",
+			"key": "cnt::solved:any:peerIp:日本:1m"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
@@ -2034,8 +2236,8 @@
 				"window": "10m",
 				"captchaType": "pow"
 			},
-			"value": "::1",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:peerIp:::1:10m"
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:peerIp:a:b:c:10m"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
@@ -2043,153 +2245,1143 @@
 				"kind": "solved",
 				"dimension": "peerIp",
 				"window": "10m",
+				"captchaType": "iconOrder"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:peerIp:1.2.3.4:10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "peerIp",
+				"window": "10m",
+				"captchaType": "any"
+			},
+			"value": "",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:peerIp::10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "peerIp",
+				"window": "1h",
+				"captchaType": "pow"
+			},
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:peerIp:::1:1h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "solved",
+				"dimension": "peerIp",
+				"window": "1h",
 				"captchaType": "iconOrder"
 			},
 			"value": "2001:db8::1",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:peerIp:2001:db8::1:10m"
+			"key": "cnt::solved:iconOrder:peerIp:2001:db8::1:1h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "peerIp",
+				"window": "1h",
+				"captchaType": "any"
+			},
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:peerIp:user:1h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "peerIp",
+				"window": "3h",
+				"captchaType": "pow"
+			},
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:peerIp:日本:3h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "peerIp",
+				"window": "3h",
+				"captchaType": "iconOrder"
+			},
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:peerIp:a:b:c:3h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "peerIp",
+				"window": "3h",
+				"captchaType": "any"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:peerIp:1.2.3.4:3h"
 		},
 		{
 			"dapp": "",
 			"spec": {
 				"kind": "solved",
+				"dimension": "peerIp",
+				"window": "6h",
+				"captchaType": "pow"
+			},
+			"value": "",
+			"key": "cnt::solved:pow:peerIp::6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "peerIp",
+				"window": "6h",
+				"captchaType": "iconOrder"
+			},
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:peerIp:::1:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "peerIp",
+				"window": "6h",
+				"captchaType": "any"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:peerIp:2001:db8::1:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "peerIp",
+				"window": "24h",
+				"captchaType": "pow"
+			},
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:peerIp:user:24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "peerIp",
+				"window": "24h",
+				"captchaType": "iconOrder"
+			},
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:peerIp:日本:24h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "solved",
+				"dimension": "peerIp",
+				"window": "24h",
+				"captchaType": "any"
+			},
+			"value": "a:b:c",
+			"key": "cnt::solved:any:peerIp:a:b:c:24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "1m",
+				"captchaType": "pow"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:deviceBucket:1.2.3.4:1m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "1m",
+				"captchaType": "iconOrder"
+			},
+			"value": "",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:deviceBucket::1m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "1m",
+				"captchaType": "any"
+			},
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:deviceBucket:::1:1m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "10m",
+				"captchaType": "pow"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:deviceBucket:2001:db8::1:10m"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "10m",
+				"captchaType": "iconOrder"
+			},
+			"value": "user",
+			"key": "cnt::solved:iconOrder:deviceBucket:user:10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "10m",
+				"captchaType": "any"
+			},
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:deviceBucket:日本:10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "1h",
+				"captchaType": "pow"
+			},
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:deviceBucket:a:b:c:1h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "1h",
+				"captchaType": "iconOrder"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:deviceBucket:1.2.3.4:1h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "1h",
+				"captchaType": "any"
+			},
+			"value": "",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:deviceBucket::1h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "3h",
+				"captchaType": "pow"
+			},
+			"value": "::1",
+			"key": "cnt::solved:pow:deviceBucket:::1:3h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "3h",
+				"captchaType": "iconOrder"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:deviceBucket:2001:db8::1:3h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "3h",
+				"captchaType": "any"
+			},
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:deviceBucket:user:3h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "6h",
+				"captchaType": "pow"
+			},
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:deviceBucket:日本:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "6h",
+				"captchaType": "iconOrder"
+			},
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:deviceBucket:a:b:c:6h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "6h",
+				"captchaType": "any"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt::solved:any:deviceBucket:1.2.3.4:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "24h",
+				"captchaType": "pow"
+			},
+			"value": "",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:deviceBucket::24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "24h",
+				"captchaType": "iconOrder"
+			},
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:deviceBucket:::1:24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "solved",
+				"dimension": "deviceBucket",
+				"window": "24h",
+				"captchaType": "any"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:deviceBucket:2001:db8::1:24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "1m",
+				"captchaType": "pow"
+			},
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:ip:user:1m"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "1m",
+				"captchaType": "iconOrder"
+			},
+			"value": "日本",
+			"key": "cnt::farMiss:iconOrder:ip:日本:1m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "1m",
+				"captchaType": "any"
+			},
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:ip:a:b:c:1m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "10m",
+				"captchaType": "pow"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:ip:1.2.3.4:10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "10m",
+				"captchaType": "iconOrder"
+			},
+			"value": "",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:ip::10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "10m",
+				"captchaType": "any"
+			},
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:ip:::1:10m"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "1h",
+				"captchaType": "pow"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt::farMiss:pow:ip:2001:db8::1:1h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "1h",
+				"captchaType": "iconOrder"
+			},
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:ip:user:1h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "1h",
+				"captchaType": "any"
+			},
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:ip:日本:1h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "3h",
+				"captchaType": "pow"
+			},
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:ip:a:b:c:3h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "3h",
+				"captchaType": "iconOrder"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:ip:1.2.3.4:3h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "3h",
+				"captchaType": "any"
+			},
+			"value": "",
+			"key": "cnt::farMiss:any:ip::3h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "6h",
+				"captchaType": "pow"
+			},
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:ip:::1:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "6h",
+				"captchaType": "iconOrder"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:ip:2001:db8::1:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "6h",
+				"captchaType": "any"
+			},
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:ip:user:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "24h",
+				"captchaType": "pow"
+			},
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:ip:日本:24h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "24h",
+				"captchaType": "iconOrder"
+			},
+			"value": "a:b:c",
+			"key": "cnt::farMiss:iconOrder:ip:a:b:c:24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "ip",
+				"window": "24h",
+				"captchaType": "any"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:ip:1.2.3.4:24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "1m",
+				"captchaType": "pow"
+			},
+			"value": "",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:userAccount::1m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "1m",
+				"captchaType": "iconOrder"
+			},
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:userAccount:::1:1m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "1m",
+				"captchaType": "any"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:userAccount:2001:db8::1:1m"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "10m",
+				"captchaType": "pow"
+			},
+			"value": "user",
+			"key": "cnt::farMiss:pow:userAccount:user:10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "10m",
+				"captchaType": "iconOrder"
+			},
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:userAccount:日本:10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "10m",
+				"captchaType": "any"
+			},
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:userAccount:a:b:c:10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "1h",
+				"captchaType": "pow"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:userAccount:1.2.3.4:1h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "1h",
+				"captchaType": "iconOrder"
+			},
+			"value": "",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:userAccount::1h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "1h",
+				"captchaType": "any"
+			},
+			"value": "::1",
+			"key": "cnt::farMiss:any:userAccount:::1:1h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "3h",
+				"captchaType": "pow"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:userAccount:2001:db8::1:3h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "3h",
+				"captchaType": "iconOrder"
+			},
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:userAccount:user:3h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "3h",
+				"captchaType": "any"
+			},
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:userAccount:日本:3h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "6h",
+				"captchaType": "pow"
+			},
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:userAccount:a:b:c:6h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "6h",
+				"captchaType": "iconOrder"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt::farMiss:iconOrder:userAccount:1.2.3.4:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "6h",
+				"captchaType": "any"
+			},
+			"value": "",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:userAccount::6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "24h",
+				"captchaType": "pow"
+			},
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:userAccount:::1:24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "24h",
+				"captchaType": "iconOrder"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:userAccount:2001:db8::1:24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "userAccount",
+				"window": "24h",
+				"captchaType": "any"
+			},
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:userAccount:user:24h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "peerIp",
+				"window": "1m",
+				"captchaType": "pow"
+			},
+			"value": "日本",
+			"key": "cnt::farMiss:pow:peerIp:日本:1m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "peerIp",
+				"window": "1m",
+				"captchaType": "iconOrder"
+			},
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:peerIp:a:b:c:1m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "peerIp",
+				"window": "1m",
+				"captchaType": "any"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:peerIp:1.2.3.4:1m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "peerIp",
+				"window": "10m",
+				"captchaType": "pow"
+			},
+			"value": "",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:peerIp::10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "peerIp",
+				"window": "10m",
+				"captchaType": "iconOrder"
+			},
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:peerIp:::1:10m"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "farMiss",
 				"dimension": "peerIp",
 				"window": "10m",
 				"captchaType": "any"
 			},
-			"value": "user",
-			"key": "cnt::solved:any:peerIp:user:10m"
+			"value": "2001:db8::1",
+			"key": "cnt::farMiss:any:peerIp:2001:db8::1:10m"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
+				"kind": "farMiss",
 				"dimension": "peerIp",
 				"window": "1h",
 				"captchaType": "pow"
 			},
-			"value": "日本",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:peerIp:日本:1h"
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:peerIp:user:1h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
+				"kind": "farMiss",
 				"dimension": "peerIp",
 				"window": "1h",
 				"captchaType": "iconOrder"
 			},
-			"value": "a:b:c",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:peerIp:a:b:c:1h"
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:peerIp:日本:1h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
+				"kind": "farMiss",
 				"dimension": "peerIp",
 				"window": "1h",
 				"captchaType": "any"
 			},
-			"value": "1.2.3.4",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:peerIp:1.2.3.4:1h"
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:peerIp:a:b:c:1h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
+				"kind": "farMiss",
 				"dimension": "peerIp",
 				"window": "3h",
 				"captchaType": "pow"
 			},
-			"value": "",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:peerIp::3h"
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:peerIp:1.2.3.4:3h"
 		},
 		{
 			"dapp": "",
 			"spec": {
-				"kind": "solved",
+				"kind": "farMiss",
 				"dimension": "peerIp",
 				"window": "3h",
 				"captchaType": "iconOrder"
 			},
-			"value": "::1",
-			"key": "cnt::solved:iconOrder:peerIp:::1:3h"
+			"value": "",
+			"key": "cnt::farMiss:iconOrder:peerIp::3h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
+				"kind": "farMiss",
 				"dimension": "peerIp",
 				"window": "3h",
+				"captchaType": "any"
+			},
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:peerIp:::1:3h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "peerIp",
+				"window": "6h",
+				"captchaType": "pow"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:peerIp:2001:db8::1:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "peerIp",
+				"window": "6h",
+				"captchaType": "iconOrder"
+			},
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:peerIp:user:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "peerIp",
+				"window": "6h",
+				"captchaType": "any"
+			},
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:peerIp:日本:6h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "peerIp",
+				"window": "24h",
+				"captchaType": "pow"
+			},
+			"value": "a:b:c",
+			"key": "cnt::farMiss:pow:peerIp:a:b:c:24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "peerIp",
+				"window": "24h",
+				"captchaType": "iconOrder"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:peerIp:1.2.3.4:24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "peerIp",
+				"window": "24h",
+				"captchaType": "any"
+			},
+			"value": "",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:peerIp::24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "1m",
+				"captchaType": "pow"
+			},
+			"value": "::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:deviceBucket:::1:1m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "1m",
+				"captchaType": "iconOrder"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:deviceBucket:2001:db8::1:1m"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "1m",
+				"captchaType": "any"
+			},
+			"value": "user",
+			"key": "cnt::farMiss:any:deviceBucket:user:1m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "10m",
+				"captchaType": "pow"
+			},
+			"value": "日本",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:deviceBucket:日本:10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "10m",
+				"captchaType": "iconOrder"
+			},
+			"value": "a:b:c",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:deviceBucket:a:b:c:10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "10m",
+				"captchaType": "any"
+			},
+			"value": "1.2.3.4",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:deviceBucket:1.2.3.4:10m"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "1h",
+				"captchaType": "pow"
+			},
+			"value": "",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:deviceBucket::1h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "1h",
+				"captchaType": "iconOrder"
+			},
+			"value": "::1",
+			"key": "cnt::farMiss:iconOrder:deviceBucket:::1:1h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "1h",
 				"captchaType": "any"
 			},
 			"value": "2001:db8::1",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:peerIp:2001:db8::1:3h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:deviceBucket:2001:db8::1:1h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "peerIp",
-				"window": "6h",
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "3h",
 				"captchaType": "pow"
 			},
 			"value": "user",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:pow:peerIp:user:6h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:deviceBucket:user:3h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "peerIp",
-				"window": "6h",
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "3h",
 				"captchaType": "iconOrder"
 			},
 			"value": "日本",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:peerIp:日本:6h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:deviceBucket:日本:3h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "peerIp",
-				"window": "6h",
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "3h",
 				"captchaType": "any"
 			},
 			"value": "a:b:c",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:peerIp:a:b:c:6h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:deviceBucket:a:b:c:3h"
 		},
 		{
 			"dapp": "",
 			"spec": {
-				"kind": "solved",
-				"dimension": "peerIp",
-				"window": "24h",
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "6h",
 				"captchaType": "pow"
 			},
 			"value": "1.2.3.4",
-			"key": "cnt::solved:pow:peerIp:1.2.3.4:24h"
+			"key": "cnt::farMiss:pow:deviceBucket:1.2.3.4:6h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "peerIp",
-				"window": "24h",
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "6h",
 				"captchaType": "iconOrder"
 			},
 			"value": "",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:iconOrder:peerIp::24h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:deviceBucket::6h"
 		},
 		{
 			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
 			"spec": {
-				"kind": "solved",
-				"dimension": "peerIp",
-				"window": "24h",
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "6h",
 				"captchaType": "any"
 			},
 			"value": "::1",
-			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:solved:any:peerIp:::1:24h"
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:any:deviceBucket:::1:6h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "24h",
+				"captchaType": "pow"
+			},
+			"value": "2001:db8::1",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:pow:deviceBucket:2001:db8::1:24h"
+		},
+		{
+			"dapp": "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "24h",
+				"captchaType": "iconOrder"
+			},
+			"value": "user",
+			"key": "cnt:5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw:farMiss:iconOrder:deviceBucket:user:24h"
+		},
+		{
+			"dapp": "",
+			"spec": {
+				"kind": "farMiss",
+				"dimension": "deviceBucket",
+				"window": "24h",
+				"captchaType": "any"
+			},
+			"value": "日本",
+			"key": "cnt::farMiss:any:deviceBucket:日本:24h"
 		}
 	],
 	"blocking": [
@@ -14434,66 +15626,11 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "undefined",
+						"code": "invalid_type",
 						"path": [],
-						"message": "Invalid input"
+						"message": "Required"
 					}
 				]
 			}
@@ -14506,71 +15643,11 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "null",
+						"code": "invalid_type",
 						"path": [],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received null"
 					}
 				]
 			}
@@ -14583,71 +15660,11 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "boolean",
+						"code": "invalid_type",
 						"path": [],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received boolean"
 					}
 				]
 			}
@@ -14660,71 +15677,11 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": 0,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "number",
+						"code": "invalid_type",
 						"path": [],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received number"
 					}
 				]
 			}
@@ -14737,71 +15694,11 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "number",
+						"code": "invalid_type",
 						"path": [],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received number"
 					}
 				]
 			}
@@ -14814,71 +15711,11 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": -1,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": -1,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": -1,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": -1,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": -1,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "number",
+						"code": "invalid_type",
 						"path": [],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received number"
 					}
 				]
 			}
@@ -14891,71 +15728,11 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": 1.5,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1.5,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1.5,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1.5,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1.5,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "number",
+						"code": "invalid_type",
 						"path": [],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received number"
 					}
 				]
 			}
@@ -14968,71 +15745,17 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received ''"
 					}
 				]
 			}
@@ -15045,71 +15768,17 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "x",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "x",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "x",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "x",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "x",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "x",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'x'"
 					}
 				]
 			}
@@ -15149,71 +15818,17 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "free",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "free",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "free",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "free",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "free",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "free",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'free'"
 					}
 				]
 			}
@@ -15226,71 +15841,17 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "Pending",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "Pending",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "Pending",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "Pending",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "Pending",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "Pending",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'Pending'"
 					}
 				]
 			}
@@ -15303,71 +15864,17 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "pending",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "pending",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "pending",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "pending",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "pending",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "pending",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'pending'"
 					}
 				]
 			}
@@ -15380,71 +15887,17 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "pointer",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "pointer",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "pointer",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "pointer",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "pointer",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "pointer",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'pointer'"
 					}
 				]
 			}
@@ -15457,71 +15910,17 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "visible",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "visible",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "visible",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "visible",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "visible",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "visible",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'visible'"
 					}
 				]
 			}
@@ -15534,71 +15933,11 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "array",
+						"code": "invalid_type",
 						"path": [],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received array"
 					}
 				]
 			}
@@ -15613,81 +15952,11 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": [
-											"a"
-										],
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [
-											"a"
-										],
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [
-											"a"
-										],
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [
-											"a"
-										],
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [
-											"a"
-										],
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "array",
+						"code": "invalid_type",
 						"path": [],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received array"
 					}
 				]
 			}
@@ -15704,91 +15973,11 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": [
-											1,
-											2,
-											3
-										],
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [
-											1,
-											2,
-											3
-										],
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [
-											1,
-											2,
-											3
-										],
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [
-											1,
-											2,
-											3
-										],
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [
-											1,
-											2,
-											3
-										],
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "array",
+						"code": "invalid_type",
 						"path": [],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received array"
 					}
 				]
 			}
@@ -15801,71 +15990,11 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "object",
+						"code": "invalid_type",
 						"path": [],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received object"
 					}
 				]
 			}
@@ -15880,81 +16009,11 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": {
-											"$gt": ""
-										},
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {
-											"$gt": ""
-										},
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {
-											"$gt": ""
-										},
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {
-											"$gt": ""
-										},
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {
-											"$gt": ""
-										},
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "object",
+						"code": "invalid_type",
 						"path": [],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received object"
 					}
 				]
 			}
@@ -15985,71 +16044,17 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "frictionless",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'frictionless'"
 					}
 				]
 			}
@@ -16089,71 +16094,17 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "authenticated",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "authenticated",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "authenticated",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "authenticated",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "authenticated",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "authenticated",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'authenticated'"
 					}
 				]
 			}
@@ -18173,7 +18124,7 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'served' | 'solved'",
+						"expected": "'served' | 'solved' | 'farMiss'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -18187,64 +18138,13 @@
 							{
 								"issues": [
 									{
-										"code": "invalid_literal",
-										"expected": "pow",
+										"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+										"received": "undefined",
+										"code": "invalid_type",
 										"path": [
 											"captchaType"
 										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
+										"message": "Required"
 									}
 								],
 								"name": "ZodError"
@@ -18269,7 +18169,7 @@
 						"message": "Invalid input"
 					},
 					{
-						"expected": "'ip' | 'userAccount' | 'peerIp'",
+						"expected": "'ip' | 'userAccount' | 'peerIp' | 'deviceBucket'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -18299,7 +18199,7 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'served' | 'solved'",
+						"expected": "'served' | 'solved' | 'farMiss'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -18313,64 +18213,13 @@
 							{
 								"issues": [
 									{
-										"code": "invalid_literal",
-										"expected": "pow",
+										"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+										"received": "undefined",
+										"code": "invalid_type",
 										"path": [
 											"captchaType"
 										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
+										"message": "Required"
 									}
 								],
 								"name": "ZodError"
@@ -18395,7 +18244,7 @@
 						"message": "Invalid input"
 					},
 					{
-						"expected": "'ip' | 'userAccount' | 'peerIp'",
+						"expected": "'ip' | 'userAccount' | 'peerIp' | 'deviceBucket'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -18446,7 +18295,7 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'served' | 'solved'",
+						"expected": "'served' | 'solved' | 'farMiss'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -18470,13 +18319,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'served' | 'solved'",
+						"expected": "'served' | 'solved' | 'farMiss'",
 						"received": "null",
 						"code": "invalid_type",
 						"path": [
 							"kind"
 						],
-						"message": "Expected 'served' | 'solved', received null"
+						"message": "Expected 'served' | 'solved' | 'farMiss', received null"
 					}
 				]
 			}
@@ -18494,13 +18343,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'served' | 'solved'",
+						"expected": "'served' | 'solved' | 'farMiss'",
 						"received": "number",
 						"code": "invalid_type",
 						"path": [
 							"kind"
 						],
-						"message": "Expected 'served' | 'solved', received number"
+						"message": "Expected 'served' | 'solved' | 'farMiss', received number"
 					}
 				]
 			}
@@ -18522,12 +18371,13 @@
 						"code": "invalid_enum_value",
 						"options": [
 							"served",
-							"solved"
+							"solved",
+							"farMiss"
 						],
 						"path": [
 							"kind"
 						],
-						"message": "Invalid enum value. Expected 'served' | 'solved', received ''"
+						"message": "Invalid enum value. Expected 'served' | 'solved' | 'farMiss', received ''"
 					}
 				]
 			}
@@ -18549,12 +18399,13 @@
 						"code": "invalid_enum_value",
 						"options": [
 							"served",
-							"solved"
+							"solved",
+							"farMiss"
 						],
 						"path": [
 							"kind"
 						],
-						"message": "Invalid enum value. Expected 'served' | 'solved', received 'zzz'"
+						"message": "Invalid enum value. Expected 'served' | 'solved' | 'farMiss', received 'zzz'"
 					}
 				]
 			}
@@ -18572,13 +18423,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'served' | 'solved'",
+						"expected": "'served' | 'solved' | 'farMiss'",
 						"received": "array",
 						"code": "invalid_type",
 						"path": [
 							"kind"
 						],
-						"message": "Expected 'served' | 'solved', received array"
+						"message": "Expected 'served' | 'solved' | 'farMiss', received array"
 					}
 				]
 			}
@@ -18596,13 +18447,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'served' | 'solved'",
+						"expected": "'served' | 'solved' | 'farMiss'",
 						"received": "object",
 						"code": "invalid_type",
 						"path": [
 							"kind"
 						],
-						"message": "Expected 'served' | 'solved', received object"
+						"message": "Expected 'served' | 'solved' | 'farMiss', received object"
 					}
 				]
 			}
@@ -18620,13 +18471,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'served' | 'solved'",
+						"expected": "'served' | 'solved' | 'farMiss'",
 						"received": "boolean",
 						"code": "invalid_type",
 						"path": [
 							"kind"
 						],
-						"message": "Expected 'served' | 'solved', received boolean"
+						"message": "Expected 'served' | 'solved' | 'farMiss', received boolean"
 					}
 				]
 			}
@@ -18648,64 +18499,13 @@
 							{
 								"issues": [
 									{
-										"code": "invalid_literal",
-										"expected": "pow",
+										"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+										"received": "undefined",
+										"code": "invalid_type",
 										"path": [
 											"captchaType"
 										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
+										"message": "Required"
 									}
 								],
 								"name": "ZodError"
@@ -18750,69 +18550,13 @@
 							{
 								"issues": [
 									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "pow",
+										"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+										"received": "null",
+										"code": "invalid_type",
 										"path": [
 											"captchaType"
 										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
+										"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received null"
 									}
 								],
 								"name": "ZodError"
@@ -18858,69 +18602,13 @@
 							{
 								"issues": [
 									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "pow",
+										"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+										"received": "number",
+										"code": "invalid_type",
 										"path": [
 											"captchaType"
 										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
+										"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received number"
 									}
 								],
 								"name": "ZodError"
@@ -18967,68 +18655,18 @@
 								"issues": [
 									{
 										"received": "",
-										"code": "invalid_literal",
-										"expected": "pow",
+										"code": "invalid_enum_value",
+										"options": [
+											"pow",
+											"image",
+											"puzzle",
+											"iconOrder",
+											"audio"
+										],
 										"path": [
 											"captchaType"
 										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
+										"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received ''"
 									}
 								],
 								"name": "ZodError"
@@ -19075,68 +18713,18 @@
 								"issues": [
 									{
 										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "pow",
+										"code": "invalid_enum_value",
+										"options": [
+											"pow",
+											"image",
+											"puzzle",
+											"iconOrder",
+											"audio"
+										],
 										"path": [
 											"captchaType"
 										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
+										"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'zzz'"
 									}
 								],
 								"name": "ZodError"
@@ -19182,69 +18770,13 @@
 							{
 								"issues": [
 									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "pow",
+										"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+										"received": "array",
+										"code": "invalid_type",
 										"path": [
 											"captchaType"
 										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
+										"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received array"
 									}
 								],
 								"name": "ZodError"
@@ -19290,69 +18822,13 @@
 							{
 								"issues": [
 									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "pow",
+										"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+										"received": "object",
+										"code": "invalid_type",
 										"path": [
 											"captchaType"
 										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
+										"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received object"
 									}
 								],
 								"name": "ZodError"
@@ -19398,69 +18874,13 @@
 							{
 								"issues": [
 									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "pow",
+										"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+										"received": "boolean",
+										"code": "invalid_type",
 										"path": [
 											"captchaType"
 										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
+										"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received boolean"
 									}
 								],
 								"name": "ZodError"
@@ -19500,7 +18920,7 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'ip' | 'userAccount' | 'peerIp'",
+						"expected": "'ip' | 'userAccount' | 'peerIp' | 'deviceBucket'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -19524,13 +18944,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'ip' | 'userAccount' | 'peerIp'",
+						"expected": "'ip' | 'userAccount' | 'peerIp' | 'deviceBucket'",
 						"received": "null",
 						"code": "invalid_type",
 						"path": [
 							"dimension"
 						],
-						"message": "Expected 'ip' | 'userAccount' | 'peerIp', received null"
+						"message": "Expected 'ip' | 'userAccount' | 'peerIp' | 'deviceBucket', received null"
 					}
 				]
 			}
@@ -19548,13 +18968,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'ip' | 'userAccount' | 'peerIp'",
+						"expected": "'ip' | 'userAccount' | 'peerIp' | 'deviceBucket'",
 						"received": "number",
 						"code": "invalid_type",
 						"path": [
 							"dimension"
 						],
-						"message": "Expected 'ip' | 'userAccount' | 'peerIp', received number"
+						"message": "Expected 'ip' | 'userAccount' | 'peerIp' | 'deviceBucket', received number"
 					}
 				]
 			}
@@ -19577,12 +18997,13 @@
 						"options": [
 							"ip",
 							"userAccount",
-							"peerIp"
+							"peerIp",
+							"deviceBucket"
 						],
 						"path": [
 							"dimension"
 						],
-						"message": "Invalid enum value. Expected 'ip' | 'userAccount' | 'peerIp', received ''"
+						"message": "Invalid enum value. Expected 'ip' | 'userAccount' | 'peerIp' | 'deviceBucket', received ''"
 					}
 				]
 			}
@@ -19605,12 +19026,13 @@
 						"options": [
 							"ip",
 							"userAccount",
-							"peerIp"
+							"peerIp",
+							"deviceBucket"
 						],
 						"path": [
 							"dimension"
 						],
-						"message": "Invalid enum value. Expected 'ip' | 'userAccount' | 'peerIp', received 'zzz'"
+						"message": "Invalid enum value. Expected 'ip' | 'userAccount' | 'peerIp' | 'deviceBucket', received 'zzz'"
 					}
 				]
 			}
@@ -19628,13 +19050,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'ip' | 'userAccount' | 'peerIp'",
+						"expected": "'ip' | 'userAccount' | 'peerIp' | 'deviceBucket'",
 						"received": "array",
 						"code": "invalid_type",
 						"path": [
 							"dimension"
 						],
-						"message": "Expected 'ip' | 'userAccount' | 'peerIp', received array"
+						"message": "Expected 'ip' | 'userAccount' | 'peerIp' | 'deviceBucket', received array"
 					}
 				]
 			}
@@ -19652,13 +19074,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'ip' | 'userAccount' | 'peerIp'",
+						"expected": "'ip' | 'userAccount' | 'peerIp' | 'deviceBucket'",
 						"received": "object",
 						"code": "invalid_type",
 						"path": [
 							"dimension"
 						],
-						"message": "Expected 'ip' | 'userAccount' | 'peerIp', received object"
+						"message": "Expected 'ip' | 'userAccount' | 'peerIp' | 'deviceBucket', received object"
 					}
 				]
 			}
@@ -19676,13 +19098,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'ip' | 'userAccount' | 'peerIp'",
+						"expected": "'ip' | 'userAccount' | 'peerIp' | 'deviceBucket'",
 						"received": "boolean",
 						"code": "invalid_type",
 						"path": [
 							"dimension"
 						],
-						"message": "Expected 'ip' | 'userAccount' | 'peerIp', received boolean"
+						"message": "Expected 'ip' | 'userAccount' | 'peerIp' | 'deviceBucket', received boolean"
 					}
 				]
 			}
@@ -20083,68 +19505,18 @@
 								"issues": [
 									{
 										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "pow",
+										"code": "invalid_enum_value",
+										"options": [
+											"pow",
+											"image",
+											"puzzle",
+											"iconOrder",
+											"audio"
+										],
 										"path": [
 											"captchaType"
 										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
+										"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'frictionless'"
 									}
 								],
 								"name": "ZodError"
@@ -20248,68 +19620,18 @@
 								"issues": [
 									{
 										"received": "authenticated",
-										"code": "invalid_literal",
-										"expected": "pow",
+										"code": "invalid_enum_value",
+										"options": [
+											"pow",
+											"image",
+											"puzzle",
+											"iconOrder",
+											"audio"
+										],
 										"path": [
 											"captchaType"
 										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "authenticated",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "authenticated",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "authenticated",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "authenticated",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
+										"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'authenticated'"
 									}
 								],
 								"name": "ZodError"
@@ -20404,12 +19726,13 @@
 						"code": "invalid_enum_value",
 						"options": [
 							"served",
-							"solved"
+							"solved",
+							"farMiss"
 						],
 						"path": [
 							"kind"
 						],
-						"message": "Invalid enum value. Expected 'served' | 'solved', received 'SERVED'"
+						"message": "Invalid enum value. Expected 'served' | 'solved' | 'farMiss', received 'SERVED'"
 					}
 				]
 			}
@@ -22053,7 +21376,7 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -22092,7 +21415,7 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -22161,7 +21484,7 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -22188,13 +21511,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "null",
 						"code": "invalid_type",
 						"path": [
 							"runtime"
 						],
-						"message": "Expected 'node', received null"
+						"message": "Expected 'node' | 'wasm', received null"
 					}
 				]
 			}
@@ -22218,12 +21541,13 @@
 						"received": 1,
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"runtime"
 						],
-						"message": "Invalid enum value. Expected 'node', received '1'"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received '1'"
 					}
 				]
 			}
@@ -22247,12 +21571,13 @@
 						"received": "",
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"runtime"
 						],
-						"message": "Invalid enum value. Expected 'node', received ''"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received ''"
 					}
 				]
 			}
@@ -22276,12 +21601,13 @@
 						"received": "zzz",
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"runtime"
 						],
-						"message": "Invalid enum value. Expected 'node', received 'zzz'"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received 'zzz'"
 					}
 				]
 			}
@@ -22302,13 +21628,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "array",
 						"code": "invalid_type",
 						"path": [
 							"runtime"
 						],
-						"message": "Expected 'node', received array"
+						"message": "Expected 'node' | 'wasm', received array"
 					}
 				]
 			}
@@ -22329,13 +21655,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "object",
 						"code": "invalid_type",
 						"path": [
 							"runtime"
 						],
-						"message": "Expected 'node', received object"
+						"message": "Expected 'node' | 'wasm', received object"
 					}
 				]
 			}
@@ -22356,13 +21682,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "boolean",
 						"code": "invalid_type",
 						"path": [
 							"runtime"
 						],
-						"message": "Expected 'node', received boolean"
+						"message": "Expected 'node' | 'wasm', received boolean"
 					}
 				]
 			}
@@ -23465,83 +22791,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "null",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received null"
 					}
 				]
 			}
@@ -23562,83 +22818,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "number",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received number"
 					}
 				]
 			}
@@ -23659,83 +22845,19 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received ''"
 					}
 				]
 			}
@@ -23756,83 +22878,19 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "zzz",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'zzz'"
 					}
 				]
 			}
@@ -23853,83 +22911,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "array",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received array"
 					}
 				]
 			}
@@ -23950,83 +22938,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "object",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received object"
 					}
 				]
 			}
@@ -24047,83 +22965,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "boolean",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received boolean"
 					}
 				]
 			}
@@ -24169,12 +23017,13 @@
 						"received": "deno",
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"runtime"
 						],
-						"message": "Invalid enum value. Expected 'node', received 'deno'"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received 'deno'"
 					}
 				]
 			}
@@ -24192,83 +23041,19 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "frictionless",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'frictionless'"
 					}
 				]
 			}

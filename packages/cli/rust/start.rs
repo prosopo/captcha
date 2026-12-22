@@ -39,7 +39,7 @@ use prosopo_types::config::{ScheduleConfig, ScheduledTasksConfig};
 use prosopo_provider::api::pipeline::AdminGate;
 use prosopo_provider::api::rules::RuleRoutesState;
 use prosopo_provider::api::verify::VerifyState;
-use prosopo_provider::tasks::decision::DecisionGate;
+use prosopo_provider::tasks::decision::{DecisionMachineRunner, RunnerLimits};
 use prosopo_provider::tasks::verify::VerifyServices;
 use prosopo_provider::api::maintenance::MaintenanceMode;
 use prosopo_provider::api::healthz_geo::{fetch_healthz_probe, read_healthz_geo_config, CountryLookup, HealthzGeoRouter, HealthzProbe};
@@ -48,7 +48,7 @@ use prosopo_provider::api::pipeline::{pipeline, rate_limiters, IpInfoLookup, Pip
 use prosopo_provider::api::public::{DatabaseRedisStatuses, EnvReader, PublicState};
 use prosopo_provider::api::{admin_auth_options, provider_app};
 use prosopo_types::config::ProsopoConfig;
-use prosopo_types::ipapi::IpInfoResponse;
+use prosopo_types::ipapi::{AccountSighting, IpInfoResponse};
 use prosopo_user_access_policy::api::get_api_rule_rate_limits;
 use serde_json::json;
 use std::future::Future;
@@ -178,7 +178,7 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
     let maintenance: Arc<MaintenanceMode> = Arc::new(MaintenanceMode::from_env(env("MAINTENANCE_MODE").as_deref()));
     let services: Option<Arc<VerifyServices>> = db.clone().map(|db| {
             Arc::new(VerifyServices {
-                decisions: Arc::new(DecisionGate::new(db.clone())),
+                decisions: Arc::new(DecisionMachineRunner::new(db.clone(), metrics.clone(), RunnerLimits::from_env(&|name: &str| env(name)))),
                 db,
                 write_queue: std::sync::OnceLock::new(),
                 usage_counters: std::sync::OnceLock::new(),
@@ -269,6 +269,10 @@ impl IpInfoLookup for EnvironmentIpInfo {
 
     fn lookup<'a>(&'a self, ip: &'a str) -> Pin<Box<dyn Future<Output = IpInfoResponse> + Send + 'a>> {
         Box::pin(self.0.ip_info_service.lookup(ip))
+    }
+
+    fn account_sighting<'a>(&'a self, site_key: &'a str, account: &'a str) -> Pin<Box<dyn Future<Output = Option<AccountSighting>> + Send + 'a>> {
+        Box::pin(self.0.ip_info_service.account_sighting(site_key, account))
     }
 }
 

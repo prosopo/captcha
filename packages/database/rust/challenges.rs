@@ -293,6 +293,33 @@ impl ProviderDatabase {
         Ok(found.and_then(decode))
     }
 
+    /// The record and the stored document it was read from, for a verify path that hands the
+    /// document on to a decision machine. The projection adds `input`, which the TS projects and
+    /// this port's projection has not taken up yet.
+    async fn find_challenge_for_verify(&self, collection: &str, schema: &Schema, challenge: &str, mut projection: Document) -> Result<Option<(ChallengeRecord, Document)>, ProsopoError> {
+        projection.insert("input", 1);
+        let found: Option<Document> = self
+            .find(self.find_challenge_operation(collection, schema, challenge, projection))
+            .await
+            .map_err(|error| db_error("DATABASE.CAPTCHA_GET_FAILED", ErrorContext::new().with("error", error.to_string()), Some(self.logger())))?
+            .into_iter()
+            .next();
+        Ok(found.and_then(|document| decode(document.clone()).map(|record| (record, document))))
+    }
+
+    /// `getPowCaptchaRecordByChallenge` as the verify path reads it: the record and its document.
+    pub async fn get_pow_captcha_record_for_verify(&self, challenge: &str) -> Result<Option<(ChallengeRecord, Document)>, ProsopoError> {
+        self.find_challenge_for_verify(collections::POW_CAPTCHA, &POW_CAPTCHA_RECORD, challenge, challenge_projection(true)).await
+    }
+
+    /// The puzzle, audio and icon-order reads as the verify path makes them: the record and its
+    /// document.
+    pub async fn get_interactive_captcha_record_for_verify(&self, kind: Interactive, challenge: &str) -> Result<Option<(ChallengeRecord, Document)>, ProsopoError> {
+        let mut projection: Document = challenge_projection(false);
+        projection.extend(kind.answer_projection());
+        self.find_challenge_for_verify(kind.collection(), kind.schema(), challenge, projection).await
+    }
+
     /// `getPowCaptchaRecordByChallenge`.
     pub async fn get_pow_captcha_record_by_challenge(&self, challenge: &str) -> Result<Option<ChallengeRecord>, ProsopoError> {
         self.find_challenge(collections::POW_CAPTCHA, &POW_CAPTCHA_RECORD, challenge, challenge_projection(true)).await

@@ -23,27 +23,32 @@ use crate::client_meta_data::is_client_session_mismatch;
 use crate::composite_ip::{get_composite_ip_address, get_ip_address_from_composite};
 use crate::ip_comparison::LookupFuture;
 use crate::ip_validation::{deep_validate_ip_address, IpCheck};
-use crate::tasks::decision::DecisionGate;
+use crate::tasks::decision::{DecisionMachineRunner, DecisionRequirements, UnsupportedDecisionMachine};
+use crate::tasks::decision_input::{
+    decision_machine_input, interactive_event_fields, merge_origin_session, needs_origin, with_submit_detector_data, DecisionInputSources, VerifySession,
+};
+use crate::tasks::decision_machine::output::DecisionOutput;
+use crate::tasks::frictionless::stringified_json;
+use crate::tasks::shadow_rules::merge_shadow_rules;
 use crate::tasks::dns_event::{compute_dns_asymmetry, enrich_dns_event, extra_ip_infos_from_enriched_dns_event, get_ip_info_asn, DnsEventAddresses};
 use crate::tasks::email::{evaluate_email_spam_rules, normalise_email_for_matching, SpamFilterView};
 use crate::tasks::frictionless::compute_frictionless_score;
 use crate::tasks::spam::check_spam_email;
 use crate::tasks::traffic::{check_traffic_filter, TrafficCheckResult, TrafficFilterView};
-use crate::tasks::usage_counters::{build_all_window_increments, UsageCounters};
-use prosopo_types::decision_machine::{CounterCaptchaType, CounterKind};
+use crate::tasks::usage_counters::{build_all_window_increments, CounterIncrement, UsageCounters};
+use prosopo_types::decision_machine::{CounterCaptchaType, CounterDimension, CounterKind, DecisionMachineDecision};
 use bson::{doc, Bson, Document};
 use prosopo_common::{ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError, ThrownError};
 use prosopo_database::challenges::{is_blocking, Interactive};
 use prosopo_database::provider::ProviderDatabase;
 use prosopo_database::records::{ChallengeRecord, CommitmentRecord, CompositeIpAddress, StoredResult};
 use prosopo_database::redis_cache::RedisWriteQueue;
-use prosopo_database::session::Session;
 use prosopo_logger::{ErrorObject, LogObject, LogRecord, Logger};
 use prosopo_types::captcha_type::CaptchaType;
 use prosopo_types::client::Tier;
 use prosopo_types::datasets::CaptchaStatus;
 use prosopo_types::decision_machine::EnrichedDnsEvent;
-use prosopo_types::ipapi::IpInfoResponse;
+use prosopo_types::ipapi::{AccountSighting, IpInfoResponse};
 use prosopo_types::matched_access_rule::{AccessPolicyType, MatchedAccessRule};
 use prosopo_types::reasons::ResultReason;
 use prosopo_types::settings::TrafficFilterAction;
@@ -65,7 +70,7 @@ pub struct VerifyServices {
     pub ip_info: Option<Arc<dyn IpInfoLookup>>,
     pub verdict_cache: Arc<HardBlockVerdictCache>,
     pub dns_servers: Option<Vec<String>>,
-    pub decisions: Arc<DecisionGate>,
+    pub decisions: Arc<DecisionMachineRunner>,
 }
 
 /// The request's IP service as IP validation asks it; without one every lookup fails.
@@ -93,6 +98,10 @@ impl IpInfoLookup for NoLookup {
 
     fn lookup<'a>(&'a self, ip: &'a str) -> std::pin::Pin<Box<dyn std::future::Future<Output = IpInfoResponse> + Send + 'a>> {
         Box::pin(lookup_ip(None, ip))
+    }
+
+    fn account_sighting<'a>(&'a self, _site_key: &'a str, _account: &'a str) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<AccountSighting>> + Send + 'a>> {
+        Box::pin(async { None })
     }
 }
 
@@ -225,20 +234,59 @@ impl VerifyServices {
         });
     }
 
-    /// `getSessionRecordWithOriginFallback`, for what verification reads of it: an escalation
-    /// without a DNS event takes the one of the session it escalated. The TS also fills in SIMD
-    /// readings and detector data that way, which only the decision machines read.
-    pub async fn get_session_record_with_origin_fallback(&self, session_id: &str) -> Result<Option<Session>, ProsopoError> {
-        let Some(mut session) = self.db.get_session_record_by_session_id(session_id).await? else {
+    /// `getSessionRecordWithOriginFallback`: an escalation lacking SIMD readings, a DNS event,
+    /// detector data or a fingerprint summary takes them from the session it escalated, and the
+    /// detector data sent at submit is merged over the session's own.
+    pub async fn get_session_record_with_origin_fallback(&self, session_id: &str) -> Result<Option<VerifySession>, ProsopoError> {
+        let Some(session) = self.db.get_session_document_for_verify(session_id).await? else {
             return Ok(None);
         };
-        let Some(origin_id) = session.origin_session_id.clone().filter(|_| session.dns_event.is_none()) else {
-            return Ok(Some(session));
+        let origin_id: Option<String> = session.get_str("originSessionId").ok().filter(|id| !id.is_empty()).map(str::to_string);
+        let merged: Document = match origin_id.filter(|_| needs_origin(&session)) {
+            Some(origin_id) => match self.db.get_session_document_for_verify(&origin_id).await? {
+                Some(origin) => merge_origin_session(session, &origin),
+                None => session,
+            },
+            None => session,
         };
-        if let Some(origin) = self.db.get_session_record_by_session_id(&origin_id).await? {
-            session.dns_event = origin.dns_event;
+        Ok(VerifySession::from_document(with_submit_detector_data(merged)))
+    }
+
+    /// interactiveCaptchaManager.ts's `readDecisionMachineRequirements`: the counters and the
+    /// account sighting the site's machine asks for, each left out when it cannot be read.
+    /// `Ok(None)` where the TS throws, which skips the machine.
+    async fn read_decision_machine_requirements(
+        &self,
+        record: &ChallengeRecord,
+        captcha_type: CaptchaType,
+        logger: &Logger,
+    ) -> Result<Option<Map<String, Value>>, UnsupportedDecisionMachine> {
+        let query: Value = json!({ "dappAccount": record.dapp_account, "userAccount": record.user_account, "captchaType": captcha_type.as_str() });
+        let requirements: DecisionRequirements = self.decisions.decision_requirements(&query, logger).await?;
+        let mut out: Map<String, Value> = Map::new();
+        if let (false, Some(counters)) = (requirements.counters.is_empty(), self.usage_counters()) {
+            let Ok(ip) = get_ip_address_from_composite(&record.ip_address) else {
+                return Ok(None);
+            };
+            let reads: Vec<CounterIncrement> = requirements
+                .counters
+                .iter()
+                .filter_map(|spec| match spec.dimension {
+                    CounterDimension::Ip => Some(CounterIncrement { spec: *spec, value: ip.address().to_string() }),
+                    CounterDimension::UserAccount => Some(CounterIncrement { spec: *spec, value: record.user_account.clone() }),
+                    CounterDimension::PeerIp | CounterDimension::DeviceBucket => None,
+                })
+                .collect();
+            if let Some(found) = counters.batch_get(&record.dapp_account, &reads).await {
+                out.insert("counters".to_string(), Value::Object(found));
+            }
         }
-        Ok(Some(session))
+        if requirements.account_sighting {
+            if let Some(sighting) = self.ip_info().account_sighting(&record.dapp_account, &record.user_account).await {
+                out.insert("accountSighting".to_string(), serde_json::to_value(sighting).unwrap_or(Value::Null));
+            }
+        }
+        Ok(Some(out))
     }
 
     /// `checkForHardBlock`: the deferred or type-less Block rule that applies to the record's
@@ -329,6 +377,14 @@ pub struct ServerVerifyRequest<'a> {
     pub traffic_filter: Option<TrafficFilterView>,
     pub store_metadata: bool,
     pub client_session_id: Option<&'a str>,
+    /// The site's settings as stored, for what the decision machines are given of them.
+    pub stored_settings: Option<&'a Map<String, Value>>,
+}
+
+impl ServerVerifyRequest<'_> {
+    fn stored_setting(&self, key: &str) -> Option<&Value> {
+        self.stored_settings.and_then(|settings| settings.get(key))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -379,7 +435,7 @@ fn result_json(result: &StoredResult) -> Value {
 }
 
 /// The session's verified state, for the cache and for the database, in the TS's key order.
-fn session_updates(captcha_type: CaptchaType, result: &StoredResult, matched_rule: Option<&MatchedAccessRule>) -> (Map<String, Value>, Document) {
+fn session_updates(captcha_type: CaptchaType, result: &StoredResult, matched_rule: Option<&MatchedAccessRule>, shadow_rules: Option<&[Value]>) -> (Map<String, Value>, Document) {
     let blocked: bool = is_blocking(captcha_type, result);
     let mut cached: Map<String, Value> = Map::new();
     let mut stored: Document = Document::new();
@@ -395,11 +451,40 @@ fn session_updates(captcha_type: CaptchaType, result: &StoredResult, matched_rul
         cached.insert("matchedRule".to_string(), serde_json::to_value(rule).unwrap_or(Value::Null));
         stored.insert("matchedRule", bson::serialize_to_bson(rule).unwrap_or(Bson::Null));
     }
+    if let Some(rules) = shadow_rules {
+        cached.insert("shadowRules".to_string(), Value::Array(rules.to_vec()));
+        stored.insert("shadowRules", Bson::Array(rules.iter().map(|rule| Bson::try_from(rule.clone()).unwrap_or(Bson::Null)).collect()));
+    }
     (cached, stored)
 }
 
-fn dns_addresses(session: &Session) -> Option<DnsEventAddresses> {
-    session.dns_event.as_ref().map(|event| DnsEventAddresses {
+/// The record's stored document as the TS reads it.
+fn stored_json(document: &Document) -> Map<String, Value> {
+    match stringified_json(&Bson::Document(document.clone())) {
+        Value::Object(stored) => stored,
+        _ => Map::new(),
+    }
+}
+
+/// `decision.reason || ResultReason.CAPTCHA_DECISION_MACHINE_DENIED`.
+fn denied_reason(decision: &DecisionOutput) -> String {
+    decision.reason.clone().filter(|reason| !reason.is_empty()).unwrap_or_else(|| ResultReason::CaptchaDecisionMachineDenied.as_str().to_string())
+}
+
+fn decision_log_data(decision: &DecisionOutput) -> Map<String, Value> {
+    let mut data: Map<String, Value> = Map::new();
+    data.insert("reason".to_string(), json!(decision.reason));
+    data.insert("score".to_string(), json!(decision.score));
+    data.insert("tags".to_string(), json!(decision.tags));
+    data
+}
+
+fn unsupported_error(unsupported: UnsupportedDecisionMachine) -> ThrownError {
+    ThrownError::from(ErrorObject::new("Error", unsupported.to_string()))
+}
+
+fn dns_addresses(session: &VerifySession) -> Option<DnsEventAddresses> {
+    session.record.dns_event.as_ref().map(|event| DnsEventAddresses {
         peer_ip: event.peer_ip.clone(),
         resolver_ip: event.resolver_ip.clone(),
         path_valid: event.path_valid,
@@ -416,7 +501,7 @@ pub async fn server_verify_pow_captcha_solution(services: &VerifyServices, reque
     let logger: Logger = logger.with(&bindings, None);
     let db: &ProviderDatabase = &services.db;
 
-    let Some(record) = db.get_pow_captcha_record_by_challenge(request.challenge).await? else {
+    let Some((record, record_document)) = db.get_pow_captcha_record_for_verify(request.challenge).await? else {
         logger.debug(|| LogRecord::msg(format!("No record of this challenge: {}", request.challenge)));
         return Ok(not_verified("CAPTCHA.DAPP_USER_SOLUTION_NOT_FOUND", None));
     };
@@ -509,7 +594,7 @@ pub async fn server_verify_pow_captcha_solution(services: &VerifyServices, reque
         email_normalised = Some(normalised);
     }
 
-    let mut session: Option<Session> = match record.session_id.as_deref().filter(|id| !id.is_empty()) {
+    let mut session: Option<VerifySession> = match record.session_id.as_deref().filter(|id| !id.is_empty()) {
         Some(session_id) => services.get_session_record_with_origin_fallback(session_id).await?,
         None => None,
     };
@@ -569,12 +654,12 @@ pub async fn server_verify_pow_captcha_solution(services: &VerifyServices, reque
     if let Some(session) = session.as_mut() {
         let dns_asymmetry: f64 = compute_dns_asymmetry(enriched.as_ref(), record_ip_info.as_ref(), request.traffic_filter.as_ref());
         if dns_asymmetry > 0.0 {
-            session.score_components.dns_asymmetry = Some(dns_asymmetry);
+            session.set_dns_asymmetry(dns_asymmetry);
         }
-        let computed: f64 = compute_frictionless_score(&session.score_components);
+        let computed: f64 = compute_frictionless_score(&session.record.score_components);
         logger.info(|| {
             LogRecord::default().with_data(json!({
-                "scoreComponents": serde_json::to_value(&session.score_components).unwrap_or(Value::Null),
+                "scoreComponents": serde_json::to_value(&session.record.score_components).unwrap_or(Value::Null),
                 "score": computed,
                 "dnsPeerAsn": get_ip_info_asn(enriched.as_ref().and_then(|event| event.peer_ip_info.as_ref())),
                 "dnsResolverAsn": get_ip_info_asn(enriched.as_ref().and_then(|event| event.resolver_ip_info.as_ref())),
@@ -583,12 +668,33 @@ pub async fn server_verify_pow_captcha_solution(services: &VerifyServices, reque
         score = Some(computed);
     }
 
+    let mut shadow_rules: Option<Vec<Value>> = None;
     if failure.is_none() {
-        services
-            .decisions
-            .decide(request.dapp, CaptchaType::Pow, &logger)
-            .await
-            .map_err(|unsupported| ThrownError::from(ErrorObject::new("Error", unsupported.to_string())))?;
+        let stored_record: Map<String, Value> = stored_json(&record_document);
+        let input: Map<String, Value> = decision_machine_input(&DecisionInputSources {
+            record: &stored_record,
+            session: session.as_ref().map(|session| &session.stored),
+            captcha_type: CaptchaType::Pow,
+            dns_event: enriched.as_ref(),
+            score,
+            event_fields: Map::new(),
+            traffic_filter: request.stored_setting("trafficFilter"),
+            site_profile: request.stored_setting("siteProfile"),
+            detection_rule_actions: request.stored_setting("detectionRuleActions"),
+        });
+        let decision: DecisionOutput = services.decisions.decide(input, &logger).await.map_err(unsupported_error)?;
+        shadow_rules = merge_shadow_rules(session.as_ref().and_then(|session| session.stored.get("shadowRules")), decision.shadow_rules.as_deref());
+        if decision.decision == DecisionMachineDecision::Deny {
+            logger.info(|| {
+                let mut data: Map<String, Value> = decision_log_data(&decision);
+                data.shift_insert(0, "userAccount".to_string(), json!(record.user_account));
+                LogRecord::msg("Decision machine denied PoW captcha in server verification").with_data(Value::Object(data))
+            });
+            let reason: String = denied_reason(&decision);
+            failure = Some(Failure { result: StoredResult::new(CaptchaStatus::Disapproved, Some(&reason)), reason });
+        } else {
+            logger.debug(|| LogRecord::msg("Decision machine allowed PoW captcha").with_data(Value::Object(decision_log_data(&decision))));
+        }
     }
 
     let final_result: StoredResult = failure.as_ref().map_or_else(|| StoredResult::new(CaptchaStatus::Approved, None), |failure| failure.result.clone());
@@ -604,7 +710,9 @@ pub async fn server_verify_pow_captcha_solution(services: &VerifyServices, reque
     };
     let session_write = async {
         if let Some(session_id) = record.session_id.as_deref().filter(|id| !id.is_empty()) {
-            services.update_session_record_with_cache(session_id, session_updates(CaptchaType::Pow, &final_result, matched_rule.as_ref()), true, &logger).await;
+            services
+                .update_session_record_with_cache(session_id, session_updates(CaptchaType::Pow, &final_result, matched_rule.as_ref(), shadow_rules.as_deref()), true, &logger)
+                .await;
         }
     };
     let (written, ()) = futures_util::join!(record_write, session_write);
@@ -624,14 +732,22 @@ pub async fn server_verify_pow_captcha_solution(services: &VerifyServices, reque
 /// What an interactive verification refuses with: the stored reason, and the session's
 /// part (none for the spam checks, which leave the session as it is).
 struct Refusal {
-    reason: ResultReason,
+    reason: String,
     session: Option<Option<MatchedAccessRule>>,
 }
 
 impl Refusal {
     fn new(reason: ResultReason) -> Refusal {
-        Refusal { reason, session: Some(None) }
+        Refusal { reason: reason.as_str().to_string(), session: Some(None) }
     }
+}
+
+/// What an interactive verification has once its checks pass: the score, and what the decision
+/// machine is given of the session and its DNS event.
+struct Checked {
+    score: Option<f64>,
+    session: Option<VerifySession>,
+    enriched: Option<EnrichedDnsEvent>,
 }
 
 fn captcha_type_of(kind: Interactive) -> CaptchaType {
@@ -657,14 +773,14 @@ impl VerifyServices {
     /// out, on the session.
     async fn disapprove_verification(&self, kind: Interactive, record: &ChallengeRecord, refusal: Refusal, logger: &Logger) -> Result<(), ProsopoError> {
         let captcha_type: CaptchaType = captcha_type_of(kind);
-        let result: StoredResult = StoredResult::new(CaptchaStatus::Disapproved, Some(refusal.reason.as_str()));
+        let result: StoredResult = StoredResult::new(CaptchaStatus::Disapproved, Some(&refusal.reason));
         let mut updates: Document = doc! { "result": result.to_document() };
         if is_blocking(captcha_type, &result) {
             updates.insert("blocked", true);
         }
         self.db.update_interactive_captcha_record(kind, &record.challenge, &updates).await?;
         if let (Some(matched_rule), Some(session_id)) = (refusal.session, record.session_id.as_deref().filter(|id| !id.is_empty())) {
-            self.update_session_record_with_cache(session_id, session_updates(captcha_type, &result, matched_rule.as_ref()), false, logger).await;
+            self.update_session_record_with_cache(session_id, session_updates(captcha_type, &result, matched_rule.as_ref(), None), false, logger).await;
         }
         Ok(())
     }
@@ -677,7 +793,7 @@ impl VerifyServices {
         record: &ChallengeRecord,
         request: &ServerVerifyRequest<'_>,
         logger: &Logger,
-    ) -> Result<Result<Option<f64>, Refusal>, ThrownError> {
+    ) -> Result<Result<Checked, Refusal>, ThrownError> {
         let db: &ProviderDatabase = &self.db;
         let label: &str = log_label(kind);
         let submit_to_verify_ms: f64 =
@@ -701,7 +817,7 @@ impl VerifyServices {
                         LogRecord::msg(format!("User blocked by access policy in server {label} verification"))
                             .with_data(json!({ "userAccount": record.user_account, "policy": serde_json::to_value(&rule).unwrap_or(Value::Null) }))
                     });
-                    return Ok(Err(Refusal { reason: ResultReason::AccessPolicyBlock, session: Some(Some(describe_matched_rule(&rule))) }));
+                    return Ok(Err(Refusal { reason: ResultReason::AccessPolicyBlock.as_str().to_string(), session: Some(Some(describe_matched_rule(&rule))) }));
                 }
                 Ok(None) => {}
                 Err(error) => logger.warn(|| LogRecord::msg(format!("Failed to check user access policies in server {label} verification")).with_data(json!({ "error": error }))),
@@ -712,7 +828,7 @@ impl VerifyServices {
             if check_spam_email(email, db, self.dns_servers.as_deref(), logger).await {
                 let email_domain: &str = email.split('@').nth(1).filter(|domain| !domain.is_empty()).unwrap_or("unknown");
                 logger.info(|| LogRecord::msg(format!("Spam email domain detected in server {label} verification")).with_data(json!({ "emailDomain": email_domain })));
-                return Ok(Err(Refusal { reason: ResultReason::SpamEmailDomain, session: None }));
+                return Ok(Err(Refusal { reason: ResultReason::SpamEmailDomain.as_str().to_string(), session: None }));
             }
         }
         let email_rules = request.spam_filter.as_ref().and_then(SpamFilterView::active_email_rules);
@@ -727,7 +843,7 @@ impl VerifyServices {
                             LogRecord::msg(format!("Email submission count exceeded in server {label} verification"))
                                 .with_data(json!({ "priorCount": prior, "maxEmailSubmissionCount": max }))
                         });
-                        return Ok(Err(Refusal { reason: ResultReason::SpamEmailCountExceeded, session: None }));
+                        return Ok(Err(Refusal { reason: ResultReason::SpamEmailCountExceeded.as_str().to_string(), session: None }));
                     }
                     Ok(_) => {}
                     Err(error) => logger.warn(|| {
@@ -737,7 +853,7 @@ impl VerifyServices {
             }
             email_normalised = Some(normalised);
         }
-        let mut session: Option<Session> = match record.session_id.as_deref().filter(|id| !id.is_empty()) {
+        let mut session: Option<VerifySession> = match record.session_id.as_deref().filter(|id| !id.is_empty()) {
             Some(session_id) => self.get_session_record_with_origin_fallback(session_id).await?,
             None => None,
         };
@@ -787,23 +903,23 @@ impl VerifyServices {
                 }
             }
         }
-        let Some(session) = session.as_mut() else {
-            return Ok(Ok(None));
+        let Some(verify_session) = session.as_mut() else {
+            return Ok(Ok(Checked { score: None, session, enriched }));
         };
         let dns_asymmetry: f64 = compute_dns_asymmetry(enriched.as_ref(), record_ip_info.as_ref(), request.traffic_filter.as_ref());
         if dns_asymmetry > 0.0 {
-            session.score_components.dns_asymmetry = Some(dns_asymmetry);
+            verify_session.set_dns_asymmetry(dns_asymmetry);
         }
-        let score: f64 = compute_frictionless_score(&session.score_components);
+        let score: f64 = compute_frictionless_score(&verify_session.record.score_components);
         logger.info(|| {
             LogRecord::default().with_data(json!({
-                "scoreComponents": serde_json::to_value(&session.score_components).unwrap_or(Value::Null),
+                "scoreComponents": serde_json::to_value(&verify_session.record.score_components).unwrap_or(Value::Null),
                 "score": score,
                 "dnsPeerAsn": get_ip_info_asn(enriched.as_ref().and_then(|event| event.peer_ip_info.as_ref())),
                 "dnsResolverAsn": get_ip_info_asn(enriched.as_ref().and_then(|event| event.resolver_ip_info.as_ref())),
             }))
         });
-        Ok(Ok(Some(score)))
+        Ok(Ok(Checked { score: Some(score), session, enriched }))
     }
 }
 
@@ -821,7 +937,7 @@ pub async fn server_verify_interactive_captcha_solution(
     bindings.insert("dappAccount".to_string(), json!(request.dapp));
     let logger: Logger = logger.with(&bindings, None);
     let db: &ProviderDatabase = &services.db;
-    let Some(record) = db.get_interactive_captcha_record_by_challenge(kind, request.challenge).await? else {
+    let Some((record, record_document)) = db.get_interactive_captcha_record_for_verify(kind, request.challenge).await? else {
         logger.debug(|| LogRecord::msg(format!("No record of this challenge: {}", request.challenge)));
         return Ok(VerifyOutcome { verified: false, score: None, reason: None, session_id: None });
     };
@@ -841,21 +957,54 @@ pub async fn server_verify_interactive_captcha_solution(
     if !db.mark_interactive_captcha_record_checked(kind, &record.challenge).await? {
         return Ok(not_verified);
     }
-    let score: Option<f64> = match services.interactive_checks(kind, &record, request, &logger).await? {
-        Ok(score) => score,
+    let checked: Checked = match services.interactive_checks(kind, &record, request, &logger).await? {
+        Ok(checked) => checked,
         Err(refusal) => {
             services.disapprove_verification(kind, &record, refusal, &logger).await?;
             return Ok(not_verified);
         }
     };
-    services
-        .decisions
-        .decide(request.dapp, captcha_type_of(kind), &logger)
-        .await
-        .map_err(|unsupported| ThrownError::from(ErrorObject::new("Error", unsupported.to_string())))?;
+    let score: Option<f64> = checked.score;
+    let captcha_type: CaptchaType = captcha_type_of(kind);
+    let label: &str = log_label(kind);
+    let session_stored: Option<&Map<String, Value>> = checked.session.as_ref().map(|session| &session.stored);
+    let stored_record: Map<String, Value> = stored_json(&record_document);
+    let mut input: Map<String, Value> = decision_machine_input(&DecisionInputSources {
+        record: &stored_record,
+        session: session_stored,
+        captcha_type,
+        dns_event: checked.enriched.as_ref(),
+        score,
+        event_fields: interactive_event_fields(kind, &stored_record),
+        traffic_filter: request.stored_setting("trafficFilter"),
+        site_profile: request.stored_setting("siteProfile"),
+        detection_rule_actions: request.stored_setting("detectionRuleActions"),
+    });
+    let mut shadow_rules: Option<Vec<Value>> = None;
+    match services.read_decision_machine_requirements(&record, captcha_type, &logger).await.map_err(unsupported_error)? {
+        Some(requirements) => {
+            input.extend(requirements);
+            let decision: DecisionOutput = services.decisions.decide(input, &logger).await.map_err(unsupported_error)?;
+            shadow_rules = merge_shadow_rules(session_stored.and_then(|session| session.get("shadowRules")), decision.shadow_rules.as_deref());
+            if decision.decision == DecisionMachineDecision::Deny {
+                logger.info(|| {
+                    let mut data: Map<String, Value> = decision_log_data(&decision);
+                    data.shift_insert(0, "userAccount".to_string(), json!(record.user_account));
+                    LogRecord::msg(format!("Decision machine denied {label} captcha in server verification")).with_data(Value::Object(data))
+                });
+                let refusal: Refusal = Refusal { reason: denied_reason(&decision), session: Some(None) };
+                services.disapprove_verification(kind, &record, refusal, &logger).await?;
+                return Ok(not_verified);
+            }
+            logger.debug(|| LogRecord::msg(format!("Decision machine allowed {label} captcha")).with_data(Value::Object(decision_log_data(&decision))));
+        }
+        None => logger.error(|| {
+            LogRecord::msg(format!("Failed to run decision machine in server {label} verification")).with_err("the record's IP address does not read as one")
+        }),
+    }
     if let Some(session_id) = record.session_id.as_deref().filter(|id| !id.is_empty()) {
         let approved: StoredResult = StoredResult::new(CaptchaStatus::Approved, None);
-        services.update_session_record_with_cache(session_id, session_updates(captcha_type_of(kind), &approved, None), false, &logger).await;
+        services.update_session_record_with_cache(session_id, session_updates(captcha_type, &approved, None, shadow_rules.as_deref()), false, &logger).await;
     }
     Ok(VerifyOutcome {
         verified: true,
@@ -905,7 +1054,7 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
         logger.debug(|| LogRecord::msg("Not verified - token carried no commitmentId"));
         return Ok(image_not_verified("API.USER_NOT_VERIFIED_NO_SOLUTION", None));
     };
-    let Some(solution) = db.get_dapp_user_commitment_by_id(commitment_id).await? else {
+    let Some((solution, solution_document)) = db.get_dapp_user_commitment_for_verify(commitment_id).await? else {
         let context: ErrorContext = ErrorContext::new().with("failedFuncName", "getDappUserCommitmentById").with("commitmentId", commitment_id);
         return Err(thrown(ErrorClass::Env, "CAPTCHA.DAPP_USER_SOLUTION_NOT_FOUND", context));
     };
@@ -994,7 +1143,7 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
         email_normalised = Some(normalised);
     }
 
-    let mut session: Option<Session> = match solution.session_id.as_deref().filter(|id| !id.is_empty()) {
+    let mut session: Option<VerifySession> = match solution.session_id.as_deref().filter(|id| !id.is_empty()) {
         Some(session_id) => services.get_session_record_with_origin_fallback(session_id).await?,
         None => None,
     };
@@ -1067,19 +1216,19 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
     if let Some(session) = session.as_mut() {
         let dns_asymmetry: f64 = compute_dns_asymmetry(enriched.as_ref(), record_ip_info.as_ref(), shared.traffic_filter.as_ref());
         if dns_asymmetry > 0.0 {
-            session.score_components.dns_asymmetry = Some(dns_asymmetry);
+            session.set_dns_asymmetry(dns_asymmetry);
         }
-        let computed: f64 = compute_frictionless_score(&session.score_components);
+        let computed: f64 = compute_frictionless_score(&session.record.score_components);
         logger.info(|| {
             LogRecord::default().with_data(json!({
-                "scoreComponents": serde_json::to_value(&session.score_components).unwrap_or(Value::Null),
+                "scoreComponents": serde_json::to_value(&session.record.score_components).unwrap_or(Value::Null),
                 "score": computed,
                 "dnsPeerAsn": get_ip_info_asn(enriched.as_ref().and_then(|event| event.peer_ip_info.as_ref())),
                 "dnsResolverAsn": get_ip_info_asn(enriched.as_ref().and_then(|event| event.resolver_ip_info.as_ref())),
             }))
         });
         score = Some(computed);
-        let web_view: bool = session.web_view || session.score_components.web_view.unwrap_or(0.0) > 0.0;
+        let web_view: bool = session.record.web_view || session.record.score_components.web_view.unwrap_or(0.0) > 0.0;
         if fail_status.is_none() && request.disallow_web_view == Some(true) && web_view {
             logger.info(|| LogRecord::msg("Disallowing webview access - user not verified"));
             result_update = Some(StoredResult::new(CaptchaStatus::Disapproved, Some(ResultReason::DisallowedWebview.as_str())));
@@ -1087,12 +1236,29 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
             failure_status = ResultReason::DisallowedWebview.as_str().to_string();
         }
     }
+    let mut shadow_rules: Option<Vec<Value>> = None;
     if is_approved {
-        services
-            .decisions
-            .decide(shared.dapp, CaptchaType::Image, &logger)
-            .await
-            .map_err(|unsupported| ThrownError::from(ErrorObject::new("Error", unsupported.to_string())))?;
+        let stored_solution: Map<String, Value> = stored_json(&solution_document);
+        let input: Map<String, Value> = decision_machine_input(&DecisionInputSources {
+            record: &stored_solution,
+            session: session.as_ref().map(|session| &session.stored),
+            captcha_type: CaptchaType::Image,
+            dns_event: enriched.as_ref(),
+            score,
+            event_fields: Map::new(),
+            traffic_filter: shared.stored_setting("trafficFilter"),
+            site_profile: None,
+            detection_rule_actions: shared.stored_setting("detectionRuleActions"),
+        });
+        let decision: DecisionOutput = services.decisions.decide(input, &logger).await.map_err(unsupported_error)?;
+        shadow_rules = merge_shadow_rules(session.as_ref().and_then(|session| session.stored.get("shadowRules")), decision.shadow_rules.as_deref());
+        if decision.decision == DecisionMachineDecision::Deny {
+            let reason: String = denied_reason(&decision);
+            logger.info(|| LogRecord::msg("Decision machine denied user verification").with_data(json!({ "reason": decision.reason })));
+            result_update = Some(StoredResult::new(CaptchaStatus::Disapproved, Some(&reason)));
+            is_approved = false;
+            failure_status = reason;
+        }
     }
 
     let mut side_updates: Document = Document::new();
@@ -1124,7 +1290,9 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
     };
     let session_write = async {
         if let Some(session_id) = solution.session_id.as_deref().filter(|id| !id.is_empty()) {
-            services.update_session_record_with_cache(session_id, session_updates(CaptchaType::Image, &final_result, matched_rule.as_ref()), true, &logger).await;
+            services
+                .update_session_record_with_cache(session_id, session_updates(CaptchaType::Image, &final_result, matched_rule.as_ref(), shadow_rules.as_deref()), true, &logger)
+                .await;
         }
     };
     let (side, result, ()) = futures_util::join!(side_write, result_write, session_write);

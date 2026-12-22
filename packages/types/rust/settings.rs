@@ -234,6 +234,7 @@ pub fn puzzle_settings_schema() -> Schema {
         ("decoyBodyBrightness", int(-20.0, 20.0).optional()),
         ("decoyHoleDarken", range(0.0, 1.0).optional()),
         ("holeDarken", range(0.0, 1.0).optional()),
+        ("lookalikeDecoys", int(0.0, 200.0).optional()),
         ("pieceScale", puzzle_piece_scale_schema().optional()),
     ])
 }

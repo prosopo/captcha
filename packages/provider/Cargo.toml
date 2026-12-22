@@ -61,6 +61,7 @@ hmac = "0.12"
 hex = "0.4"
 aes-gcm = "0.10"
 tokio = { version = "1", features = ["io-util", "net", "rt", "sync", "time"] }
+wasmtime = { version = "45", default-features = false, features = ["cranelift", "runtime", "std", "parallel-compilation"] }
 
 [features]
 # The socket replay helpers, for the equivalence tests of crates that build the app.
@@ -69,5 +70,6 @@ testing = []
 [dev-dependencies]
 prosopo-database = { path = "../database", features = ["testing"] }
 tempfile = "3.10"
+wat = "1"
 bson = { version = "3.1", features = ["serde"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }

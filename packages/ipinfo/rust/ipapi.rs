@@ -16,7 +16,8 @@
 
 use crate::js::parse_float;
 use prosopo_logger::Logger;
-use prosopo_types::ipapi::{IpApiResponse, IpInfoResponse, IpInfoResult, IpInfoSource};
+use crate::js::encode_uri_component;
+use prosopo_types::ipapi::{AccountSighting, IpApiResponse, IpInfoResponse, IpInfoResult, IpInfoSource};
 use prosopo_types::JsNumber;
 use serde_json::{Map, Value};
 use std::future::Future;
@@ -73,11 +74,15 @@ impl Default for ReqwestFetch {
 impl Fetch for ReqwestFetch {
     fn fetch(&self, request: FetchRequest) -> FetchFuture<'_> {
         Box::pin(async move {
+            let method: reqwest::Method = reqwest::Method::from_bytes(request.method.as_bytes())
+                .map_err(|error| FetchError::Failed(error.to_string()))?;
             let mut builder = self
                 .client
-                .post(&request.url)
-                .timeout(request.timeout)
-                .body(request.body);
+                .request(method, &request.url)
+                .timeout(request.timeout);
+            if !request.body.is_empty() {
+                builder = builder.body(request.body);
+            }
             for (name, value) in request.headers {
                 builder = builder.header(name, value);
             }
@@ -121,6 +126,26 @@ pub fn parse_abuser_score(score: Option<&str>) -> Option<f64> {
         return None;
     }
     parse_float(head)
+}
+
+/// `parseAccountSighting`: an account the reputation DB knows, read defensively since the TS
+/// casts the body rather than validating it.
+pub fn parse_account_sighting(body: &Value) -> Option<AccountSighting> {
+    if body.get("known") != Some(&Value::Bool(true)) {
+        return None;
+    }
+    let user_agents: f64 = body.get("user_agents_7d").and_then(Value::as_f64)?;
+    if user_agents.fract() != 0.0 || user_agents < 0.0 {
+        return None;
+    }
+    let device_types: Vec<String> = match body.get("device_types") {
+        Some(Value::Array(types)) => types.iter().filter_map(|kind| kind.as_str().map(str::to_string)).collect(),
+        _ => Vec::new(),
+    };
+    Some(AccountSighting {
+        user_agents_7d: JsNumber(user_agents),
+        device_types,
+    })
 }
 
 /// `a || b` over two optional strings: an empty string falls through.
@@ -211,6 +236,60 @@ impl IpapiBackend {
                 IpInfoResponse::error(format!("Network or parsing error: {message}"), ip)
             }
         }
+    }
+}
+
+impl IpapiBackend {
+    /// `accountSighting`: `GET /v1/account/{siteKey}/{account}`; `None` for an unknown account
+    /// and for every failure, as a DB without account data answers 404.
+    pub async fn account_sighting(&self, site_key: &str, account: &str) -> Option<AccountSighting> {
+        if site_key.is_empty() || account.is_empty() {
+            return None;
+        }
+        let path: String = format!(
+            "/v1/account/{}/{}",
+            encode_uri_component(site_key),
+            encode_uri_component(account)
+        );
+        let url: String = match reqwest::Url::parse(&self.config.base_url).and_then(|base| base.join(&path)) {
+            Ok(url) => url.to_string(),
+            Err(error) => return self.sighting_failed(site_key, error.to_string()),
+        };
+        let fetch: &dyn Fetch = self.config.fetch.as_deref().unwrap_or(&self.default_fetch);
+        let request: FetchRequest = FetchRequest {
+            url,
+            method: "GET",
+            headers: vec![("Accept", "application/json")],
+            body: String::new(),
+            timeout: Duration::from_millis(self.timeout_ms()),
+        };
+        let budget: Duration = request.timeout;
+        let response: FetchResponse = match tokio::time::timeout(budget, fetch.fetch(request))
+            .await
+            .unwrap_or(Err(FetchError::TimedOut))
+        {
+            Ok(response) => response,
+            Err(FetchError::TimedOut) => return self.sighting_failed(site_key, "This operation was aborted".to_string()),
+            Err(FetchError::Failed(message)) => return self.sighting_failed(site_key, message),
+        };
+        if !(200..=299).contains(&response.status) {
+            return None;
+        }
+        match serde_json::from_str::<Value>(&response.body) {
+            Ok(body) => parse_account_sighting(&body),
+            Err(error) => self.sighting_failed(site_key, error.to_string()),
+        }
+    }
+
+    fn sighting_failed(&self, site_key: &str, error: String) -> Option<AccountSighting> {
+        if let Some(logger) = &self.config.logger {
+            logger.debug(|| {
+                prosopo_logger::LogRecord::msg("Account sighting lookup failed")
+                    .with_err(error)
+                    .with_data(serde_json::json!({ "siteKey": site_key }))
+            });
+        }
+        None
     }
 }
 

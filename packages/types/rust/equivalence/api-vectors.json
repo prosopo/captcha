@@ -40020,7 +40020,7 @@
 						"message": "Required"
 					},
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -40364,7 +40364,7 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -40391,13 +40391,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "null",
 						"code": "invalid_type",
 						"path": [
 							"decisionMachineRuntime"
 						],
-						"message": "Expected 'node', received null"
+						"message": "Expected 'node' | 'wasm', received null"
 					}
 				]
 			}
@@ -40421,12 +40421,13 @@
 						"received": 1,
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"decisionMachineRuntime"
 						],
-						"message": "Invalid enum value. Expected 'node', received '1'"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received '1'"
 					}
 				]
 			}
@@ -40450,12 +40451,13 @@
 						"received": 0.5,
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"decisionMachineRuntime"
 						],
-						"message": "Invalid enum value. Expected 'node', received '0.5'"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received '0.5'"
 					}
 				]
 			}
@@ -40479,12 +40481,13 @@
 						"received": "",
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"decisionMachineRuntime"
 						],
-						"message": "Invalid enum value. Expected 'node', received ''"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received ''"
 					}
 				]
 			}
@@ -40508,12 +40511,13 @@
 						"received": "zzz",
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"decisionMachineRuntime"
 						],
-						"message": "Invalid enum value. Expected 'node', received 'zzz'"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received 'zzz'"
 					}
 				]
 			}
@@ -40534,13 +40538,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "array",
 						"code": "invalid_type",
 						"path": [
 							"decisionMachineRuntime"
 						],
-						"message": "Expected 'node', received array"
+						"message": "Expected 'node' | 'wasm', received array"
 					}
 				]
 			}
@@ -40561,13 +40565,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "object",
 						"code": "invalid_type",
 						"path": [
 							"decisionMachineRuntime"
 						],
-						"message": "Expected 'node', received object"
+						"message": "Expected 'node' | 'wasm', received object"
 					}
 				]
 			}
@@ -40588,13 +40592,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "boolean",
 						"code": "invalid_type",
 						"path": [
 							"decisionMachineRuntime"
 						],
-						"message": "Expected 'node', received boolean"
+						"message": "Expected 'node' | 'wasm', received boolean"
 					}
 				]
 			}
@@ -41617,83 +41621,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": null,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "null",
+						"code": "invalid_type",
 						"path": [
 							"decisionMachineCaptchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received null"
 					}
 				]
 			}
@@ -41714,83 +41648,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "number",
+						"code": "invalid_type",
 						"path": [
 							"decisionMachineCaptchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received number"
 					}
 				]
 			}
@@ -41811,83 +41675,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "number",
+						"code": "invalid_type",
 						"path": [
 							"decisionMachineCaptchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received number"
 					}
 				]
 			}
@@ -41908,83 +41702,19 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [
 							"decisionMachineCaptchaType"
 						],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received ''"
 					}
 				]
 			}
@@ -42005,83 +41735,19 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "zzz",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [
 							"decisionMachineCaptchaType"
 						],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'zzz'"
 					}
 				]
 			}
@@ -42102,83 +41768,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "array",
+						"code": "invalid_type",
 						"path": [
 							"decisionMachineCaptchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received array"
 					}
 				]
 			}
@@ -42199,83 +41795,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "object",
+						"code": "invalid_type",
 						"path": [
 							"decisionMachineCaptchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received object"
 					}
 				]
 			}
@@ -42296,83 +41822,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "boolean",
+						"code": "invalid_type",
 						"path": [
 							"decisionMachineCaptchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received boolean"
 					}
 				]
 			}
@@ -42923,83 +42379,19 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "frictionless",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"decisionMachineCaptchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "frictionless",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [
 							"decisionMachineCaptchaType"
 						],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'frictionless'"
 					}
 				]
 			}
@@ -44490,7 +43882,7 @@
 						"message": "Required"
 					},
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -45677,7 +45069,7 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -45706,13 +45098,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "null",
 						"code": "invalid_type",
 						"path": [
 							"runtime"
 						],
-						"message": "Expected 'node', received null"
+						"message": "Expected 'node' | 'wasm', received null"
 					}
 				]
 			}
@@ -45738,12 +45130,13 @@
 						"received": 1,
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"runtime"
 						],
-						"message": "Invalid enum value. Expected 'node', received '1'"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received '1'"
 					}
 				]
 			}
@@ -45769,12 +45162,13 @@
 						"received": 0.5,
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"runtime"
 						],
-						"message": "Invalid enum value. Expected 'node', received '0.5'"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received '0.5'"
 					}
 				]
 			}
@@ -45800,12 +45194,13 @@
 						"received": "",
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"runtime"
 						],
-						"message": "Invalid enum value. Expected 'node', received ''"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received ''"
 					}
 				]
 			}
@@ -45831,12 +45226,13 @@
 						"received": "zzz",
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"runtime"
 						],
-						"message": "Invalid enum value. Expected 'node', received 'zzz'"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received 'zzz'"
 					}
 				]
 			}
@@ -45859,13 +45255,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "array",
 						"code": "invalid_type",
 						"path": [
 							"runtime"
 						],
-						"message": "Expected 'node', received array"
+						"message": "Expected 'node' | 'wasm', received array"
 					}
 				]
 			}
@@ -45888,13 +45284,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "object",
 						"code": "invalid_type",
 						"path": [
 							"runtime"
 						],
-						"message": "Expected 'node', received object"
+						"message": "Expected 'node' | 'wasm', received object"
 					}
 				]
 			}
@@ -45917,13 +45313,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "boolean",
 						"code": "invalid_type",
 						"path": [
 							"runtime"
 						],
-						"message": "Expected 'node', received boolean"
+						"message": "Expected 'node' | 'wasm', received boolean"
 					}
 				]
 			}
@@ -46815,83 +46211,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "number",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received number"
 					}
 				]
 			}
@@ -46914,83 +46240,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "number",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received number"
 					}
 				]
 			}
@@ -47013,83 +46269,19 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received ''"
 					}
 				]
 			}
@@ -47112,83 +46304,19 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "zzz",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'zzz'"
 					}
 				]
 			}
@@ -47211,83 +46339,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "array",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received array"
 					}
 				]
 			}
@@ -47310,83 +46368,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "object",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received object"
 					}
 				]
 			}
@@ -47409,83 +46397,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "boolean",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received boolean"
 					}
 				]
 			}
@@ -48162,7 +47080,7 @@
 						"message": "Required"
 					},
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -49407,7 +48325,7 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "undefined",
 						"code": "invalid_type",
 						"path": [
@@ -49437,13 +48355,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "null",
 						"code": "invalid_type",
 						"path": [
 							"runtime"
 						],
-						"message": "Expected 'node', received null"
+						"message": "Expected 'node' | 'wasm', received null"
 					}
 				]
 			}
@@ -49470,12 +48388,13 @@
 						"received": 1,
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"runtime"
 						],
-						"message": "Invalid enum value. Expected 'node', received '1'"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received '1'"
 					}
 				]
 			}
@@ -49502,12 +48421,13 @@
 						"received": 0.5,
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"runtime"
 						],
-						"message": "Invalid enum value. Expected 'node', received '0.5'"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received '0.5'"
 					}
 				]
 			}
@@ -49534,12 +48454,13 @@
 						"received": "",
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"runtime"
 						],
-						"message": "Invalid enum value. Expected 'node', received ''"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received ''"
 					}
 				]
 			}
@@ -49566,12 +48487,13 @@
 						"received": "zzz",
 						"code": "invalid_enum_value",
 						"options": [
-							"node"
+							"node",
+							"wasm"
 						],
 						"path": [
 							"runtime"
 						],
-						"message": "Invalid enum value. Expected 'node', received 'zzz'"
+						"message": "Invalid enum value. Expected 'node' | 'wasm', received 'zzz'"
 					}
 				]
 			}
@@ -49595,13 +48517,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "array",
 						"code": "invalid_type",
 						"path": [
 							"runtime"
 						],
-						"message": "Expected 'node', received array"
+						"message": "Expected 'node' | 'wasm', received array"
 					}
 				]
 			}
@@ -49625,13 +48547,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "object",
 						"code": "invalid_type",
 						"path": [
 							"runtime"
 						],
-						"message": "Expected 'node', received object"
+						"message": "Expected 'node' | 'wasm', received object"
 					}
 				]
 			}
@@ -49655,13 +48577,13 @@
 			"result": {
 				"issues": [
 					{
-						"expected": "'node'",
+						"expected": "'node' | 'wasm'",
 						"received": "boolean",
 						"code": "invalid_type",
 						"path": [
 							"runtime"
 						],
-						"message": "Expected 'node', received boolean"
+						"message": "Expected 'node' | 'wasm', received boolean"
 					}
 				]
 			}
@@ -50595,83 +49517,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 1,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "number",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received number"
 					}
 				]
 			}
@@ -50695,83 +49547,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": 0.5,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "number",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received number"
 					}
 				]
 			}
@@ -50795,83 +49577,19 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received ''"
 					}
 				]
 			}
@@ -50895,83 +49613,19 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": "zzz",
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
+						"received": "zzz",
+						"code": "invalid_enum_value",
+						"options": [
+							"pow",
+							"image",
+							"puzzle",
+							"iconOrder",
+							"audio"
 						],
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Invalid enum value. Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received 'zzz'"
 					}
 				]
 			}
@@ -50995,83 +49649,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": [],
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "array",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received array"
 					}
 				]
 			}
@@ -51095,83 +49679,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": {},
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "object",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received object"
 					}
 				]
 			}
@@ -51195,83 +49709,13 @@
 			"result": {
 				"issues": [
 					{
-						"code": "invalid_union",
-						"unionErrors": [
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "pow",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"pow\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "image",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"image\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "puzzle",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"puzzle\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "audio",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"audio\""
-									}
-								],
-								"name": "ZodError"
-							},
-							{
-								"issues": [
-									{
-										"received": true,
-										"code": "invalid_literal",
-										"expected": "iconOrder",
-										"path": [
-											"captchaType"
-										],
-										"message": "Invalid literal value, expected \"iconOrder\""
-									}
-								],
-								"name": "ZodError"
-							}
-						],
+						"expected": "'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio'",
+						"received": "boolean",
+						"code": "invalid_type",
 						"path": [
 							"captchaType"
 						],
-						"message": "Invalid input"
+						"message": "Expected 'pow' | 'image' | 'puzzle' | 'iconOrder' | 'audio', received boolean"
 					}
 				]
 			}

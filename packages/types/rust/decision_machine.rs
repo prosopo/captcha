@@ -17,7 +17,6 @@
 use crate::captcha_type::CaptchaType;
 use crate::settings::{
     icon_order_settings_schema, icon_order_tolerance_field_schema, puzzle_settings_schema,
-    puzzle_tolerance_field_schema,
 };
 use crate::wire_enum::wire_enum;
 use prosopo_api_route::schema::{
@@ -27,6 +26,7 @@ use prosopo_api_route::schema::{
 wire_enum! {
     pub enum DecisionMachineRuntime {
         Node: "Node" = "node",
+        Wasm: "Wasm" = "wasm",
     }
 }
 
@@ -68,24 +68,15 @@ wire_enum! {
     }
 }
 
-/// `DecisionMachineCaptchaTypeSchema`.
+/// `ChallengeCaptchaTypeSchema`, which `DecisionMachineCaptchaTypeSchema` is.
 pub fn decision_machine_captcha_type_schema() -> Schema {
-    literal_union(&[
-        CaptchaType::Pow,
-        CaptchaType::Image,
-        CaptchaType::Puzzle,
-        CaptchaType::Audio,
-        CaptchaType::IconOrder,
+    string_enum(&[
+        CaptchaType::Pow.as_str(),
+        CaptchaType::Image.as_str(),
+        CaptchaType::Puzzle.as_str(),
+        CaptchaType::IconOrder.as_str(),
+        CaptchaType::Audio.as_str(),
     ])
-}
-
-fn literal_union(types: &[CaptchaType]) -> Schema {
-    union(
-        types
-            .iter()
-            .map(|captcha_type| literal(captcha_type.as_str()))
-            .collect(),
-    )
 }
 
 /// `DecisionMachineOutputSchema`.
@@ -95,6 +86,10 @@ pub fn decision_machine_output_schema() -> Schema {
         ("reason", string().optional()),
         ("score", number().optional()),
         ("tags", array(string()).optional()),
+        (
+            "shadowRules",
+            array(string().max(128.0)).max(64.0).optional(),
+        ),
     ])
 }
 
@@ -143,6 +138,7 @@ wire_enum! {
     pub enum CounterKind {
         Served: "served" = "served",
         Solved: "solved" = "solved",
+        FarMiss: "farMiss" = "farMiss",
     }
 }
 
@@ -151,6 +147,7 @@ wire_enum! {
         Ip: "ip" = "ip",
         UserAccount: "userAccount" = "userAccount",
         PeerIp: "peerIp" = "peerIp",
+        DeviceBucket: "deviceBucket" = "deviceBucket",
     }
 }
 
@@ -186,20 +183,15 @@ fn variants(values: &[&'static str]) -> Schema {
 
 /// `CounterSpecSchema`.
 pub fn counter_spec_schema() -> Schema {
-    let counted: Vec<Schema> = [
-        CaptchaType::Pow,
-        CaptchaType::Image,
-        CaptchaType::Puzzle,
-        CaptchaType::Audio,
-        CaptchaType::IconOrder,
-    ]
-    .iter()
-    .map(|captcha_type| literal(captcha_type.as_str()))
-    .chain(std::iter::once(literal(COUNTER_CAPTCHA_ANY)))
-    .collect();
     object(vec![
         ("kind", variants(&CounterKind::ALL.map(CounterKind::as_str))),
-        ("captchaType", union(counted)),
+        (
+            "captchaType",
+            union(vec![
+                decision_machine_captcha_type_schema(),
+                literal(COUNTER_CAPTCHA_ANY),
+            ]),
+        ),
         (
             "dimension",
             variants(&CounterDimension::ALL.map(CounterDimension::as_str)),
@@ -229,11 +221,11 @@ pub fn routing_machine_output_schema() -> Schema {
     object(vec![
         (
             "captchaType",
-            literal_union(&[
-                CaptchaType::Pow,
-                CaptchaType::Image,
-                CaptchaType::Puzzle,
-                CaptchaType::IconOrder,
+            string_enum(&[
+                CaptchaType::Pow.as_str(),
+                CaptchaType::Image.as_str(),
+                CaptchaType::Puzzle.as_str(),
+                CaptchaType::IconOrder.as_str(),
             ]),
         ),
         ("solvedImagesCount", number().int().positive().optional()),
@@ -241,7 +233,7 @@ pub fn routing_machine_output_schema() -> Schema {
         ("reason", string().optional()),
         (
             "puzzleTolerance",
-            puzzle_tolerance_field_schema().optional(),
+            number().int().min(6.0).max(1000.0).optional(),
         ),
         ("puzzle", puzzle_settings_schema().optional()),
         (

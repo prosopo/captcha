@@ -277,6 +277,15 @@ impl Serialize for IpInfoResult {
     }
 }
 
+/// `AccountSighting`: what the reputation DB knows of an account on a site.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AccountSighting {
+    #[serde(rename = "userAgents7d")]
+    pub user_agents_7d: JsNumber,
+    #[serde(rename = "deviceTypes")]
+    pub device_types: Vec<String>,
+}
+
 /// `IPInfoError`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

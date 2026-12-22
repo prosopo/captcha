@@ -100,3 +100,18 @@ pub(crate) fn parse_float(value: &str) -> Option<f64> {
     };
     normalised.parse::<f64>().ok().map(|parsed| sign * parsed)
 }
+
+/// `encodeURIComponent`: everything but the unreserved marks, UTF-8 percent-encoded. A lone
+/// surrogate, which makes the JS throw, cannot occur in a Rust string.
+pub fn encode_uri_component(value: &str) -> String {
+    let mut out: String = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        let unreserved: bool = byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte);
+        if unreserved {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}

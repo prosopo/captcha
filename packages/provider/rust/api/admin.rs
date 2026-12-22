@@ -21,7 +21,10 @@ use crate::api::metrics::ProviderMetrics;
 use crate::api::pipeline::validate_address;
 use crate::api::public::route_matches;
 use crate::api::rules::at_route;
+use crate::tasks::decision::{invalidate_all_decision_machine_artifact_caches, invalidate_decision_machine_script_cache};
+use crate::tasks::decision_machine::wasm::{memory_limit_pages, wasm_machine_problem};
 use crate::tasks::dns_event::{compute_dns_asymmetry, enrich_dns_event, DnsEventAddresses};
+use crate::tasks::dns_sidecar_health::record_dns_sidecar_batch;
 use crate::tasks::verify::{record_ip_info, VerifyServices};
 use axum::extract::{Request, State};
 use axum::middleware::Next;
@@ -40,7 +43,7 @@ use prosopo_types::api_types::{
     ToggleMaintenanceModeBody, UpdateDecisionMachineBody,
 };
 use prosopo_types::api_types::DnsEventIngestBatch;
-use prosopo_types::decision_machine::DecisionMachineScope;
+use prosopo_types::decision_machine::{DecisionMachineRuntime, DecisionMachineScope};
 use prosopo_types::provider_api::{
     dns_event_schema, get_all_decision_machines_response, get_decision_machine_response, remove_all_decision_machines_response, remove_decision_machine_response,
     AdminApiPaths,
@@ -268,6 +271,18 @@ impl ApiEndpoint for UpdateDecisionMachine {
             log.error(|| LogRecord::msg("Error updating decision machine").with_err(error.message().to_string()));
             return Ok(fail(&error));
         }
+        if args.decision_machine_runtime == DecisionMachineRuntime::Wasm {
+            let max_pages: u32 = memory_limit_pages(std::env::var("DECISION_MACHINE_WASM_MEMORY_MB").ok().as_deref());
+            if let Some(problem) = wasm_machine_problem(&crate::api::signals::node_base64_decode(&args.decision_machine_source), args.decision_machine_kind, max_pages) {
+                let mut context: ErrorContext = ErrorContext::new().with("scope", args.decision_machine_scope.as_str());
+                if let Some(dapp) = &args.dapp {
+                    context = context.with("dappAccount", dapp.as_str());
+                }
+                let error: ProsopoError = bad_request(context.with("message", problem.as_str()));
+                log.error(|| LogRecord::msg("Error updating decision machine").with_err(error.message().to_string()));
+                return Ok(fail(&error));
+            }
+        }
         let db = &self.0.services.db;
         let now = db.source().now();
         let artifact: DecisionMachineArtifact = DecisionMachineArtifact {
@@ -288,6 +303,8 @@ impl ApiEndpoint for UpdateDecisionMachine {
             log.error(|| LogRecord::msg("Error updating decision machine").with_err(error.message().to_string()));
             return Ok(fail(&error));
         }
+        invalidate_all_decision_machine_artifact_caches();
+        invalidate_decision_machine_script_cache();
         let mut result: Map<String, Value> = Map::new();
         result.insert("scope".into(), json!(args.decision_machine_scope.as_str()));
         if let Some(dapp) = &args.dapp {
@@ -378,6 +395,8 @@ impl ApiEndpoint for RemoveDecisionMachine {
         };
         match removed {
             Ok(()) => {
+                invalidate_all_decision_machine_artifact_caches();
+                invalidate_decision_machine_script_cache();
                 let result: Value = json!({ "success": true, "deletedId": args.id });
                 log.info(|| LogRecord::msg("Decision machine removed").with_data(result.clone()));
                 Ok(match parsed(remove_decision_machine_response(), result) {
@@ -403,6 +422,8 @@ impl ApiEndpoint for RemoveAllDecisionMachines {
         log.info(|| LogRecord::msg("Removing all decision machines"));
         match self.0.services.db.remove_all_decision_machine_artifacts().await {
             Ok(deleted) => {
+                invalidate_all_decision_machine_artifact_caches();
+                invalidate_decision_machine_script_cache();
                 let result: Value = json!({ "success": true, "deletedCount": deleted });
                 log.info(|| LogRecord::msg("All decision machines removed").with_data(result.clone()));
                 Ok(match parsed(remove_all_decision_machines_response(), result) {
@@ -523,6 +544,7 @@ impl ApiEndpoint for DnsEventIngest {
         let log: Logger = child(logger, "admin:dns-event:ingest");
         let db = &self.0.services.db;
         let now = db.source().now();
+        record_dns_sidecar_batch();
         let (mut stored, mut errors, mut dropped): (u64, u64, u64) = (0, 0, 0);
         let mut invalid: Vec<Value> = Vec::new();
         let schema = dns_event_schema();

@@ -31,7 +31,7 @@ use http::header::{HeaderValue, CONTENT_TYPE};
 use http::{HeaderMap, StatusCode};
 use prosopo_api_router::{auth_middleware, i18n_middleware, request_logger_middleware, AuthState, RequestI18n, RequestLog};
 use prosopo_common::{unwrap_error, ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError, ThrownError, UnwrappedError};
-use prosopo_types::ipapi::IpInfoResponse;
+use prosopo_types::ipapi::{AccountSighting, IpInfoResponse};
 use prosopo_locale::{I18n, I18nLookup};
 use prosopo_logger::{LogObject, LogRecord, Logger};
 use prosopo_types::provider_api::{AdminApiPaths, ClientApiPaths, API_PREFIX};
@@ -140,6 +140,8 @@ pub fn jwt_subject(headers: &HeaderMap) -> Option<String> {
 pub trait IpInfoLookup: Send + Sync {
     fn is_available(&self) -> bool;
     fn lookup<'a>(&'a self, ip: &'a str) -> Pin<Box<dyn Future<Output = IpInfoResponse> + Send + 'a>>;
+    /// `accountSighting`: the reputation DB's sighting of `account` on `site_key`, if any.
+    fn account_sighting<'a>(&'a self, site_key: &'a str, account: &'a str) -> Pin<Box<dyn Future<Output = Option<AccountSighting>> + Send + 'a>>;
 }
 
 /// What the request-signal middlewares put on `req`.
