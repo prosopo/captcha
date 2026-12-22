@@ -73,10 +73,14 @@ fn parse_caps_the_list_at_ten_entries() {
 
 #[test]
 fn match_language_tag_cases() {
-    let cases: [(&str, Option<Language>); 36] = [
+    let cases: [(&str, Option<Language>); 39] = [
         ("tr", Some(Language::Turkish)),
         ("tr-TR", Some(Language::Turkish)),
         ("TR-tr", Some(Language::Turkish)),
+        ("en-GB", Some(Language::EnglishUk)),
+        ("en-gb", Some(Language::EnglishUk)),
+        ("en-US", Some(Language::English)),
+        ("en-AU", Some(Language::English)),
         ("pt-BR", Some(Language::PortugeseBrazil)),
         ("pt-br", Some(Language::PortugeseBrazil)),
         ("pt-PT", Some(Language::Portuguese)),
@@ -105,7 +109,6 @@ fn match_language_tag_cases() {
         ("ca-valencia", Some(Language::Catalan)),
         ("es-419", Some(Language::Spanish)),
         ("sr-Latn", Some(Language::Serbian)),
-        ("en-GB", Some(Language::English)),
         ("xx", None),
         ("xx-TR", None),
         ("", None),

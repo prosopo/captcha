@@ -16,7 +16,7 @@
 //! children; a layer with an odd number of nodes pairs its last node with itself.
 
 use crate::error::{DatasetsError, Result};
-use prosopo_common::{ErrorClass, ErrorContext};
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite};
 use prosopo_logger::ErrorObject;
 use prosopo_types::datasets::{MerkleNode, MerkleProof};
 use prosopo_util::{at, at_f64, AtOptions};
@@ -35,16 +35,18 @@ fn node(hash: &str) -> MerkleNode {
     }
 }
 
-fn merkle_error(error: &str, failed_func_name: &str) -> DatasetsError {
-    DatasetsError::new(
-        ErrorClass::Prosopo,
-        "DATASET.MERKLE_ERROR",
-        Some(
-            ErrorContext::new()
-                .with("error", error)
-                .with("failedFuncName", failed_func_name),
-        ),
+fn merkle_error(site: ErrorSite, error: &str, failed_func_name: &str) -> DatasetsError {
+    DatasetsError::coded(
+        ErrorCode::DatasetInvalid,
+        site,
+        "Error creating merkle tree",
     )
+    .with_context(
+        ErrorRecord::new()
+            .with("error", error)
+            .with("failedFuncName", failed_func_name),
+    )
+    .into()
 }
 
 /// Every layer above `leaves`, bottom up, ending with the single root.
@@ -91,7 +93,7 @@ impl CaptchaMerkleTree {
     pub fn get_root(&self) -> Result<&MerkleNode> {
         self.root
             .as_ref()
-            .ok_or_else(|| merkle_error("root undefined", "getRoot"))
+            .ok_or_else(|| merkle_error(ErrorSite::new("DSET-10"), "root undefined", "getRoot"))
     }
 
     /// Takes layers built elsewhere (layer 0 the leaves, the last one the root) without
@@ -99,6 +101,7 @@ impl CaptchaMerkleTree {
     pub fn hydrate_from_layers(&mut self, layers: Vec<Vec<String>>) -> Result<()> {
         if layers.is_empty() {
             return Err(merkle_error(
+                ErrorSite::new("DSET-11"),
                 "cannot hydrate from empty layers",
                 "hydrateFromLayers",
             ));
@@ -146,7 +149,11 @@ impl CaptchaMerkleTree {
             .iter()
             .any(|hash: &String| hash == leaf)
         {
-            return Err(merkle_error("leaf not in tree", "proof"));
+            return Err(merkle_error(
+                ErrorSite::new("DSET-13"),
+                "leaf not in tree",
+                "proof",
+            ));
         }
         let mut proof: MerkleProof = Vec::new();
         let mut leaf_hash: String = leaf.to_string();

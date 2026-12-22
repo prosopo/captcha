@@ -11284,5 +11284,191 @@
 			"tolerance": "3fd0000000000000",
 			"result": false
 		}
+	],
+	"renders": [
+		{
+			"seed": "d753845388530400be79379eb4020000",
+			"geometry": {
+				"width": 300,
+				"height": 200,
+				"iconSize": "4043000000000000"
+			},
+			"settings": {
+				"targetCount": 3,
+				"decoyCount": 4,
+				"strokeWidth": "4008000000000000",
+				"iconOpacity": "3fed70a3d70a3d71",
+				"haloOpacity": "3fe6666666666666",
+				"backgroundClutter": "4020000000000000"
+			},
+			"returnedSeed": "d753845388530400be79379eb4020000",
+			"legendIconSize": 26,
+			"targets": [
+				{
+					"x": "4038958428a74dcb",
+					"y": "4062e7b011d443ad",
+					"kind": "wave",
+					"rotation": "40682a8c123d0000",
+					"hue": "40621ec50a000000",
+					"size": "4045ad7b7a69e666"
+				},
+				{
+					"x": "406d27026d24ef53",
+					"y": "4060576766920475",
+					"kind": "square",
+					"rotation": "405dedc7e2c20000",
+					"hue": "403df20421700000",
+					"size": "40452a61ec2b4ccd"
+				},
+				{
+					"x": "405d62bdc7978b5a",
+					"y": "4059f0d75e628a70",
+					"kind": "ring",
+					"rotation": "4054dde26cfa0000",
+					"hue": "4062b7c034f50000",
+					"size": "4043e8ec2b52b332"
+				}
+			]
+		},
+		{
+			"seed": "3947f38ff68f0500b079379e76030000",
+			"geometry": {
+				"width": 300,
+				"height": 200,
+				"iconSize": "4043000000000000"
+			},
+			"settings": {
+				"targetCount": 3,
+				"decoyCount": 4,
+				"strokeWidth": "4008000000000000",
+				"iconOpacity": "3fed70a3d70a3d71",
+				"haloOpacity": "3fe6666666666666",
+				"backgroundClutter": "0000000000000000"
+			},
+			"returnedSeed": "3947f38ff68f0500b079379e76030000",
+			"legendIconSize": 26,
+			"targets": [
+				{
+					"x": "4061fcadae274e10",
+					"y": "4061358313c9f474",
+					"kind": "bolt",
+					"rotation": "405a7e2be31c0000",
+					"hue": "4066c9d8cc890000",
+					"size": "4042f5c27f3f8000"
+				},
+				{
+					"x": "406f91cf8134182e",
+					"y": "404d4a12fe26cc27",
+					"kind": "chevron",
+					"rotation": "4057d8c3eb600000",
+					"hue": "405e2850dd220000",
+					"size": "4042b9b53f6de666"
+				},
+				{
+					"x": "4061c98ec58c3e35",
+					"y": "40547d5d4297f2ad",
+					"kind": "wave",
+					"rotation": "405ae626f81c0000",
+					"hue": "401cf2757b000000",
+					"size": "4041c10f747c1999"
+				}
+			]
+		},
+		{
+			"seed": "00112233445566778899aabbccddeeff",
+			"geometry": {
+				"width": 300,
+				"height": 200,
+				"iconSize": "4043000000000000"
+			},
+			"settings": {
+				"targetCount": 3,
+				"decoyCount": 4,
+				"strokeWidth": "4008000000000000",
+				"iconOpacity": "3fed70a3d70a3d71",
+				"haloOpacity": "3fe6666666666666",
+				"backgroundClutter": "4034000000000000"
+			},
+			"returnedSeed": "00112233445566778899aabbccddeeff",
+			"legendIconSize": 26,
+			"targets": [
+				{
+					"x": "404aae2511895af9",
+					"y": "4037c98757811d72",
+					"kind": "square",
+					"rotation": "4055a4797bba0000",
+					"hue": "4028512bee400000",
+					"size": "4042b5df0997b333"
+				},
+				{
+					"x": "40662b1410e7c175",
+					"y": "404854cff7035cda",
+					"kind": "chevron",
+					"rotation": "404a09a299dc0000",
+					"hue": "406c9db7f6d30000",
+					"size": "404064453f29e666"
+				},
+				{
+					"x": "405ac6bb3cccf1ab",
+					"y": "405306dcc3fb879f",
+					"kind": "triangle",
+					"rotation": "404801abde200000",
+					"hue": "407125841d730000",
+					"size": "404039c7cf11999a"
+				}
+			]
+		},
+		{
+			"seed": "9b3a62cc64cc0600b279379e38040000a0b1c2d3e4f5",
+			"geometry": {
+				"width": 300,
+				"height": 200,
+				"iconSize": "4043000000000000"
+			},
+			"settings": {
+				"targetCount": 4,
+				"decoyCount": 2,
+				"strokeWidth": "4008000000000000",
+				"iconOpacity": "3fed70a3d70a3d71",
+				"haloOpacity": "3fe6666666666666",
+				"backgroundClutter": "4020000000000000"
+			},
+			"returnedSeed": "9b3a62cc64cc0600b279379e38040000a0b1c2d3e4f5",
+			"legendIconSize": 26,
+			"targets": [
+				{
+					"x": "404f535313f46184",
+					"y": "4053b848f28a2f4f",
+					"kind": "ring",
+					"rotation": "40699431a29c0000",
+					"hue": "4052f6ad54220000",
+					"size": "404311c23f11e666"
+				},
+				{
+					"x": "406794c2d84a7c63",
+					"y": "405c01ed36692a13",
+					"kind": "star",
+					"rotation": "40560f5645c60000",
+					"hue": "4060f5b2551f0000",
+					"size": "4045d2e096428000"
+				},
+				{
+					"x": "40692be1a666a90c",
+					"y": "4064c1c43ce47d5c",
+					"kind": "wave",
+					"rotation": "405577d3a9c80000",
+					"hue": "406e64c315ef0000",
+					"size": "4044f326808d1999"
+				},
+				{
+					"x": "4069a2441dab9739",
+					"y": "4039439bee147321",
+					"kind": "chevron",
+					"rotation": "403708af8dd00000",
+					"hue": "406fa042a9bd0000",
+					"size": "4042164d8c48cccd"
+				}
+			]
+		}
 	]
 }

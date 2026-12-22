@@ -363,7 +363,15 @@ mod the_pieces_separation_cue_swept_over_seeds {
         let mut prng = create_prng(&seed_at(i)).unwrap();
         let mut background = generate_background(&mut prng, 240, 160);
         let shape = create_notch_shape(&mut prng, SIZE);
-        let piece = cut_notch(&mut prng, &mut background, &shape, SIZE, &TARGET, 0.55);
+        let piece = cut_notch(
+            &mut prng,
+            &mut background,
+            &shape,
+            SIZE,
+            &TARGET,
+            0.55,
+            None,
+        );
         (piece, shape)
     }
 

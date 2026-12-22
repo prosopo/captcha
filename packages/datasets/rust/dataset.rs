@@ -20,7 +20,7 @@ use crate::download::{compute_item_hash_with, Fetch};
 use crate::error::{DatasetsError, Result};
 use crate::merkle::CaptchaMerkleTree;
 use futures_util::future::join_all;
-use prosopo_common::ErrorClass;
+use prosopo_common::coded::{ErrorCode, ErrorSite};
 use prosopo_types::datasets::{CaptchaItem, DatasetRaw, DatasetWithIds, SelectAllCaptcha};
 use prosopo_util::{at, AtOptions};
 
@@ -70,7 +70,13 @@ pub fn build_captcha_tree(
     let mut tree: CaptchaMerkleTree = CaptchaMerkleTree::new();
     hashes
         .and_then(|hashes: Vec<String>| tree.build(&hashes))
-        .map_err(|_| DatasetsError::new(ErrorClass::Env, "DATASET.HASH_ERROR", None))?;
+        .map_err(|_| {
+            DatasetsError::from(DatasetsError::coded(
+                ErrorCode::DatasetInvalid,
+                ErrorSite::new("DSET-9"),
+                "Error hashing dataset",
+            ))
+        })?;
     Ok(tree)
 }
 

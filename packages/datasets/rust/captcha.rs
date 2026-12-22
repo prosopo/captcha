@@ -18,7 +18,7 @@
 
 use crate::error::{DatasetsError, Result};
 use prosopo_api_route::schema::Schema;
-use prosopo_common::{ErrorClass, ErrorContext};
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite};
 use prosopo_types::api_types::{CaptchaSolution, SolutionRecord};
 use prosopo_types::datasets::{
     captcha_solution_array_schema, dataset_with_numeric_solution_schema, Captcha, CaptchaItem,
@@ -123,16 +123,22 @@ pub fn compute_captcha_hash<S: SolutionValue>(
     let mut item_hashes: Vec<String> = Vec::with_capacity(captcha.items.len());
     for (index, item) in captcha.items.iter().enumerate() {
         if item.hash.is_empty() {
-            let missing: DatasetsError = DatasetsError::new(
-                ErrorClass::Dataset,
-                "CAPTCHA.MISSING_ITEM_HASH",
-                Some(
-                    ErrorContext::new()
-                        .with("computeCaptchaHashName", "computeCaptchaHash")
-                        .with("index", index),
-                ),
-            );
-            return Err(missing.wrap(ErrorClass::Dataset, "DATASET.HASH_ERROR"));
+            let missing: DatasetsError = DatasetsError::coded(
+                ErrorCode::InvalidData,
+                ErrorSite::new("DSET-4"),
+                "missing item hash",
+            )
+            .with_context(
+                ErrorRecord::new()
+                    .with("computeCaptchaHashName", "computeCaptchaHash")
+                    .with("index", index),
+            )
+            .into();
+            return Err(missing.caused(
+                ErrorCode::DatasetInvalid,
+                ErrorSite::new("DSET-5"),
+                "Error hashing dataset",
+            ));
         }
         item_hashes.push(item.hash.clone());
     }
@@ -168,21 +174,23 @@ pub fn match_items_to_solutions<S: Clone + Into<SolutionEntry>>(
                 if items.iter().any(|item: &CaptchaItem| item.hash == hash) {
                     Ok(hash)
                 } else {
-                    Err(DatasetsError::new(
-                        ErrorClass::Dataset,
-                        "CAPTCHA.INVALID_ITEM_HASH",
-                        None,
-                    ))
+                    Err(DatasetsError::coded(
+                        ErrorCode::InvalidData,
+                        ErrorSite::new("DSET-7"),
+                        "Invalid item hash",
+                    )
+                    .into())
                 }
             }
             SolutionEntry::Index(index) => Ok(at_f64(items, index.get(), AtOptions::default())?
                 .hash
                 .clone()),
-            SolutionEntry::Hash(_) => Err(DatasetsError::new(
-                ErrorClass::Dataset,
-                "CAPTCHA.INVALID_SOLUTION_TYPE",
-                None,
-            )),
+            SolutionEntry::Hash(_) => Err(DatasetsError::coded(
+                ErrorCode::InvalidData,
+                ErrorSite::new("DSET-8"),
+                "Invalid solution type",
+            )
+            .into()),
         })
         .collect()
 }
@@ -195,10 +203,18 @@ fn decode<T: serde::de::DeserializeOwned>(value: Value) -> T {
 /// item hashes. The dataset's own `timeLimit` is dropped, as the TS drops it.
 pub fn parse_captcha_dataset(input: &Value) -> Result<DatasetRaw<String>> {
     static SCHEMA: LazyLock<Schema> = LazyLock::new(dataset_with_numeric_solution_schema);
-    const KEY: &str = "DATASET.DATASET_PARSE_ERROR";
+    const MESSAGE: &str = "Error parsing dataset";
+    let site = || ErrorSite::new("DSET-1");
     let parsed: DatasetRaw<JsNumber> = match SCHEMA.safe_parse(Some(input)) {
         Ok(value) => decode(value.unwrap_or(Value::Null)),
-        Err(issues) => return Err(DatasetsError::zod(ErrorClass::Dataset, KEY, issues)),
+        Err(issues) => {
+            return Err(DatasetsError::zod(
+                ErrorCode::DatasetInvalid,
+                site(),
+                MESSAGE,
+                issues,
+            ))
+        }
     };
     let hashed = |solutions: &Option<Vec<JsNumber>>, items: &[CaptchaItem]| match solutions {
         Some(solutions) => match_items_to_solutions(solutions, Some(items)),
@@ -220,7 +236,7 @@ pub fn parse_captcha_dataset(input: &Value) -> Result<DatasetRaw<String>> {
             })
         })
         .collect::<Result<Vec<SelectAllCaptcha<String>>>>()
-        .map_err(|error: DatasetsError| error.wrap(ErrorClass::Dataset, KEY))?;
+        .map_err(|error: DatasetsError| error.caused(ErrorCode::DatasetInvalid, site(), MESSAGE))?;
     Ok(DatasetRaw {
         dataset_id: parsed.dataset_id,
         dataset_content_id: parsed.dataset_content_id,
@@ -244,8 +260,9 @@ pub fn parse_and_sort_captcha_solutions(input: &Value) -> Result<Vec<CaptchaSolu
             Ok(solutions)
         }
         Err(issues) => Err(DatasetsError::zod(
-            ErrorClass::Dataset,
-            "DATASET.SOLUTION_PARSE_ERROR",
+            ErrorCode::DatasetInvalid,
+            ErrorSite::new("DSET-2"),
+            "Error parsing dataset",
             issues,
         )),
     }
@@ -272,11 +289,12 @@ pub fn sort_and_compute_hashes(
         let item: &mut CaptchaSolution =
             &mut received[resolve_at_index(received.len(), index as f64, false)?];
         if captcha.captcha_id != item.captcha_id {
-            return Err(DatasetsError::new(
-                ErrorClass::Env,
-                "CAPTCHA.ID_MISMATCH",
-                None,
-            ));
+            return Err(DatasetsError::coded(
+                ErrorCode::InvalidData,
+                ErrorSite::new("DSET-3"),
+                "captcha id mismatch",
+            )
+            .into());
         }
         let mut unsolved: Vec<String> = Vec::new();
         let solution: &mut [String] = if captcha.captcha.solved == Some(true) {

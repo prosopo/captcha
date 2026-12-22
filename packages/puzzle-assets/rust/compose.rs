@@ -19,6 +19,7 @@ use crate::contrast::relative_luminance;
 use crate::jsmath;
 use crate::notch::{coverage_from_distance, NotchShape};
 use crate::palette::Rgb;
+use crate::presentation::{recess_shadow, towards_grey, RecessStyle};
 use crate::prng::Prng;
 use crate::types::{NotchPlacement, RgbaImage};
 
@@ -156,7 +157,8 @@ fn piece_rim_delta(
 }
 
 /// Cut the notch out of `background` (in place) and return the matching piece,
-/// `size` x `size` on transparency.
+/// `size` x `size` on transparency. `style` shades the hole as renderer 2
+/// does; without it the inner shadow is even and the colour kept.
 pub fn cut_notch(
     prng: &mut Prng,
     background: &mut RgbaImage,
@@ -164,6 +166,7 @@ pub fn cut_notch(
     size: u32,
     placement: &NotchPlacement,
     hole_darken: f64,
+    style: Option<&RecessStyle>,
 ) -> RgbaImage {
     let half = f64::from(size) / 2.0;
     let left = jsmath::round(placement.target_x - half) as i64;
@@ -225,16 +228,33 @@ pub fn cut_notch(
             if coverage > 0.0 {
                 // Deeper near the edges, so the hole has an inner shadow rather
                 // than reading as a flat grey patch.
-                let edge = if d > -3.0 {
-                    HOLE_INNER_SHADOW * (1.0 + d / 3.0)
-                } else {
-                    0.0
+                let edge = match style {
+                    Some(style) => recess_shadow(
+                        d,
+                        lx as f64,
+                        ly as f64,
+                        f64::from(size),
+                        HOLE_INNER_SHADOW,
+                        style,
+                    ),
+                    None if d > -3.0 => HOLE_INNER_SHADOW * (1.0 + d / 3.0),
+                    None => 0.0,
                 };
                 let factor = hole_darken * (1.0 - edge);
-                for channel in &mut background.data[bi..bi + 3] {
-                    let v = f64::from(*channel);
-                    *channel =
-                        clamp_to_byte(jsmath::round(v * (1.0 - coverage) + v * factor * coverage));
+                let original = [
+                    f64::from(background.data[bi]),
+                    f64::from(background.data[bi + 1]),
+                    f64::from(background.data[bi + 2]),
+                ];
+                let [r, g, b] = original;
+                let shaded = match style {
+                    Some(style) => towards_grey(r, g, b, style.desaturate),
+                    None => original,
+                };
+                for c in 0..3 {
+                    background.data[bi + c] = clamp_to_byte(jsmath::round(
+                        original[c] * (1.0 - coverage) + shaded[c] * factor * coverage,
+                    ));
                 }
             } else if d < SEAM_NOISE_RADIUS as f64 {
                 let falloff = 1.0 - d / SEAM_NOISE_RADIUS as f64;

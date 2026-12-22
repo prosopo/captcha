@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! A Rust replacement for the zod 3.23 schemas that validate JSON: the same accept/reject
+//! A Rust replacement for the zod 3.25 schemas that validate JSON: the same accept/reject
 //! decisions, the same parsed output (unknown keys stripped, defaults, coercions and
 //! transforms applied, keys in schema order) and the same issues. serde then types the
 //! output. See MIGRATION.md §4.5 for why request bodies use this rather than bare serde.
@@ -249,9 +249,8 @@ pub fn bigint() -> Schema {
     Schema::new(Node::BigInt { coerce: false })
 }
 
-/// `coerce.bigint()`: `BigInt(input)`. zod 3.23 lets the `SyntaxError`, `RangeError` or
-/// `TypeError` that `BigInt` throws escape `safeParse`; here the input fails with the
-/// `invalid_type` issue zod 3.24 reports instead.
+/// `coerce.bigint()`: `BigInt(input)`, where an input `BigInt` throws on fails with an
+/// `invalid_type` issue, as zod 3.25 reports it.
 pub fn coerce_bigint() -> Schema {
     Schema::new(Node::BigInt { coerce: true })
 }

@@ -27,6 +27,28 @@ pub struct NotchPlacement {
     pub target_y: f64,
 }
 
+/// Which drawing pipeline produced a puzzle. Stored with each challenge so a
+/// replay redraws it the way it was served.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PuzzleRendererVersion {
+    V1 = 1,
+    V2 = 2,
+}
+
+impl PuzzleRendererVersion {
+    pub fn number(self) -> u8 {
+        self as u8
+    }
+
+    pub fn from_number(number: u8) -> Option<Self> {
+        match number {
+            1 => Some(PuzzleRendererVersion::V1),
+            2 => Some(PuzzleRendererVersion::V2),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenderedPuzzle {
     /// Background with the notch cut into it, WebP.
@@ -37,6 +59,19 @@ pub struct RenderedPuzzle {
     /// The seed that drove decoy placement and the notch cut; see the secrecy
     /// note in `prng.rs` before putting it anywhere but the captcha record.
     pub seed: Vec<u8>,
+    pub renderer_version: PuzzleRendererVersion,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RenderedPuzzleBoard {
+    /// Board with the notch cut and the piece drawn at its start position, WebP.
+    pub board: Vec<u8>,
+    /// The piece's alpha, one byte per pixel, row-major, `piece_size` square.
+    pub mask: Vec<u8>,
+    pub piece_size: u32,
+    /// See [`RenderedPuzzle::seed`].
+    pub seed: Vec<u8>,
+    pub renderer_version: PuzzleRendererVersion,
 }
 
 /// `RenderedPuzzleRgba` in `browser.ts`: the render before encoding.
@@ -65,6 +100,9 @@ pub struct PuzzleRenderSettings {
     pub decoy_count: f64,
     pub decoy_edge_darkness: f64,
     pub decoy_body_brightness: f64,
+    /// How many decoys copy the real piece's outline (renderer 2+); the rest
+    /// each draw their own. `None` means none.
+    pub lookalike_decoys: Option<f64>,
     pub hole_darken: f64,
     pub decoy_hole_darken: f64,
 }

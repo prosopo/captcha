@@ -56,7 +56,7 @@ pub use js::{
 };
 pub use jwt::{
     jwt_verify, jwt_verify_at, sr25519_jwt_issue, sr25519_jwt_issue_at, Jwt, JwtIssueOptions,
-    JwtVerifyOptions, JwtVerifyResult,
+    JwtVerifyOptions, JwtVerifyResult, CLOCK_SKEW_LEEWAY_SECONDS, JWT_LIFETIME_EXCEEDED_ERROR,
 };
 pub use key::{
     key_extract_path, key_extract_suri, key_from_path, key_hdkd_sr25519, DeriveJunction,

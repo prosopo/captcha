@@ -14,7 +14,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::js::parse_int;
+use crate::parse::{parse_integer, NumericInput, ParseIntegerOptions};
 
 /// Whether the timestamp before the first `___` in `challenge` is no more
 /// than `max_verified_time` ms before now.
@@ -31,7 +31,10 @@ pub fn verify_recency_at(challenge: &str, max_verified_time: f64, now_ms: f64) -
     if timestamp.is_empty() {
         return false;
     }
-    now_ms - parse_int(timestamp, 10) <= max_verified_time
+    match parse_integer(NumericInput::Str(timestamp), ParseIntegerOptions::min(0.0)) {
+        Ok(challenge_timestamp) => now_ms - challenge_timestamp <= max_verified_time,
+        Err(_) => false,
+    }
 }
 
 #[cfg(test)]
@@ -44,5 +47,33 @@ mod tests {
         assert!(!verify_recency_at("1000___abc", 499.0, 1500.0));
         assert!(!verify_recency_at("___abc", 500.0, 1500.0));
         assert!(!verify_recency_at("abc___1000", 500.0, 1500.0));
+    }
+
+    // Ported from src/tests/verifyRecency.unit.test.ts
+    const NOW: f64 = 1_000_000.0;
+
+    #[test]
+    fn accepts_a_timestamp_within_the_window() {
+        assert!(verify_recency_at("999000___acct", 5000.0, NOW));
+    }
+
+    #[test]
+    fn rejects_a_timestamp_outside_the_window() {
+        assert!(!verify_recency_at("990000___acct", 5000.0, NOW));
+    }
+
+    #[test]
+    fn rejects_a_missing_timestamp() {
+        assert!(!verify_recency_at("___acct", 5000.0, NOW));
+    }
+
+    #[test]
+    fn rejects_malformed_timestamps() {
+        for timestamp in ["999000abc", "abc", "-5", "999000.5"] {
+            assert!(
+                !verify_recency_at(&format!("{timestamp}___acct"), 5000.0, NOW),
+                "{timestamp}"
+            );
+        }
     }
 }

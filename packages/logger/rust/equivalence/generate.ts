@@ -23,6 +23,7 @@ import {
 	getLogger,
 	parseDirectives,
 	parseLogLevel,
+	redactSecrets,
 	resolveLevel,
 	setGlobalDirectives,
 } from "../../src/index.js";
@@ -843,7 +844,243 @@ add("format setters", [
 	},
 ]);
 
+
+const errorIdCases: [string, ErrSpec][] = [
+	[
+		"Error errorId over translationKey and message",
+		{
+			kind: "error",
+			ctor: "Error",
+			message: "localised",
+			props: [
+				["translationKey", { kind: "value", value: "API.KEY" }],
+				["errorId", { kind: "value", value: "PROVIDER_E042" }],
+			],
+		},
+	],
+	[
+		"Error translationKey no longer wins over message",
+		{
+			kind: "error",
+			ctor: "Error",
+			message: "localised",
+			props: [["translationKey", { kind: "value", value: "API.KEY" }]],
+		},
+	],
+	[
+		"Error null errorId falls back to message",
+		{
+			kind: "error",
+			ctor: "Error",
+			message: "m",
+			props: [["errorId", { kind: "value", value: null }]],
+		},
+	],
+	[
+		"Error numeric errorId",
+		{
+			kind: "error",
+			ctor: "Error",
+			message: "m",
+			props: [["errorId", { kind: "value", value: 7 }]],
+		},
+	],
+	[
+		"plain object errorId",
+		{ kind: "value", value: { errorId: "DB_E001", message: "m", msg: "x" } },
+	],
+];
+for (const [name, err] of errorIdCases) {
+	single(`err ${name}`, { err });
+}
+
+const redactionDataCases: [string, Encoded][] = [
+	[
+		"credential fields at any depth",
+		{
+			config: {
+				account: { address: "5Abc", secret: "seed words", password: "pw" },
+				redisConnection: { url: "redis://redis:6379", password: "root" },
+				ipApi: { apiKey: "key", baseUrl: "https://api.example.com" },
+			},
+		},
+	],
+	["keystore of any shape", { keystore: { encoded: "abc", encoding: {} } }],
+	[
+		"connection string password",
+		{ mongoCaptchaUri: "mongodb://captcha:hunter2@mongo1:27017/captcha" },
+	],
+	[
+		"ordinary fields and empty secrets",
+		{
+			siteKey: "5Def",
+			url: "https://example.com/path",
+			password: "",
+			count: 2,
+		},
+	],
+	[
+		"secret values of every type",
+		{
+			password: 0,
+			passphrase: false,
+			secret: null,
+			mnemonic: [],
+			privateKey: {},
+			private_key: [1, 2],
+			apiKey: { $bigint: "123" },
+			api_key: "k",
+			accessKey: true,
+			access_key: -1.5,
+			Authorization: "Bearer t",
+			cookie: "a=b",
+			"set-cookie": ["a=b"],
+			"x-API-KEY": "k",
+			COOKIES: "c",
+			myKeystoreFile: "f",
+			pass: "not a secret key",
+			passwd: "nor this",
+			key: "plain",
+			privatekey2: "s",
+		},
+	],
+	[
+		"non-ASCII case folding",
+		{ "api\u212aey": "kelvin", "\u017fecret": "long s", SECRET: "upper" },
+	],
+	[
+		"secret keys inside arrays",
+		{ list: [{ password: "a" }, "mongodb://u:p@h/db", [{ token: "t" }]] },
+	],
+	[
+		"connection strings",
+		{
+			plain: "postgres://user:pa55@db.example.com:5432/x",
+			upper: "HTTPS://Admin:Secret@Host/",
+			noPw: "mongodb://user@host/db",
+			emptyPw: "mongodb://user:@host/db",
+			noUser: "redis://:pw@host:6379",
+			two: "a=mongodb://a:b@h1 and b=redis://c:d@h2",
+			inProse: "failed to reach amqp+ssl://guest:guest@rabbit, retrying",
+			wordBefore: "x_mongodb://a:b@h",
+			digitBefore: "9mongodb://a:b@h",
+			accentBefore: "émongodb://a:b@h",
+			pathColon: "http://host/a:b@c",
+			atInPw: "mongodb://u:p@ss@h",
+			bomInPw: "mongodb://u:p\ufeffw@h",
+			nelInPw: "mongodb://u:p\u0085w@h",
+			nbspInUser: "mongodb://u\u00a0x:pw@h",
+			tabs: "mongodb://u:p\tw@h",
+			schemeDigits: "s3+v2.x-y://k:s@bucket",
+			noScheme: "user:pw@host",
+			kelvinScheme: "\u212aafka://u:p@h",
+			emoji: "🦀://u:p@h 🦀mongodb://u:p@h",
+		},
+	],
+	[
+		"secret key and connection string",
+		{ redisPassword: "redis://u:p@h", databaseUrl: "redis://u:p@h" },
+	],
+];
+for (const [name, data] of redactionDataCases) {
+	for (const pretty of [false, true]) {
+		add(`redact ${name} pretty=${pretty}`, [
+			{ op: "now", ms: NOW },
+			{ op: "getLogger", id: "l", level: "info", scope: "redact" },
+			{ op: "setPretty", id: "l", value: pretty },
+			{ op: "emit", id: "l", method: "info", record: { data, msg: "config" } },
+		]);
+	}
+}
+
+single("redact error data", {
+	err: {
+		kind: "error",
+		ctor: "Error",
+		message: "connect failed",
+		props: [["password", { kind: "value", value: "pw" }]],
+	},
+});
+single("redact error cause and message", {
+	err: {
+		kind: "error",
+		ctor: "Error",
+		message: "cannot reach mongodb://u:hunter2@h/db",
+		cause: {
+			kind: "error",
+			ctor: "TypeError",
+			message: "inner",
+			props: [
+				["apiKey", { kind: "value", value: "k" }],
+				["uri", { kind: "value", value: "redis://:pw@h" }],
+			],
+		},
+	},
+});
+single("redact primitive err string", {
+	err: { kind: "value", value: "redis://u:pw@h refused" },
+});
+single(
+	"redact msg, scope and requestId",
+	{
+		msg: "using mongodb://u:pw@h",
+		data: { requestId: "http://a:b@c" },
+	},
+	{ scope: "svc://x:y@z" },
+);
+single("redact plain object err with secret keys", {
+	err: { kind: "value", value: { message: "m", cookie: "c", nested: { secret: 1 } } },
+});
+
+add("redact default data from with", [
+	{ op: "now", ms: NOW },
+	{ op: "getLogger", id: "root", level: "info", scope: "svc" },
+	{
+		op: "with",
+		id: "c",
+		parent: "root",
+		data: { password: "pw", db: "mongodb://a:b@h" },
+		subscope: "db",
+	},
+	{ op: "emit", id: "c", method: "info", record: { data: { other: 1 } } },
+]);
+
 const pureVectors = {
+	redactSecrets: (
+		[
+			["", "mongodb://u:p@h"],
+			["password", "x"],
+			["password", ""],
+			["password", null],
+			["password", 0],
+			["password", false],
+			["password", { a: 1 }],
+			["Password", ["x"]],
+			["myApiKeyHere", "x"],
+			["api-key", "x"],
+			["privateKey", "x"],
+			["private-key", "x"],
+			["accesskey", "x"],
+			["access__key", "x"],
+			["keystore", "x"],
+			["AUTHORIZATION", "x"],
+			["cookie", "x"],
+			["passphrase", "x"],
+			["pass", "x"],
+			["0", "redis://:pw@h"],
+			["url", "redis://:pw@h"],
+			["url", "nothing to see"],
+			["url", 5],
+			["url", { password: "nested is not visited" }],
+			["api\u212aey", "x"],
+			["\u017fecret", "x"],
+			["secret", "mongodb://u:p@h"],
+		] as [string, Encoded][]
+	).map(([key, value]) => ({
+		key,
+		value,
+		output: redactSecrets(key, decode(value)) ?? null,
+	})),
 	parseLogLevel: (
 		[
 			[undefined, "info"],

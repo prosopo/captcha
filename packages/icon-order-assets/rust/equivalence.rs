@@ -32,7 +32,7 @@ use crate::{
 
 const VECTORS: &str = include_str!("equivalence/vectors.json");
 
-const SECTIONS: [&str; 10] = [
+const SECTIONS: [&str; 11] = [
     "numberFormat",
     "trig",
     "hypot",
@@ -43,6 +43,7 @@ const SECTIONS: [&str; 10] = [
     "placeDigests",
     "frames",
     "grade",
+    "renders",
 ];
 
 /// resvg and librsvg compute antialiasing coverage differently, and round
@@ -308,6 +309,18 @@ struct Vectors {
     place_digests: Vec<PlaceDigestVector>,
     frames: Vec<FrameVector>,
     grade: Vec<GradeVector>,
+    renders: Vec<RenderVector>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct RenderVector {
+    seed: String,
+    geometry: GeometryVector,
+    settings: SettingsVector,
+    returned_seed: String,
+    legend_icon_size: u32,
+    targets: Vec<PlacementVector>,
 }
 
 fn vectors() -> &'static Vectors {
@@ -339,6 +352,7 @@ fn equivalence_sections() {
     non_empty(&v.place_digests, "placeDigests");
     non_empty(&v.frames, "frames");
     non_empty(&v.grade, "grade");
+    non_empty(&v.renders, "renders");
 
     assert!(v.place.iter().any(|c: &PlaceVector| c.error.is_some()));
     assert!(v.place.iter().any(|c: &PlaceVector| c.error.is_none()));
@@ -746,5 +760,28 @@ fn equivalence_grade() {
             "grade[{i}] {targets:?} {clicks:?} tolerance {:e}",
             f(&case.tolerance)
         );
+    }
+}
+
+#[test]
+fn render_returns_the_seed_and_answer_the_ts_stores() {
+    for vector in &vectors().renders {
+        let seed = (0..vector.seed.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&vector.seed[i..i + 2], 16).expect("hex seed"))
+            .collect();
+        let rendered = crate::render_icon_order(
+            &vector.geometry.geometry(),
+            &vector.settings.settings(),
+            Some(seed),
+        )
+        .expect("render");
+        assert_eq!(rendered.seed, vector.returned_seed, "{}", vector.seed);
+        assert_eq!(
+            rendered.legend_icon_size, vector.legend_icon_size,
+            "{}",
+            vector.seed
+        );
+        check_placements(&rendered.targets, &vector.targets, &vector.seed);
     }
 }

@@ -141,6 +141,18 @@ fn is_reserved_ipv6(ip: &str) -> bool {
     groups[0] == 0x2001 && groups[1] == 0xdb8
 }
 
+/// `isReservedIPAddress`: whether a resolved address is in a reserved or
+/// private range. Anything that is not an IP address is not reserved.
+pub fn is_reserved_ip_address(address: &str) -> bool {
+    if Address4::is_valid(address) {
+        return is_reserved_ipv4(address);
+    }
+    if is_ipv6(address) {
+        return is_reserved_ipv6(address);
+    }
+    false
+}
+
 /// SSRF guard for a domain the provider is about to make a request to:
 /// rejects IP literals, localhost and reserved names, cloud metadata hosts,
 /// reserved TLDs and syntactically invalid domains.
@@ -408,6 +420,27 @@ mod tests {
     fn is_domain_safe_false_for_invalid_domains() {
         for domain in ["localhost", "127.0.0.1", "192.168.1.1", "server.internal"] {
             assert!(!is_domain_safe_for_outbound_request(domain), "{domain}");
+        }
+    }
+
+    #[test]
+    fn is_reserved_ip_address_treats_private_and_loopback_addresses_as_reserved() {
+        for address in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "192.168.0.1",
+            "169.254.169.254",
+            "::1",
+            "fd00::1",
+        ] {
+            assert!(is_reserved_ip_address(address), "{address}");
+        }
+    }
+
+    #[test]
+    fn is_reserved_ip_address_treats_public_addresses_as_public() {
+        for address in ["1.1.1.1", "2606:4700:4700::1111"] {
+            assert!(!is_reserved_ip_address(address), "{address}");
         }
     }
 }

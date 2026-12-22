@@ -27,8 +27,12 @@ mod fetch_with_etag;
 mod hex;
 mod ip;
 mod js;
+#[cfg(feature = "io")]
+mod package_dir;
+mod parse;
 mod seeded;
 mod solver_service;
+mod text;
 mod url;
 mod util;
 mod verify_recency;
@@ -50,8 +54,8 @@ pub use crate::coords::{
     safe_coords_or_undefined_value, MAX_PIXEL_COORD,
 };
 pub use crate::domain_validation::{
-    is_domain_safe_for_outbound_request, validate_domain_for_outbound_request,
-    DomainValidationResult,
+    is_domain_safe_for_outbound_request, is_reserved_ip_address,
+    validate_domain_for_outbound_request, DomainValidationResult,
 };
 pub use crate::email::extract_domain_from_email;
 pub use crate::error::UtilError;
@@ -63,11 +67,21 @@ pub use crate::fetch_with_etag::{
 pub use crate::hex::{embed_data, extract_data, u8a_to_hex, u8a_to_hex_with};
 pub use crate::ip::{get_ip_address, get_ip_address_from_big_int, Address4, Address6, IpAddress};
 pub use crate::js::{number_to_string, parse_int, to_fixed, trim as js_trim};
+#[cfg(feature = "io")]
+pub use crate::package_dir::{package_dir, package_dir_of_url};
+pub use crate::parse::{
+    parse_big_int, parse_date, parse_integer, parse_number, BigIntInput, DateInput, IntegerRadix,
+    NumberBounds, NumericInput, ParseError, ParseErrorKind, ParseIntegerOptions,
+};
 pub use crate::seeded::{Rng, SeedRandom, SeededLodash};
-pub use crate::solver_service::{hash_meets_difficulty, solve_pow, target_for_difficulty};
+pub use crate::solver_service::{
+    hash_meets_difficulty, solve_pow, solve_pow_offset, target_for_difficulty,
+};
+pub use crate::text::normalise_for_matching;
 pub use crate::url::{
-    build_domain_suffix_candidates, decode_google_translate_host, is_protect_deployment, parse_url,
-    sanitise_page_url, validate_domain,
+    build_domain_suffix_candidates, decode_google_translate_host, hostname_of_url,
+    is_protect_deployment, join_url, parse_url, prepend_protocol_to_url, sanitise_page_url,
+    strip_trailing_slashes, strip_url_param_values, validate_domain,
 };
 pub use crate::util::{flatten, version};
 pub use crate::verify_recency::{verify_recency, verify_recency_at};

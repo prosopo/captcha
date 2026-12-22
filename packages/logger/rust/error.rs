@@ -274,7 +274,7 @@ pub(crate) fn unpack_error(err: &LogErr, print_stack: bool) -> UnpackedError {
         data.insert("cause".to_string(), cause_value);
     }
 
-    let msg = ["translationKey", "message", "msg"]
+    let msg = ["errorId", "message", "msg"]
         .into_iter()
         .filter_map(|key| get_property(err, key))
         .find(|value| !is_nullish(value))

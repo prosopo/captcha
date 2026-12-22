@@ -40,6 +40,9 @@ pub struct PuzzleDifficultyBand {
     pub decoy_hole_darken: PuzzleDifficultyRange,
     /// Dark inner rim amplitude on each decoy, 0-255. Higher is harder.
     pub decoy_edge_darkness: PuzzleDifficultyRange,
+    /// Decoys that copy the real piece's outline; the rest each draw their own.
+    /// None leaves the piece matching only the real hole. More is harder.
+    pub lookalike_decoys: PuzzleDifficultyRange,
     /// Piece size as a fraction of background width. Smaller is harder.
     pub piece_scale: PuzzleDifficultyRange,
 }
@@ -48,6 +51,10 @@ pub struct PuzzleDifficultyBand {
 /// a human cannot tell target from decoy, further and a solver thresholds on
 /// brightness alone.
 pub const MIN_DECOY_HOLE_DARKEN_MARGIN: f64 = 0.04;
+
+/// Highest `hole_darken` that still leaves room for the decoys to sit
+/// `MIN_DECOY_HOLE_DARKEN_MARGIN` above it, since neither can exceed 1.
+pub const MAX_HOLE_DARKEN: f64 = 1.0 - MIN_DECOY_HOLE_DARKEN_MARGIN;
 
 /// Highest level reachable by automatic escalation. L4 is reserved for
 /// sessions already destined to fail verification, because with image
@@ -78,38 +85,44 @@ const fn range(min: f64, max: f64) -> PuzzleDifficultyRange {
 }
 
 /// Adjacent bands overlap on purpose so a single render does not reveal
-/// which level it was drawn from. L0 reproduces the shipped defaults.
+/// which level it was drawn from. L0 brackets the shipped defaults. L0 and L1
+/// give every decoy its own outline; from L2, which only suspected sessions
+/// reach, some decoys copy the real one.
 pub const PUZZLE_DIFFICULTY_LEVELS: [PuzzleDifficultyBand; 5] = [
     PuzzleDifficultyBand {
         level: 0.0,
         tolerance: range(14.0, 16.0),
-        decoy_count: range(4.0, 6.0),
-        decoy_hole_darken: range(0.68, 0.72),
-        decoy_edge_darkness: range(18.0, 22.0),
+        decoy_count: range(2.0, 4.0),
+        decoy_hole_darken: range(0.8, 0.88),
+        decoy_edge_darkness: range(10.0, 14.0),
+        lookalike_decoys: range(0.0, 0.0),
         piece_scale: range(0.15, 0.45),
     },
     PuzzleDifficultyBand {
         level: 1.0,
         tolerance: range(12.0, 15.0),
-        decoy_count: range(6.0, 10.0),
-        decoy_hole_darken: range(0.66, 0.7),
-        decoy_edge_darkness: range(20.0, 24.0),
+        decoy_count: range(3.0, 7.0),
+        decoy_hole_darken: range(0.72, 0.82),
+        decoy_edge_darkness: range(14.0, 19.0),
+        lookalike_decoys: range(0.0, 0.0),
         piece_scale: range(0.14, 0.4),
     },
     PuzzleDifficultyBand {
         level: 2.0,
         tolerance: range(10.0, 13.0),
-        decoy_count: range(10.0, 16.0),
-        decoy_hole_darken: range(0.64, 0.68),
+        decoy_count: range(7.0, 16.0),
+        decoy_hole_darken: range(0.68, 0.74),
         decoy_edge_darkness: range(22.0, 27.0),
+        lookalike_decoys: range(1.0, 2.0),
         piece_scale: range(0.12, 0.34),
     },
     PuzzleDifficultyBand {
         level: 3.0,
         tolerance: range(8.0, 11.0),
         decoy_count: range(16.0, 26.0),
-        decoy_hole_darken: range(0.62, 0.66),
+        decoy_hole_darken: range(0.64, 0.7),
         decoy_edge_darkness: range(25.0, 30.0),
+        lookalike_decoys: range(2.0, 3.0),
         piece_scale: range(0.1, 0.28),
     },
     PuzzleDifficultyBand {
@@ -118,6 +131,7 @@ pub const PUZZLE_DIFFICULTY_LEVELS: [PuzzleDifficultyBand; 5] = [
         decoy_count: range(26.0, 40.0),
         decoy_hole_darken: range(0.6, 0.64),
         decoy_edge_darkness: range(28.0, 34.0),
+        lookalike_decoys: range(3.0, 5.0),
         piece_scale: range(0.09, 0.22),
     },
 ];
@@ -145,6 +159,14 @@ pub fn clamp_difficulty_level(level: f64, max_level: Option<f64>) -> f64 {
         return 0.0;
     }
     js_max(0.0, js_min(level.floor(), ceiling))
+}
+
+/// Raises `tolerance` to the bottom of the tolerance band at `max_level`, so a
+/// policy cannot ask for more than automatic escalation is allowed to.
+pub fn clamp_tolerance_to_ladder(tolerance: f64, max_level: f64) -> f64 {
+    let band: &PuzzleDifficultyBand =
+        &PUZZLE_DIFFICULTY_LEVELS[clamp_difficulty_level(max_level, Some(max_level)) as usize];
+    js_max(tolerance, band.tolerance.min)
 }
 
 /// The stricter of the site's own `puzzleMaxDifficulty` and the device ceiling.
@@ -213,6 +235,17 @@ mod tests {
             assert!(cur.decoy_hole_darken.max < prev.decoy_hole_darken.max);
             assert!(cur.decoy_edge_darkness.max > prev.decoy_edge_darkness.max);
             assert!(cur.piece_scale.max < prev.piece_scale.max);
+            assert!(cur.lookalike_decoys.min >= prev.lookalike_decoys.min);
+        }
+    }
+
+    #[test]
+    fn table_gives_decoys_their_own_outlines_until_only_suspected_sessions_are_served() {
+        assert_eq!(PUZZLE_DIFFICULTY_LEVELS[0].lookalike_decoys.max, 0.0);
+        assert_eq!(PUZZLE_DIFFICULTY_LEVELS[1].lookalike_decoys.max, 0.0);
+        for band in &PUZZLE_DIFFICULTY_LEVELS[2..] {
+            assert!(band.lookalike_decoys.min > 0.0);
+            assert!(band.lookalike_decoys.max <= band.decoy_count.min);
         }
     }
 
@@ -430,7 +463,10 @@ mod tests {
 
     #[test]
     fn touch_easing_leaves_a_tolerance_at_or_above_the_floor_alone() {
-        assert_eq!(ease_tolerance_for_touch(TOUCH_MIN_TOLERANCE_PX), TOUCH_MIN_TOLERANCE_PX);
+        assert_eq!(
+            ease_tolerance_for_touch(TOUCH_MIN_TOLERANCE_PX),
+            TOUCH_MIN_TOLERANCE_PX
+        );
         assert_eq!(ease_tolerance_for_touch(15.0), 15.0);
     }
 
@@ -459,7 +495,12 @@ mod tests {
 
     #[test]
     fn touch_easing_never_inverts_a_piece_scale_range() {
-        for original in [range(0.05, 0.05), range(0.1, 0.28), range(0.15, 0.45), range(0.3, 0.3)] {
+        for original in [
+            range(0.05, 0.05),
+            range(0.1, 0.28),
+            range(0.15, 0.45),
+            range(0.3, 0.3),
+        ] {
             let eased: PuzzleDifficultyRange = ease_piece_scale_for_touch(original);
             assert!(eased.max >= eased.min);
             assert!(eased.min >= original.min);
@@ -472,5 +513,38 @@ mod tests {
             &PUZZLE_DIFFICULTY_LEVELS[MAX_AUTO_ESCALATION_LEVEL_TOUCH as usize];
         assert!(ease_tolerance_for_touch(band.tolerance.min) > band.tolerance.min);
         assert!(ease_piece_scale_for_touch(band.piece_scale).min > band.piece_scale.min);
+    }
+
+    fn floor_at(level: usize) -> f64 {
+        PUZZLE_DIFFICULTY_LEVELS[level].tolerance.min
+    }
+
+    #[test]
+    fn clamp_tolerance_raises_a_tolerance_tighter_than_the_ceilings_band() {
+        assert_eq!(
+            clamp_tolerance_to_ladder(5.0, MAX_AUTO_ESCALATION_LEVEL),
+            floor_at(MAX_AUTO_ESCALATION_LEVEL as usize)
+        );
+        assert_eq!(
+            clamp_tolerance_to_ladder(5.0, MAX_AUTO_ESCALATION_LEVEL_TOUCH),
+            floor_at(MAX_AUTO_ESCALATION_LEVEL_TOUCH as usize)
+        );
+        assert_eq!(clamp_tolerance_to_ladder(5.0, 0.0), floor_at(0));
+    }
+
+    #[test]
+    fn clamp_tolerance_leaves_a_looser_tolerance_alone() {
+        assert_eq!(
+            clamp_tolerance_to_ladder(40.0, MAX_AUTO_ESCALATION_LEVEL),
+            40.0
+        );
+    }
+
+    #[test]
+    fn clamp_tolerance_never_goes_past_the_top_of_the_ladder() {
+        assert_eq!(
+            clamp_tolerance_to_ladder(1.0, 99.0),
+            floor_at(PUZZLE_DIFFICULTY_LEVELS.len() - 1)
+        );
     }
 }

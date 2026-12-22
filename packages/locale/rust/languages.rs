@@ -75,6 +75,7 @@ languages! {
     German => "de", "german";
     Greek => "el", "greek";
     English => "en", "english";
+    EnglishUk => "en-GB", "englishUk";
     Esperanto => "eo", "esperanto";
     Spanish => "es", "spanish";
     Estonian => "et", "estonian";

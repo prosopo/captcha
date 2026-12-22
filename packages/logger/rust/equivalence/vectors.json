@@ -2246,7 +2246,7 @@
 			"events": [
 				{
 					"console": "error",
-					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"API.KEY\",\"errData\":{\"translationKey\":\"API.KEY\",\"message\":\"m\",\"name\":\"Custom\"}}"
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"m\",\"errData\":{\"translationKey\":\"API.KEY\",\"message\":\"m\",\"name\":\"Custom\"}}"
 				}
 			]
 		},
@@ -2287,7 +2287,7 @@
 			"events": [
 				{
 					"console": "error",
-					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"API.KEY\",\"errData\":{\"translationKey\":\"API.KEY\",\"message\":\"m\",\"name\":\"Custom\"}}"
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"m\",\"errData\":{\"translationKey\":\"API.KEY\",\"message\":\"m\",\"name\":\"Custom\"}}"
 				}
 			]
 		},
@@ -3817,7 +3817,7 @@
 			"events": [
 				{
 					"console": "error",
-					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"API.UNAUTHORIZED\",\"errData\":{\"message\":\"Translated text\",\"translationKey\":\"API.UNAUTHORIZED\",\"context\":{\"code\":401},\"name\":\"Error\"}}"
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"Translated text\",\"errData\":{\"message\":\"Translated text\",\"translationKey\":\"API.UNAUTHORIZED\",\"context\":{\"code\":401},\"name\":\"Error\"}}"
 				}
 			]
 		},
@@ -3873,7 +3873,7 @@
 			"events": [
 				{
 					"console": "error",
-					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"API.UNAUTHORIZED\",\"errData\":{\"message\":\"Translated text\",\"translationKey\":\"API.UNAUTHORIZED\",\"context\":{\"code\":401},\"name\":\"Error\"}}"
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"Translated text\",\"errData\":{\"message\":\"Translated text\",\"translationKey\":\"API.UNAUTHORIZED\",\"context\":{\"code\":401},\"name\":\"Error\"}}"
 				}
 			]
 		},
@@ -5103,7 +5103,7 @@
 			"events": [
 				{
 					"console": "error",
-					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"TypeError: tk\",\"errData\":{\"message\":\"outer\",\"translationKey\":{},\"name\":\"Error\"}}"
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"outer\",\"errData\":{\"message\":\"outer\",\"translationKey\":{},\"name\":\"Error\"}}"
 				}
 			]
 		},
@@ -5151,7 +5151,7 @@
 			"events": [
 				{
 					"console": "error",
-					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"TypeError: tk\",\"errData\":{\"message\":\"outer\",\"translationKey\":{},\"name\":\"Error\"}}"
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"outer\",\"errData\":{\"message\":\"outer\",\"translationKey\":{},\"name\":\"Error\"}}"
 				}
 			]
 		},
@@ -5814,6 +5814,1278 @@
 						"printStack": false,
 						"format": "json"
 					}
+				}
+			]
+		},
+		{
+			"name": "err Error errorId over translationKey and message",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "error",
+							"ctor": "Error",
+							"message": "localised",
+							"props": [
+								[
+									"translationKey",
+									{
+										"kind": "value",
+										"value": "API.KEY"
+									}
+								],
+								[
+									"errorId",
+									{
+										"kind": "value",
+										"value": "PROVIDER_E042"
+									}
+								]
+							]
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"PROVIDER_E042\",\"errData\":{\"message\":\"localised\",\"translationKey\":\"API.KEY\",\"errorId\":\"PROVIDER_E042\",\"name\":\"Error\"}}"
+				}
+			]
+		},
+		{
+			"name": "err Error translationKey no longer wins over message",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "error",
+							"ctor": "Error",
+							"message": "localised",
+							"props": [
+								[
+									"translationKey",
+									{
+										"kind": "value",
+										"value": "API.KEY"
+									}
+								]
+							]
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"localised\",\"errData\":{\"message\":\"localised\",\"translationKey\":\"API.KEY\",\"name\":\"Error\"}}"
+				}
+			]
+		},
+		{
+			"name": "err Error null errorId falls back to message",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "error",
+							"ctor": "Error",
+							"message": "m",
+							"props": [
+								[
+									"errorId",
+									{
+										"kind": "value",
+										"value": null
+									}
+								]
+							]
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"m\",\"errData\":{\"message\":\"m\",\"errorId\":null,\"name\":\"Error\"}}"
+				}
+			]
+		},
+		{
+			"name": "err Error numeric errorId",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "error",
+							"ctor": "Error",
+							"message": "m",
+							"props": [
+								[
+									"errorId",
+									{
+										"kind": "value",
+										"value": 7
+									}
+								]
+							]
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"7\",\"errData\":{\"message\":\"m\",\"errorId\":7,\"name\":\"Error\"}}"
+				}
+			]
+		},
+		{
+			"name": "err plain object errorId",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "value",
+							"value": {
+								"errorId": "DB_E001",
+								"message": "m",
+								"msg": "x"
+							}
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"DB_E001\",\"errData\":{\"errorId\":\"DB_E001\",\"message\":\"m\",\"msg\":\"x\",\"name\":\"Error\"}}"
+				}
+			]
+		},
+		{
+			"name": "redact credential fields at any depth pretty=false",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": false
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"config": {
+								"account": {
+									"address": "5Abc",
+									"secret": "seed words",
+									"password": "pw"
+								},
+								"redisConnection": {
+									"url": "redis://redis:6379",
+									"password": "root"
+								},
+								"ipApi": {
+									"apiKey": "key",
+									"baseUrl": "https://api.example.com"
+								}
+							}
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\"scope\":\"redact\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"info\",\"data\":{\"config\":{\"account\":{\"address\":\"5Abc\",\"secret\":\"[redacted]\",\"password\":\"[redacted]\"},\"redisConnection\":{\"url\":\"redis://redis:6379\",\"password\":\"[redacted]\"},\"ipApi\":{\"apiKey\":\"[redacted]\",\"baseUrl\":\"https://api.example.com\"}}},\"msg\":\"config\"}"
+				}
+			]
+		},
+		{
+			"name": "redact credential fields at any depth pretty=true",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": true
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"config": {
+								"account": {
+									"address": "5Abc",
+									"secret": "seed words",
+									"password": "pw"
+								},
+								"redisConnection": {
+									"url": "redis://redis:6379",
+									"password": "root"
+								},
+								"ipApi": {
+									"apiKey": "key",
+									"baseUrl": "https://api.example.com"
+								}
+							}
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\n  \"scope\": \"redact\",\n  \"ts\": \"2026-01-01T00:00:00.123Z\",\n  \"level\": \"info\",\n  \"data\": {\n    \"config\": {\n      \"account\": {\n        \"address\": \"5Abc\",\n        \"secret\": \"[redacted]\",\n        \"password\": \"[redacted]\"\n      },\n      \"redisConnection\": {\n        \"url\": \"redis://redis:6379\",\n        \"password\": \"[redacted]\"\n      },\n      \"ipApi\": {\n        \"apiKey\": \"[redacted]\",\n        \"baseUrl\": \"https://api.example.com\"\n      }\n    }\n  },\n  \"msg\": \"config\"\n}"
+				}
+			]
+		},
+		{
+			"name": "redact keystore of any shape pretty=false",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": false
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"keystore": {
+								"encoded": "abc",
+								"encoding": {}
+							}
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\"scope\":\"redact\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"info\",\"data\":{\"keystore\":\"[redacted]\"},\"msg\":\"config\"}"
+				}
+			]
+		},
+		{
+			"name": "redact keystore of any shape pretty=true",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": true
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"keystore": {
+								"encoded": "abc",
+								"encoding": {}
+							}
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\n  \"scope\": \"redact\",\n  \"ts\": \"2026-01-01T00:00:00.123Z\",\n  \"level\": \"info\",\n  \"data\": {\n    \"keystore\": \"[redacted]\"\n  },\n  \"msg\": \"config\"\n}"
+				}
+			]
+		},
+		{
+			"name": "redact connection string password pretty=false",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": false
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"mongoCaptchaUri": "mongodb://captcha:hunter2@mongo1:27017/captcha"
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\"scope\":\"redact\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"info\",\"data\":{\"mongoCaptchaUri\":\"mongodb://captcha:[redacted]@mongo1:27017/captcha\"},\"msg\":\"config\"}"
+				}
+			]
+		},
+		{
+			"name": "redact connection string password pretty=true",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": true
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"mongoCaptchaUri": "mongodb://captcha:hunter2@mongo1:27017/captcha"
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\n  \"scope\": \"redact\",\n  \"ts\": \"2026-01-01T00:00:00.123Z\",\n  \"level\": \"info\",\n  \"data\": {\n    \"mongoCaptchaUri\": \"mongodb://captcha:[redacted]@mongo1:27017/captcha\"\n  },\n  \"msg\": \"config\"\n}"
+				}
+			]
+		},
+		{
+			"name": "redact ordinary fields and empty secrets pretty=false",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": false
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"siteKey": "5Def",
+							"url": "https://example.com/path",
+							"password": "",
+							"count": 2
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\"scope\":\"redact\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"info\",\"data\":{\"siteKey\":\"5Def\",\"url\":\"https://example.com/path\",\"password\":\"\",\"count\":2},\"msg\":\"config\"}"
+				}
+			]
+		},
+		{
+			"name": "redact ordinary fields and empty secrets pretty=true",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": true
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"siteKey": "5Def",
+							"url": "https://example.com/path",
+							"password": "",
+							"count": 2
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\n  \"scope\": \"redact\",\n  \"ts\": \"2026-01-01T00:00:00.123Z\",\n  \"level\": \"info\",\n  \"data\": {\n    \"siteKey\": \"5Def\",\n    \"url\": \"https://example.com/path\",\n    \"password\": \"\",\n    \"count\": 2\n  },\n  \"msg\": \"config\"\n}"
+				}
+			]
+		},
+		{
+			"name": "redact secret values of every type pretty=false",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": false
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"password": 0,
+							"passphrase": false,
+							"secret": null,
+							"mnemonic": [],
+							"privateKey": {},
+							"private_key": [
+								1,
+								2
+							],
+							"apiKey": {
+								"$bigint": "123"
+							},
+							"api_key": "k",
+							"accessKey": true,
+							"access_key": -1.5,
+							"Authorization": "Bearer t",
+							"cookie": "a=b",
+							"set-cookie": [
+								"a=b"
+							],
+							"x-API-KEY": "k",
+							"COOKIES": "c",
+							"myKeystoreFile": "f",
+							"pass": "not a secret key",
+							"passwd": "nor this",
+							"key": "plain",
+							"privatekey2": "s"
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\"scope\":\"redact\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"info\",\"data\":{\"password\":\"[redacted]\",\"passphrase\":\"[redacted]\",\"secret\":null,\"mnemonic\":\"[redacted]\",\"privateKey\":\"[redacted]\",\"private_key\":\"[redacted]\",\"apiKey\":\"[redacted]\",\"api_key\":\"[redacted]\",\"accessKey\":\"[redacted]\",\"access_key\":\"[redacted]\",\"Authorization\":\"[redacted]\",\"cookie\":\"[redacted]\",\"set-cookie\":\"[redacted]\",\"x-API-KEY\":\"k\",\"COOKIES\":\"[redacted]\",\"myKeystoreFile\":\"[redacted]\",\"pass\":\"not a secret key\",\"passwd\":\"nor this\",\"key\":\"plain\",\"privatekey2\":\"[redacted]\"},\"msg\":\"config\"}"
+				}
+			]
+		},
+		{
+			"name": "redact secret values of every type pretty=true",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": true
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"password": 0,
+							"passphrase": false,
+							"secret": null,
+							"mnemonic": [],
+							"privateKey": {},
+							"private_key": [
+								1,
+								2
+							],
+							"apiKey": {
+								"$bigint": "123"
+							},
+							"api_key": "k",
+							"accessKey": true,
+							"access_key": -1.5,
+							"Authorization": "Bearer t",
+							"cookie": "a=b",
+							"set-cookie": [
+								"a=b"
+							],
+							"x-API-KEY": "k",
+							"COOKIES": "c",
+							"myKeystoreFile": "f",
+							"pass": "not a secret key",
+							"passwd": "nor this",
+							"key": "plain",
+							"privatekey2": "s"
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\n  \"scope\": \"redact\",\n  \"ts\": \"2026-01-01T00:00:00.123Z\",\n  \"level\": \"info\",\n  \"data\": {\n    \"password\": \"[redacted]\",\n    \"passphrase\": \"[redacted]\",\n    \"secret\": null,\n    \"mnemonic\": \"[redacted]\",\n    \"privateKey\": \"[redacted]\",\n    \"private_key\": \"[redacted]\",\n    \"apiKey\": \"[redacted]\",\n    \"api_key\": \"[redacted]\",\n    \"accessKey\": \"[redacted]\",\n    \"access_key\": \"[redacted]\",\n    \"Authorization\": \"[redacted]\",\n    \"cookie\": \"[redacted]\",\n    \"set-cookie\": \"[redacted]\",\n    \"x-API-KEY\": \"k\",\n    \"COOKIES\": \"[redacted]\",\n    \"myKeystoreFile\": \"[redacted]\",\n    \"pass\": \"not a secret key\",\n    \"passwd\": \"nor this\",\n    \"key\": \"plain\",\n    \"privatekey2\": \"[redacted]\"\n  },\n  \"msg\": \"config\"\n}"
+				}
+			]
+		},
+		{
+			"name": "redact non-ASCII case folding pretty=false",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": false
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"apiKey": "kelvin",
+							"ſecret": "long s",
+							"SECRET": "upper"
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\"scope\":\"redact\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"info\",\"data\":{\"apiKey\":\"kelvin\",\"ſecret\":\"long s\",\"SECRET\":\"[redacted]\"},\"msg\":\"config\"}"
+				}
+			]
+		},
+		{
+			"name": "redact non-ASCII case folding pretty=true",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": true
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"apiKey": "kelvin",
+							"ſecret": "long s",
+							"SECRET": "upper"
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\n  \"scope\": \"redact\",\n  \"ts\": \"2026-01-01T00:00:00.123Z\",\n  \"level\": \"info\",\n  \"data\": {\n    \"apiKey\": \"kelvin\",\n    \"ſecret\": \"long s\",\n    \"SECRET\": \"[redacted]\"\n  },\n  \"msg\": \"config\"\n}"
+				}
+			]
+		},
+		{
+			"name": "redact secret keys inside arrays pretty=false",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": false
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"list": [
+								{
+									"password": "a"
+								},
+								"mongodb://u:p@h/db",
+								[
+									{
+										"token": "t"
+									}
+								]
+							]
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\"scope\":\"redact\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"info\",\"data\":{\"list\":[{\"password\":\"[redacted]\"},\"mongodb://u:[redacted]@h/db\",[{\"token\":\"t\"}]]},\"msg\":\"config\"}"
+				}
+			]
+		},
+		{
+			"name": "redact secret keys inside arrays pretty=true",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": true
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"list": [
+								{
+									"password": "a"
+								},
+								"mongodb://u:p@h/db",
+								[
+									{
+										"token": "t"
+									}
+								]
+							]
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\n  \"scope\": \"redact\",\n  \"ts\": \"2026-01-01T00:00:00.123Z\",\n  \"level\": \"info\",\n  \"data\": {\n    \"list\": [\n      {\n        \"password\": \"[redacted]\"\n      },\n      \"mongodb://u:[redacted]@h/db\",\n      [\n        {\n          \"token\": \"t\"\n        }\n      ]\n    ]\n  },\n  \"msg\": \"config\"\n}"
+				}
+			]
+		},
+		{
+			"name": "redact connection strings pretty=false",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": false
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"plain": "postgres://user:pa55@db.example.com:5432/x",
+							"upper": "HTTPS://Admin:Secret@Host/",
+							"noPw": "mongodb://user@host/db",
+							"emptyPw": "mongodb://user:@host/db",
+							"noUser": "redis://:pw@host:6379",
+							"two": "a=mongodb://a:b@h1 and b=redis://c:d@h2",
+							"inProse": "failed to reach amqp+ssl://guest:guest@rabbit, retrying",
+							"wordBefore": "x_mongodb://a:b@h",
+							"digitBefore": "9mongodb://a:b@h",
+							"accentBefore": "émongodb://a:b@h",
+							"pathColon": "http://host/a:b@c",
+							"atInPw": "mongodb://u:p@ss@h",
+							"bomInPw": "mongodb://u:p﻿w@h",
+							"nelInPw": "mongodb://u:pw@h",
+							"nbspInUser": "mongodb://u x:pw@h",
+							"tabs": "mongodb://u:p\tw@h",
+							"schemeDigits": "s3+v2.x-y://k:s@bucket",
+							"noScheme": "user:pw@host",
+							"kelvinScheme": "Kafka://u:p@h",
+							"emoji": "🦀://u:p@h 🦀mongodb://u:p@h"
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\"scope\":\"redact\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"info\",\"data\":{\"plain\":\"postgres://user:[redacted]@db.example.com:5432/x\",\"upper\":\"HTTPS://Admin:[redacted]@Host/\",\"noPw\":\"mongodb://user@host/db\",\"emptyPw\":\"mongodb://user:@host/db\",\"noUser\":\"redis://:[redacted]@host:6379\",\"two\":\"a=mongodb://a:[redacted]@h1 and b=redis://c:[redacted]@h2\",\"inProse\":\"failed to reach amqp+ssl://guest:[redacted]@rabbit, retrying\",\"wordBefore\":\"x_mongodb://a:b@h\",\"digitBefore\":\"9mongodb://a:b@h\",\"accentBefore\":\"émongodb://a:[redacted]@h\",\"pathColon\":\"http://host/a:b@c\",\"atInPw\":\"mongodb://u:[redacted]@ss@h\",\"bomInPw\":\"mongodb://u:p﻿w@h\",\"nelInPw\":\"mongodb://u:[redacted]@h\",\"nbspInUser\":\"mongodb://u x:pw@h\",\"tabs\":\"mongodb://u:p\\tw@h\",\"schemeDigits\":\"s3+v2.x-y://k:[redacted]@bucket\",\"noScheme\":\"user:pw@host\",\"kelvinScheme\":\"Kafka://u:[redacted]@h\",\"emoji\":\"🦀://u:p@h 🦀mongodb://u:[redacted]@h\"},\"msg\":\"config\"}"
+				}
+			]
+		},
+		{
+			"name": "redact connection strings pretty=true",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": true
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"plain": "postgres://user:pa55@db.example.com:5432/x",
+							"upper": "HTTPS://Admin:Secret@Host/",
+							"noPw": "mongodb://user@host/db",
+							"emptyPw": "mongodb://user:@host/db",
+							"noUser": "redis://:pw@host:6379",
+							"two": "a=mongodb://a:b@h1 and b=redis://c:d@h2",
+							"inProse": "failed to reach amqp+ssl://guest:guest@rabbit, retrying",
+							"wordBefore": "x_mongodb://a:b@h",
+							"digitBefore": "9mongodb://a:b@h",
+							"accentBefore": "émongodb://a:b@h",
+							"pathColon": "http://host/a:b@c",
+							"atInPw": "mongodb://u:p@ss@h",
+							"bomInPw": "mongodb://u:p﻿w@h",
+							"nelInPw": "mongodb://u:pw@h",
+							"nbspInUser": "mongodb://u x:pw@h",
+							"tabs": "mongodb://u:p\tw@h",
+							"schemeDigits": "s3+v2.x-y://k:s@bucket",
+							"noScheme": "user:pw@host",
+							"kelvinScheme": "Kafka://u:p@h",
+							"emoji": "🦀://u:p@h 🦀mongodb://u:p@h"
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\n  \"scope\": \"redact\",\n  \"ts\": \"2026-01-01T00:00:00.123Z\",\n  \"level\": \"info\",\n  \"data\": {\n    \"plain\": \"postgres://user:[redacted]@db.example.com:5432/x\",\n    \"upper\": \"HTTPS://Admin:[redacted]@Host/\",\n    \"noPw\": \"mongodb://user@host/db\",\n    \"emptyPw\": \"mongodb://user:@host/db\",\n    \"noUser\": \"redis://:[redacted]@host:6379\",\n    \"two\": \"a=mongodb://a:[redacted]@h1 and b=redis://c:[redacted]@h2\",\n    \"inProse\": \"failed to reach amqp+ssl://guest:[redacted]@rabbit, retrying\",\n    \"wordBefore\": \"x_mongodb://a:b@h\",\n    \"digitBefore\": \"9mongodb://a:b@h\",\n    \"accentBefore\": \"émongodb://a:[redacted]@h\",\n    \"pathColon\": \"http://host/a:b@c\",\n    \"atInPw\": \"mongodb://u:[redacted]@ss@h\",\n    \"bomInPw\": \"mongodb://u:p﻿w@h\",\n    \"nelInPw\": \"mongodb://u:[redacted]@h\",\n    \"nbspInUser\": \"mongodb://u x:pw@h\",\n    \"tabs\": \"mongodb://u:p\\tw@h\",\n    \"schemeDigits\": \"s3+v2.x-y://k:[redacted]@bucket\",\n    \"noScheme\": \"user:pw@host\",\n    \"kelvinScheme\": \"Kafka://u:[redacted]@h\",\n    \"emoji\": \"🦀://u:p@h 🦀mongodb://u:[redacted]@h\"\n  },\n  \"msg\": \"config\"\n}"
+				}
+			]
+		},
+		{
+			"name": "redact secret key and connection string pretty=false",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": false
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"redisPassword": "redis://u:p@h",
+							"databaseUrl": "redis://u:p@h"
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\"scope\":\"redact\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"info\",\"data\":{\"redisPassword\":\"[redacted]\",\"databaseUrl\":\"redis://u:[redacted]@h\"},\"msg\":\"config\"}"
+				}
+			]
+		},
+		{
+			"name": "redact secret key and connection string pretty=true",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "info",
+					"scope": "redact"
+				},
+				{
+					"op": "setPretty",
+					"id": "l",
+					"value": true
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "info",
+					"record": {
+						"data": {
+							"redisPassword": "redis://u:p@h",
+							"databaseUrl": "redis://u:p@h"
+						},
+						"msg": "config"
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\n  \"scope\": \"redact\",\n  \"ts\": \"2026-01-01T00:00:00.123Z\",\n  \"level\": \"info\",\n  \"data\": {\n    \"redisPassword\": \"[redacted]\",\n    \"databaseUrl\": \"redis://u:[redacted]@h\"\n  },\n  \"msg\": \"config\"\n}"
+				}
+			]
+		},
+		{
+			"name": "redact error data",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "error",
+							"ctor": "Error",
+							"message": "connect failed",
+							"props": [
+								[
+									"password",
+									{
+										"kind": "value",
+										"value": "pw"
+									}
+								]
+							]
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"connect failed\",\"errData\":{\"message\":\"connect failed\",\"password\":\"[redacted]\",\"name\":\"Error\"}}"
+				}
+			]
+		},
+		{
+			"name": "redact error cause and message",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "error",
+							"ctor": "Error",
+							"message": "cannot reach mongodb://u:hunter2@h/db",
+							"cause": {
+								"kind": "error",
+								"ctor": "TypeError",
+								"message": "inner",
+								"props": [
+									[
+										"apiKey",
+										{
+											"kind": "value",
+											"value": "k"
+										}
+									],
+									[
+										"uri",
+										{
+											"kind": "value",
+											"value": "redis://:pw@h"
+										}
+									]
+								]
+							}
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"cannot reach mongodb://u:[redacted]@h/db\",\"errData\":{\"message\":\"cannot reach mongodb://u:[redacted]@h/db\",\"cause\":{\"msg\":\"inner\",\"data\":{\"message\":\"inner\",\"apiKey\":\"[redacted]\",\"uri\":\"redis://:[redacted]@h\",\"name\":\"TypeError\"}},\"name\":\"Error\"}}"
+				}
+			]
+		},
+		{
+			"name": "redact primitive err string",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "value",
+							"value": "redis://u:pw@h refused"
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"redis://u:[redacted]@h refused\"}"
+				}
+			]
+		},
+		{
+			"name": "redact msg, scope and requestId",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "svc://x:y@z"
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"msg": "using mongodb://u:pw@h",
+						"data": {
+							"requestId": "http://a:b@c"
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"svc://x:[redacted]@z\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"req_id\":\"http://a:[redacted]@c\",\"data\":{\"requestId\":\"http://a:[redacted]@c\"},\"msg\":\"using mongodb://u:[redacted]@h\"}"
+				}
+			]
+		},
+		{
+			"name": "redact plain object err with secret keys",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "value",
+							"value": {
+								"message": "m",
+								"cookie": "c",
+								"nested": {
+									"secret": 1
+								}
+							}
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"m\",\"errData\":{\"message\":\"m\",\"cookie\":\"[redacted]\",\"nested\":{\"secret\":\"[redacted]\"},\"name\":\"Error\"}}"
+				}
+			]
+		},
+		{
+			"name": "redact default data from with",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "root",
+					"level": "info",
+					"scope": "svc"
+				},
+				{
+					"op": "with",
+					"id": "c",
+					"parent": "root",
+					"data": {
+						"password": "pw",
+						"db": "mongodb://a:b@h"
+					},
+					"subscope": "db"
+				},
+				{
+					"op": "emit",
+					"id": "c",
+					"method": "info",
+					"record": {
+						"data": {
+							"other": 1
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "info",
+					"line": "{\"scope\":\"svc:db\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"info\",\"data\":{\"password\":\"[redacted]\",\"db\":\"mongodb://a:[redacted]@h\",\"other\":1}}"
 				}
 			]
 		}
@@ -11240,6 +12512,151 @@
 					"{\"scope\":\"\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"fatal\",\"msg\":\"fatal\"}"
 				]
 			]
+		}
+	],
+	"redactSecrets": [
+		{
+			"key": "",
+			"value": "mongodb://u:p@h",
+			"output": "mongodb://u:[redacted]@h"
+		},
+		{
+			"key": "password",
+			"value": "x",
+			"output": "[redacted]"
+		},
+		{
+			"key": "password",
+			"value": "",
+			"output": ""
+		},
+		{
+			"key": "password",
+			"value": null,
+			"output": null
+		},
+		{
+			"key": "password",
+			"value": 0,
+			"output": "[redacted]"
+		},
+		{
+			"key": "password",
+			"value": false,
+			"output": "[redacted]"
+		},
+		{
+			"key": "password",
+			"value": {
+				"a": 1
+			},
+			"output": "[redacted]"
+		},
+		{
+			"key": "Password",
+			"value": [
+				"x"
+			],
+			"output": "[redacted]"
+		},
+		{
+			"key": "myApiKeyHere",
+			"value": "x",
+			"output": "[redacted]"
+		},
+		{
+			"key": "api-key",
+			"value": "x",
+			"output": "x"
+		},
+		{
+			"key": "privateKey",
+			"value": "x",
+			"output": "[redacted]"
+		},
+		{
+			"key": "private-key",
+			"value": "x",
+			"output": "x"
+		},
+		{
+			"key": "accesskey",
+			"value": "x",
+			"output": "[redacted]"
+		},
+		{
+			"key": "access__key",
+			"value": "x",
+			"output": "x"
+		},
+		{
+			"key": "keystore",
+			"value": "x",
+			"output": "[redacted]"
+		},
+		{
+			"key": "AUTHORIZATION",
+			"value": "x",
+			"output": "[redacted]"
+		},
+		{
+			"key": "cookie",
+			"value": "x",
+			"output": "[redacted]"
+		},
+		{
+			"key": "passphrase",
+			"value": "x",
+			"output": "[redacted]"
+		},
+		{
+			"key": "pass",
+			"value": "x",
+			"output": "x"
+		},
+		{
+			"key": "0",
+			"value": "redis://:pw@h",
+			"output": "redis://:[redacted]@h"
+		},
+		{
+			"key": "url",
+			"value": "redis://:pw@h",
+			"output": "redis://:[redacted]@h"
+		},
+		{
+			"key": "url",
+			"value": "nothing to see",
+			"output": "nothing to see"
+		},
+		{
+			"key": "url",
+			"value": 5,
+			"output": 5
+		},
+		{
+			"key": "url",
+			"value": {
+				"password": "nested is not visited"
+			},
+			"output": {
+				"password": "nested is not visited"
+			}
+		},
+		{
+			"key": "apiKey",
+			"value": "x",
+			"output": "x"
+		},
+		{
+			"key": "ſecret",
+			"value": "x",
+			"output": "x"
+		},
+		{
+			"key": "secret",
+			"value": "mongodb://u:p@h",
+			"output": "[redacted]"
 		}
 	],
 	"parseLogLevel": [

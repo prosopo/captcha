@@ -16,7 +16,7 @@
 
 use crate::asset_token::{asset_token_options_from_env, sign_asset_url, SignAssetUrlOptions};
 use crate::error::{DatasetsError, Result};
-use prosopo_common::{ErrorClass, ErrorContext};
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite};
 use prosopo_logger::ErrorObject;
 use prosopo_types::datasets::{CaptchaItem, CaptchaItemTypes};
 use prosopo_util_crypto::{hex_hash, U8aLike};
@@ -83,24 +83,34 @@ pub async fn download_image_with(
         Some(options) => sign_asset_url(url, options),
         None => url.to_string(),
     };
-    let failed = |error: DatasetsError| error.wrap(ErrorClass::Env, "DATABASE.IMAGE_GET_FAILED");
+    let failed = |error: DatasetsError| {
+        error.caused(
+            ErrorCode::DbQueryFailed,
+            ErrorSite::new("DSET-16"),
+            "Failed to get image",
+        )
+    };
     let response: FetchedResponse = fetch
         .get(&target)
         .await
         .map_err(|error: ErrorObject| failed(DatasetsError::Plain(error)))?;
     if !(200..300).contains(&response.status) {
-        return Err(failed(DatasetsError::new(
-            ErrorClass::Dataset,
-            "API.BAD_REQUEST",
-            Some(
-                ErrorContext::new()
+        return Err(failed(
+            DatasetsError::coded(
+                ErrorCode::InvalidRequest,
+                ErrorSite::new("DSET-15"),
+                "BadRequest",
+            )
+            .with_context(
+                ErrorRecord::new()
                     .with(
                         "error",
                         format!("Network response was not ok, status: {}", response.status),
                     )
                     .with("url", url),
-            ),
-        )));
+            )
+            .into(),
+        ));
     }
     Ok(response.body)
 }

@@ -18,8 +18,7 @@
 use crate::error::{KeyringError, Result};
 use crate::keyring::{FromAddress, Keyring};
 use crate::pair::KeyringPair;
-use prosopo_common::{ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError};
-use prosopo_logger::ErrorObject;
+use prosopo_common::coded::{ErrorCode, ErrorSite, JsError, ProsopoError};
 use prosopo_types::keyring::{KeyringOptions, KeyringPairJson, KeyringPairMeta};
 use prosopo_util_crypto::address::{Prefix, DEFAULT_PREFIX};
 use prosopo_util_crypto::u8a::{hex_to_u8a, is_hex};
@@ -36,36 +35,32 @@ pub enum Secret<'a> {
     Json(&'a KeyringPairJson),
 }
 
-fn missing_secret_key(cause: Option<ErrorObject>) -> KeyringError {
-    let context: Option<ErrorContext> = cause.map(|cause| ErrorContext::new().with_error(cause));
-    KeyringError::MissingSecretKey(Box::new(ProsopoError::new(
-        ErrorClass::Env,
-        ErrorSource::key("GENERAL.MISSING_SECRET_KEY"),
-        ErrorOptions {
-            context,
-            ..ErrorOptions::default()
-        },
-    )))
+fn missing_secret_key(site: ErrorSite, cause: Option<JsError>) -> KeyringError {
+    let error: ProsopoError =
+        ProsopoError::new(ErrorCode::ConfigInvalid, site).with_message("Missing secret key");
+    KeyringError::MissingSecretKey(Box::new(match cause {
+        Some(cause) => error.with_cause(cause),
+        None => error,
+    }))
 }
 
 /// A JSON key file given as text, in a keyring of the type its `content` names. The TS
 /// reports every failure here as a missing secret key, carrying the cause.
 fn pair_from_json_text(text: &str, ss58_format: Prefix) -> Result<KeyringPair> {
-    let attempt = || -> std::result::Result<KeyringPair, ErrorObject> {
-        let value: Value = serde_json::from_str(text)
-            .map_err(|error| ErrorObject::new("SyntaxError", error.to_string()))?;
+    let attempt = || -> std::result::Result<KeyringPair, JsError> {
+        let value: Value =
+            serde_json::from_str(text).map_err(|error| JsError::syntax(error.to_string()))?;
         let json: KeyringPairJson = serde_json::from_value(value)
-            .map_err(|error| ErrorObject::new("TypeError", error.to_string()))?;
+            .map_err(|error| JsError::builtin("TypeError", error.to_string()))?;
         let kind: Option<KeypairType> = match json.encoding.content.get(1).map(String::as_str) {
             None | Some("") => None,
             Some(name) => Some(KeypairType::parse(name).ok_or_else(|| {
-                ErrorObject::new(
-                    "Error",
-                    format!("Expected a keyring type of either 'sr25519', found '{name}"),
-                )
+                JsError::new(format!(
+                    "Expected a keyring type of either 'sr25519', found '{name}"
+                ))
             })?),
         };
-        let as_error = |error: KeyringError| ErrorObject::new("Error", error.to_string());
+        let as_error = |error: KeyringError| JsError::new(error.to_string());
         let mut keyring: Keyring = Keyring::new(KeyringOptions {
             kind,
             ss58_format: Some(ss58_format),
@@ -73,7 +68,7 @@ fn pair_from_json_text(text: &str, ss58_format: Prefix) -> Result<KeyringPair> {
         .map_err(as_error)?;
         keyring.add_from_json(&json, false).map_err(as_error)
     };
-    attempt().map_err(|cause| missing_secret_key(Some(cause)))
+    attempt().map_err(|cause| missing_secret_key(ErrorSite::new("KEYR-1"), Some(cause)))
 }
 
 /// `getPair(secret, account, pairType, ss58Format)`: the pair for a secret, or a watch-only
@@ -109,7 +104,7 @@ pub fn get_pair(
             }
         }
         (Some(Secret::Json(json)), _) => keyring.add_from_json(json, false),
-        (None, _) => Err(missing_secret_key(None)),
+        (None, _) => Err(missing_secret_key(ErrorSite::new("KEYR-2"), None)),
     }
 }
 

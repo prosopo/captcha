@@ -17,13 +17,19 @@
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use num_bigint::BigInt;
+
 use crate::{
     assert_coords_safe_value, at_f64, at_str, build_domain_suffix_candidates,
     decode_google_translate_host, embed_data, extract_data, extract_domain_from_email, flatten,
-    get_ip_address, get_ip_address_from_big_int, hash_meets_difficulty, is_protect_deployment,
-    number_to_string, parse_url, sanitise_page_url, solve_pow, target_for_difficulty,
-    u8a_to_hex_with, validate_domain, validate_domain_for_outbound_request, verify_recency_at,
-    Address4, Address6, AtOptions, IpAddress, UtilError,
+    get_ip_address, get_ip_address_from_big_int, hash_meets_difficulty, hostname_of_url,
+    is_protect_deployment, is_reserved_ip_address, join_url, normalise_for_matching,
+    number_to_string, parse_big_int, parse_date, parse_integer, parse_number, parse_url,
+    prepend_protocol_to_url, sanitise_page_url, solve_pow, solve_pow_offset,
+    strip_trailing_slashes, strip_url_param_values, target_for_difficulty, u8a_to_hex_with,
+    validate_domain, validate_domain_for_outbound_request, verify_recency_at, Address4, Address6,
+    AtOptions, BigIntInput, DateInput, IntegerRadix, IpAddress, NumberBounds, NumericInput,
+    ParseError, ParseIntegerOptions, UtilError,
 };
 
 const VECTORS: &str = include_str!("equivalence/vectors.json");
@@ -377,7 +383,8 @@ fn equivalence_verify_recency() {
 #[test]
 fn equivalence_to_fixed() {
     let cases: Vec<(serde_json::Value, usize, String)> =
-        serde_json::from_str(include_str!("equivalence/to-fixed.json")).expect("to-fixed.json parses");
+        serde_json::from_str(include_str!("equivalence/to-fixed.json"))
+            .expect("to-fixed.json parses");
     let mut failures: Vec<String> = Vec::new();
     for (x, digits, expected) in &cases {
         let x: f64 = match x {
@@ -392,9 +399,268 @@ fn equivalence_to_fixed() {
         };
         let actual: String = crate::to_fixed(x, *digits);
         if &actual != expected {
-            failures.push(format!("{x:?}.toFixed({digits}): rust {actual}, ts {expected}"));
+            failures.push(format!(
+                "{x:?}.toFixed({digits}): rust {actual}, ts {expected}"
+            ));
         }
     }
     assert!(cases.len() > 3000);
-    assert!(failures.is_empty(), "{} of {} differ:\n{}", failures.len(), cases.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} of {} differ:\n{}",
+        failures.len(),
+        cases.len(),
+        failures.join("\n")
+    );
+}
+
+/// A JS number as JSON.stringify writes it, read back as serde_json reads
+/// that text; NaN and the infinities as their names.
+fn js_number(n: f64) -> Value {
+    if n.is_finite() {
+        serde_json::from_str(&number_to_string(n)).expect("a finite number is valid JSON")
+    } else {
+        encode(n)
+    }
+}
+
+fn parse_outcome<T>(result: Result<T, ParseError>, write: impl Fn(T) -> Value) -> Value {
+    match result {
+        Ok(value) => json!({ "ok": write(value) }),
+        Err(error) => json!({ "error": error.message() }),
+    }
+}
+
+fn numeric_input(input: &Value) -> NumericInput<'_> {
+    match str_of(&input["type"]) {
+        "null" => NumericInput::Null,
+        "undefined" => NumericInput::Undefined,
+        "number" => NumericInput::Number(decode(&input["value"])),
+        "string" => NumericInput::Str(str_of(&input["value"])),
+        other => panic!("not a numeric input type: {other}"),
+    }
+}
+
+fn bounds(options: &Value) -> NumberBounds {
+    NumberBounds {
+        min: options.get("min").map(decode),
+        max: options.get("max").map(decode),
+    }
+}
+
+#[test]
+fn equivalence_parse_number() {
+    let bound_sets: Vec<NumberBounds> = section("parseNumberBounds").iter().map(bounds).collect();
+    for v in section("parseNumber") {
+        let input = numeric_input(&v["input"]);
+        let actual: Vec<Value> = bound_sets
+            .iter()
+            .map(|b| parse_outcome(parse_number(input, *b), js_number))
+            .collect();
+        assert_vector(
+            "parseNumber",
+            &v["input"],
+            &Value::Array(actual),
+            &v["results"],
+        );
+    }
+}
+
+#[test]
+fn equivalence_parse_integer() {
+    let all = vectors();
+    let option_sets: Vec<ParseIntegerOptions> = all["parseInteger"]["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|options| ParseIntegerOptions {
+            radix: match options.get("radix").and_then(Value::as_u64) {
+                Some(16) => IntegerRadix::Hex,
+                _ => IntegerRadix::Decimal,
+            },
+            bounds: bounds(options),
+        })
+        .collect();
+    for v in all["parseInteger"]["inputs"].as_array().unwrap() {
+        let input = numeric_input(&v["input"]);
+        let actual: Vec<Value> = option_sets
+            .iter()
+            .map(|options| parse_outcome(parse_integer(input, *options), js_number))
+            .collect();
+        assert_vector(
+            "parseInteger",
+            &v["input"],
+            &Value::Array(actual),
+            &v["results"],
+        );
+    }
+}
+
+#[test]
+fn equivalence_parse_big_int() {
+    for v in section("parseBigInt") {
+        let input = &v["input"];
+        let input = match str_of(&input["type"]) {
+            "null" => BigIntInput::Null,
+            "undefined" => BigIntInput::Undefined,
+            "number" => BigIntInput::Number(decode(&input["value"])),
+            "string" => BigIntInput::Str(str_of(&input["value"])),
+            other => panic!("not a bigint input type: {other}"),
+        };
+        let actual = parse_outcome(parse_big_int(input), |n: BigInt| json!(n.to_string()));
+        assert_vector("parseBigInt", &v["input"], &actual, &v["result"]);
+    }
+}
+
+#[test]
+fn equivalence_parse_date() {
+    for v in section("parseDate") {
+        let input = &v["input"];
+        let input = match str_of(&input["type"]) {
+            "null" => DateInput::Null,
+            "undefined" => DateInput::Undefined,
+            "number" => DateInput::Millis(decode(&input["value"])),
+            "date" => DateInput::Date(decode(&input["value"])),
+            "string" => DateInput::Str(str_of(&input["value"])),
+            other => panic!("not a date input type: {other}"),
+        };
+        let actual = parse_outcome(parse_date(input), js_number);
+        assert_vector("parseDate", &v["input"], &actual, &v["result"]);
+    }
+}
+
+#[test]
+fn equivalence_normalise_for_matching() {
+    for v in section("normaliseForMatching") {
+        let actual = json!(normalise_for_matching(str_of(&v["text"])));
+        assert_vector("normaliseForMatching", &v["text"], &actual, &v["result"]);
+    }
+    let all = vectors();
+    let block_size = all["normaliseForMatchingCodePoints"]["blockSize"]
+        .as_u64()
+        .unwrap() as u32;
+    let hashes = all["normaliseForMatchingCodePoints"]["hashes"]
+        .as_array()
+        .unwrap();
+    let mut differing: Vec<String> = Vec::new();
+    for (block, expected) in hashes.iter().enumerate() {
+        let block = block as u32;
+        let mut text = String::new();
+        for cp in block * block_size..(block + 1) * block_size {
+            let Some(c) = char::from_u32(cp) else {
+                continue;
+            };
+            text.push_str(&format!(
+                "{cp:x}:{}\n",
+                normalise_for_matching(&c.to_string())
+            ));
+        }
+        let actual: String = Sha256::digest(text.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        if actual != str_of(expected) {
+            differing.push(format!("{:#x}", block * block_size));
+        }
+    }
+    assert!(
+        differing.is_empty(),
+        "code point blocks differ: {}",
+        differing.join(", ")
+    );
+}
+
+#[test]
+fn equivalence_url_helpers() {
+    for v in section("prependProtocolToUrl") {
+        let actual = json!(prepend_protocol_to_url(str_of(&v["url"])));
+        assert_vector("prependProtocolToUrl", &v["url"], &actual, &v["result"]);
+    }
+    for v in section("stripTrailingSlashes") {
+        let actual = json!(strip_trailing_slashes(str_of(&v["url"])));
+        assert_vector("stripTrailingSlashes", &v["url"], &actual, &v["result"]);
+    }
+    for v in section("parseUrlMain") {
+        assert_vector(
+            "parseUrl",
+            &v["domain"],
+            &parsed(str_of(&v["domain"])),
+            &v["parsed"],
+        );
+    }
+    for v in section("joinUrl") {
+        let actual = outcome(join_url(str_of(&v["base"]), str_of(&v["path"])).map(Value::from));
+        assert_vector("joinUrl", &v, &actual, &v["result"]);
+    }
+    for v in section("hostnameOfUrl") {
+        let actual = json!(hostname_of_url(opt_str(&v["url"])));
+        assert_vector("hostnameOfUrl", &v["url"], &actual, &v["result"]);
+    }
+    let all = vectors();
+    let name_sets: Vec<Option<Vec<&str>>> = all["stripUrlParamValues"]["nameSets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|names| {
+            names
+                .as_array()
+                .map(|names| names.iter().map(str_of).collect())
+        })
+        .collect();
+    for v in all["stripUrlParamValues"]["urls"].as_array().unwrap() {
+        let url = str_of(&v["url"]);
+        let actual: Vec<Value> = name_sets
+            .iter()
+            .map(|names| json!(strip_url_param_values(url, names.as_deref())))
+            .collect();
+        assert_vector(
+            "stripUrlParamValues",
+            &v["url"],
+            &Value::Array(actual),
+            &v["results"],
+        );
+    }
+}
+
+#[test]
+fn equivalence_is_reserved_ip_address() {
+    for v in section("isReservedIPAddress") {
+        let actual = json!(is_reserved_ip_address(str_of(&v["address"])));
+        assert_vector("isReservedIPAddress", &v["address"], &actual, &v["result"]);
+    }
+}
+
+#[test]
+fn equivalence_solve_pow_offset() {
+    for v in section("solvePoWOffset") {
+        let actual = outcome(
+            solve_pow_offset(
+                str_of(&v["data"]),
+                decode(&v["difficulty"]),
+                decode(&v["start"]),
+                decode(&v["step"]),
+            )
+            .map(Value::from),
+        );
+        assert_vector("solvePoWOffset", &v, &actual, &v["result"]);
+    }
+}
+
+#[test]
+fn equivalence_after_the_main_merge_recency_and_extract() {
+    for v in section("verifyRecencyMain") {
+        let actual = verify_recency_at(
+            str_of(&v["challenge"]),
+            v["maxVerifiedTime"].as_f64().unwrap(),
+            v["now"].as_f64().unwrap(),
+        );
+        assert_vector("verifyRecency", &v, &json!(actual), &v["result"]);
+    }
+    for v in section("extractDataMain") {
+        let actual = outcome(
+            extract_data(str_of(&v["hex"]))
+                .map(|ns| Value::Array(ns.into_iter().map(encode).collect())),
+        );
+        assert_vector("extractData", &v["hex"], &actual, &v["result"]);
+    }
 }

@@ -19,7 +19,7 @@ mod logger_unit {
     use crate::{
         get_logger_with_runtime, parse_directives, parse_log_level, resolve_level,
         set_global_directives, ConsoleMethod, ErrorObject, LogLevel, LogObject, LogRecord,
-        LogRuntime,
+        LogRuntime, REDACTED,
     };
     use serde_json::{json, Map, Value};
     use std::sync::Arc;
@@ -437,6 +437,118 @@ mod logger_unit {
         clone.set_log_level(LogLevel::Error);
         assert_eq!(logger.get_log_level(), LogLevel::Error);
         let _: Arc<crate::DirectiveStore> = h.directives;
+    }
+
+    fn logged_data(data: Value) -> Map<String, Value> {
+        let h = harness();
+        let logger = get_logger_with_runtime(LogLevel::Info, "test", h.runtime.clone());
+        logger.info(|| LogRecord::msg("config").with_data(data));
+        last_record(&h, ConsoleMethod::Info)["data"]
+            .as_object()
+            .cloned()
+            .expect("data is an object")
+    }
+
+    #[test]
+    fn print_logs_frozen_data_without_modifying_it() {
+        let h = harness();
+        let data = json!({ "missing": ["KEY"], "count": "3" });
+        let logger = get_logger_with_runtime(LogLevel::Info, "test", h.runtime.clone());
+        logger.info(|| LogRecord::default().with_data(data.clone()));
+        assert_eq!(
+            last_record(&h, ConsoleMethod::Info)["data"],
+            json!({ "missing": ["KEY"], "count": "3" })
+        );
+        assert_eq!(data["count"], json!("3"));
+    }
+
+    #[test]
+    fn secret_redaction_redacts_credential_fields_at_any_depth() {
+        let data = logged_data(json!({
+            "config": {
+                "account": { "address": "5Abc", "secret": "seed words", "password": "pw" },
+                "redisConnection": { "url": "redis://redis:6379", "password": "root" },
+                "ipApi": { "apiKey": "key", "baseUrl": "https://api.example.com" },
+            },
+        }));
+        assert_eq!(
+            data["config"],
+            json!({
+                "account": { "address": "5Abc", "secret": REDACTED, "password": REDACTED },
+                "redisConnection": { "url": "redis://redis:6379", "password": REDACTED },
+                "ipApi": { "apiKey": REDACTED, "baseUrl": "https://api.example.com" },
+            })
+        );
+    }
+
+    #[test]
+    fn secret_redaction_redacts_a_keystore_whatever_shape_it_has() {
+        let data = logged_data(json!({ "keystore": { "encoded": "abc", "encoding": {} } }));
+        assert_eq!(data["keystore"], json!(REDACTED));
+    }
+
+    #[test]
+    fn secret_redaction_masks_the_password_in_a_connection_string() {
+        let data = logged_data(json!({
+            "mongoCaptchaUri": "mongodb://captcha:hunter2@mongo1:27017/captcha",
+        }));
+        assert_eq!(
+            data["mongoCaptchaUri"],
+            json!(format!("mongodb://captcha:{REDACTED}@mongo1:27017/captcha"))
+        );
+    }
+
+    #[test]
+    fn secret_redaction_leaves_ordinary_fields_and_empty_secrets_alone() {
+        let input = json!({
+            "siteKey": "5Def",
+            "url": "https://example.com/path",
+            "password": "",
+            "count": 2,
+        });
+        assert_eq!(Value::Object(logged_data(input.clone())), input);
+    }
+
+    #[test]
+    fn secret_redaction_redacts_error_data_too() {
+        let h = harness();
+        let logger = get_logger_with_runtime(LogLevel::Info, "test", h.runtime.clone());
+        let err = ErrorObject::new("Error", "connect failed").with_prop("password", "pw");
+        logger.info(|| LogRecord::default().with_err(err));
+        assert_eq!(
+            last_record(&h, ConsoleMethod::Info)["errData"]["password"],
+            json!(REDACTED)
+        );
+    }
+
+    #[test]
+    fn emitted_record_writes_bigints_nested_inside_class_instances_as_strings() {
+        // Rust has no class instances to hide a bigint from a pre-pass; a nested object
+        // holding 2n ** 70n as its decimal string is the equivalent input.
+        let big = (1u128 << 70).to_string();
+        let h = harness();
+        let logger = get_logger_with_runtime(LogLevel::Info, "bigint-scope", h.runtime.clone());
+        logger.info(|| {
+            LogRecord::msg("big").with_data(json!({ "holder": { "value": big.clone() } }))
+        });
+        assert_eq!(
+            last_record(&h, ConsoleMethod::Info)["data"]["holder"]["value"],
+            json!(big)
+        );
+    }
+
+    #[test]
+    fn unpack_error_prefers_error_id_over_message() {
+        let h = harness();
+        let logger = get_logger_with_runtime(LogLevel::Error, "test", h.runtime.clone());
+        let err = ErrorObject::new("Error", "localised")
+            .with_prop("translationKey", "API.KEY")
+            .with_prop("errorId", "PROVIDER_E042");
+        logger.error(|| LogRecord::default().with_err(err));
+        assert_eq!(
+            last_record(&h, ConsoleMethod::Error)["err"],
+            json!("PROVIDER_E042")
+        );
     }
 }
 

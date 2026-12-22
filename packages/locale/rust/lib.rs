@@ -33,7 +33,9 @@ mod tests;
 
 pub use catalogue::{default_locales_directory, locales_directory, Catalogues, LoadProblem};
 pub use detector::detect_language;
-pub use error_message::{localise_error_message, KeyedErrorMessage};
+pub use error_message::{
+    localise_error, to_callback_error, CallbackError, DisplayedError, FALLBACK_ERROR_TEXT,
+};
 pub use language_preference::{
     language_headers, match_language, match_language_tag, negotiate_language, parse_language_list,
     request_language, resolve_language_list, LanguageRequest, LANGUAGE_HEADER,

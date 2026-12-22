@@ -16,6 +16,7 @@
 //! and for the network-free country lookup.
 
 use crate::ipapi::{IpapiBackend, IpapiBackendConfig};
+use crate::lookup_cache::{LookupCache, LookupCacheConfig};
 use crate::maxmind::{MaxMindBackend, MaxMindBackendConfig};
 use crate::non_routable::is_non_routable;
 use prosopo_logger::{LogRecord, Logger};
@@ -93,6 +94,7 @@ pub struct IpInfoService {
     maxmind: Option<Box<dyn LocalBackend>>,
     ipapi: Option<Box<dyn RemoteBackend>>,
     logger: Option<Logger>,
+    cache: Option<LookupCache>,
 }
 
 impl IpInfoService {
@@ -124,6 +126,7 @@ impl IpInfoService {
             maxmind,
             ipapi,
             logger: config.logger,
+            cache: None,
         }
     }
 
@@ -132,7 +135,15 @@ impl IpInfoService {
             maxmind: backends.maxmind,
             ipapi: backends.ipapi,
             logger,
+            cache: None,
         }
+    }
+
+    /// The TS config's `lookupCache`: remember successful lookups. A builder rather than a
+    /// config field so existing `IpInfoServiceConfig` literals keep compiling.
+    pub fn with_lookup_cache(mut self, config: LookupCacheConfig) -> IpInfoService {
+        self.cache = Some(LookupCache::new(config));
+        self
     }
 
     /// Opens the MaxMind databases; ipapi.is needs no set-up.
@@ -185,6 +196,19 @@ impl IpInfoService {
     }
 
     pub async fn lookup(&self, ip: &str) -> IpInfoResponse {
+        match &self.cache {
+            Some(cache) => {
+                cache
+                    .get_or_lookup(ip, |address: String| async move {
+                        self.lookup_uncached(&address).await
+                    })
+                    .await
+            }
+            None => self.lookup_uncached(ip).await,
+        }
+    }
+
+    async fn lookup_uncached(&self, ip: &str) -> IpInfoResponse {
         if is_non_routable(ip) {
             return IpInfoResponse::error("Non-routable IP address", ip);
         }

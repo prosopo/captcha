@@ -39,9 +39,10 @@ pub use jwks_resolver::{
 pub use parse_signature_agent::{
     normalise_signature_agent_url, parse_signature_agent_header, InvalidUrl,
 };
-pub use signature_base::{build_signature_base, SignatureBaseInput, UnsupportedCoveredComponent};
+pub use signature_base::{build_signature_base, SignatureBaseError, SignatureBaseInput};
 pub use structured_fields::{
-    parse_signature, parse_signature_input, ParamValue, Params, SignatureInputEntry,
+    get_dictionary_member, parse_signature, parse_signature_input, CoveredComponent, ParamValue,
+    Params, SignatureInputEntry,
 };
 pub use verify::{
     verify_web_bot_auth, HeaderLookup, VerifiableRequest, VerifyError, VerifyFailReason,

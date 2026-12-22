@@ -23,4 +23,4 @@ serde_json = { version = "1.0", features = ["float_roundtrip", "preserve_order"]
 tokio = { version = "1", features = ["time"] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["rt", "macros", "time"] }
+tokio = { version = "1", features = ["rt", "macros", "time", "test-util"] }

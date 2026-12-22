@@ -11,10 +11,16 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-
 // Ported from src/tests/errorMessage.unit.test.ts
 
-use crate::error_message::{localise_error_message, KeyedErrorMessage};
+use std::fs;
+
+use serde_json::{Map, Value};
+
+use crate::catalogue::default_locales_directory;
+use crate::error_message::{
+    localise_error, to_callback_error, CallbackError, DisplayedError, FALLBACK_ERROR_TEXT,
+};
 use crate::tests::files_i18n;
 use crate::translator::FixedT;
 
@@ -22,63 +28,121 @@ fn german() -> FixedT<'static> {
     files_i18n().fixed_t("de")
 }
 
-fn error(message: &str, key: Option<&str>) -> KeyedErrorMessage {
-    KeyedErrorMessage {
-        message: message.to_owned(),
-        key: key.map(str::to_owned),
+fn error(code: &str, error_id: &str, message: Option<&str>) -> DisplayedError {
+    DisplayedError {
+        code: code.to_owned(),
+        error_id: error_id.to_owned(),
+        message: message.map(str::to_owned),
     }
 }
 
 #[test]
-fn translates_a_catalogue_key_into_the_widget_language_not_the_server_one() {
+fn translates_the_code_into_the_widget_language() {
     assert_eq!(
-        localise_error_message(
+        localise_error(
             Some(&german()),
-            &error("Invalid site key", Some("API.INVALID_SITE_KEY"))
+            &error(
+                "SITE_KEY_INVALID",
+                "SITE_KEY_INVALID:PROV-31",
+                Some("Invalid site key")
+            )
         ),
-        "Ungültiger Site-Schlüssel"
+        "Ungültiger Site-Schlüssel (SITE_KEY_INVALID:PROV-31)"
     );
 }
 
 #[test]
-fn keeps_the_server_message_when_the_key_is_not_in_the_catalogue() {
+fn translates_the_origin_of_a_hidden_error_and_keeps_its_error_id() {
     assert_eq!(
-        localise_error_message(
+        localise_error(
             Some(&german()),
-            &error("upstream timed out", Some("API.NOT_A_REAL_KEY"))
+            &error("BACKEND_ERROR", "BACKEND_ERROR:PROV-12", None)
         ),
-        "upstream timed out"
+        "Interner Serverfehler (BACKEND_ERROR:PROV-12)"
     );
 }
 
 #[test]
-fn keeps_the_server_message_for_a_key_outside_the_widget_namespace() {
+fn keeps_the_provider_message_for_a_code_the_catalogue_lacks() {
     assert_eq!(
-        localise_error_message(
+        localise_error(
             Some(&german()),
-            &error("Datenbankfehler", Some("DATABASE.UNKNOWN"))
+            &error(
+                "DOMAIN_LIMIT_REACHED",
+                "DOMAIN_LIMIT_REACHED:PORT-3",
+                Some("Domain limit reached")
+            )
         ),
-        "Datenbankfehler"
+        "Domain limit reached (DOMAIN_LIMIT_REACHED:PORT-3)"
     );
 }
 
 #[test]
-fn keeps_the_server_message_when_there_is_no_key() {
+fn falls_back_to_generic_text_when_there_is_no_message() {
     assert_eq!(
-        localise_error_message(Some(&german()), &error("Invalid site key", None)),
-        "Invalid site key"
+        localise_error(Some(&german()), &error("NOPE", "NOPE:X-1", None)),
+        format!("{FALLBACK_ERROR_TEXT} (NOPE:X-1)")
     );
 }
 
 // An uninitialised instance has no Rust counterpart: an instance only exists
 // once its catalogues are loaded, so "not initialised" is `None`.
 #[test]
-fn keeps_the_server_message_until_i18n_is_initialised() {
+fn keeps_the_provider_message_until_i18n_is_initialised() {
     assert_eq!(
-        localise_error_message::<FixedT<'_>>(
+        localise_error::<FixedT<'_>>(
             None,
-            &error("Invalid site key", Some("API.INVALID_SITE_KEY"))
+            &error(
+                "SITE_KEY_INVALID",
+                "SITE_KEY_INVALID:PROV-31",
+                Some("Invalid site key")
+            )
         ),
-        "Invalid site key"
+        "Invalid site key (SITE_KEY_INVALID:PROV-31)"
+    );
+}
+
+fn error_codes(locale: &str) -> Vec<String> {
+    let path = default_locales_directory().join(locale).join("widget.json");
+    let text: String = fs::read_to_string(&path).expect("widget.json");
+    let catalogue: Map<String, Value> = serde_json::from_str(&text).expect("a JSON object");
+    let mut codes: Vec<String> = catalogue
+        .get("ERRORS")
+        .and_then(Value::as_object)
+        .map(|errors| errors.keys().cloned().collect())
+        .unwrap_or_default();
+    codes.sort();
+    codes
+}
+
+#[test]
+fn every_locale_translates_every_error_the_english_catalogue_has() {
+    let codes: Vec<String> = error_codes("en");
+    assert!(!codes.is_empty());
+    for entry in fs::read_dir(default_locales_directory()).expect("locales directory") {
+        let locale: String = entry
+            .expect("entry")
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(error_codes(&locale), codes, "{locale}");
+    }
+}
+
+#[test]
+fn to_callback_error_carries_the_code_and_error_id() {
+    let callback: CallbackError = to_callback_error::<FixedT<'_>>(
+        None,
+        &error(
+            "SITE_KEY_INVALID",
+            "SITE_KEY_INVALID:PROV-12",
+            Some("Invalid site key"),
+        ),
+    );
+    assert_eq!(callback.code, "SITE_KEY_INVALID");
+    assert_eq!(callback.error_id, "SITE_KEY_INVALID:PROV-12");
+    assert_eq!(
+        callback.message,
+        "Invalid site key (SITE_KEY_INVALID:PROV-12)"
     );
 }

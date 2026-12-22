@@ -50,11 +50,11 @@
 		],
 		[
 			"172. 20.0.1",
-			true
+			false
 		],
 		[
 			"172.+20.0.1",
-			true
+			false
 		],
 		[
 			"172.-20.0.1",
@@ -131,6 +131,58 @@
 		[
 			"::ffff:fe80::1",
 			true
+		],
+		[
+			"172.16abc.0.1",
+			false
+		],
+		[
+			"172.0016.0.1",
+			false
+		],
+		[
+			"172.16\n.0.1",
+			false
+		],
+		[
+			"172.١٦.0.1",
+			false
+		],
+		[
+			"172.16 .0.1",
+			false
+		],
+		[
+			"172.1e1.0.1",
+			false
+		],
+		[
+			"172.0x10.0.1",
+			false
+		],
+		[
+			"172.31",
+			true
+		],
+		[
+			"172.32abc.0.1",
+			false
+		],
+		[
+			"172.",
+			false
+		],
+		[
+			"::ffff:172.16x.0.1",
+			false
+		],
+		[
+			"172.016",
+			true
+		],
+		[
+			"172.15.0.1",
+			false
 		]
 	],
 	"isIp": [
@@ -406,7 +458,7 @@
 		],
 		[
 			"1e",
-			1
+			null
 		],
 		[
 			"1e+2",
@@ -414,11 +466,11 @@
 		],
 		[
 			"Infinity",
-			"Infinity"
+			null
 		],
 		[
 			"-Infinity (x)",
-			"-Infinity"
+			null
 		],
 		[
 			"abc",
@@ -426,11 +478,11 @@
 		],
 		[
 			"0x10",
-			0
+			16
 		],
 		[
 			"1,5",
-			1
+			null
 		],
 		[
 			" 0.3",
@@ -446,7 +498,7 @@
 		],
 		[
 			"0.3abc",
-			0.3
+			null
 		],
 		[
 			"+.7",
@@ -458,6 +510,98 @@
 		],
 		[
 			".",
+			null
+		],
+		[
+			"0.5abc (Low)",
+			null
+		],
+		[
+			"Infinity (x)",
+			null
+		],
+		[
+			"+Infinity",
+			null
+		],
+		[
+			"0b11",
+			3
+		],
+		[
+			"0o7",
+			7
+		],
+		[
+			"0X1f",
+			31
+		],
+		[
+			"-0x10",
+			null
+		],
+		[
+			"0x",
+			null
+		],
+		[
+			"1_0",
+			null
+		],
+		[
+			"1e309",
+			null
+		],
+		[
+			"-0",
+			0
+		],
+		[
+			" 0.25",
+			0.25
+		],
+		[
+			"0.25 ",
+			0.25
+		],
+		[
+			"﻿1",
+			1
+		],
+		[
+			"1",
+			null
+		],
+		[
+			"١",
+			null
+		],
+		[
+			"NaN",
+			null
+		],
+		[
+			"infinity",
+			null
+		],
+		[
+			"inf",
+			null
+		],
+		[
+			"1e-400",
+			0
+		],
+		[
+			"00.5",
+			0.5
+		],
+		[
+			"1.e2",
+			100
+		],
+		[
+			".e2",
 			null
 		]
 	],
@@ -8347,6 +8491,1102 @@
 					"msg": "IpInfoService initialized"
 				}
 			]
+		}
+	],
+	"lookupCache": [
+		{
+			"scenario": {
+				"label": "repeat lookup is cached",
+				"config": {
+					"ttlMs": 1000,
+					"maxEntries": 10
+				},
+				"outcomes": [],
+				"steps": [
+					{
+						"op": "lookup",
+						"ips": [
+							"8.8.8.8"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"8.8.8.8"
+						]
+					}
+				]
+			},
+			"results": [
+				{
+					"calls": [
+						"8.8.8.8"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [],
+					"valid": [
+						true
+					]
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "concurrent lookups share one call",
+				"config": {
+					"ttlMs": 1000,
+					"maxEntries": 10
+				},
+				"outcomes": [],
+				"steps": [
+					{
+						"op": "lookup",
+						"ips": [
+							"8.8.8.8",
+							"8.8.8.8",
+							"8.8.8.8",
+							"1.1.1.1",
+							"8.8.8.8"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"8.8.8.8"
+						]
+					}
+				]
+			},
+			"results": [
+				{
+					"calls": [
+						"8.8.8.8",
+						"1.1.1.1"
+					],
+					"valid": [
+						true,
+						true,
+						true,
+						true,
+						true
+					]
+				},
+				{
+					"calls": [],
+					"valid": [
+						true
+					]
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "expiry",
+				"config": {
+					"ttlMs": 1000,
+					"maxEntries": 10
+				},
+				"outcomes": [],
+				"steps": [
+					{
+						"op": "lookup",
+						"ips": [
+							"8.8.8.8"
+						]
+					},
+					{
+						"op": "advance",
+						"ms": 999
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"8.8.8.8"
+						]
+					},
+					{
+						"op": "advance",
+						"ms": 1
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"8.8.8.8"
+						]
+					},
+					{
+						"op": "advance",
+						"ms": 1001
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"8.8.8.8"
+						]
+					}
+				]
+			},
+			"results": [
+				{
+					"calls": [
+						"8.8.8.8"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [
+						"8.8.8.8"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [
+						"8.8.8.8"
+					],
+					"valid": [
+						true
+					]
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "a hit does not extend the ttl",
+				"config": {
+					"ttlMs": 1000,
+					"maxEntries": 10
+				},
+				"outcomes": [],
+				"steps": [
+					{
+						"op": "lookup",
+						"ips": [
+							"a"
+						]
+					},
+					{
+						"op": "advance",
+						"ms": 600
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"a"
+						]
+					},
+					{
+						"op": "advance",
+						"ms": 600
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"a"
+						]
+					}
+				]
+			},
+			"results": [
+				{
+					"calls": [
+						"a"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [
+						"a"
+					],
+					"valid": [
+						true
+					]
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "failed lookup is not remembered",
+				"config": {
+					"ttlMs": 1000,
+					"maxEntries": 10
+				},
+				"outcomes": [
+					"invalid",
+					"valid"
+				],
+				"steps": [
+					{
+						"op": "lookup",
+						"ips": [
+							"8.8.8.8"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"8.8.8.8"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"8.8.8.8"
+						]
+					}
+				]
+			},
+			"results": [
+				{
+					"calls": [
+						"8.8.8.8"
+					],
+					"valid": [
+						false
+					]
+				},
+				{
+					"calls": [
+						"8.8.8.8"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [],
+					"valid": [
+						true
+					]
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "concurrent callers share a failure",
+				"config": {
+					"ttlMs": 1000,
+					"maxEntries": 10
+				},
+				"outcomes": [
+					"invalid"
+				],
+				"steps": [
+					{
+						"op": "lookup",
+						"ips": [
+							"8.8.8.8",
+							"8.8.8.8"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"8.8.8.8"
+						]
+					}
+				]
+			},
+			"results": [
+				{
+					"calls": [
+						"8.8.8.8"
+					],
+					"valid": [
+						false,
+						false
+					]
+				},
+				{
+					"calls": [
+						"8.8.8.8"
+					],
+					"valid": [
+						true
+					]
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "lru eviction",
+				"config": {
+					"ttlMs": 1000,
+					"maxEntries": 2
+				},
+				"outcomes": [],
+				"steps": [
+					{
+						"op": "lookup",
+						"ips": [
+							"1.1.1.1"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"2.2.2.2"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"1.1.1.1"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"3.3.3.3"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"1.1.1.1"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"2.2.2.2"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"3.3.3.3"
+						]
+					}
+				]
+			},
+			"results": [
+				{
+					"calls": [
+						"1.1.1.1"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [
+						"2.2.2.2"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [
+						"3.3.3.3"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [
+						"2.2.2.2"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [
+						"3.3.3.3"
+					],
+					"valid": [
+						true
+					]
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "expired entries still count towards the bound",
+				"config": {
+					"ttlMs": 100,
+					"maxEntries": 2
+				},
+				"outcomes": [],
+				"steps": [
+					{
+						"op": "lookup",
+						"ips": [
+							"a",
+							"b"
+						]
+					},
+					{
+						"op": "advance",
+						"ms": 200
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"c"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"b"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"c"
+						]
+					}
+				]
+			},
+			"results": [
+				{
+					"calls": [
+						"a",
+						"b"
+					],
+					"valid": [
+						true,
+						true
+					]
+				},
+				{
+					"calls": [
+						"c"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [
+						"b"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [],
+					"valid": [
+						true
+					]
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "max entries 0 still keeps one",
+				"config": {
+					"ttlMs": 1000,
+					"maxEntries": 0
+				},
+				"outcomes": [],
+				"steps": [
+					{
+						"op": "lookup",
+						"ips": [
+							"a"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"a"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"b"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"a"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"b"
+						]
+					}
+				]
+			},
+			"results": [
+				{
+					"calls": [
+						"a"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [
+						"b"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [
+						"a"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [
+						"b"
+					],
+					"valid": [
+						true
+					]
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "max entries 1",
+				"config": {
+					"ttlMs": 1000,
+					"maxEntries": 1
+				},
+				"outcomes": [],
+				"steps": [
+					{
+						"op": "lookup",
+						"ips": [
+							"a",
+							"b"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"a",
+							"b"
+						]
+					}
+				]
+			},
+			"results": [
+				{
+					"calls": [
+						"a",
+						"b"
+					],
+					"valid": [
+						true,
+						true
+					]
+				},
+				{
+					"calls": [
+						"a"
+					],
+					"valid": [
+						true,
+						true
+					]
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "ttl 0 never hits",
+				"config": {
+					"ttlMs": 0,
+					"maxEntries": 10
+				},
+				"outcomes": [],
+				"steps": [
+					{
+						"op": "lookup",
+						"ips": [
+							"a"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"a"
+						]
+					}
+				]
+			},
+			"results": [
+				{
+					"calls": [
+						"a"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [
+						"a"
+					],
+					"valid": [
+						true
+					]
+				}
+			]
+		},
+		{
+			"scenario": {
+				"label": "failures do not evict",
+				"config": {
+					"ttlMs": 1000,
+					"maxEntries": 1
+				},
+				"outcomes": [
+					"valid",
+					"invalid"
+				],
+				"steps": [
+					{
+						"op": "lookup",
+						"ips": [
+							"a"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"b"
+						]
+					},
+					{
+						"op": "lookup",
+						"ips": [
+							"a"
+						]
+					}
+				]
+			},
+			"results": [
+				{
+					"calls": [
+						"a"
+					],
+					"valid": [
+						true
+					]
+				},
+				{
+					"calls": [
+						"b"
+					],
+					"valid": [
+						false
+					]
+				},
+				{
+					"calls": [],
+					"valid": [
+						true
+					]
+				}
+			]
+		}
+	],
+	"reputation": [
+		{
+			"reputation": null,
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": [],
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": "x",
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": 0,
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": true,
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"detector_risk": 0.42
+			},
+			"detectorRisk": 0.42,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"detector_risk": 0
+			},
+			"detectorRisk": 0,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"detector_risk": 1
+			},
+			"detectorRisk": 1,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"detector_risk": 0
+			},
+			"detectorRisk": 0,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"detector_risk": null
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"detector_risk": -0.1
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"detector_risk": 1.5
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"detector_risk": 1.0000000000000002
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"detector_risk": "0.5"
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"detector_risk": true
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"detector_risk": [
+					0.5
+				]
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"detector_risk": 5e-324
+			},
+			"detectorRisk": 5e-324,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "scored",
+					"score": 0.476,
+					"band": "elevated"
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": {
+				"score": 0.476,
+				"band": "elevated"
+			}
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "scored",
+					"score": 0
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": {
+				"score": 0,
+				"band": null
+			}
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "scored",
+					"score": 1
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": {
+				"score": 1,
+				"band": null
+			}
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "scored",
+					"score": 0
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": {
+				"score": 0,
+				"band": null
+			}
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "no_evidence"
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "no_evidence",
+					"score": 0.9
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"score": 0.9
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "scored",
+					"score": -0.1
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "scored",
+					"score": 1.5
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "scored",
+					"score": "0.9"
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "scored",
+					"score": null
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "scored"
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "Scored",
+					"score": 0.5
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "scored",
+					"score": 0.5,
+					"band": ""
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": {
+				"score": 0.5,
+				"band": null
+			}
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "scored",
+					"score": 0.5,
+					"band": null
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": {
+				"score": 0.5,
+				"band": null
+			}
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "scored",
+					"score": 0.5,
+					"band": 3
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": {
+				"score": 0.5,
+				"band": null
+			}
+		},
+		{
+			"reputation": {
+				"assessment": null
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"assessment": "scored"
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"assessment": []
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": [
+						"scored"
+					],
+					"score": 0.5
+				}
+			},
+			"detectorRisk": null,
+			"reputationScore": null
+		},
+		{
+			"reputation": {
+				"assessment": {
+					"state": "scored",
+					"score": 0.25,
+					"band": "low"
+				},
+				"detector_risk": 0.75,
+				"shared_reason": "mobile"
+			},
+			"detectorRisk": 0.75,
+			"reputationScore": {
+				"score": 0.25,
+				"band": "low"
+			}
 		}
 	]
 }

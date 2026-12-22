@@ -17,6 +17,7 @@
 //! and `getDefaultProviders` seed the TS dev scripts and have no Rust caller.
 
 use crate::*;
+use prosopo_common::coded::ErrorCode;
 use prosopo_types::keyring::{KeyringOptions, KeyringPairJson, KeyringPairMeta};
 use prosopo_util_crypto::address::encode_address;
 use prosopo_util_crypto::keystore::{EncodingType, EncryptedJsonDescriptor, EncryptedJsonEncoding};
@@ -908,7 +909,13 @@ mod nobody_pair {
             )
             .expect("verify"));
         assert!(!pair
-            .vrf_verify(U8aLike::Bytes(&[0]), &[0; 96], None, None)
+            .vrf_verify(
+                U8aLike::Bytes(&[0]),
+                &[0; 96],
+                U8aLike::Bytes(&public_key),
+                None,
+                None
+            )
             .expect("vrf verify"));
     }
 
@@ -1118,7 +1125,7 @@ mod get_pair_secrets {
     }
 
     fn is_missing_secret_key(result: Result<KeyringPair>) -> bool {
-        matches!(result, Err(KeyringError::MissingSecretKey(error)) if error.translation_key() == Some("GENERAL.MISSING_SECRET_KEY"))
+        matches!(result, Err(KeyringError::MissingSecretKey(error)) if error.code() == ErrorCode::ConfigInvalid && error.message() == "Missing secret key")
     }
 
     #[test]
@@ -1366,5 +1373,74 @@ mod mnemonics {
             generate_mini_secret(None, None).expect("first").0,
             generate_mini_secret(None, None).expect("second").0
         );
+    }
+}
+
+/// src/pair/vrf.test.ts
+mod vrf_verify_signer {
+    use super::*;
+
+    fn pair_from_seed_byte(byte: u8) -> KeyringPair {
+        Keyring::new(KeyringOptions::default())
+            .and_then(|mut keyring| keyring.add_from_seed(&[byte; 32], none(), None))
+            .expect("pair")
+    }
+
+    fn signed() -> (KeyringPair, KeyringPair, Vec<u8>) {
+        let alice: KeyringPair = pair_from_seed_byte(1);
+        let bob: KeyringPair = pair_from_seed_byte(2);
+        let output: Vec<u8> = alice
+            .vrf_sign(U8aLike::Str("msg"), None, None)
+            .expect("vrf sign");
+        (alice, bob, output)
+    }
+
+    #[test]
+    fn accepts_output_checked_against_the_key_that_signed_it() {
+        let (alice, bob, output) = signed();
+        let verified: bool = bob
+            .vrf_verify(
+                U8aLike::Str("msg"),
+                &output,
+                U8aLike::Bytes(&alice.public_key()),
+                None,
+                None,
+            )
+            .expect("vrf verify");
+        assert!(verified);
+    }
+
+    #[test]
+    fn rejects_output_checked_against_a_key_that_did_not_sign_it() {
+        let (alice, bob, output) = signed();
+        let verified: bool = alice
+            .vrf_verify(
+                U8aLike::Str("msg"),
+                &output,
+                U8aLike::Bytes(&bob.public_key()),
+                None,
+                None,
+            )
+            .expect("vrf verify");
+        assert!(!verified);
+    }
+
+    #[test]
+    fn takes_the_signer_as_an_address_or_a_hex_public_key() {
+        let (alice, bob, output) = signed();
+        let address: String = alice.address().expect("address");
+        let public_hex: String = hex(&alice.public_key());
+        for signer in [address.as_str(), public_hex.as_str()] {
+            let verified: bool = bob
+                .vrf_verify(
+                    U8aLike::Str("msg"),
+                    &output,
+                    U8aLike::Str(signer),
+                    None,
+                    None,
+                )
+                .expect("vrf verify");
+            assert!(verified, "{signer}");
+        }
     }
 }

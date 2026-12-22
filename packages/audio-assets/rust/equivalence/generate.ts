@@ -537,7 +537,7 @@ const renders: RenderVector[] = renderCases.map(
 	([settings, sampleRate], i): RenderVector => {
 		const seed = seedAt(3000 + i);
 		const challenge = withSeed(seed, () =>
-			renderAudioChallenge(settings, sampleRate),
+			renderAudioChallenge({ settings, sampleRate }),
 		);
 		return {
 			seed: hex(seed),
@@ -559,7 +559,7 @@ const renderErrors: RenderErrorVector[] = renderErrorCases.map(
 			settings: settingsBits(settings),
 			sampleRate,
 			message: errorMessage(() =>
-				withSeed(seed, () => renderAudioChallenge(settings, sampleRate)),
+				withSeed(seed, () => renderAudioChallenge({ settings, sampleRate })),
 			),
 		};
 	},

@@ -163,3 +163,51 @@ async fn caps_a_signer_supplied_max_age_at_24_hours() {
         .expect("keys");
     assert_eq!(fetch.call_count(), 2);
 }
+
+#[tokio::test]
+async fn fetches_the_directory_once_for_a_signer_ending_in_slashes() {
+    for trailing in ["/", "///"] {
+        let resolver: JwksResolver = JwksResolver::new();
+        let fetch: Arc<MockFetch> = ok_fetch();
+        resolver
+            .resolve_jwks_from_signature_agent(
+                &format!("https://signer.example.com{trailing}"),
+                &options(Arc::clone(&fetch)),
+            )
+            .await
+            .expect("keys");
+        assert_eq!(
+            fetch.seen_urls(),
+            vec!["https://signer.example.com/.well-known/http-message-signatures-directory"],
+            "{trailing}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn reports_a_directory_body_that_is_not_json() {
+    let resolver: JwksResolver = JwksResolver::new();
+    let error = resolver
+        .resolve_jwks_from_signature_agent(
+            "https://signer.example.com",
+            &options(MockFetch::ok("<html>".to_string(), Vec::new())),
+        )
+        .await
+        .expect_err("not JSON");
+    assert!(error.to_string().contains("is not JSON"), "{error}");
+}
+
+#[tokio::test]
+async fn treats_a_json_body_without_a_keys_array_as_no_keys() {
+    for body in ["null", "42", "\"keys\"", "{\"keys\":null}"] {
+        let resolver: JwksResolver = JwksResolver::new();
+        let keys = resolver
+            .resolve_jwks_from_signature_agent(
+                "https://signer.example.com",
+                &options(MockFetch::ok(body.to_string(), Vec::new())),
+            )
+            .await
+            .expect("keys");
+        assert!(keys.is_empty(), "{body}");
+    }
+}

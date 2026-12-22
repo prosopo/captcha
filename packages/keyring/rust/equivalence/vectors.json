@@ -4913,10 +4913,13 @@
 			"account": null,
 			"type": null,
 			"ss58": null,
-			"envError": {
-				"message": "GENERAL.MISSING_SECRET_KEY",
-				"translationKey": "GENERAL.MISSING_SECRET_KEY",
-				"hasCause": true
+			"prosopoError": {
+				"code": "CONFIG_INVALID",
+				"errorId": "CONFIG_INVALID:KEYR-1",
+				"message": "Missing secret key",
+				"status": 500,
+				"isPublic": false,
+				"cause": "Error"
 			}
 		},
 		{
@@ -4926,10 +4929,13 @@
 			"account": null,
 			"type": null,
 			"ss58": null,
-			"envError": {
-				"message": "GENERAL.MISSING_SECRET_KEY",
-				"translationKey": "GENERAL.MISSING_SECRET_KEY",
-				"hasCause": true
+			"prosopoError": {
+				"code": "CONFIG_INVALID",
+				"errorId": "CONFIG_INVALID:KEYR-1",
+				"message": "Missing secret key",
+				"status": 500,
+				"isPublic": false,
+				"cause": "Error"
 			}
 		},
 		{
@@ -4939,10 +4945,13 @@
 			"account": null,
 			"type": null,
 			"ss58": null,
-			"envError": {
-				"message": "GENERAL.MISSING_SECRET_KEY",
-				"translationKey": "GENERAL.MISSING_SECRET_KEY",
-				"hasCause": true
+			"prosopoError": {
+				"code": "CONFIG_INVALID",
+				"errorId": "CONFIG_INVALID:KEYR-1",
+				"message": "Missing secret key",
+				"status": 500,
+				"isPublic": false,
+				"cause": "Error"
 			}
 		},
 		{
@@ -4978,10 +4987,13 @@
 			"account": null,
 			"type": null,
 			"ss58": null,
-			"envError": {
-				"message": "GENERAL.MISSING_SECRET_KEY",
-				"translationKey": "GENERAL.MISSING_SECRET_KEY",
-				"hasCause": true
+			"prosopoError": {
+				"code": "CONFIG_INVALID",
+				"errorId": "CONFIG_INVALID:KEYR-1",
+				"message": "Missing secret key",
+				"status": 500,
+				"isPublic": false,
+				"cause": "TypeError"
 			}
 		},
 		{
@@ -4991,10 +5003,13 @@
 			"account": null,
 			"type": null,
 			"ss58": null,
-			"envError": {
-				"message": "GENERAL.MISSING_SECRET_KEY",
-				"translationKey": "GENERAL.MISSING_SECRET_KEY",
-				"hasCause": true
+			"prosopoError": {
+				"code": "CONFIG_INVALID",
+				"errorId": "CONFIG_INVALID:KEYR-1",
+				"message": "Missing secret key",
+				"status": 500,
+				"isPublic": false,
+				"cause": "TypeError"
 			}
 		},
 		{
@@ -5004,10 +5019,13 @@
 			"account": null,
 			"type": null,
 			"ss58": null,
-			"envError": {
-				"message": "GENERAL.MISSING_SECRET_KEY",
-				"translationKey": "GENERAL.MISSING_SECRET_KEY",
-				"hasCause": true
+			"prosopoError": {
+				"code": "CONFIG_INVALID",
+				"errorId": "CONFIG_INVALID:KEYR-1",
+				"message": "Missing secret key",
+				"status": 500,
+				"isPublic": false,
+				"cause": "SyntaxError"
 			}
 		},
 		{
@@ -5017,10 +5035,13 @@
 			"account": null,
 			"type": null,
 			"ss58": null,
-			"envError": {
-				"message": "GENERAL.MISSING_SECRET_KEY",
-				"translationKey": "GENERAL.MISSING_SECRET_KEY",
-				"hasCause": false
+			"prosopoError": {
+				"code": "CONFIG_INVALID",
+				"errorId": "CONFIG_INVALID:KEYR-2",
+				"message": "Missing secret key",
+				"status": 500,
+				"isPublic": false,
+				"cause": null
 			}
 		},
 		{
@@ -5030,10 +5051,13 @@
 			"account": null,
 			"type": null,
 			"ss58": null,
-			"envError": {
-				"message": "GENERAL.MISSING_SECRET_KEY",
-				"translationKey": "GENERAL.MISSING_SECRET_KEY",
-				"hasCause": false
+			"prosopoError": {
+				"code": "CONFIG_INVALID",
+				"errorId": "CONFIG_INVALID:KEYR-2",
+				"message": "Missing secret key",
+				"status": 500,
+				"isPublic": false,
+				"cause": null
 			}
 		},
 		{
@@ -5150,10 +5174,13 @@
 			"json": false,
 			"type": null,
 			"ss58": null,
-			"envError": {
-				"message": "GENERAL.MISSING_SECRET_KEY",
-				"translationKey": "GENERAL.MISSING_SECRET_KEY",
-				"hasCause": false
+			"prosopoError": {
+				"code": "CONFIG_INVALID",
+				"errorId": "CONFIG_INVALID:KEYR-2",
+				"message": "Missing secret key",
+				"status": 500,
+				"isPublic": false,
+				"cause": null
 			}
 		},
 		{
@@ -5470,6 +5497,662 @@
 						"isTesting": true,
 						"name": "ferdie"
 					}
+				}
+			]
+		}
+	],
+	"vrfSigners": [
+		{
+			"message": "msg",
+			"context": null,
+			"extra": null,
+			"signed": {
+				"result": "0x142f037f7a1eab2fd12133743382c9f59ae0a2e6e71ecf4d2a184dadedd6f11543028fccb4c4f1e6ab382f7e03a76d8fc2a363bab9f981162bea3e2e302446080f809b76b407b967969e470fc26af53019777788e169e00a67547e409639f104",
+				"random": [
+					"0xe214487ee49a6d3f169e518b808d8fbc9bf89e67d960a22d72f91b430068f77f",
+					"0x9abfe742a53f163827248532e341ec14",
+					"0xc8027c551d9bcba12587a86a1ca33f34"
+				]
+			},
+			"checks": [
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"bytes": "0x189dac29296d31814dc8c56cf3d36a0543372bba7538fa322a4aebfebc39e056"
+					},
+					"result": true,
+					"random": [
+						"0xfdba81321bc9a69d598a644b29642fd9"
+					]
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"text": "5CcyqxXnJucaCnQQvvUg5EPzj1uoNAxACZvzArHw5aVDvgNH"
+					},
+					"result": true,
+					"random": [
+						"0x5405af45846b504573bb44cab85d96d0"
+					]
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"text": "0x189dac29296d31814dc8c56cf3d36a0543372bba7538fa322a4aebfebc39e056"
+					},
+					"result": true,
+					"random": [
+						"0x279b7db247f5ba68b637d4b1c484a83e"
+					]
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"text": "D8bWGsewGdVxSDrhdHiyBkzscC3AqmLewmjZWZtZNhifkDJ"
+					},
+					"result": true,
+					"random": [
+						"0x1f347876f4450650be45373c6ce5e26e"
+					]
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"bytes": "0x1a4fee48c1ba1a48e8cd43782a8485d635aa91cfb82cbb477f0c1c576bc4031c"
+					},
+					"result": false,
+					"random": [
+						"0xb7bfc054f1f4512cbbff7fb193e077af"
+					]
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"text": "5CfCr47V5Dte6bwxNBE8K9oNnQd9fiay6aDEEkgYtFv7w4Fq"
+					},
+					"result": false,
+					"random": [
+						"0xfe4adee37f78a7bedcb68aa71a706a40"
+					]
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"text": "0x1a4fee48c1ba1a48e8cd43782a8485d635aa91cfb82cbb477f0c1c576bc4031c"
+					},
+					"result": false,
+					"random": [
+						"0xb120836e585793b06ec1ef49d321e035"
+					]
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"text": "not-an-address"
+					},
+					"error": "Decoding not-an-address: Invalid base58 character \"-\" (0x2d) at index 3",
+					"random": []
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"text": "0x1234"
+					},
+					"error": "Invalid publicKey length, expected 32 bytes",
+					"random": []
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"bytes": "0x"
+					},
+					"error": "Invalid publicKey length, expected 32 bytes",
+					"random": []
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"bytes": "0x189dac29296d31814dc8c56cf3d36a0543372bba7538fa322a4aebfebc39e056"
+					},
+					"result": true,
+					"random": [
+						"0x07fe76aeb3e04b61201f94d1654d642a"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"text": "5CcyqxXnJucaCnQQvvUg5EPzj1uoNAxACZvzArHw5aVDvgNH"
+					},
+					"result": true,
+					"random": [
+						"0x438d8aadbb623d2228caceaacd7ad98e"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"text": "0x189dac29296d31814dc8c56cf3d36a0543372bba7538fa322a4aebfebc39e056"
+					},
+					"result": true,
+					"random": [
+						"0x6ea1223dd270797bcfbfd26d0b0014c1"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"text": "D8bWGsewGdVxSDrhdHiyBkzscC3AqmLewmjZWZtZNhifkDJ"
+					},
+					"result": true,
+					"random": [
+						"0xff455a46125e68fb59725e954f6d1c91"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"bytes": "0x1a4fee48c1ba1a48e8cd43782a8485d635aa91cfb82cbb477f0c1c576bc4031c"
+					},
+					"result": false,
+					"random": [
+						"0x680ea310fabbe41d96737ad142bc9b98"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"text": "5CfCr47V5Dte6bwxNBE8K9oNnQd9fiay6aDEEkgYtFv7w4Fq"
+					},
+					"result": false,
+					"random": [
+						"0x940f58f8355ba4ad9405ef01d8caa695"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"text": "0x1a4fee48c1ba1a48e8cd43782a8485d635aa91cfb82cbb477f0c1c576bc4031c"
+					},
+					"result": false,
+					"random": [
+						"0x3d0fe0855f4b826df2d0a71d64d8d333"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"text": "not-an-address"
+					},
+					"error": "Decoding not-an-address: Invalid base58 character \"-\" (0x2d) at index 3",
+					"random": []
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"text": "0x1234"
+					},
+					"error": "Invalid publicKey length, expected 32 bytes",
+					"random": []
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"bytes": "0x"
+					},
+					"error": "Invalid publicKey length, expected 32 bytes",
+					"random": []
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"bytes": "0x189dac29296d31814dc8c56cf3d36a0543372bba7538fa322a4aebfebc39e056"
+					},
+					"result": false,
+					"random": [
+						"0x781681c3f34c086f043a34029fbb37f8"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"text": "5CcyqxXnJucaCnQQvvUg5EPzj1uoNAxACZvzArHw5aVDvgNH"
+					},
+					"result": false,
+					"random": [
+						"0x647b7a7a77d80d1e782ccb79f4248c9f"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"text": "0x189dac29296d31814dc8c56cf3d36a0543372bba7538fa322a4aebfebc39e056"
+					},
+					"result": false,
+					"random": [
+						"0x51735ea3e3f838771530c47b9a2ececc"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"text": "D8bWGsewGdVxSDrhdHiyBkzscC3AqmLewmjZWZtZNhifkDJ"
+					},
+					"result": false,
+					"random": [
+						"0xc3beaecef7c390abf34ad168bc8f7d78"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"bytes": "0x1a4fee48c1ba1a48e8cd43782a8485d635aa91cfb82cbb477f0c1c576bc4031c"
+					},
+					"result": false,
+					"random": [
+						"0xb10b8ce52827f1759efd2e2e7e970af5"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"text": "5CfCr47V5Dte6bwxNBE8K9oNnQd9fiay6aDEEkgYtFv7w4Fq"
+					},
+					"result": false,
+					"random": [
+						"0x719ae1aa00d24d5e15b6deff943e9cfc"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"text": "0x1a4fee48c1ba1a48e8cd43782a8485d635aa91cfb82cbb477f0c1c576bc4031c"
+					},
+					"result": false,
+					"random": [
+						"0x4100bcc9b8c7741a20b563577386361c"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"text": "not-an-address"
+					},
+					"error": "Decoding not-an-address: Invalid base58 character \"-\" (0x2d) at index 3",
+					"random": []
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"text": "0x1234"
+					},
+					"error": "Invalid publicKey length, expected 32 bytes",
+					"random": []
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"bytes": "0x"
+					},
+					"error": "Invalid publicKey length, expected 32 bytes",
+					"random": []
+				}
+			]
+		},
+		{
+			"message": "msg",
+			"context": "ctx",
+			"extra": "extra",
+			"signed": {
+				"result": "0x18668874632434d703be7b6fba0840a2f2021ca3cdc6710be54554c1c07a123606d8b597a7b63e089014a1d8bfa2ad01833b120f211694e811dad6dd65195d07186fdfd28e2c8d06962e143b373a08953cf0218790006eef046621d18f51280a",
+				"random": [
+					"0xe0d99205a958e140933b4bae4e2679ac1502a7879b48e7c6d81c3dffb8e72c24",
+					"0x1e7fcdff494b1062489fb55feda50ced",
+					"0xa9e36ea99d3d26b4c471fde3da7f2f9e"
+				]
+			},
+			"checks": [
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"bytes": "0x189dac29296d31814dc8c56cf3d36a0543372bba7538fa322a4aebfebc39e056"
+					},
+					"result": true,
+					"random": [
+						"0xf4ad0bf684f6af04fff8f74d37f0ba64"
+					]
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"text": "5CcyqxXnJucaCnQQvvUg5EPzj1uoNAxACZvzArHw5aVDvgNH"
+					},
+					"result": true,
+					"random": [
+						"0x6de03f82b8d8a9ec68d8acb13e303c55"
+					]
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"text": "0x189dac29296d31814dc8c56cf3d36a0543372bba7538fa322a4aebfebc39e056"
+					},
+					"result": true,
+					"random": [
+						"0x402393ab1362dd7b2b087e46f7cdee90"
+					]
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"text": "D8bWGsewGdVxSDrhdHiyBkzscC3AqmLewmjZWZtZNhifkDJ"
+					},
+					"result": true,
+					"random": [
+						"0x1f21f928fb16d3cfdba266ac7a4e112b"
+					]
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"bytes": "0x1a4fee48c1ba1a48e8cd43782a8485d635aa91cfb82cbb477f0c1c576bc4031c"
+					},
+					"result": false,
+					"random": [
+						"0xf64619a6021a2ba5a49a92a01673ca0f"
+					]
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"text": "5CfCr47V5Dte6bwxNBE8K9oNnQd9fiay6aDEEkgYtFv7w4Fq"
+					},
+					"result": false,
+					"random": [
+						"0xb5d90e9dc62d335ccf0c08f591d22315"
+					]
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"text": "0x1a4fee48c1ba1a48e8cd43782a8485d635aa91cfb82cbb477f0c1c576bc4031c"
+					},
+					"result": false,
+					"random": [
+						"0x238068b6f18fbbd26a95f9ed8f447b90"
+					]
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"text": "not-an-address"
+					},
+					"error": "Decoding not-an-address: Invalid base58 character \"-\" (0x2d) at index 3",
+					"random": []
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"text": "0x1234"
+					},
+					"error": "Invalid publicKey length, expected 32 bytes",
+					"random": []
+				},
+				{
+					"verifier": 1,
+					"message": "msg",
+					"signer": {
+						"bytes": "0x"
+					},
+					"error": "Invalid publicKey length, expected 32 bytes",
+					"random": []
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"bytes": "0x189dac29296d31814dc8c56cf3d36a0543372bba7538fa322a4aebfebc39e056"
+					},
+					"result": true,
+					"random": [
+						"0x9ca03695dbd3f0fd4f6daf54f15cc48b"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"text": "5CcyqxXnJucaCnQQvvUg5EPzj1uoNAxACZvzArHw5aVDvgNH"
+					},
+					"result": true,
+					"random": [
+						"0xedfc437013d788018713645b939959a5"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"text": "0x189dac29296d31814dc8c56cf3d36a0543372bba7538fa322a4aebfebc39e056"
+					},
+					"result": true,
+					"random": [
+						"0x45eb017cd159e42bd84f0b7f913faa19"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"text": "D8bWGsewGdVxSDrhdHiyBkzscC3AqmLewmjZWZtZNhifkDJ"
+					},
+					"result": true,
+					"random": [
+						"0x94680a85922bfe126f34a8accfaa6750"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"bytes": "0x1a4fee48c1ba1a48e8cd43782a8485d635aa91cfb82cbb477f0c1c576bc4031c"
+					},
+					"result": false,
+					"random": [
+						"0x038e8afaf68498c5a327bf48a417e29b"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"text": "5CfCr47V5Dte6bwxNBE8K9oNnQd9fiay6aDEEkgYtFv7w4Fq"
+					},
+					"result": false,
+					"random": [
+						"0xe51b91f6bd8aa570b82e5763a632e5a6"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"text": "0x1a4fee48c1ba1a48e8cd43782a8485d635aa91cfb82cbb477f0c1c576bc4031c"
+					},
+					"result": false,
+					"random": [
+						"0x8e7f8ba9f071421c01a08ece0bb8ce5d"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"text": "not-an-address"
+					},
+					"error": "Decoding not-an-address: Invalid base58 character \"-\" (0x2d) at index 3",
+					"random": []
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"text": "0x1234"
+					},
+					"error": "Invalid publicKey length, expected 32 bytes",
+					"random": []
+				},
+				{
+					"verifier": 2,
+					"message": "msg",
+					"signer": {
+						"bytes": "0x"
+					},
+					"error": "Invalid publicKey length, expected 32 bytes",
+					"random": []
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"bytes": "0x189dac29296d31814dc8c56cf3d36a0543372bba7538fa322a4aebfebc39e056"
+					},
+					"result": false,
+					"random": [
+						"0xf1f5cd547424d9152f233f1333467a49"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"text": "5CcyqxXnJucaCnQQvvUg5EPzj1uoNAxACZvzArHw5aVDvgNH"
+					},
+					"result": false,
+					"random": [
+						"0xc3518889bbae71bb8c2972d6293c0042"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"text": "0x189dac29296d31814dc8c56cf3d36a0543372bba7538fa322a4aebfebc39e056"
+					},
+					"result": false,
+					"random": [
+						"0x7d3035cecd620c6756645188827b9b2c"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"text": "D8bWGsewGdVxSDrhdHiyBkzscC3AqmLewmjZWZtZNhifkDJ"
+					},
+					"result": false,
+					"random": [
+						"0xbdff951e357339fd93d435ed2994b66a"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"bytes": "0x1a4fee48c1ba1a48e8cd43782a8485d635aa91cfb82cbb477f0c1c576bc4031c"
+					},
+					"result": false,
+					"random": [
+						"0x906335539cec865d47603952078211e7"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"text": "5CfCr47V5Dte6bwxNBE8K9oNnQd9fiay6aDEEkgYtFv7w4Fq"
+					},
+					"result": false,
+					"random": [
+						"0xf95de059e2221bd8136ef0c14ba608ad"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"text": "0x1a4fee48c1ba1a48e8cd43782a8485d635aa91cfb82cbb477f0c1c576bc4031c"
+					},
+					"result": false,
+					"random": [
+						"0xa47bde99025a32187a786d9f28eef3e2"
+					]
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"text": "not-an-address"
+					},
+					"error": "Decoding not-an-address: Invalid base58 character \"-\" (0x2d) at index 3",
+					"random": []
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"text": "0x1234"
+					},
+					"error": "Invalid publicKey length, expected 32 bytes",
+					"random": []
+				},
+				{
+					"verifier": 2,
+					"message": "msg!",
+					"signer": {
+						"bytes": "0x"
+					},
+					"error": "Invalid publicKey length, expected 32 bytes",
+					"random": []
 				}
 			]
 		}

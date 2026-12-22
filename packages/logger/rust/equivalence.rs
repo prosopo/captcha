@@ -16,8 +16,8 @@
 
 use crate::test_support::harness;
 use crate::{
-    get_logger_with_runtime, parse_directives, parse_log_level, resolve_level, ErrorObject, Format,
-    LogErr, LogLevel, LogObject, LogRecord, Logger,
+    get_logger_with_runtime, parse_directives, parse_log_level, redact_secrets, resolve_level,
+    ErrorObject, Format, LogErr, LogLevel, LogObject, LogRecord, Logger,
 };
 use serde::Deserialize;
 use serde_json::{Map, Number, Value};
@@ -32,6 +32,14 @@ struct Vectors {
     parse_log_level: Vec<ParseLogLevelVector>,
     parse_directives: Vec<ParseDirectivesVector>,
     resolve_level: Vec<ResolveLevelVector>,
+    redact_secrets: Vec<RedactSecretsVector>,
+}
+
+#[derive(Deserialize)]
+struct RedactSecretsVector {
+    key: String,
+    value: Value,
+    output: Value,
 }
 
 #[derive(Deserialize)]
@@ -372,6 +380,21 @@ fn equivalence_resolve_level() {
             "{:?} {:?}",
             vector.scope,
             vector.raw
+        );
+    }
+}
+
+#[test]
+fn equivalence_redact_secrets() {
+    let vectors = vectors().redact_secrets;
+    assert!(!vectors.is_empty());
+    for vector in vectors {
+        assert_eq!(
+            redact_secrets(&vector.key, decode(&vector.value)),
+            vector.output,
+            "{:?} {}",
+            vector.key,
+            vector.value
         );
     }
 }

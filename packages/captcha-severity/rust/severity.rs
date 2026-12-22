@@ -33,12 +33,14 @@ fn captcha_type_tier(captcha_type: &str) -> Option<f64> {
 }
 
 /// The tunables that make one challenge of a given type harder than another.
-/// `solved_images_count` is a round count on `image` and a severity level on
-/// `puzzle`; `pow_difficulty` only applies to `pow`.
+/// `solved_images_count` is a round count on `image`. `severity` is the level on
+/// `puzzle`, where rules written before it existed carry the level in
+/// `solved_images_count` instead. `pow_difficulty` only applies to `pow`.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct CaptchaPolicySeverityInput<'a> {
     pub captcha_type: Option<&'a str>,
     pub solved_images_count: Option<f64>,
+    pub severity: Option<f64>,
     pub pow_difficulty: Option<f64>,
 }
 
@@ -62,9 +64,13 @@ pub fn is_stricter_captcha_type(candidate: Option<&str>, incumbent: Option<&str>
 
 fn intra_tier_severity(policy: &CaptchaPolicySeverityInput<'_>) -> f64 {
     match policy.captcha_type {
-        Some("image") | Some("puzzle") => {
-            clamp_intra_tier(policy.solved_images_count.unwrap_or(0.0))
-        }
+        Some("image") => clamp_intra_tier(policy.solved_images_count.unwrap_or(0.0)),
+        Some("puzzle") => clamp_intra_tier(
+            policy
+                .severity
+                .or(policy.solved_images_count)
+                .unwrap_or(0.0),
+        ),
         Some("pow") => clamp_intra_tier(policy.pow_difficulty.unwrap_or(0.0)),
         _ => 0.0,
     }
@@ -89,6 +95,38 @@ pub fn is_stricter_captcha_policy(
     captcha_policy_severity(candidate) > captcha_policy_severity(incumbent)
 }
 
+const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+
+/// A block outranks every challenge; challenges rank by `captcha_policy_severity`.
+/// Whether the policy blocks is passed in because each caller encodes it with
+/// its own enum.
+pub fn policy_harshness(policy: &CaptchaPolicySeverityInput<'_>, blocks: bool) -> f64 {
+    if blocks {
+        MAX_SAFE_INTEGER
+    } else {
+        captcha_policy_severity(policy)
+    }
+}
+
+/// The harshest of `policies` by `policy_harshness`, or `None` when there are
+/// none. A tie keeps the earlier policy.
+pub fn harshest_policy<'p, T>(
+    policies: &'p [T],
+    severity_input: impl Fn(&T) -> CaptchaPolicySeverityInput<'_>,
+    blocks: impl Fn(&T) -> bool,
+) -> Option<&'p T> {
+    let mut harshest: Option<&'p T> = None;
+    let mut harshest_severity: f64 = f64::NEG_INFINITY;
+    for policy in policies {
+        let severity: f64 = policy_harshness(&severity_input(policy), blocks(policy));
+        if severity > harshest_severity {
+            harshest = Some(policy);
+            harshest_severity = severity;
+        }
+    }
+    harshest
+}
+
 #[cfg(test)]
 mod tests {
     // Ported from src/index.test.ts
@@ -109,6 +147,7 @@ mod tests {
         CaptchaPolicySeverityInput {
             captcha_type: Some(captcha_type),
             solved_images_count: Some(solved_images_count),
+            severity: None,
             pow_difficulty: None,
         }
     }
@@ -117,6 +156,7 @@ mod tests {
         CaptchaPolicySeverityInput {
             captcha_type: Some(captcha_type),
             solved_images_count: None,
+            severity: None,
             pow_difficulty: Some(pow_difficulty),
         }
     }
@@ -245,6 +285,7 @@ mod tests {
             let maxed_out_weaker: f64 = captcha_policy_severity(&CaptchaPolicySeverityInput {
                 captcha_type: Some(pair[1]),
                 solved_images_count: Some(ABSURD_ROUNDS),
+                severity: None,
                 pow_difficulty: Some(ABSURD_ROUNDS),
             });
             assert!(maxed_out_weaker < captcha_policy_severity(&typed(pair[0])));
@@ -257,6 +298,7 @@ mod tests {
             captcha_policy_severity(&CaptchaPolicySeverityInput {
                 captcha_type: None,
                 solved_images_count: Some(12.0),
+                severity: None,
                 pow_difficulty: Some(10.0),
             }),
             0.0
@@ -369,5 +411,131 @@ mod tests {
             milder.captcha_type
         ));
         assert!(is_stricter_captcha_policy(&harder, &milder));
+    }
+
+    #[test]
+    fn captcha_policy_severity_ranks_puzzle_by_severity_ahead_of_solved_images_count() {
+        assert_eq!(
+            captcha_policy_severity(&CaptchaPolicySeverityInput {
+                captcha_type: Some("puzzle"),
+                severity: Some(9.0),
+                solved_images_count: Some(2.0),
+                pow_difficulty: None,
+            }),
+            captcha_policy_severity(&rounds("puzzle", 9.0))
+        );
+        assert!(
+            captcha_policy_severity(&leveled("puzzle", 9.0))
+                > captcha_policy_severity(&leveled("puzzle", 2.0))
+        );
+    }
+
+    #[test]
+    fn captcha_policy_severity_does_not_rank_image_by_severity() {
+        assert_eq!(
+            captcha_policy_severity(&CaptchaPolicySeverityInput {
+                captcha_type: Some("image"),
+                severity: Some(9.0),
+                solved_images_count: Some(2.0),
+                pow_difficulty: None,
+            }),
+            captcha_policy_severity(&rounds("image", 2.0))
+        );
+    }
+
+    fn leveled(captcha_type: &str, severity: f64) -> CaptchaPolicySeverityInput<'_> {
+        CaptchaPolicySeverityInput {
+            captcha_type: Some(captcha_type),
+            severity: Some(severity),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn policy_harshness_ranks_a_block_above_the_strictest_possible_challenge() {
+        assert!(
+            policy_harshness(&CaptchaPolicySeverityInput::default(), true)
+                > policy_harshness(&rounds("image", 1e9), false)
+        );
+    }
+
+    #[test]
+    fn policy_harshness_ranks_a_challenge_by_its_captcha_policy_severity() {
+        let policy: CaptchaPolicySeverityInput<'_> = pow("pow", 7.0);
+        assert_eq!(
+            policy_harshness(&policy, false),
+            captcha_policy_severity(&policy)
+        );
+    }
+
+    struct Rule {
+        name: &'static str,
+        block: bool,
+        captcha_type: Option<&'static str>,
+    }
+
+    fn harshest(rules: &[Rule]) -> Option<&str> {
+        harshest_policy(
+            rules,
+            |rule: &Rule| CaptchaPolicySeverityInput {
+                captcha_type: rule.captcha_type,
+                ..Default::default()
+            },
+            |rule: &Rule| rule.block,
+        )
+        .map(|rule: &Rule| rule.name)
+    }
+
+    fn rule(name: &'static str, block: bool, captcha_type: Option<&'static str>) -> Rule {
+        Rule {
+            name,
+            block,
+            captcha_type,
+        }
+    }
+
+    #[test]
+    fn harshest_policy_picks_a_block_over_any_challenge_wherever_it_sits() {
+        assert_eq!(
+            harshest(&[
+                rule("image", false, Some("image")),
+                rule("block", true, None)
+            ]),
+            Some("block")
+        );
+        assert_eq!(
+            harshest(&[
+                rule("block", true, None),
+                rule("image", false, Some("image"))
+            ]),
+            Some("block")
+        );
+    }
+
+    #[test]
+    fn harshest_policy_picks_the_stricter_challenge() {
+        assert_eq!(
+            harshest(&[
+                rule("pow", false, Some("pow")),
+                rule("image", false, Some("image"))
+            ]),
+            Some("image")
+        );
+    }
+
+    #[test]
+    fn harshest_policy_keeps_the_first_of_equally_harsh_policies() {
+        assert_eq!(
+            harshest(&[
+                rule("first", false, Some("pow")),
+                rule("second", false, Some("pow"))
+            ]),
+            Some("first")
+        );
+    }
+
+    #[test]
+    fn harshest_policy_returns_none_for_no_policies() {
+        assert_eq!(harshest(&[]), None);
     }
 }

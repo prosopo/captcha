@@ -12,575 +12,382 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Runs the TypeScript error handling on cases described as JSON and records what it
-// produces: the error's own state, every log line, the line the logger writes for the error
-// as `err`, and what unwrapError returns. equivalence.rs builds the same cases in Rust from the
-// same JSON and compares.
+// Runs the TypeScript error model on values described as JSON and records what it produces:
+// the code table, isErrorCode, boundedIssues, each thrown value's classification,
+// toProsopoError, toPublicError, toApiError and describeError. coded_equivalence.rs builds
+// the same values in Rust from the same JSON and compares.
 
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-	type I18nLookup,
-	type Ti18n,
-	loadI18next,
-	translationKeys,
-} from "@prosopo/locale";
-import { type LogLevel, getLogger } from "@prosopo/logger";
-import {
-	ProsopoApiError,
-	type ProsopoBaseError,
-	ProsopoCliError,
-	ProsopoContractError,
-	ProsopoDBError,
-	ProsopoDatasetError,
-	ProsopoEnvError,
+	type ErrorContext,
+	type ErrorDescription,
+	type ErrorSite,
 	ProsopoError,
-	ProsopoTxQueueError,
-	unwrapError,
+	boundedIssues,
+	describeError,
+	isProsopoError,
+	isSevereError,
+	isZodError,
+	toApiError,
+	toProsopoError,
+	toPublicError,
 } from "../../src/error.js";
+import { ERROR_CODES, type ErrorCode, isErrorCode } from "../../src/errorCodes.js";
 
-// The vectors are what Node 24, the production runtime, produces.
+declare module "../../src/error.js" {
+	interface ErrorSites {
+		"EQV-1": true;
+		"EQV-2": true;
+		"EQV-30": true;
+	}
+}
+
 if (!process.version.startsWith("v24.")) {
 	throw new Error(`this generator must run on Node 24 (the production runtime), not ${process.version}`);
 }
 
-const FIXED_NOW = 1_700_000_000_123;
-const LOGGER_SCOPE = "common-equivalence";
-
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
-type ClassName =
-	| "ProsopoError"
-	| "ProsopoEnvError"
-	| "ProsopoContractError"
-	| "ProsopoTxQueueError"
-	| "ProsopoDBError"
-	| "ProsopoCliError"
-	| "ProsopoDatasetError"
-	| "ProsopoApiError";
+type Entries = [string, ThrownSpec][];
 
-type SourceSpec = { key: string } | { message: string } | { wrap: ErrorSpec };
+interface ErrorSpec {
+	code: ErrorCode;
+	site: ErrorSite;
+	message?: string;
+	status?: number;
+	public?: boolean;
+	cause?: ThrownSpec;
+	context?: Entries;
+	data?: Entries;
+}
 
-type ValueSpec = { json: Json } | { thrown: ThrownSpec };
-
-type OptionsSpec = {
+interface JsErrorSpec {
+	syntax?: boolean;
 	name?: string;
-	translationKey?: string;
-	logLevel?: LogLevel;
-	silent?: boolean;
-	i18n?: boolean;
-	context?: [string, ValueSpec][];
-};
-
-type ErrorSpec = { class: ClassName; source: SourceSpec; options?: OptionsSpec };
-
-type OtherSpec = {
-	name: string;
 	message: string;
-	props: [string, Json][];
-};
+	stack: string | null;
+	props?: [string, Json][];
+	cause?: ThrownSpec;
+}
 
 type ThrownSpec =
 	| { prosopo: ErrorSpec }
-	| { zod: { count: number } }
-	| { other: OtherSpec };
+	| { error: JsErrorSpec }
+	| { value: Json };
 
-type I18nSpec = null | { lang: string } | { map: Record<string, string> };
+// A ProsopoError freezes itself, so its stack cannot be pinned like a plain error's.
+const PROSOPO_STACK = "<ProsopoError stack>";
 
-type Unwrapped = {
-	code: number;
-	statusMessage: string;
-	jsonError: string;
-};
+const entries = (spec: Entries | undefined): ErrorContext | undefined =>
+	spec === undefined
+		? undefined
+		: Object.fromEntries(spec.map(([key, value]: [string, ThrownSpec]) => [key, build(value)]));
 
-type ErrorState = {
-	message: string;
-	translationKey: string | null;
-	code: number | null;
-	json: string;
-	asErr: string;
-};
-
-type CaseVector = {
-	label: string;
-	i18n: I18nSpec;
-	thrown: ThrownSpec;
-	logs: string[];
-	state: ErrorState | null;
-	unwrapped: Unwrapped;
-	unwrappedWithoutI18n: Unwrapped;
-};
-
-type ErrorConstructor = new (
-	error: Error | string,
-	options?: ConstructorParameters<typeof ProsopoError>[1],
-) => ProsopoBaseError;
-
-const CLASSES: Record<ClassName, ErrorConstructor> = {
-	ProsopoError,
-	ProsopoEnvError,
-	ProsopoContractError,
-	ProsopoTxQueueError,
-	ProsopoDBError,
-	ProsopoCliError,
-	ProsopoDatasetError,
-	ProsopoApiError,
-};
-
-const CLASS_NAMES: ClassName[] = Object.keys(CLASSES) as ClassName[];
-
-class FakeZodError extends Error {
-	issues: { path: (string | number)[]; message: string }[];
-	constructor(issueCount: number) {
-		const issues = Array.from({ length: issueCount }, (_, i) => ({
-			path: ["items", i],
-			message: "Expected object, received null",
-		}));
-		super(JSON.stringify(issues, null, 2));
-		this.name = "ZodError";
-		this.issues = issues;
-	}
-}
-
-const mapLookup = (translations: Record<string, string>): I18nLookup => ({
-	t: (key: string): string => translations[key] ?? key,
-	exists: (key: string): boolean => key in translations,
-});
-
-const lines: string[] = [];
-
-const capturedConsole = (line: unknown): void => {
-	lines.push(String(line));
-};
-
-const STACK_PLACEHOLDER = "<stack>";
-
-// The stack is a JS stack in TS and a Rust backtrace in Rust; only its presence is compared.
-const withoutStack = (line: string): string => {
-	const record = JSON.parse(line) as { data?: { stack?: unknown } };
-	if (typeof record.data?.stack !== "string") return line;
-	record.data.stack = STACK_PLACEHOLDER;
-	return JSON.stringify(record);
-};
-
-const takeLines = (): string[] => lines.splice(0).map(withoutStack);
-
-const logger = getLogger("debug", LOGGER_SCOPE);
-
-const buildThrown = (spec: ThrownSpec, i18n: I18nLookup | undefined): Error => {
-	if ("prosopo" in spec) return buildError(spec.prosopo, i18n);
-	if ("zod" in spec) return new FakeZodError(spec.zod.count);
-	const prototype = Object.create(Error.prototype, {
-		name: { value: spec.other.name },
-	}) as Error;
-	const error = new Error(spec.other.message);
-	Object.setPrototypeOf(error, prototype);
-	const props = error as unknown as Record<string, Json>;
-	for (const [key, value] of spec.other.props) {
-		props[key] = value;
-	}
-	return error;
-};
-
-const buildValue = (spec: ValueSpec, i18n: I18nLookup | undefined): unknown =>
-	"json" in spec ? spec.json : buildThrown(spec.thrown, i18n);
-
-const buildError = (
-	spec: ErrorSpec,
-	i18n: I18nLookup | undefined,
-): ProsopoBaseError => {
-	const source: Error | string =
-		"key" in spec.source
-			? spec.source.key
-			: "message" in spec.source
-				? new Error(spec.source.message)
-				: buildError(spec.source.wrap, i18n);
-	const options = spec.options ?? {};
-	const context: Record<string, unknown> | undefined = options.context
-		? Object.fromEntries(
-				options.context.map(([key, value]: [string, ValueSpec]) => [
-					key,
-					buildValue(value, i18n),
-				]),
-			)
-		: undefined;
-	const Class = CLASSES[spec.class];
-	return new Class(source, {
-		...(options.name !== undefined ? { name: options.name } : {}),
-		...(options.translationKey !== undefined
-			? { translationKey: options.translationKey as never }
-			: {}),
-		...(options.logLevel !== undefined ? { logLevel: options.logLevel } : {}),
-		...(options.silent !== undefined ? { silent: options.silent } : {}),
-		...(options.i18n && i18n ? { i18n } : {}),
-		...(context !== undefined ? { context } : {}),
-		logger,
-	});
-};
-
-const unwrapped = (
-	error: Error,
-	i18n: I18nLookup | undefined,
-): Unwrapped => {
-	const result = unwrapError(error as ProsopoBaseError, i18n);
-	return {
-		code: result.code,
-		statusMessage: result.statusMessage,
-		jsonError: JSON.stringify(result.jsonError),
-	};
-};
-
-const errorState = (error: ProsopoBaseError): ErrorState => {
-	const errLine: string[] = lines.splice(0);
-	logger.error(() => ({ err: error }));
-	const asErr = takeLines()[0] ?? "";
-	lines.push(...errLine);
-	return {
-		message: error.message,
-		translationKey: error.translationKey ?? null,
-		code: error instanceof ProsopoApiError ? error.code : null,
-		json: JSON.stringify(error),
-		asErr,
-	};
-};
-
-const zod = (count: number): ValueSpec => ({ thrown: { zod: { count } } });
-
-const prosopo = (spec: ErrorSpec): ValueSpec => ({ thrown: { prosopo: spec } });
-
-const other = (otherSpec: OtherSpec): ValueSpec => ({ thrown: { other: otherSpec } });
-
-const MONGO_ERROR: OtherSpec = {
-	name: "MongoServerError",
-	message: "E11000 duplicate key error collection: test.users",
-	props: [
-		["code", 11000],
-		["codeName", "DuplicateKey"],
-		["keyValue", { email: "a@b.c" }],
-	],
-};
-
-const BODY_PARSER_ERROR: OtherSpec = {
-	name: "SyntaxError",
-	message: "Unexpected token } in JSON at position 4",
-	props: [
-		["expose", true],
-		["statusCode", 400],
-		["status", 400],
-		["body", "{bad}"],
-		["type", "entity.parse.failed"],
-	],
-};
-
-const sampledKeys = (): string[] => {
-	const keys: readonly string[] = translationKeys;
-	const step = Math.max(1, Math.floor(keys.length / 24));
-	return keys.filter((_: string, index: number) => index % step === 0);
-};
-
-const HAND_KEYS: string[] = [
-	"CAPTCHA.NO_SESSION_FOUND",
-	"API.INVALID_SITE_KEY",
-	"API.UNKNOWN",
-	"API.INCORRECT_CAPTCHA_TYPE",
-	"CAPTCHA.PARSE_ERROR",
-	"DATABASE.CAPTCHA_GET_FAILED",
-	"DATABASE.DATABASE_IMPORT_FAILED",
-	"DATABASE.DATABASE_IMPORT_ERROR",
-	"WIDGET.NEXT",
-	"not.a.key",
-	"",
-];
-
-const KEYS: string[] = [...new Set([...HAND_KEYS, ...sampledKeys()])];
-
-const MESSAGES: string[] = [
-	"upstream: timed out",
-	"DATABASE.CAPTCHA_GET_FAILED",
-	"CAPTCHA.NO_SESSION_FOUND",
-	"",
-	"Überschrift <b>&amp;</b> \"quoted\"",
-];
-
-const CONTEXTS: (OptionsSpec["context"] | undefined)[] = [
-	undefined,
-	[],
-	[["code", { json: 400 }]],
-	[
-		["code", { json: 401 }],
-		["siteKey", { json: "abc" }],
-	],
-	[
-		["translationKey", { json: "API.INVALID_SITE_KEY" }],
-		["data", { json: { a: 1, nested: [true, null] } }],
-	],
-	[["code", { json: 0 }]],
-	[
-		["code", { json: 599 }],
-		["error", zod(3)],
-	],
-	[
-		["error", zod(25)],
-		["code", { json: 400 }],
-	],
-	[
-		["failedFuncName", { json: "getCaptcha" }],
-		["error", prosopo({ class: "ProsopoDBError", source: { key: "DATABASE.CAPTCHA_GET_FAILED" } })],
-	],
-	[
-		["data", { json: null }],
-		["error", other(MONGO_ERROR)],
-	],
-	[
-		["translationKey", { json: "" }],
-		["code", { json: 403 }],
-	],
-	[["missingEnvVars", { json: ["A", "B"] }]],
-	[
-		["captchaId", { json: ["x", "y"] }],
-		["translationKey", { json: "not.a.key" }],
-		["code", { json: 418 }],
-	],
-	[
-		[
-			"error",
-			prosopo({
-				class: "ProsopoApiError",
-				source: { key: "CAPTCHA.PARSE_ERROR" },
-				options: {
-					i18n: true,
-					context: [
-						["code", { json: 422 }],
-						["data", { json: { field: "token" } }],
-						["error", zod(12)],
-					],
-				},
-			}),
-		],
-	],
-	[
-		["code", { json: 502 }],
-		[
-			"error",
-			prosopo({
-				class: "ProsopoEnvError",
-				source: { message: "inner free text" },
-				options: {
-					translationKey: "API.UNKNOWN",
-					context: [["error", other(BODY_PARSER_ERROR)]],
-				},
-			}),
-		],
-	],
-	[
-		["10", { json: "integer-like key" }],
-		["b", { json: 1 }],
-		["2", { json: "second" }],
-	],
-	[
-		["5", { json: "five" }],
-		["01", { json: "not an index" }],
-		["1", { json: "one" }],
-		["code", { json: 404 }],
-		["30", { json: "thirty" }],
-		["0", { json: "zero" }],
-	],
-	[["data", { thrown: { other: MONGO_ERROR } }]],
-];
-
-const OPTION_VARIANTS: Omit<OptionsSpec, "context">[] = [
-	{},
-	{ i18n: true },
-	{ name: "CustomName", i18n: true },
-	{ name: "" },
-	{ translationKey: "API.UNKNOWN", i18n: true },
-	{ translationKey: "" },
-	{ logLevel: "debug", i18n: true },
-	{ logLevel: "warn" },
-	{ silent: true, i18n: true },
-];
-
-const I18N_SPECS: I18nSpec[] = [
-	null,
-	{ lang: "en" },
-	{ lang: "de" },
-	{ lang: "tr" },
-	{ lang: "fr" },
-	{
-		map: {
-			"CAPTCHA.NO_SESSION_FOUND": "No session found",
-			"API.INVALID_SITE_KEY": "Invalid site key",
-			"API.UNKNOWN": "Unknown error",
-		},
-	},
-	{
-		map: {
-			"CAPTCHA.NO_SESSION_FOUND": "Aucune session trouvée",
-			"API.INVALID_SITE_KEY": "Clé de site invalide",
-		},
-	},
-	{ map: { "DATABASE.CAPTCHA_GET_FAILED": "Captcha alınamadı" } },
-];
-
-type CaseSpec = { label: string; i18n: I18nSpec; thrown: ThrownSpec };
-
-const sources = (): SourceSpec[] => [
-	...KEYS.map((key: string): SourceSpec => ({ key })),
-	...MESSAGES.map((message: string): SourceSpec => ({ message })),
-	{ wrap: { class: "ProsopoDBError", source: { key: "DATABASE.CAPTCHA_GET_FAILED" } } },
-	{ wrap: { class: "ProsopoError", source: { message: "wrapped free text" } } },
-	{ wrap: { class: "ProsopoContractError", source: { key: "" } } },
-	{
-		wrap: {
-			class: "ProsopoApiError",
-			source: { key: "CAPTCHA.NO_SESSION_FOUND" },
-			options: { i18n: true, context: [["code", { json: 401 }]] },
-		},
-	},
-];
-
-const constructedCases = (): CaseSpec[] => {
-	const cases: CaseSpec[] = [];
-	const allSources: SourceSpec[] = sources();
-	let counter = 0;
-	for (const className of CLASS_NAMES) {
-		for (const [sourceIndex, source] of allSources.entries()) {
-			const contextIndex = (sourceIndex + counter) % CONTEXTS.length;
-			const variant = OPTION_VARIANTS[(sourceIndex * 7 + counter) % OPTION_VARIANTS.length] ?? {};
-			const context = CONTEXTS[contextIndex];
-			const i18n = I18N_SPECS[(sourceIndex * 3 + counter) % I18N_SPECS.length] ?? null;
-			cases.push({
-				label: `${className} source ${sourceIndex} context ${contextIndex}`,
-				i18n,
-				thrown: {
-					prosopo: {
-						class: className,
-						source,
-						options: { ...variant, ...(context !== undefined ? { context } : {}) },
-					},
-				},
-			});
-			counter++;
-		}
-		for (const [contextIndex, context] of CONTEXTS.entries()) {
-			for (const [i18nIndex, i18n] of I18N_SPECS.entries()) {
-				if ((contextIndex + i18nIndex) % 3 !== 0) continue;
-				cases.push({
-					label: `${className} every context ${contextIndex} i18n ${i18nIndex}`,
-					i18n,
-					thrown: {
-						prosopo: {
-							class: className,
-							source: { key: "CAPTCHA.NO_SESSION_FOUND" },
-							options: { i18n: true, ...(context !== undefined ? { context } : {}) },
-						},
-					},
-				});
-			}
-		}
-	}
-	return cases;
-};
-
-const STATUS_CODES: number[] = [
-	0, 100, 200, 301, 400, 401, 402, 403, 404, 405, 406, 408, 409, 410, 413, 415, 418, 422,
-	429, 451, 499, 500, 501, 502, 503, 504, 505, 599, 600, 999, 65535,
-];
-
-const statusCases = (): CaseSpec[] =>
-	STATUS_CODES.map(
-		(code: number): CaseSpec => ({
-			label: `status ${code}`,
-			i18n: { lang: "en" },
-			thrown: {
-				prosopo: {
-					class: "ProsopoApiError",
-					source: { key: "CAPTCHA.NO_SESSION_FOUND" },
-					options: { i18n: true, silent: true, context: [["code", { json: code }]] },
-				},
-			},
-		}),
-	);
-
-const directCases = (): CaseSpec[] => {
-	const cases: CaseSpec[] = [];
-	for (const [i18nIndex, i18n] of I18N_SPECS.entries()) {
-		for (const count of [0, 1, 2, 10, 11, 5000]) {
-			cases.push({ label: `zod ${count} i18n ${i18nIndex}`, i18n, thrown: { zod: { count } } });
-		}
-		for (const otherSpec of [
-			MONGO_ERROR,
-			BODY_PARSER_ERROR,
-			{ name: "Error", message: "CAPTCHA.NO_SESSION_FOUND", props: [] },
-			{ name: "Error", message: "", props: [] },
-			{ name: "TypeError", message: "x is not a function", props: [["code", 503]] },
-			{ name: "Error", message: "keyed", props: [["translationKey", "API.INVALID_SITE_KEY"]] },
-		] satisfies OtherSpec[]) {
-			cases.push({
-				label: `${otherSpec.name} ${otherSpec.message} i18n ${i18nIndex}`,
-				i18n,
-				thrown: { other: otherSpec },
-			});
-		}
-	}
-	return cases;
-};
-
-const main = async (): Promise<void> => {
-	const RealDate = Date;
-	class FixedDate extends RealDate {
-		constructor(...args: ConstructorParameters<typeof Date>) {
-			if (args.length === 0) {
-				super(FIXED_NOW);
-			} else {
-				super(...args);
-			}
-		}
-		static override now(): number {
-			return FIXED_NOW;
-		}
-	}
-	globalThis.Date = FixedDate as DateConstructor;
-	console.error = capturedConsole;
-	console.debug = capturedConsole;
-	console.info = capturedConsole;
-	console.warn = capturedConsole;
-
-	const instance: Ti18n = await loadI18next(true);
-
-	const cases: CaseSpec[] = [...constructedCases(), ...statusCases(), ...directCases()];
-	const vectors: CaseVector[] = [];
-	for (const spec of cases) {
-		let i18n: I18nLookup | undefined;
-		if (spec.i18n === null) {
-			i18n = undefined;
-		} else if ("lang" in spec.i18n) {
-			await instance.changeLanguage(spec.i18n.lang);
-			i18n = instance;
-		} else {
-			i18n = mapLookup(spec.i18n.map);
-		}
-		lines.length = 0;
-		const thrown: Error = buildThrown(spec.thrown, i18n);
-		const state: ErrorState | null =
-			"prosopo" in spec.thrown ? errorState(thrown as ProsopoBaseError) : null;
-		vectors.push({
-			label: spec.label,
-			i18n: spec.i18n,
-			thrown: spec.thrown,
-			logs: takeLines(),
-			state,
-			unwrapped: unwrapped(thrown, i18n),
-			unwrappedWithoutI18n: unwrapped(thrown, undefined),
+const build = (spec: ThrownSpec): unknown => {
+	if ("prosopo" in spec) {
+		const p: ErrorSpec = spec.prosopo;
+		return new ProsopoError({
+			code: p.code,
+			errorSite: p.site,
+			...(p.message !== undefined ? { message: p.message } : {}),
+			...(p.status !== undefined ? { status: p.status } : {}),
+			...(p.public !== undefined ? { public: p.public } : {}),
+			...(p.cause !== undefined ? { cause: build(p.cause) } : {}),
+			...(p.context !== undefined ? { context: entries(p.context) } : {}),
+			...(p.data !== undefined ? { data: entries(p.data) } : {}),
 		});
 	}
+	if ("error" in spec) {
+		const e: JsErrorSpec = spec.error;
+		const err: Error = e.syntax ? new SyntaxError(e.message) : new Error(e.message);
+		if (e.name !== undefined) err.name = e.name;
+		if (e.stack === null) delete err.stack;
+		else err.stack = e.stack;
+		for (const [key, value] of e.props ?? []) Object.assign(err, { [key]: value });
+		if (e.cause !== undefined) Object.assign(err, { cause: build(e.cause) });
+		return err;
+	}
+	return spec.value;
+};
+
+const pinProsopoStacks = (described: ErrorDescription | string): Json => {
+	if (typeof described === "string") return described;
+	const json: { [key: string]: Json } = JSON.parse(JSON.stringify(described));
+	if ("code" in described && typeof described.stack === "string") json.stack = PROSOPO_STACK;
+	if (described.cause !== undefined) json.cause = pinProsopoStacks(described.cause);
+	return json;
+};
+
+interface Snapshot {
+	name: string;
+	code: string;
+	errorSite: string;
+	errorId: string;
+	message: string;
+	status: number;
+	isPublic: boolean;
+	context: string;
+	data: string;
+	hasCause: boolean;
+	ownKeys: string[];
+	json: string;
+}
+
+const snapshot = (err: ProsopoError): Snapshot => ({
+	name: err.name,
+	code: err.code,
+	errorSite: err.errorSite,
+	errorId: err.errorId,
+	message: err.message,
+	status: err.status,
+	isPublic: err.isPublic,
+	context: JSON.stringify(err.context),
+	data: JSON.stringify(err.data),
+	hasCause: err.cause !== undefined,
+	ownKeys: Object.keys(err),
+	json: JSON.stringify(err),
+});
+
+const CODE_FILTERS: ErrorCode[][] = [
+	["UNEXPECTED"],
+	["INVALID_REQUEST"],
+	["NO_SESSION_FOUND", "UNEXPECTED"],
+	["FORBIDDEN", "DB_QUERY_FAILED", "INVALID_REQUEST"],
+];
+
+const FALLBACK_SITES: ErrorSite[] = ["EQV-2", "EQV-30"];
+
+const issues = (count: number): Json[] =>
+	Array.from({ length: count }, (_: unknown, i: number) => ({ path: [i], message: `issue ${i}` }));
+
+const zodValue = (count: number): Json => ({ name: "ZodError", message: "[]", issues: issues(count) });
+
+const zodError = (count: number, message: string): ThrownSpec => ({
+	error: { name: "ZodError", message, stack: "ZodError: stack", props: [["issues", issues(count)]] },
+});
+
+const prosopo = (code: ErrorCode, site: ErrorSite, extra: Partial<ErrorSpec> = {}): ThrownSpec => ({
+	prosopo: { code, site, ...extra },
+});
+
+const plainError = (message: string, props: [string, Json][] = [], extra: Partial<JsErrorSpec> = {}): ThrownSpec => ({
+	error: { message, stack: `Error: ${message}\n    at eqv`, props, ...extra },
+});
+
+const chain = (depth: number): ThrownSpec => {
+	let spec: ThrownSpec = plainError("root");
+	for (let i = 0; i < depth; i++) spec = plainError(`level ${i}`, [], { cause: spec });
+	return spec;
+};
+
+const thrownCases = (): [string, ThrownSpec][] => {
+	const cases: [string, ThrownSpec][] = [];
+	for (const code of Object.keys(ERROR_CODES) as ErrorCode[])
+		cases.push([`bare ${code}`, prosopo(code, "EQV-1")]);
+	cases.push(
+		["message override", prosopo("DB_QUERY_FAILED", "EQV-1", { message: "Failed to get captcha" })],
+		["empty message override", prosopo("NO_SESSION_FOUND", "EQV-1", { message: "" })],
+		["status override", prosopo("DB_QUERY_FAILED", "EQV-1", { status: 502 })],
+		["status 0 override", prosopo("FORBIDDEN", "EQV-1", { status: 0 })],
+		["status 499 non-severe", prosopo("UNEXPECTED", "EQV-1", { status: 499 })],
+		["public override", prosopo("DB_QUERY_FAILED", "EQV-2", { public: true, message: "m", status: 502 })],
+		["private override", prosopo("FORBIDDEN", "EQV-2", { public: false })],
+		[
+			"context and data",
+			prosopo("DOMAIN_LIMIT_REACHED", "EQV-1", {
+				context: [["secret", { value: "s" }], ["n", { value: 1 }]],
+				data: [["limit", { value: 3 }], ["nested", { value: { a: [1, "b", null, true] } }]],
+			}),
+		],
+		[
+			"private with data",
+			prosopo("DB_UNAVAILABLE", "EQV-1", { data: [["host", { value: "h" }]] }),
+		],
+		[
+			"integer-like keys",
+			prosopo("FORBIDDEN", "EQV-1", {
+				data: [["b", { value: 1 }], ["10", { value: 2 }], ["2", { value: 3 }], ["01", { value: 4 }], ["a", { value: 5 }]],
+				context: [["z", { value: 0 }], ["0", { value: 1 }]],
+			}),
+		],
+		[
+			"empty context and data",
+			prosopo("FORBIDDEN", "EQV-1", { context: [], data: [] }),
+		],
+		[
+			"errors in context and data",
+			prosopo("DB_QUERY_FAILED", "EQV-1", {
+				cause: plainError("socket closed"),
+				context: [
+					["siteKey", { value: "a" }],
+					["error", zodError(20, "[huge]")],
+					["zodValue", { value: zodValue(3) }],
+					["plain", plainError("p", [["status", 418], ["expose", true]])],
+					["inner", prosopo("FORBIDDEN", "EQV-2", { data: [["x", { value: 1 }]] })],
+				],
+				data: [["zod", zodError(12, "[d]")], ["err", plainError("d")]],
+			}),
+		],
+		[
+			"public with error data",
+			prosopo("INVALID_REQUEST", "EQV-1", {
+				data: [["zod", zodError(2, "[]")], ["err", plainError("d", [["k", "v"]])], ["inner", prosopo("UNEXPECTED", "EQV-2")]],
+			}),
+		],
+		["cause prosopo", prosopo("UNEXPECTED", "EQV-1", { cause: prosopo("DB_UNAVAILABLE", "EQV-2", { cause: plainError("deep") }) })],
+		["cause value", prosopo("UNEXPECTED", "EQV-1", { cause: { value: "a string cause" } })],
+		["cause null", prosopo("UNEXPECTED", "EQV-1", { cause: { value: null } })],
+		["zod error 20", zodError(20, "[]")],
+		["zod error 3", zodError(3, "[]")],
+		["zod error 0", zodError(0, "[]")],
+		["zod error exactly max", zodError(10, "[]")],
+		["zod error without issues, json message", { error: { name: "ZodError", message: '[{"a":1},{"b":2}]', stack: "s" } }],
+		["zod error without issues, object message", { error: { name: "ZodError", message: '{"a":1}', stack: "s" } }],
+		["zod error without issues, text message", { error: { name: "ZodError", message: "oops", stack: "s" } }],
+		["zod error with non-array issues", { error: { name: "ZodError", message: '[1,2]', stack: "s", props: [["issues", "nope"]] } }],
+		["zod value", { value: zodValue(15) }],
+		["zod value text message", { value: { name: "ZodError", message: "oops" } }],
+		["zod value, no message", { value: { name: "ZodError", issues: [1] } }],
+		["syntax error", { error: { syntax: true, message: "bad json", stack: "SyntaxError: bad json" } }],
+		["syntax error, renamed", { error: { syntax: true, name: "Other", message: "x", stack: null } }],
+		["named SyntaxError but plain", { error: { name: "SyntaxError", message: "x", stack: null } }],
+		["exposed 413", plainError("too large", [["status", 413], ["expose", true]])],
+		["exposed 400", plainError("bad", [["status", 400], ["expose", true]])],
+		["exposed 499", plainError("bad", [["status", 499], ["expose", true]])],
+		["exposed 399", plainError("bad", [["status", 399], ["expose", true]])],
+		["exposed 500", plainError("bad", [["status", 500], ["expose", true]])],
+		["exposed string status", plainError("bad", [["status", "404"], ["expose", true]])],
+		["expose string", plainError("bad", [["status", 404], ["expose", "true"]])],
+		["unexposed 404", plainError("x", [["status", 404]])],
+		["expose false", plainError("x", [["status", 404], ["expose", false]])],
+		["exposed syntax error 413", { error: { syntax: true, message: "big", stack: null, props: [["status", 413], ["expose", true]] } }],
+		["exposed plain object", { value: { status: 429, expose: true } }],
+		["plain error", plainError("x")],
+		["plain error no stack", { error: { message: "x", stack: null } }],
+		["renamed error", plainError("x", [], { name: "TypeError" })],
+		["error with props", plainError("x", [["code", "E1"], ["errorSite", "S"]])],
+		["foreign name only", plainError("x", [["name", "ProsopoError"], ["code", "UNEXPECTED"]])],
+		["cause chain 3", chain(3)],
+		["cause chain 5", chain(5)],
+		["cause chain 6", chain(6)],
+		["cause chain 20", chain(20)],
+		["error with value cause", plainError("x", [], { cause: { value: 42 } })],
+		["error with undefined-free object cause", plainError("x", [], { cause: { value: { a: 1 } } })],
+		["string", { value: "x" }],
+		["empty string", { value: "" }],
+		["number", { value: 42 }],
+		["float", { value: 1.5 }],
+		["negative", { value: -3 }],
+		["true", { value: true }],
+		["null", { value: null }],
+		["object", { value: { a: 1 } }],
+		["array", { value: [1, "a", null, [2, 3], true, { b: 1 }] }],
+		["empty array", { value: [] }],
+	);
+	return cases;
+};
+
+interface ThrownVector {
+	label: string;
+	thrown: ThrownSpec;
+	isProsopoError: boolean;
+	isProsopoErrorOf: boolean[];
+	isZodError: boolean;
+	converted: { site: string; sameObject: boolean; error: Snapshot; severe: boolean; backend: string; frontend: string; api: { status: number; body: string } }[];
+	described: Json;
+}
+
+const thrownVector = ([label, spec]: [string, ThrownSpec]): ThrownVector => {
+	const thrown: unknown = build(spec);
+	return {
+		label,
+		thrown: spec,
+		isProsopoError: isProsopoError(thrown),
+		isProsopoErrorOf: CODE_FILTERS.map((codes: ErrorCode[]) => isProsopoError(thrown, ...codes)),
+		isZodError: isZodError(thrown),
+		converted: FALLBACK_SITES.map((site: ErrorSite) => {
+			const error: ProsopoError = toProsopoError(thrown, site);
+			const api = toApiError(thrown, site);
+			return {
+				site,
+				sameObject: error === thrown,
+				error: snapshot(error),
+				severe: isSevereError(error),
+				backend: JSON.stringify(toPublicError(error, "BACKEND_ERROR")),
+				frontend: JSON.stringify(toPublicError(error, "FRONTEND_ERROR")),
+				api: { status: api.status, body: JSON.stringify(api.body) },
+			};
+		}),
+		described: pinProsopoStacks(describeError(thrown)),
+	};
+};
+
+const ERROR_CODE_CANDIDATES: Json[] = [
+	...Object.keys(ERROR_CODES),
+	"toString",
+	"constructor",
+	"__proto__",
+	"hasOwnProperty",
+	"valueOf",
+	"no_session_found",
+	"CAPTCHA.NO_SESSION_FOUND",
+	"NO_SESSION_FOUND ",
+	"",
+	"ERRORS",
+	1,
+	null,
+	true,
+	["UNEXPECTED"],
+	{ UNEXPECTED: true },
+];
+
+const BOUNDED_CASES: { message: string; issues?: Json }[] = [
+	{ message: "[]", issues: issues(25) },
+	{ message: "[]", issues: issues(10) },
+	{ message: "[]", issues: issues(9) },
+	{ message: "[]", issues: [] },
+	{ message: '[{"a":1}]' },
+	{ message: "oops" },
+	{ message: "" },
+	{ message: "null" },
+	{ message: "42" },
+	{ message: '"s"' },
+	{ message: '{"a":[1,2]}' },
+	{ message: JSON.stringify(issues(12)) },
+	{ message: "[1,2,3]", issues: "not an array" },
+	{ message: "[1,2,3]", issues: null },
+	{ message: "x", issues: { 0: "a", length: 1 } },
+];
+
+const main = (): void => {
+	const codes = Object.entries(ERROR_CODES).map(
+		([code, definition]: [string, { message: string; status?: number; public?: boolean }]) => ({
+			code,
+			message: definition.message,
+			status: definition.status ?? null,
+			public: definition.public ?? null,
+		}),
+	);
+	const errorCodes = ERROR_CODE_CANDIDATES.map((value: Json) => ({ value, isErrorCode: isErrorCode(value) }));
+	const bounded = BOUNDED_CASES.map((input: { message: string; issues?: Json }) => ({
+		input,
+		output: boundedIssues({
+			name: "ZodError",
+			message: input.message,
+			...(input.issues !== undefined ? { issues: input.issues as unknown[] } : {}),
+		}),
+	}));
+	const thrown: ThrownVector[] = thrownCases().map(thrownVector);
 
 	const output = fileURLToPath(new URL("./vectors.json", import.meta.url));
 	writeFileSync(
 		output,
-		`${JSON.stringify({ fixedNow: FIXED_NOW, scope: LOGGER_SCOPE, keys: KEYS, cases: vectors }, null, "\t")}\n`,
+		`${JSON.stringify({ prosopoStack: PROSOPO_STACK, codeFilters: CODE_FILTERS, codes, errorCodes, bounded, thrown }, null, "\t")}\n`,
 	);
-	process.stdout.write(`wrote ${vectors.length} cases to ${output}\n`);
+	process.stdout.write(
+		`wrote ${codes.length} codes, ${errorCodes.length} isErrorCode, ${bounded.length} boundedIssues and ${thrown.length} thrown cases to ${output}\n`,
+	);
 };
 
-void main();
+main();

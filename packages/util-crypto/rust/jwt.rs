@@ -30,6 +30,12 @@ const JWT_ALG: &str = "sr25519";
 const JWT_HEADER: &str = "{\"alg\":\"sr25519\",\"typ\":\"JWT\"}";
 const DEFAULT_LIFETIME_SECONDS: f64 = 300.0;
 
+/// Slack for time claims minted on another machine: NTP still leaves milliseconds between
+/// machines, and a VM's clock jumps after a pause or snapshot restore (#3929).
+pub const CLOCK_SKEW_LEEWAY_SECONDS: f64 = 5.0;
+
+pub const JWT_LIFETIME_EXCEEDED_ERROR: &str = "JWT lifetime exceeds the allowed maximum";
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct JwtIssueOptions {
     pub expires_in: Option<f64>,
@@ -219,14 +225,17 @@ pub fn jwt_verify_at(
             crypto,
         ));
     };
-    if exp < now {
+    if exp < now - CLOCK_SKEW_LEEWAY_SECONDS {
         return Ok(invalid("JWT expired", crypto));
+    }
+    if iat > now + CLOCK_SKEW_LEEWAY_SECONDS {
+        return Ok(invalid("JWT issued in the future", crypto));
     }
     if let Some(nbf) = payload.get("nbf") {
         let Some(nbf) = numeric_date(Some(nbf)) else {
             return Ok(invalid("Invalid payload: 'nbf' is not a number", crypto));
         };
-        if nbf > now {
+        if nbf > now + CLOCK_SKEW_LEEWAY_SECONDS {
             return Ok(invalid("JWT not valid yet", crypto));
         }
     }
@@ -234,7 +243,7 @@ pub fn jwt_verify_at(
         .max_lifetime_seconds
         .is_some_and(|max| exp - iat > max)
     {
-        return Ok(invalid("JWT lifetime exceeds the allowed maximum", crypto));
+        return Ok(invalid(JWT_LIFETIME_EXCEEDED_ERROR, crypto));
     }
     let Some(sub) = payload.get("sub").and_then(JsonValue::as_str) else {
         return Ok(invalid("Invalid payload: 'sub' is not a string", crypto));

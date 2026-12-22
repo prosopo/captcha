@@ -29,6 +29,7 @@ use serde_json::Value;
 use url::Url;
 
 use crate::js::{js_min, js_number_to_string, js_string_to_number};
+use crate::parse_signature_agent::strip_trailing_slashes;
 
 pub const DIRECTORY_PATH: &str = "/.well-known/http-message-signatures-directory";
 pub const DEFAULT_TTL_MS: f64 = 60.0 * 60.0 * 1000.0;
@@ -228,8 +229,7 @@ pub enum JwksError {
     Status { status: u16, url: String },
     BodyTooLarge { declared: f64 },
     BodyExceedsLimit,
-    InvalidJson(String),
-    NullBody,
+    NotJson { url: String },
 }
 
 impl fmt::Display for JwksError {
@@ -251,8 +251,7 @@ impl fmt::Display for JwksError {
                 )
             }
             JwksError::BodyExceedsLimit => write!(f, "JWKS body exceeds {MAX_BODY_BYTES} bytes"),
-            JwksError::InvalidJson(message) => f.write_str(message),
-            JwksError::NullBody => f.write_str("Cannot read properties of null (reading 'keys')"),
+            JwksError::NotJson { url } => write!(f, "JWKS body at {url} is not JSON"),
         }
     }
 }
@@ -354,16 +353,28 @@ fn with_js_numbers(value: Value) -> Value {
     }
 }
 
-/// `body.keys` when it is an array; a `null` body throws in the TS.
-fn keys_of(body: Value) -> Result<Vec<Jwk>, JwksError> {
+/// The object entries of `body.keys`: a body or entry that is `null`, a scalar or an array
+/// has no keys.
+fn keys_of(body: Value) -> Vec<Jwk> {
     match body {
-        Value::Null => Err(JwksError::NullBody),
-        Value::Object(mut members) => Ok(match members.remove("keys") {
-            Some(Value::Array(keys)) => keys.into_iter().map(|k| Jwk(with_js_numbers(k))).collect(),
+        Value::Object(mut members) => match members.remove("keys") {
+            Some(Value::Array(keys)) => keys
+                .into_iter()
+                .filter(Value::is_object)
+                .map(|k| Jwk(with_js_numbers(k)))
+                .collect(),
             _ => Vec::new(),
-        }),
-        _ => Ok(Vec::new()),
+        },
+        _ => Vec::new(),
     }
+}
+
+/// `new URL(joinUrl(base, path))` from `@prosopo/util`: a path on `base` is kept and the
+/// slashes where the two meet collapse to one.
+fn join_url(base: &str, path: &str) -> Result<Url, JwksError> {
+    Url::parse(&format!("{}/", strip_trailing_slashes(base)))
+        .and_then(|base: Url| base.join(path.trim_start_matches('/')))
+        .map_err(|_| JwksError::InvalidUrl)
 }
 
 struct CacheEntry {
@@ -447,9 +458,7 @@ impl JwksResolver {
             }
         }
 
-        let directory_url: Url = Url::parse(&format!("{signer_url}/"))
-            .and_then(|base: Url| base.join(DIRECTORY_PATH))
-            .map_err(|_| JwksError::InvalidUrl)?;
+        let directory_url: Url = join_url(signer_url, DIRECTORY_PATH)?;
         if !options.allow_local_signers {
             assert_fetchable_signer(&directory_url)?;
         }
@@ -477,9 +486,10 @@ impl JwksResolver {
                 .await
                 .map_err(|_| JwksError::Timeout)??;
 
-        let body: Value = serde_json::from_str(&text)
-            .map_err(|e: serde_json::Error| JwksError::InvalidJson(e.to_string()))?;
-        let keys: Vec<Jwk> = keys_of(body)?;
+        let body: Value = serde_json::from_str(&text).map_err(|_| JwksError::NotJson {
+            url: directory_url.to_string(),
+        })?;
+        let keys: Vec<Jwk> = keys_of(body);
 
         let ttl: f64 = js_min(
             options

@@ -2587,7 +2587,6 @@ name = "prosopo-keyring"
 version = "6.0.0"
 dependencies = [
  "prosopo-common",
- "prosopo-logger",
  "prosopo-types",
  "prosopo-util-crypto",
  "rand_core 0.6.4",
@@ -2624,6 +2623,7 @@ dependencies = [
 name = "prosopo-logger"
 version = "6.0.0"
 dependencies = [
+ "regex",
  "serde",
  "serde_json",
 ]
@@ -2804,6 +2804,8 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "unicode-normalization",
+ "unicode-properties",
  "url",
 ]
 
