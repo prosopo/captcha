@@ -36,7 +36,9 @@ import {
 	describeMatchedRule,
 	encodeHeaderValueList,
 	evaluateHeaderCondition,
+	BYPASS_KEY_HASH_PATTERN,
 	getUserScopeRecordFromAccessRuleRecord,
+	hashBypassKey,
 	makeAccessRuleHash,
 	transformAccessRuleIntoRecord,
 	transformAccessRuleRecordIntoRule,
@@ -246,9 +248,11 @@ const STRING_FIELDS: string[] = [
 	"headerValue",
 	"headerOperator",
 	"webBotAuthAgent",
+	"bypassKeyHash",
 ];
 const NUMBER_FIELDS: string[] = [
 	"solvedImagesCount",
+	"severity",
 	"imageThreshold",
 	"powDifficulty",
 	"unsolvedImagesCount",
@@ -288,6 +292,8 @@ const randomRule = (): AccessRule => {
 };
 
 // ---------------------------------------------------------------- hashing and records
+
+const BYPASS_KEY_HASH: string = hashBypassKey("site-bypass-key");
 
 const RULES: AccessRule[] = [
 	{ type: "block" } as AccessRule,
@@ -332,6 +338,14 @@ const RULES: AccessRule[] = [
 		type: "allow",
 		webBotAuthAgent: "https://signatures.openai.com",
 		deferToVerify: false,
+	} as AccessRule,
+	{ type: "allow", clientId: "c", bypassKeyHash: BYPASS_KEY_HASH } as AccessRule,
+	{ type: "restrict", captchaType: "puzzle", severity: 4 } as AccessRule,
+	{
+		type: "restrict",
+		captchaType: "puzzle",
+		solvedImagesCount: 2,
+		severity: 3,
 	} as AccessRule,
 	...Array.from({ length: 600 }, randomRule),
 ];
@@ -507,6 +521,14 @@ const RECORD_INPUTS: unknown[] = [
 		headerOperator: "notEqualsAny",
 	},
 	{ type: "block", extra: "stripped" },
+	{ type: "allow", bypassKeyHash: BYPASS_KEY_HASH },
+	{ type: "allow", bypassKeyHash: BYPASS_KEY_HASH.toUpperCase() },
+	{ type: "allow", bypassKeyHash: "abc" },
+	{ type: "restrict", captchaType: "puzzle", severity: "4" },
+	{ type: "restrict", captchaType: "puzzle", severity: "hard" },
+	{ type: "block", severity: "2" },
+	{ type: "block", ip: "999.1.1.1" },
+	{ type: "block", ipMask: "1.2.3.4/99" },
 	null,
 	[],
 	"block",
@@ -527,6 +549,9 @@ const POLICY_INPUTS: unknown[] = [
 	{ type: "restrict", captchaType: "frictionless" },
 	{ type: "restrict", deferToVerify: "false" },
 	{ type: "allow", frictionlessScore: "0.5" },
+	{ type: "block", severity: 2 },
+	{ type: "block", captchaType: "puzzle", severity: 2, solvedImagesCount: 1 },
+	{ type: "restrict", captchaType: "puzzle", severity: "3" },
 	{ type: "nope" },
 	{},
 ];
@@ -549,6 +574,8 @@ const sanitizedPolicies: Json[] = [
 	},
 	{ type: "restrict", captchaType: "image", solvedImagesCount: 4 },
 	{ type: "allow", solvedImagesCount: 1 },
+	{ type: "block", captchaType: "puzzle", severity: 5 },
+	{ type: "restrict", captchaType: "puzzle", severity: 5 },
 ].map(
 	(policy: Json): Json => ({
 		policy,
@@ -574,6 +601,12 @@ const SCOPE_INPUTS: unknown[] = [
 	{ os: 5, browser: null },
 	{ ip: 5 },
 	{ webBotAuthAgent: "https://A.example" },
+	{ webBotAuthAgent: "https://a.example//" },
+	{ bypassKeyHash: BYPASS_KEY_HASH },
+	{ bypassKeyHash: "zz" },
+	{ bypassKeyHash: 5 },
+	{ ip: "1.2.3" },
+	{ ipMask: "2001:db8::/129" },
 ];
 const scopeInputs: Json[] = SCOPE_INPUTS.map(
 	(input: unknown): Json => ({
@@ -875,13 +908,14 @@ const randomScope = (): UserScope => {
 	]) {
 		if (chance(0.3)) scope[field] = pick(STRINGS.slice(0, 10));
 	}
+	if (chance(0.2)) scope.bypassKeyHash = BYPASS_KEY_HASH;
 	return scope as UserScope;
 };
 const randomFilter = (): AccessRulesFilter => {
 	const filter: AccessRulesFilter = {};
 	if (chance(0.6))
 		filter.policyScope = chance(0.8)
-			? { clientId: pick(["c", "client-1", "x y"]) }
+			? { clientId: pick(["c", "client-1", "x y", "a.b:c{d}"]) }
 			: {};
 	if (chance(0.6))
 		filter.policyScopeMatch = pick([
@@ -894,7 +928,7 @@ const randomFilter = (): AccessRulesFilter => {
 			FilterScopeMatch.Exact,
 			FilterScopeMatch.Greedy,
 		]);
-	if (chance(0.3)) filter.groupId = pick(["g", ""]);
+	if (chance(0.3)) filter.groupId = pick(["g", "", "group-1.2"]);
 	if (chance(0.3)) filter.blockOnly = chance(0.7);
 	if (chance(0.3)) filter.includeDeferred = chance(0.5);
 	return filter;
@@ -911,6 +945,12 @@ const FILTERS: AccessRulesFilter[] = [
 	{
 		userScope: { webBotAuthAgent: "https://chatgpt.com" },
 		userScopeMatch: FilterScopeMatch.Exact,
+	},
+	{
+		userScope: { userId: "u-1@x.y", bypassKeyHash: BYPASS_KEY_HASH },
+		policyScope: { clientId: "site-key.1" },
+		policyScopeMatch: FilterScopeMatch.Greedy,
+		groupId: "g{1}",
 	},
 	...Array.from({ length: 300 }, randomFilter),
 ];
@@ -969,6 +1009,12 @@ const RATE_LIMIT_ENVS: Record<string, string>[] = [
 	{
 		PROSOPO_USER_ACCESS_POLICY_RULE_GET_MISSING_IDS_LIMIT: "-3",
 		PROSOPO_USER_ACCESS_POLICY_RULE_DELETE_GROUPS_WINDOW: "",
+	},
+	{
+		PROSOPO_USER_ACCESS_POLICY_RULE_FETCH_MANY_LIMIT: "12abc",
+		PROSOPO_USER_ACCESS_POLICY_RULE_FIND_IDS_WINDOW: "1e3",
+		PROSOPO_USER_ACCESS_POLICY_RULE_DELETE_ALL_WINDOW: " 30 ",
+		PROSOPO_USER_ACCESS_POLICY_RULE_INSERT_MANY_WINDOW: "9007199254740993",
 	},
 	{
 		PROSOPO_USER_ACCESS_POLICY_RULE_FETCH_MANY_LIMIT: "0x10",
@@ -1210,7 +1256,7 @@ const redisSection = async (): Promise<Json> => {
 		found.push({
 			filter: encode(filter),
 			matchingFieldsOnly,
-			rules: encode(await reader.findRules(filter, matchingFieldsOnly)),
+			rules: encode(await reader.findRules(filter, { matchingFieldsOnly })),
 			ruleIds: encode(
 				(await reader.findRuleIds(filter, matchingFieldsOnly)).sort(),
 			),
@@ -1267,6 +1313,17 @@ const vectors: Json = {
 	blockPoolClauses,
 	subQueries,
 	rateLimits,
+	bypassKeys: ["", "site-bypass-key", "ключ", "a".repeat(1000)].map(
+		(key: string): Json => ({ key, hash: hashBypassKey(key) }),
+	),
+	bypassKeyHashes: [
+		BYPASS_KEY_HASH,
+		BYPASS_KEY_HASH.toUpperCase(),
+		BYPASS_KEY_HASH.slice(1),
+		`${BYPASS_KEY_HASH}0`,
+		`${BYPASS_KEY_HASH.slice(1)}g`,
+		"",
+	].map((hash: string): Json => ({ hash, valid: BYPASS_KEY_HASH_PATTERN.test(hash) })),
 	redis: await redisSection(),
 	recordRoundTrips: RULES.slice(0, 100).map((rule: AccessRule): Json => {
 		const record: Outcome = outcome(() => transformAccessRuleIntoRecord(rule));

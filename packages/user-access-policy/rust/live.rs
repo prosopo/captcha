@@ -1393,3 +1393,67 @@ async fn concurrent_retry_storm_100_in_flight_by_10_waves_against_19300_rules() 
     );
     seeded.finish().await;
 }
+
+fn id_of(rule: &AccessRule) -> String {
+    access_rule_redis_key(rule)[ACCESS_RULE_REDIS_KEY_PREFIX.len()..].to_string()
+}
+
+#[tokio::test]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
+async fn returns_the_id_of_every_inserted_rule() {
+    let fixture: Fixture = Fixture::new().await;
+    let rules: Vec<AccessRule> = (0..6).map(|index| r(json!({ "type": "block", "clientId": format!("client{index}") }))).collect();
+    let entries: Vec<AccessRuleEntry> = rules.iter().map(|rule| AccessRuleEntry { rule: rule.clone(), expires_unix_timestamp: None }).collect();
+    let inserted: Vec<String> = fixture.writer.insert_rules(&entries).await.expect("inserts");
+    assert_eq!(inserted, rules.iter().map(id_of).collect::<Vec<String>>());
+    fixture.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
+async fn finds_rule_ids_by_a_hyphenated_group_id() {
+    let fixture: Fixture = Fixture::new().await;
+    let grouped: AccessRule = r(json!({ "type": "restrict", "asn": 64512, "groupId": "example-rule-group" }));
+    let other: AccessRule = r(json!({ "type": "restrict", "asn": 64512, "groupId": "other-rule-group" }));
+    fixture.insert(&[grouped.clone(), other]).await;
+    let filter: AccessRulesFilter = serde_json::from_value(json!({
+        "groupId": "example-rule-group",
+        "userScope": { "asn": 64512 },
+        "userScopeMatch": "exact",
+        "policyScopeMatch": "exact",
+    }))
+    .expect("a filter");
+    assert_eq!(fixture.reader.find_rule_ids(&filter, false).await.expect("finds"), vec![id_of(&grouped)]);
+    fixture.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
+async fn fails_rather_than_finding_no_rule_ids_when_the_search_fails() {
+    let fixture: Fixture = Fixture::new().await;
+    let mut client: RedisClient = fixture.client.clone();
+    let _: () = ::redis::cmd("FT.DROPINDEX").arg(crate::redis::ACCESS_RULES_REDIS_INDEX_NAME).query_async(&mut client).await.expect("drops the index");
+    let filter: AccessRulesFilter = serde_json::from_value(json!({ "userScope": { "ja4Hash": "ja4" } })).expect("a filter");
+    let found = fixture.reader.find_rule_ids(&filter, false).await;
+    let _: i64 = client.hdel("_index_hashes", crate::redis::ACCESS_RULES_REDIS_INDEX_NAME).await.expect("forgets the index hash");
+    create_redis_index(&mut client, &access_rules_redis_index()).await.expect("the rules index again");
+    assert!(found.is_err(), "{found:?}");
+    fixture.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs Redis Stack at redis://localhost:6379 (password root)"]
+async fn finds_rules_whose_client_id_and_user_scope_hold_tag_punctuation() {
+    let fixture: Fixture = Fixture::new().await;
+    let rule: AccessRule = r(json!({ "type": "block", "clientId": "client-a.b", "headersHash": "h:1/2" }));
+    fixture.insert(std::slice::from_ref(&rule)).await;
+    let filter: AccessRulesFilter = serde_json::from_value(json!({
+        "policyScope": { "clientId": "client-a.b" },
+        "policyScopeMatch": "exact",
+        "userScope": { "headersHash": "h:1/2" },
+        "userScopeMatch": "exact",
+    }))
+    .expect("a filter");
+    assert_eq!(fixture.reader.find_rule_ids(&filter, false).await.expect("finds"), vec![id_of(&rule)]);
+    fixture.finish().await;
+}

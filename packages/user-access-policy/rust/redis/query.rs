@@ -66,12 +66,13 @@ fn scope_value<'a>(scope: &'a UserScope, field: &str) -> Option<ScopeValue<'a>> 
         "headerValue" => text(&scope.header_value),
         "headerOperator" => text(&scope.header_operator),
         "webBotAuthAgent" => text(&scope.web_bot_auth_agent),
+        "bypassKeyHash" => text(&scope.bypass_key_hash),
         _ => None,
     }
 }
 
-/// Backslash-escapes the characters a RediSearch TAG query treats as syntax.
-fn escape_tag_value(value: &str) -> String {
+/// `escapeTagValue`: backslash-escapes the characters a RediSearch TAG query treats as syntax.
+pub fn escape_tag_value(value: &str) -> String {
     const SPECIAL: &str = ",.<>{}[]\"':;!@#$%^&*()-+=~|/\\";
     let mut escaped: String = String::with_capacity(value.len());
     for c in value.chars() {
@@ -83,14 +84,12 @@ fn escape_tag_value(value: &str) -> String {
     escaped
 }
 
-/// Only `coords` (JSON text) and `webBotAuthAgent` (a URL) are escaped; NUMERIC fields take
-/// range syntax.
+/// A TAG value escaped; NUMERIC fields take range syntax.
 fn field_clause(field: &str, value: &ScopeValue<'_>) -> String {
     let text: String = value.text();
     match field {
         "asn" => format!("@{field}:[{text} {text}]"),
-        "coords" | "webBotAuthAgent" => format!("@{field}:{{{}}}", escape_tag_value(&text)),
-        _ => format!("@{field}:{{{text}}}"),
+        _ => format!("@{field}:{{{}}}", escape_tag_value(&text)),
     }
 }
 
@@ -165,8 +164,8 @@ fn policy_scope_query(
 ) -> String {
     let exact: bool = scope_match == Some(FilterScopeMatch::Exact);
     match scope.and_then(|scope: &PolicyScope| scope.client_id.as_deref()) {
-        Some(client_id) if exact => format!("@clientId:{{{client_id}}}"),
-        Some(client_id) => format!("( @clientId:{{{client_id}}} | {GLOBAL_MATCH_CLAUSE_INNER} )"),
+        Some(client_id) if exact => format!("@clientId:{{{}}}", escape_tag_value(client_id)),
+        Some(client_id) => format!("( @clientId:{{{}}} | {GLOBAL_MATCH_CLAUSE_INNER} )", escape_tag_value(client_id)),
         None if exact => format!("( {GLOBAL_MATCH_CLAUSE_INNER} )"),
         None => String::new(),
     }
@@ -194,7 +193,7 @@ pub fn get_rules_redis_query(filter: &AccessRulesFilter, matching_fields_only: b
         .as_deref()
         .filter(|id: &&str| !id.is_empty())
     {
-        parts.push(format!("@groupId:{{{group_id}}}"));
+        parts.push(format!("@groupId:{{{}}}", escape_tag_value(group_id)));
     }
     if filter.block_only == Some(true) {
         parts.push(get_block_pool_clause(filter.include_deferred == Some(true)));
@@ -287,7 +286,8 @@ pub fn build_scoped_rules_sub_queries(
     let scope_clause: String = match client_id {
         None => format!("( @clientId:{{{GLOBAL_CLIENT_SCOPE_SENTINEL}}} | ismissing(@clientId) )"),
         Some(client_id) => format!(
-            "( @clientId:{{{client_id}}} | @clientId:{{{GLOBAL_CLIENT_SCOPE_SENTINEL}}} | ismissing(@clientId) )"
+            "( @clientId:{{{}}} | @clientId:{{{GLOBAL_CLIENT_SCOPE_SENTINEL}}} | ismissing(@clientId) )",
+            escape_tag_value(client_id)
         ),
     };
     let pools: Vec<(&str, String)> = match (block_only, include_deferred) {

@@ -390,17 +390,19 @@ impl RedisRulesReader {
         &self,
         filter: &AccessRulesFilter,
         matching_fields_only: bool,
-    ) -> Vec<String> {
+    ) -> Result<Vec<String>> {
         let query: String = get_rules_redis_query(filter, matching_fields_only);
         match self.aggregate_keys(&query, None, None).await {
-            Ok(keys) => keys.iter().map(|key: &String| strip_prefix(key)).collect(),
+            Ok(keys) => Ok(keys.iter().map(|key: &String| strip_prefix(key)).collect()),
             Err(error) => {
                 self.logger.error(|| {
                     LogRecord::msg("Failed to execute search query for rule IDs")
                         .with_err(ErrorObject::from_std_error(&error))
                         .with_data(json!({ "query": query, "filter": filter }))
                 });
-                Vec::new()
+                // Callers delete whatever ids come back, so an empty list would report a failed
+                // delete as a successful one.
+                Err(error)
             }
         }
     }

@@ -20,7 +20,7 @@ use prosopo_types::JsNumber;
 use serde::{Deserialize, Serialize};
 
 /// `userScopeRecordFields`, in their TS order.
-pub const USER_SCOPE_RECORD_FIELDS: [&str; 17] = [
+pub const USER_SCOPE_RECORD_FIELDS: [&str; 18] = [
     "userId",
     "ja4Hash",
     "headersHash",
@@ -36,6 +36,7 @@ pub const USER_SCOPE_RECORD_FIELDS: [&str; 17] = [
     "headerValue",
     "headerOperator",
     "webBotAuthAgent",
+    "bypassKeyHash",
     "ip",
     "ipMask",
 ];
@@ -79,6 +80,8 @@ pub struct AccessRuleRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web_bot_auth_agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bypass_key_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule_group_id: Option<String>,
     /// The rule's `userAgentHash`, stored under the name the operator typed it as.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -112,6 +115,7 @@ impl AccessRuleRecord {
             "headerValue" => text(&self.header_value),
             "headerOperator" => text(&self.header_operator),
             "webBotAuthAgent" => text(&self.web_bot_auth_agent),
+            "bypassKeyHash" => text(&self.bypass_key_hash),
             "ip" => text(&self.ip),
             "ipMask" => text(&self.ip_mask),
             _ => None,

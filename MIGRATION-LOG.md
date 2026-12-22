@@ -181,6 +181,19 @@ One line per step: package | status | commit | what is left. Plan: `packages/pro
     - The new unit tests are ported: reconcileIndexes (22, against mongod), submitDetectorData, safeURL, the streamer's snapshot writes, the escalation warnings' data and the solver label.
     - The new and changed integration tests are ported to live.rs: lease, spam domains, client record cache, stored-at, interactive ordering, puzzle render, updated clients and revoked keys, refused verifications, the puzzle submit claim, the `ja4` projection, and the pending image request read back as gone. 85 pass on mongod.
   - DEVIATION: the TS cache's `structuredClone` hands back a client record's ObjectIds as plain `{ i0..i3 }` objects. The Rust cache returns them unchanged; nothing reads those ids, and the replay compares the cached read in the TS's shape.
+- user-access-policy after the second main merge | DONE | this commit ("Bring user-access-policy back to equivalence after the main merge") | Main's changes:
+  - Bypass keys: `hash_bypass_key` and `is_bypass_key_hash` (`BYPASS_KEY_HASH_PATTERN`), and the `bypassKeyHash` scope field everywhere a scope field goes: the input schema (lowercase 64-hex only), the record, the rule hash, the Redis hash, the queries and the index. The index now hashes to main's `b3f6828…`, the value both providers will hold in `_index_hashes`.
+  - The puzzle `severity` policy field: coerced on input, refused on a Block, dropped by `sanitizeAccessPolicy`, stored and hashed.
+  - Every TAG value in a query is escaped, client ids and group ids included.
+  - `findRuleIds` fails instead of returning no ids when the search fails, so a delete is never reported done when nothing was found. The endpoints that call it now fail with it.
+  - A bad `ip` or `ipMask` is an "Invalid IP address" / "Invalid IP mask" issue. The TS no longer throws there, which closes the old throw-versus-issue deviation.
+  - The rule API's rate-limit default is 10 per 10 s. Variables are read with `parseInteger` (min 1), which closes the negative-limit deviation.
+  - Proof:
+    - The generator gains bypass-key hashes and pattern checks, severity rules, policies and sanitizing, bypass-key and bad-ip scope and record inputs, escaped client and group ids, and the new rate-limit strings. It now calls `findRules` with main's options object.
+    - Every section matches, including the live Redis sections.
+    - The new and changed unit tests (bypassKey, parseRedisRecords, policyInput, ruleApiRateLimits, the query and split-query escaping, transformRule) and the four new storage integration tests are ported.
+    - 258 tests pass, with Redis.
+  - The TS case of a schema transform that throws has no counterpart: the Rust schemas never throw.
 
 ## Node 24
 

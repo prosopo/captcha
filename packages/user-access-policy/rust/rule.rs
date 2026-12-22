@@ -66,6 +66,9 @@ pub struct AccessPolicy {
     pub captcha_type: Option<CaptchaType>,
     pub description: Option<String>,
     pub challenge_level: Option<ChallengeLevel>,
+    /// A puzzle's difficulty severity. Puzzle rules written before it existed carry it in
+    /// `solvedImagesCount`, read as the fallback.
+    pub severity: Option<JsNumber>,
     /// The share of image panels that must be solved per image captcha.
     pub image_threshold: Option<JsNumber>,
     pub pow_difficulty: Option<JsNumber>,
@@ -86,6 +89,7 @@ impl AccessPolicy {
             captcha_type: None,
             description: None,
             challenge_level: None,
+            severity: None,
             image_threshold: None,
             pow_difficulty: None,
             unsolved_images_count: None,
@@ -114,6 +118,8 @@ struct AccessPolicyFields {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     solved_images_count: Option<JsNumber>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    severity: Option<JsNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     image_threshold: Option<JsNumber>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pow_difficulty: Option<JsNumber>,
@@ -136,6 +142,7 @@ impl From<AccessPolicyFields> for AccessPolicy {
             challenge_level: fields
                 .solved_images_count
                 .map(|value: JsNumber| ChallengeLevel::new(fields.captcha_type, value)),
+            severity: fields.severity,
             image_threshold: fields.image_threshold,
             pow_difficulty: fields.pow_difficulty,
             unsolved_images_count: fields.unsolved_images_count,
@@ -153,6 +160,7 @@ impl From<AccessPolicy> for AccessPolicyFields {
             kind: policy.kind,
             captcha_type: policy.captcha_type,
             description: policy.description,
+            severity: policy.severity,
             image_threshold: policy.image_threshold,
             pow_difficulty: policy.pow_difficulty,
             unsolved_images_count: policy.unsolved_images_count,
@@ -233,6 +241,10 @@ pub struct UserScope {
     /// The canonical Web Bot Auth Signature-Agent URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web_bot_auth_agent: Option<String>,
+    /// SHA-256 (hex) of a site bypass key: the widget sends the key and the provider hashes it
+    /// before matching.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bypass_key_hash: Option<String>,
 }
 
 /// `AccessRule`.
@@ -289,7 +301,7 @@ impl AccessRule {
         fn big(value: &Option<BigInt>) -> Option<RuleValue<'_>> {
             value.as_ref().map(RuleValue::Big)
         }
-        let candidates: [(&'static str, Option<RuleValue<'_>>); 30] = [
+        let candidates: [(&'static str, Option<RuleValue<'_>>); 32] = [
             ("type", Some(RuleValue::Text(policy.kind.as_str()))),
             (
                 "captchaType",
@@ -299,6 +311,7 @@ impl AccessRule {
             ),
             ("description", text(&policy.description)),
             ("solvedImagesCount", number(policy.solved_images_count())),
+            ("severity", number(policy.severity)),
             ("imageThreshold", number(policy.image_threshold)),
             ("powDifficulty", number(policy.pow_difficulty)),
             ("unsolvedImagesCount", number(policy.unsolved_images_count)),
@@ -336,6 +349,7 @@ impl AccessRule {
             ("headerValue", text(&scope.header_value)),
             ("headerOperator", text(&scope.header_operator)),
             ("webBotAuthAgent", text(&scope.web_bot_auth_agent)),
+            ("bypassKeyHash", text(&scope.bypass_key_hash)),
         ];
         let mut entries: Vec<(&'static str, RuleValue<'_>)> = candidates
             .into_iter()

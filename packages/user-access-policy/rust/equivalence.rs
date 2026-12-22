@@ -121,7 +121,7 @@ fn rule_hashes_match_the_ts() {
             case["rule"]
         );
     }
-    assert_eq!(cases.len(), 613);
+    assert_eq!(cases.len(), 616);
 }
 
 fn infinite_rule(field: &str, value: f64) -> AccessRule {
@@ -308,7 +308,8 @@ fn check_parse(schema: &Schema, case: &Value, label: &str) {
     }
 }
 
-/// A TS throw out of `safeParse`, which the Rust reports as issues (see MIGRATION-LOG).
+/// A TS throw out of `safeParse`. Main reports a bad `ip` or `ipMask` as an issue, as the Rust
+/// always has, so none is left.
 fn ts_threw(case: &Value) -> bool {
     case["output"].get("error").is_some()
 }
@@ -331,7 +332,7 @@ fn rule_inputs_match_the_ts() {
             assert_eq!(&ts_rule, rule, "typed {}", case["input"]);
         }
     }
-    assert_eq!(cases.iter().filter(|case| ts_threw(case)).count(), 6);
+    assert_eq!(cases.iter().filter(|case| ts_threw(case)).count(), 0);
 }
 
 #[test]
@@ -511,7 +512,7 @@ fn rule_queries_match_the_ts() {
             "{case}"
         );
     }
-    assert_eq!(cases.len(), 618);
+    assert_eq!(cases.len(), 620);
     let clauses: &Value = &DATA["blockPoolClauses"];
     assert_eq!(text(&clauses["deferred"]), get_block_pool_clause(true));
     assert_eq!(text(&clauses["plain"]), get_block_pool_clause(false));
@@ -534,8 +535,6 @@ fn split_sub_queries_match_the_ts() {
 
 // ---------------------------------------------------------------- rate limits
 
-/// Deviation, best-effort per MIGRATION.md §0: a negative limit (`"-3"`), which the TS hands
-/// to express-rate-limit as it is, falls back to the default here; `ApiRouteLimit` is unsigned.
 #[test]
 fn rate_limits_match_the_ts() {
     for case in section("rateLimits") {
@@ -544,19 +543,19 @@ fn rate_limits_match_the_ts() {
         for route in AccessRuleApiPath::ALL {
             let expected: &Value = &case["limits"][route.path()];
             let actual = limits.get(*route);
-            let negative: bool = expected["limit"].as_i64().is_some_and(|limit| limit < 0);
-            let expected_limit: u64 = if negative {
-                5
-            } else {
-                expected["limit"].as_u64().expect("a limit")
-            };
-            assert_eq!(expected_limit, actual.limit, "{case} {route:?}");
-            assert_eq!(
-                expected["windowMs"].as_u64(),
-                Some(actual.window_ms),
-                "{case} {route:?}"
-            );
+            assert_eq!(expected["limit"].as_u64(), Some(actual.limit), "{case} {route:?}");
+            assert_eq!(expected["windowMs"].as_u64(), Some(actual.window_ms), "{case} {route:?}");
         }
+    }
+}
+
+#[test]
+fn bypass_keys_hash_and_check_as_in_the_ts() {
+    for case in section("bypassKeys") {
+        assert_eq!(crate::hash_bypass_key(case["key"].as_str().expect("a key")), case["hash"].as_str().expect("a hash"), "{case}");
+    }
+    for case in section("bypassKeyHashes") {
+        assert_eq!(crate::is_bypass_key_hash(case["hash"].as_str().expect("a hash")), case["valid"].as_bool().expect("a verdict"), "{case}");
     }
 }
 
@@ -592,10 +591,10 @@ fn user_scope_record_fields_match_the_ts() {
     );
 }
 
-/// production's `_index_hashes` value for the rules index; another hash would make the Rust
-/// service drop and rebuild the index at start-up.
+/// The `_index_hashes` value main's TS writes for the rules index, `bypassKeyHash` included;
+/// another hash would make the Rust service and the Node one rebuild each other's index.
 const PRODUCTION_INDEX_HASH: &str =
-    "307752cbe2d708646962bced56d045fea16afea7b734f1d0f0cc7b65580cacd8";
+    "b3f6828598cdcbf3cb5847c7643eed7377f7123b64496d926f394eb70eac7c7c";
 
 #[test]
 fn the_rules_index_hashes_as_the_ts_stored_it() {
@@ -682,7 +681,7 @@ mod live {
                 case["filter"],
                 encode(&rules)
             );
-            let mut rule_ids: Vec<String> = reader.find_rule_ids(&filter, matching).await;
+            let mut rule_ids: Vec<String> = reader.find_rule_ids(&filter, matching).await.expect("finds rule ids");
             rule_ids.sort();
             assert_eq!(
                 case["ruleIds"],

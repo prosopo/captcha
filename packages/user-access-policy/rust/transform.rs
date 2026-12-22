@@ -134,8 +134,9 @@ pub fn transform_access_rule_into_record(
     {
         return Err(RecordError::Invalid("captchaType"));
     }
-    let numbers: [(Option<JsNumber>, &'static str); 5] = [
+    let numbers: [(Option<JsNumber>, &'static str); 6] = [
         (policy.solved_images_count(), "solvedImagesCount"),
+        (policy.severity, "severity"),
         (policy.image_threshold, "imageThreshold"),
         (policy.pow_difficulty, "powDifficulty"),
         (policy.unsolved_images_count, "unsolvedImagesCount"),
@@ -158,6 +159,9 @@ pub fn transform_access_rule_into_record(
         ),
         None => None,
     };
+    if scope.bypass_key_hash.as_deref().is_some_and(|hash: &str| !crate::bypass_key::is_bypass_key_hash(hash)) {
+        return Err(RecordError::Invalid("bypassKeyHash"));
+    }
     let excluded_client_ids: Option<Vec<String>> = record_exclusions(&rule.excluded_client_ids)?;
     let ip: Option<String> = scope.numeric_ip.as_ref().map(ip_from_numeric).transpose()?;
     let ip_mask: Option<String> = match (&scope.numeric_ip_mask_min, &scope.numeric_ip_mask_max) {
@@ -185,6 +189,7 @@ pub fn transform_access_rule_into_record(
         header_value: scope.header_value.clone(),
         header_operator: scope.header_operator.clone(),
         web_bot_auth_agent,
+        bypass_key_hash: scope.bypass_key_hash.clone(),
         rule_group_id: rule.group_id.clone(),
         user_agent: scope.user_agent_hash.clone(),
         ip,

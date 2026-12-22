@@ -17,6 +17,7 @@
 //! do. Where a TS transform throws (an IP the address library rejects), the Rust schema
 //! reports an issue instead.
 
+use crate::bypass_key::is_bypass_key_hash;
 use crate::rule::{AccessPolicyType, AccessRule, UserScope, GLOBAL_CLIENT_SCOPE_SENTINEL};
 use crate::storage::{AccessRulesFilter, FilterScopeMatch, PolicyScope};
 use prosopo_api_route::schema::{
@@ -54,6 +55,7 @@ pub fn access_policy_input_shape() -> Vec<(&'static str, Schema)> {
         ("captchaType", selectable_captcha_type_schema().optional()),
         ("description", coerce_string().optional()),
         ("solvedImagesCount", coerce_number().optional()),
+        ("severity", coerce_number().optional()),
         ("imageThreshold", coerce_number().optional()),
         ("powDifficulty", coerce_number().optional()),
         ("unsolvedImagesCount", coerce_number().optional()),
@@ -91,6 +93,12 @@ pub fn access_policy_input() -> Schema {
             ctx.add_issue(custom_issue(
                 "solvedImagesCount",
                 "Block policies cannot set solvedImagesCount — the field only applies to Restrict policies that adjust image-captcha rounds.",
+            ));
+        }
+        if policy.get("severity").is_some_and(|value: &Value| !value.is_null()) {
+            ctx.add_issue(custom_issue(
+                "severity",
+                "Block policies cannot set severity — the field only applies to Restrict policies that serve a puzzle.",
             ));
         }
     })
@@ -174,6 +182,7 @@ fn user_attributes_shape() -> Vec<(&'static str, Schema)> {
                 })
                 .optional(),
         ),
+        ("bypassKeyHash", string().regex(is_bypass_key_hash).optional()),
     ]
 }
 
@@ -186,7 +195,7 @@ fn user_ip_shape() -> Vec<(&'static str, Schema)> {
 }
 
 /// The fields of `userScopeSchema`, in its order: the ones a strict query accounts for.
-pub const USER_SCOPE_FIELDS: [&str; 18] = [
+pub const USER_SCOPE_FIELDS: [&str; 19] = [
     "numericIp",
     "numericIpMaskMin",
     "numericIpMaskMax",
@@ -205,6 +214,7 @@ pub const USER_SCOPE_FIELDS: [&str; 18] = [
     "headerValue",
     "headerOperator",
     "webBotAuthAgent",
+    "bypassKeyHash",
 ];
 
 fn hex_sha256(text: &str) -> String {
@@ -258,7 +268,7 @@ fn user_ip_input() -> Schema {
                         Value::String(address.big_int().to_string()),
                     );
                 }
-                Err(error) => ctx.add_issue(custom_issue("ip", error.message())),
+                Err(_) => ctx.add_issue(custom_issue("ip", "Invalid IP address")),
             }
         }
         if let Some(Value::String(mask)) = ip_mask {
@@ -273,7 +283,7 @@ fn user_ip_input() -> Schema {
                         Value::String(max.to_string()),
                     );
                 }
-                Err(message) => ctx.add_issue(custom_issue("ipMask", message)),
+                Err(_) => ctx.add_issue(custom_issue("ipMask", "Invalid IP mask")),
             }
         }
         Some(Value::Object(scope))

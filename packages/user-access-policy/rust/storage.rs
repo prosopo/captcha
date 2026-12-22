@@ -130,7 +130,7 @@ pub trait AccessRulesReader: Send + Sync {
         &'a self,
         filter: &'a AccessRulesFilter,
         matching_fields_only: bool,
-    ) -> BoxFuture<'a, Vec<String>>;
+    ) -> BoxFuture<'a, Result<Vec<String>>>;
 
     fn fetch_all_rule_ids<'a>(
         &'a self,
