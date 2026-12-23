@@ -37,17 +37,32 @@ use prosopo_types_database::number::json_to_bson;
 use prosopo_types::challenge_marks::{icon_order_trail, puzzle_trail, trail_in_batch, trail_json, TrailPoint};
 use serde_json::{json, Map, Value};
 
-/// `validatePuzzleSolution`: within `tolerance` of the target, by Euclidean distance.
 /// `FAR_PUZZLE_MISS_DISTANCE`.
 pub const FAR_PUZZLE_MISS_DISTANCE: f64 = 50.0;
+
+/// `PUZZLE_BOARD_WIDTH` / `PUZZLE_BOARD_HEIGHT` / `PUZZLE_BACKGROUND_DRIFT` / `PUZZLE_BACKGROUND_ZOOM` in @prosopo/types.
+const PUZZLE_BOARD_CENTRE: (f64, f64) = (150.0, 100.0);
+const PUZZLE_BACKGROUND_DRIFT: f64 = 0.08;
+const PUZZLE_BACKGROUND_ZOOM: f64 = 1.03;
 
 /// `puzzleDropDistance`.
 pub fn puzzle_drop_distance(final_x: f64, final_y: f64, target_x: f64, target_y: f64) -> f64 {
     ((final_x - target_x).powi(2) + (final_y - target_y).powi(2)).sqrt()
 }
 
-pub fn validate_puzzle_solution(final_x: f64, final_y: f64, target_x: f64, target_y: f64, tolerance: f64) -> bool {
-    ((final_x - target_x).powi(2) + (final_y - target_y).powi(2)).sqrt() <= tolerance
+/// `displayedPuzzlePoint`: where a background point appears while the piece is held at `piece`.
+fn displayed_puzzle_point(point: (f64, f64), piece: (f64, f64), origin: (f64, f64)) -> (f64, f64) {
+    let (centre_x, centre_y) = PUZZLE_BOARD_CENTRE;
+    (
+        centre_x + PUZZLE_BACKGROUND_ZOOM * (point.0 - centre_x) - (piece.0 - origin.0) * PUZZLE_BACKGROUND_DRIFT,
+        centre_y + PUZZLE_BACKGROUND_ZOOM * (point.1 - centre_y) - (piece.1 - origin.1) * PUZZLE_BACKGROUND_DRIFT,
+    )
+}
+
+/// `validatePuzzleSolution`: within `tolerance` of the target as it appeared on the board at the drop.
+pub fn validate_puzzle_solution(final_point: (f64, f64), target: (f64, f64), origin: (f64, f64), tolerance: f64) -> bool {
+    let (displayed_x, displayed_y) = displayed_puzzle_point(target, final_point, origin);
+    puzzle_drop_distance(final_point.0, final_point.1, displayed_x, displayed_y) <= tolerance
 }
 
 /// `normaliseAudioAnswer`: the ASCII digits, in order.
@@ -131,7 +146,12 @@ impl Answer<'_> {
     fn is_correct(&self, record: &ChallengeRecord) -> bool {
         let number = |value: Option<f64>| value.unwrap_or(f64::NAN);
         match self {
-            Answer::Puzzle { final_x, final_y, .. } => validate_puzzle_solution(*final_x, *final_y, number(record.target_x), number(record.target_y), number(record.tolerance)),
+            Answer::Puzzle { final_x, final_y, .. } => validate_puzzle_solution(
+                (*final_x, *final_y),
+                (number(record.target_x), number(record.target_y)),
+                (number(record.origin_x), number(record.origin_y)),
+                number(record.tolerance),
+            ),
             Answer::Audio { answer, .. } => validate_audio_solution(answer, record.answer.as_deref().unwrap_or_default()),
             Answer::IconOrder { clicks, .. } => {
                 let targets: Vec<IconTargetGeometry> =
@@ -391,5 +411,32 @@ impl InteractiveServices<'_> {
             Some(escalation) => (false, Some(escalation)),
             None => (correct, None),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_a_drop_on_the_target_as_shown_after_a_long_drag() {
+        assert!(validate_puzzle_solution((238.0, 100.0), (250.0, 100.0), (50.0, 100.0), 5.0));
+    }
+
+    #[test]
+    fn rejects_a_drop_on_the_targets_image_coordinates_after_a_long_drag() {
+        assert!(!validate_puzzle_solution((250.0, 100.0), (250.0, 100.0), (50.0, 100.0), 10.0));
+    }
+
+    #[test]
+    fn measures_euclidean_distance_against_the_tolerance() {
+        assert!(validate_puzzle_solution((153.0, 104.0), (150.0, 100.0), (153.0, 104.0), 5.0));
+        assert!(!validate_puzzle_solution((153.0, 104.0), (150.0, 100.0), (153.0, 104.0), 4.0));
+    }
+
+    #[test]
+    fn accepts_drops_on_the_shown_target_from_any_direction() {
+        assert!(validate_puzzle_solution((106.0, 56.0), (100.0, 50.0), (200.0, 150.0), 2.0));
+        assert!(!validate_puzzle_solution((100.0, 50.0), (100.0, 50.0), (200.0, 150.0), 2.0));
     }
 }
