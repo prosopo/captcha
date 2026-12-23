@@ -16,6 +16,7 @@
 
 pub mod audio;
 pub mod audio_alternative;
+pub mod background_writes;
 pub mod captcha_type_selection;
 pub mod client;
 pub mod cron;
@@ -27,6 +28,7 @@ pub mod detection;
 pub mod dns_event;
 pub mod dns_sidecar_health;
 pub mod email;
+pub mod escalation;
 pub mod frictionless;
 pub mod image;
 pub mod interactive;
@@ -35,6 +37,7 @@ pub mod pow;
 pub mod puzzle;
 pub mod puzzle_key;
 pub mod request;
+pub mod scheduled_task_lease;
 pub mod schedulers;
 pub mod shadow_rules;
 pub mod spam;

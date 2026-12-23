@@ -15,6 +15,7 @@
 //! tasks/frictionless/frictionlessTasksUtils.ts, and frictionlessTasks.ts's `createSession`.
 
 use bson::{Bson, DateTime, Document};
+use prosopo_types::captcha_type::CaptchaType;
 use prosopo_database::provider::ProviderDatabase;
 use prosopo_database::redis_cache::RedisWriteQueue;
 use prosopo_database::session::{ScoreComponents, Session};
@@ -38,6 +39,7 @@ pub fn compute_frictionless_score(components: &ScoreComponents) -> f64 {
         components.unverified_host,
         components.web_view,
         components.dns_asymmetry,
+        components.ip_detector_risk,
     ];
     frictionless_score(numeric.into_iter().flatten())
 }
@@ -45,15 +47,36 @@ pub fn compute_frictionless_score(components: &ScoreComponents) -> f64 {
 /// The fields `createSession` builds a session record from, in the order it builds them;
 /// `simdReadingsStage` is derived, the raw TLS signals follow `chelloToHandshakeUs` in
 /// `RAW_TLS_SIGNAL_KEYS` order.
-const CREATE_SESSION_ORDER: [&str; 63] = [
+const CREATE_SESSION_ORDER: [&str; 73] = [
     "sessionId", "createdAt", "token", "score", "threshold", "scoreComponents", "ipAddress", "captchaType", "mode", "solvedImagesCount",
-    "powDifficulty", "puzzleTolerance", "puzzle", "puzzleLevel", "iconOrderTolerance", "iconOrder", "userSitekeyIpHash", "webView", "iFrame",
-    "isEscalation", "originSessionId", "refreshOf", "refreshCount", "refreshedAfterMs", "decryptedHeadHash", "bundleId", "reason", "siteKey",
-    "currentUrl", "iframeUrl", "isProtect", "blocked", "deleted", "ipInfo", "headers", "simdReadings", "simdReadingsStage", "d", "tcpToChelloUs",
-    "chelloToHandshakeUs", "synNs", "synackNs", "ackNs", "observedTtl", "tcpMss", "tcpWscale", "tcpWindow", "tcpOptsKinds", "tcpOptsPresent",
-    "tcpOptsCount", "tcpTsval", "tcpTsecr", "tcpFlags", "tcpDataOffsetResv", "tcpUrgPtr", "ipIdent", "ipTotalLen", "ipFragFlags", "ipTos",
-    "tcpOptsFlags", "tcpOptsOrder", "matchedRule", "clientMetaData",
+    "powDifficulty", "challengeParams", "puzzleTolerance", "puzzle", "puzzleLevel", "iconOrderTolerance", "iconOrder", "userSitekeyIpHash", "webView",
+    "iFrame", "isEscalation", "originSessionId", "escalationDepth", "refreshOf", "refreshCount", "refreshedAfterMs", "retryOf", "solveDevice",
+    "decryptedHeadHash", "bundleId", "reason", "siteKey", "currentUrl", "iframeUrl", "isProtect", "blocked", "deleted", "ipInfo", "headers",
+    "simdReadings", "simdReadingsStage", "d", "tcpToChelloUs", "chelloToHandshakeUs", "synNs", "synackNs", "ackNs", "observedTtl", "tcpMss",
+    "tcpWscale", "tcpWindow", "tcpOptsKinds", "tcpOptsPresent", "tcpOptsCount", "tcpTsval", "tcpTsecr", "tcpFlags", "tcpDataOffsetResv",
+    "tcpUrgPtr", "ipIdent", "ipTotalLen", "ipFragFlags", "ipTos", "tcpOptsFlags", "tcpOptsOrder", "tcpProbe", "tlsHandshakeRttUs", "matchedRule",
+    "shadowRules", "clientMetaData", "fingerprintSummary", "webrtc", "webBotAuthAgent",
 ];
+
+/// `deriveChallengeParams` over the fields a session is created from, for a type a session can
+/// be minted as.
+fn challenge_params(fields: &Document) -> Option<Bson> {
+    let captcha_type: CaptchaType = fields.get_str("captchaType").ok().and_then(|value| value.parse::<CaptchaType>().ok())?;
+    let number = |key: &str| match fields.get(key) {
+        Some(Bson::Double(value)) => Some(*value),
+        Some(Bson::Int32(value)) => Some(f64::from(*value)),
+        Some(Bson::Int64(value)) => Some(*value as f64),
+        _ => None,
+    };
+    let source = prosopo_types::challenge_params::ChallengeParamsSource {
+        solved_images_count: number("solvedImagesCount"),
+        pow_difficulty: number("powDifficulty"),
+        puzzle_tolerance: number("puzzleTolerance"),
+        icon_order_tolerance: number("iconOrderTolerance"),
+    };
+    let params = prosopo_types::challenge_params::derive_challenge_params(captcha_type, &source)?;
+    serde_json::to_value(params).ok().map(|value| prosopo_types_database::number::json_to_bson(&value))
+}
 
 /// A stored value as `JSON.stringify` writes what a lean read gave the TS: a date as its ISO
 /// string, a Decimal128 as `{"$numberDecimal": …}`.
@@ -136,6 +159,11 @@ impl SessionStores<'_> {
                 }
                 "decryptedHeadHash" => {
                     record.insert(*key, fields.get(*key).cloned().unwrap_or_else(|| Bson::String(String::new())));
+                }
+                "challengeParams" => {
+                    if let Some(params) = challenge_params(fields) {
+                        record.insert(*key, params);
+                    }
                 }
                 "simdReadingsStage" => {
                     if fields.get("simdReadings").is_some_and(|readings| !matches!(readings, Bson::Null)) {
@@ -230,8 +258,3 @@ fn js_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) }
 }
 
-/// refreshLineage.ts's `isImageSwitchRequestValid`: the user asked, the switch is on, and the
-/// session refreshed was a puzzle.
-pub fn is_image_switch_request_valid(switch_to_image: bool, replaced: Option<prosopo_types::captcha_type::CaptchaType>, switch_enabled: bool) -> bool {
-    switch_to_image && switch_enabled && replaced == Some(prosopo_types::captcha_type::CaptchaType::Puzzle)
-}

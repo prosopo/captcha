@@ -44,10 +44,15 @@ import {
 	ALWAYS_PASS_SITE_KEY,
 	CaptchaType,
 	type IUserDataSlim,
+	type DecisionMachineArtifact,
+	DecisionMachineKind,
+	DecisionMachineRuntime,
+	DecisionMachineScope,
 	type Session,
 	Tier,
 } from "@prosopo/types";
 import { embedData, u8aToHex } from "@prosopo/util";
+import { generateInnerConfig, sealPayload } from "@prosopo/native-bundle-payload";
 import { startProviderApi } from "../../src/api/startProviderApi.js";
 import { getCompositeIpAddress } from "../../src/compositeIpAddress.js";
 import decodeBehavior from "../../src/tasks/detection/decodeBehavior.js";
@@ -79,6 +84,9 @@ const DATABASE = "equivalence_image_solution";
 const IMAGE = getPair("//Alice");
 const FRICTIONLESS = getPair("//Bob");
 const UNREGISTERED = getPair("//Ferdie");
+const ALWAYS = getPair("//AlwaysPass");
+const ESC_PUZZLE = getPair("//EscalatePuzzle");
+const ESC_IMAGE = getPair("//EscalateImage");
 const USER = getPair("//User");
 const OTHER_USER = getPair("//Other");
 
@@ -120,6 +128,7 @@ const IPAPI: IpapiTable = {
 	"198.51.100.9": answer("198.51.100.9"),
 };
 
+const INNER_CONFIG = generateInnerConfig();
 const poolDir = mkdtempSync(join(tmpdir(), "image-solution-pool-"));
 const bundleKeys = generateKeyPairSync("rsa", {
 	modulusLength: 2048,
@@ -132,13 +141,16 @@ const bundlePrivateKey = Buffer.from(bundleKeys.privateKey, "ascii").toString(
 writeFileSync(join(poolDir, "bundle-a.js"), "/* detector */");
 writeFileSync(
 	join(poolDir, "bundle-a.json"),
-	JSON.stringify({ privateKey: bundlePrivateKey, innerConfig: "" }),
+	JSON.stringify({ privateKey: bundlePrivateKey, innerConfig: INNER_CONFIG }),
 );
 const poolFiles: Record<string, string> = {};
 for (const name of readdirSync(poolDir))
 	poolFiles[name] = readFileSync(join(poolDir, name), "utf8");
 
-const sealToBundle = (plaintext: string): string => {
+// Main's pool refuses a sealed bundle without an inner layer, so every payload is sealed
+// with the bundle's inner config first, for its domain (1 behavioural data, 2 SIMD readings).
+const sealToBundle = (plaintext: string, domain = 1): string => {
+	plaintext = sealPayload(plaintext, INNER_CONFIG, domain);
 	const aesKey = randomBytes(32);
 	const iv = randomBytes(12);
 	const cipher = createCipheriv("aes-256-gcm", aesKey, iv);
@@ -161,6 +173,20 @@ const sealToBundle = (plaintext: string): string => {
 		iv: iv.toString("base64"),
 	});
 };
+const BEHAVIOUR_INPUT = sealToBundle(
+	JSON.stringify({
+		collector1: [{ x: 1, y: 1, t: 1 }],
+		collector2: [],
+		collector3: [{ x: 3, y: 3, t: 3 }],
+		deviceCapability: "mouse",
+		input: {
+			v: 2,
+			movements: [{ x: 10, y: 20, t: 100, dx: [1, 2], dy: [0, 1], dt: [16, 16], pk: 0, sr: 60 }],
+			events: [{ x: 12, y: 22, t: 150, e: "c", b: 0 }],
+		},
+		l: { wd: 0, plugins: { count: 2 } },
+	}),
+);
 const BEHAVIOUR = sealToBundle(
 	JSON.stringify({
 		collector1: [
@@ -190,12 +216,14 @@ const READINGS = sealToBundle(
 		runsPerOp: 3,
 		ops: [{ name: "f32x4_div", bestNs: 2.01 }],
 	}),
+	2,
 );
 const GARBAGE = "not a payload";
 const decoded: Json[] = [];
 for (const [ciphertext, decode] of [
 	[BEHAVIOUR, decodeBehavior],
 	[BEHAVIOUR_NO_FOURTH, decodeBehavior],
+	[BEHAVIOUR_INPUT, decodeBehavior],
 	[READINGS, decodeSimd],
 	[GARBAGE, decodeSimd],
 ] as const) {
@@ -205,7 +233,7 @@ for (const [ciphertext, decode] of [
 			readings: (await decode(
 				ciphertext,
 				bundlePrivateKey,
-				"",
+				INNER_CONFIG,
 			)) as unknown as Json,
 		});
 	} catch (err) {
@@ -241,7 +269,31 @@ await db.updateClientRecords([
 		settings: { ...base, captchaType: "frictionless" },
 		tier: Tier.Professional,
 	},
+	{
+		account: ALWAYS.address,
+		settings: { ...base, captchaType: "image", alwaysPass: true },
+		tier: Tier.Free,
+	},
+	...[ESC_PUZZLE, ESC_IMAGE].map((site) => ({
+		account: site.address,
+		settings: { ...base, captchaType: "frictionless", frictionlessTypes: { image: true, puzzle: true } },
+		tier: Tier.Professional,
+	})),
 ] as unknown as IUserDataSlim[]);
+const MODULES = JSON.parse(readFileSync(fileURLToPath(new URL("./decision-machine-wasm-modules.json", import.meta.url)), "utf8")) as Record<string, string>;
+for (const [machine, site] of [
+	["route-puzzle", ESC_PUZZLE],
+	["route-image", ESC_IMAGE],
+] as const)
+	await db.upsertDecisionMachineArtifact({
+		scope: DecisionMachineScope.Dapp,
+		dappAccount: site.address,
+		kind: DecisionMachineKind.Routing,
+		runtime: DecisionMachineRuntime.Wasm,
+		source: MODULES[machine],
+		name: machine,
+		version: "1.0.0",
+	} as DecisionMachineArtifact);
 
 const ITEMS = Array.from({ length: 9 }, (_, index) => ({
 	hash: `0x${(index + 1).toString(16).padStart(64, "0")}`,
@@ -283,6 +335,29 @@ await queue.cacheSession(
 	"s-image",
 	session as unknown as Record<string, unknown>,
 );
+const FINGERPRINT_SUMMARY = {
+	root: "0x01",
+	groupHash: "0x02",
+	bucketId: "bucket-image",
+	colorDepth: 24,
+	disclosed: { timezone: "Europe/Berlin" },
+};
+for (const [sessionId, siteKey] of [
+	["s-esc-image", ESC_PUZZLE.address],
+	["s-same-image", ESC_IMAGE.address],
+	["s-fingerprint-image", FRICTIONLESS.address],
+] as const) {
+	const seeded = {
+		...session,
+		sessionId,
+		token: `token-${sessionId}`,
+		decryptedHeadHash: `head-${sessionId}`,
+		siteKey,
+		...(sessionId === "s-fingerprint-image" && { fingerprintSummary: FINGERPRINT_SUMMARY }),
+	} as Session;
+	await db.storeSessionRecord(seeded);
+	await queue.cacheSession(sessionId, seeded as unknown as Record<string, unknown>);
+}
 
 const server: Server = await startProviderApi(env, false, 0);
 const port = (server.address() as AddressInfo).port;
@@ -350,6 +425,10 @@ const challenges = {
 	tampered: await issue(IMAGE.address),
 	otherUser: await issue(IMAGE.address),
 	session: await issue(FRICTIONLESS.address, "s-image"),
+	always: await issue(ALWAYS.address),
+	escalate: await issue(ESC_PUZZLE.address, "s-esc-image"),
+	same: await issue(ESC_IMAGE.address, "s-same-image"),
+	fingerprint: await issue(FRICTIONLESS.address, "s-fingerprint-image"),
 };
 await env
 	.getDb()
@@ -479,6 +558,11 @@ const raw = (dapp: string, body: unknown): Step => ({
 });
 
 const steps: Step[] = [
+	raw(IMAGE.address, { ...rightBody, timestamp: "1.5" }),
+	submit(challenges.always, "wrong"),
+	submit(challenges.escalate, "right", { behavioralData: BEHAVIOUR_INPUT }),
+	submit(challenges.same, "right"),
+	submit(challenges.fingerprint, "right"),
 	raw(IMAGE.address, { dapp: IMAGE.address }),
 	raw(IMAGE.address, { ...rightBody, captchas: "no" }),
 	raw(IMAGE.address, { ...rightBody, dapp: "not-an-address" }),

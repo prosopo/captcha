@@ -18,18 +18,15 @@
 //! (`sendCaptcha`, `registerBlockedSession`, `createAuthenticatedSession`, `decryptPayload`,
 //! the score increments) as [`Manager`].
 
-use crate::api::captcha::api_error;
 use crate::api::challenge::{ip_info_literal, logger_of, request_headers_document, ChallengeState};
 use crate::api::express::{header, send_json, Requested};
 use crate::api::pipeline::RequestSignals;
 use crate::composite_ip::get_composite_ip_address;
-use crate::device_platform::derive_platform;
-use crate::mobile_signals::MobileSignals;
 use crate::tasks::captcha_type_selection::{coerce_to_enabled_captcha_type, resolve_site_allowed_captcha_types, switch_type_after_refreshes, switch_type_on_user_request, allowed_types_json};
 use crate::tasks::detection::{get_bot_score, resolve_bundle_by_id, DecodedDetectorPayload, DetectionServices, DetectorBundlePool, PoolBundleDecrypt};
 use crate::tasks::decision::{RoutingBaseline, RoutingContext};
 use crate::tasks::decision_machine::output::RoutingOutput;
-use crate::tasks::frictionless::{js_truthy, stringified_json, tag_fresh_address, check_lang_rules, is_image_switch_request_valid, lean_json, rounds_from_triggered_detectors, timestamp_decay_function, LangScore, SessionStores};
+use crate::tasks::frictionless::{js_truthy, stringified_json, tag_fresh_address, check_lang_rules, lean_json, rounds_from_triggered_detectors, timestamp_decay_function, LangScore, SessionStores};
 use crate::tasks::post_solve_routing::{connection_signals, ip_info_json};
 use crate::tasks::traffic::derive_traffic_policies_json;
 use crate::tasks::usage_counters::build_all_window_increments;
@@ -40,9 +37,9 @@ use bson::{doc, Bson, DateTime, Document};
 use http::StatusCode;
 use prosopo_api_router::RequestBody;
 use prosopo_captcha_severity::{resolve_max_escalation_level, severity_to_puzzle_difficulty, MAX_STALE_PAYLOAD_LEVEL};
-use prosopo_common::{ErrorContext, ThrownError, ZodLikeError};
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, JsError, ProsopoError as CodedError, Thrown};
 use prosopo_database::session::Session;
-use prosopo_logger::{ErrorObject, LogRecord, Logger};
+use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::captcha_type::CaptchaType;
 use prosopo_types::config::FrictionlessPenalties;
 use prosopo_types::decision_machine::{CounterCaptchaType, CounterKind};
@@ -62,6 +59,9 @@ pub struct FrictionlessConfig {
     pub l_rules: Option<Map<String, Value>>,
     pub host: String,
     pub phrase_bank: crate::honeypot::PhraseBank,
+    /// `config.stunProbe`: the node's STUN probe, whose URL widgets are handed and whose
+    /// socket the WebRTC report is checked against.
+    pub stun_probe: Option<prosopo_types::config::StunProbeConfig>,
 }
 
 /// The session fields `setSessionParams` holds and each send overlays, a key absent where the
@@ -91,7 +91,12 @@ impl SessionParams {
     }
 
     fn number(&self, key: &str) -> Option<f64> {
-        self.0.get(key).and_then(Bson::as_f64)
+        match self.0.get(key)? {
+            Bson::Double(value) => Some(*value),
+            Bson::Int32(value) => Some(f64::from(*value)),
+            Bson::Int64(value) => Some(*value as f64),
+            _ => None,
+        }
     }
 
     fn text(&self, key: &str) -> Option<&str> {
@@ -119,6 +124,22 @@ impl Score {
 
     fn bson(self) -> Bson {
         if self.poisoned { Bson::String("poisoned language penalty".to_string()) } else { Bson::Double(self.value) }
+    }
+}
+
+/// `isConcreteCaptchaType`: a type a session can be minted as.
+fn is_concrete(captcha_type: CaptchaType) -> bool {
+    matches!(captcha_type, CaptchaType::Pow | CaptchaType::Image | CaptchaType::Puzzle | CaptchaType::IconOrder)
+}
+
+/// A score as a log line writes it.
+fn score_json(score: Score) -> Value {
+    if score.poisoned {
+        json!("poisoned language penalty")
+    } else if score.value.is_finite() {
+        json!(score.value)
+    } else {
+        Value::Null
     }
 }
 
@@ -170,7 +191,7 @@ fn site_setting(settings: Option<&Document>, key: &str) -> Option<Value> {
 
 /// The request's half of a routing machine's `raw`: its headers, user agent, JA4, the
 /// connection's signals and a lookup that succeeded.
-fn request_raw(headers: &Document, user_agent: &str, signals: Option<&RequestSignals>) -> Map<String, Value> {
+fn request_raw(headers: &Document, user_agent: &str, signals: Option<&RequestSignals>, webrtc: Option<&Value>) -> Map<String, Value> {
     let mut raw: Map<String, Value> = Map::new();
     raw.insert("headers".to_string(), lean_json(&Bson::Document(headers.clone())));
     raw.insert("userAgent".to_string(), json!(user_agent));
@@ -178,6 +199,9 @@ fn request_raw(headers: &Document, user_agent: &str, signals: Option<&RequestSig
         raw.insert("ja4".to_string(), json!(ja4));
     }
     raw.extend(connection_signals(signals));
+    if let Some(webrtc) = webrtc {
+        raw.insert("webrtc".to_string(), webrtc.clone());
+    }
     if let Some(info) = ip_info_json(signals.and_then(|signals| signals.ip_info.as_ref())) {
         raw.insert("ipInfo".to_string(), info);
     }
@@ -215,19 +239,21 @@ fn session_answer(captcha_type: CaptchaType, session_id: &str, env: &dyn Fn(&str
     out.insert("captchaType".to_string(), json!(captcha_type.as_str()));
     out.insert("sessionId".to_string(), json!(session_id));
     out.insert("status".to_string(), json!("ok"));
-    if let Some(url) = crate::api::dns_event_url::build_dns_event_url(session_id, env) {
-        out.insert("dns_url".to_string(), json!(url));
-    }
+    out.extend(crate::api::dns_event_url::dns_beacon_urls(session_id, env));
     if crate::tasks::audio_alternative::offers_audio_alternative(Some(captcha_type), audio_alternative) {
         out.insert("audioAlternativeAvailable".to_string(), json!(true));
     }
     Value::Object(out)
 }
 
-/// What ends a request: an answer, or an error the handler passes on as a 400.
+/// What ends a request: an answer, or a refusal answered with its coded error.
 enum Outcome {
     Json(Value),
-    Unauthorized,
+    Refused(CodedError),
+}
+
+fn refused(code: ErrorCode, site: &'static str) -> Outcome {
+    Outcome::Refused(CodedError::new(code, ErrorSite::new(site)))
 }
 
 struct Manager<'a> {
@@ -240,6 +266,7 @@ struct Manager<'a> {
     allowed: Option<AllowedTypes>,
     audio_alternative: bool,
     image_switch: bool,
+    refresh_limit_switch: bool,
     now: DateTime,
 }
 
@@ -252,6 +279,18 @@ impl Manager<'_> {
         if let Some(params) = self.params.as_mut() {
             params.put("score", Some(score.bson()));
             params.put("scoreComponents", Some(components.bson()));
+        }
+    }
+
+    /// `addShadowRule`: a rule that would have fired, kept on the session it leads to.
+    fn add_shadow_rule(&mut self, rule_id: &str) {
+        if let Some(params) = self.params.as_mut() {
+            let mut rules: Vec<Bson> = match params.0.get("shadowRules") {
+                Some(Bson::Array(rules)) => rules.clone(),
+                _ => Vec::new(),
+            };
+            rules.push(Bson::String(rule_id.to_string()));
+            params.put("shadowRules", Some(Bson::Array(rules)));
         }
     }
 
@@ -292,7 +331,7 @@ impl Manager<'_> {
         let enabled: CaptchaType = coerce_to_enabled_captcha_type(routed.captcha_type, self.allowed, Some(self.logger));
         let user_switched: CaptchaType = switch_type_on_user_request(enabled, self.image_switch, allowed.as_ref());
         let switched_by_user: bool = user_switched != enabled;
-        let final_type: CaptchaType = switch_type_after_refreshes(user_switched, effective.number("refreshCount"), allowed.as_ref());
+        let final_type: CaptchaType = if self.refresh_limit_switch { switch_type_after_refreshes(user_switched, effective.number("refreshCount"), allowed.as_ref()) } else { user_switched };
         let switched_by_refreshes: bool = final_type != user_switched;
         let requested_rounds: Option<f64> = routed.solved_images_count.or_else(|| effective.number("solvedImagesCount"));
         let final_rounds: Option<f64> = if final_type == CaptchaType::Image {
@@ -353,6 +392,7 @@ impl Manager<'_> {
             ("deleted", None),
             ("isEscalation", None),
             ("originSessionId", None),
+            ("escalationDepth", None),
         ]);
         for (key, value) in puzzle_fields.into_iter().chain(icon_order_fields) {
             fields.put(key, value);
@@ -370,15 +410,15 @@ impl Manager<'_> {
         self.send_captcha_routed(captcha_type, over, true).await
     }
 
-    /// `registerBlockedSession`.
-    async fn register_blocked_session(&self, over: &[(&str, Option<Bson>)]) -> Result<(), String> {
+    /// `registerBlockedSession`, recorded as the challenge the request would have been served.
+    async fn register_blocked_session(&self, captcha_type: CaptchaType, over: &[(&str, Option<Bson>)]) -> Result<(), String> {
         let effective: SessionParams = self.params.clone().unwrap_or_default().overlaid(over);
         let present = |key: &str| effective.0.get(key).is_some();
         if effective.text("token").is_none_or(str::is_empty) || !present("score") || !present("threshold") || !present("scoreComponents") || !present("ipAddress") || !present("siteKey") {
             return Err("Session parameters must be set before calling registerBlockedSession".to_string());
         }
         let fields: SessionParams = effective.overlaid(&[
-            ("captchaType", Some(Bson::String(CaptchaType::Image.as_str().to_string()))),
+            ("captchaType", Some(Bson::String(captcha_type.as_str().to_string()))),
             ("powDifficulty", None),
             ("blocked", Some(Bson::Boolean(true))),
             ("deleted", Some(Bson::Boolean(true))),
@@ -388,6 +428,7 @@ impl Manager<'_> {
             ("iconOrder", None),
             ("isEscalation", None),
             ("originSessionId", None),
+            ("escalationDepth", None),
         ]);
         self.create_session(&fields.0).await.map(|_| ())
     }
@@ -449,7 +490,15 @@ impl Manager<'_> {
                 get_bot_score(decoder, token, head_hash, bundle).await
             };
             match decoded {
-                Ok(result) => decrypted = Some(result),
+                Ok(result) => {
+                    if let Some(count) = result.out_of_range_detector_ids.filter(|count| *count != 0.0 && !count.is_nan()) {
+                        if let Some(metrics) = &self.state.metrics {
+                            metrics.record_out_of_range_detector_ids(count);
+                        }
+                        self.logger.warn(|| LogRecord::msg("Dropped triggered-detector ids outside the catalogue").with_data(json!({ "count": count })));
+                    }
+                    decrypted = Some(result);
+                }
                 Err(_) => self.logger.warn(|| LogRecord::msg("Error decrypting score: no more keys to try")),
             }
         }
@@ -589,11 +638,48 @@ struct Ladder<'a> {
     user_id: Option<&'a str>,
     request_user_agent: Option<String>,
     request_user: Option<String>,
-    base_bot_score: f64,
     bot_threshold: f64,
     bot_image_threshold: f64,
     current_url: Option<&'a str>,
     now_ms: f64,
+    referer: Option<String>,
+    ip_info: Option<&'a IpInfoResponse>,
+}
+
+/// challengeReferer.ts's `isProtectChallengeReferer`: a Referer whose path is Protect's challenge
+/// page.
+pub fn is_protect_challenge_referer(referer: Option<&str>) -> bool {
+    const PROTECT_CHALLENGE_PATH: &str = "/api/protect/challenge";
+    let Some(pathname) = referer.filter(|referer| !referer.is_empty()).and_then(|referer| url::Url::parse(referer).ok()).map(|url| url.path().to_string()) else {
+        return false;
+    };
+    pathname == PROTECT_CHALLENGE_PATH || pathname.starts_with(&format!("{PROTECT_CHALLENGE_PATH}/"))
+}
+
+/// ipDetectorRisk.ts's `applyIpDetectorRisk`: the lookup's detector risk, weighted, added to the
+/// score up to 1, a score already above 1 left as it is. The risk read is the lookup's own,
+/// `None` where it has none.
+fn apply_ip_detector_risk(score: Score, components: &Components, ip_info: Option<&IpInfoResponse>, weight: f64) -> (Score, Components, Option<f64>) {
+    let detector_risk: Option<f64> = match ip_info {
+        Some(IpInfoResponse::Valid(info)) => info.detector_risk.map(|risk| risk.get()),
+        _ => None,
+    };
+    let Some(risk) = detector_risk.filter(|_| weight > 0.0) else {
+        return (score, components.clone(), detector_risk);
+    };
+    if score.poisoned {
+        let mut components: Components = components.clone();
+        components.set("ipDetectorRisk", Bson::Double(f64::NAN));
+        return (Score { value: f64::NAN, poisoned: false }, components, detector_risk);
+    }
+    let effective: f64 = crate::util::js_max(score.value, crate::util::js_min(1.0, score.value + weight * risk));
+    let added: f64 = effective - score.value;
+    if added <= 0.0 {
+        return (score, components.clone(), detector_risk);
+    }
+    let mut components: Components = components.clone();
+    components.set("ipDetectorRisk", Bson::Double(added));
+    (Score { value: effective, poisoned: false }, components, detector_risk)
 }
 
 impl Manager<'_> {
@@ -615,11 +701,45 @@ impl Manager<'_> {
         self.send_captcha(CaptchaType::Image, &common.with(vec![("solvedImagesCount", rounds(solved)), ("reason", reason(why))])).await.map(Outcome::Json)
     }
 
+    /// `runProtectChallengeRefererCheck`: per site, and shadow by default, since some older
+    /// browsers ignore the challenge page's Referrer-Policy and send its full URL.
+    async fn protect_challenge_referer(&mut self, ladder: &Ladder<'_>) -> Result<Option<Outcome>, String> {
+        use prosopo_types::settings::{DetectionRuleAction, DETECTION_RULE_ACTION_DEFAULT};
+        let action: DetectionRuleAction = match ladder.settings.and_then(|settings| settings.get("detectionRuleActions")).and_then(|actions| actions.get("protectChallengeReferer")) {
+            None | Some(Value::Null) => DETECTION_RULE_ACTION_DEFAULT,
+            Some(action) => action.as_str().and_then(|action| action.parse::<DetectionRuleAction>().ok()).unwrap_or(DetectionRuleAction::Deny),
+        };
+        if action == DetectionRuleAction::Off || !is_protect_challenge_referer(ladder.referer.as_deref()) {
+            return Ok(None);
+        }
+        self.logger.info(|| LogRecord::msg("Frictionless decision").with_data(json!({ "decision": "protect_challenge_referer", "action": action.as_str(), "referer": ladder.referer })));
+        if action == DetectionRuleAction::Shadow {
+            self.add_shadow_rule(FrictionlessReason::ProtectChallengeReferer.as_str());
+            return Ok(None);
+        }
+        let common: &Common = ladder.common;
+        let params = common.with(vec![("solvedImagesCount", rounds(max_rounds(ladder.settings))), ("reason", reason(FrictionlessReason::ProtectChallengeReferer))]);
+        if action == DetectionRuleAction::Challenge {
+            if let Some(metrics) = &self.state.metrics {
+                metrics.record_frictionless_decision("protect_challenge_referer_challenge");
+            }
+            return self.send_captcha(CaptchaType::Image, &params).await.map(|answer| Some(Outcome::Json(answer)));
+        }
+        if let Some(metrics) = &self.state.metrics {
+            metrics.record_frictionless_decision("protect_challenge_referer");
+        }
+        self.register_blocked_session(CaptchaType::Image, &params).await?;
+        Ok(Some(refused(ErrorCode::Unauthorized, "PROV-102")))
+    }
+
     /// `runDecisionMachine`, the ladder after the access rules and traffic filter.
     async fn run_decision_machine(&mut self, ladder: &Ladder<'_>, mut score: Score, mut components: Components) -> Result<Outcome, String> {
         let common: &Common = ladder.common;
         let settings: Option<&Value> = ladder.settings;
         let image_type = json!({ "captchaType": CaptchaType::Image.as_str() });
+        if let Some(outcome) = self.protect_challenge_referer(ladder).await? {
+            return Ok(outcome);
+        }
         if ladder.token.is_empty() {
             self.decision("missing_token", image_type);
             return self.image(common, clamp(crate::api::frictionless::MISSING_TOKEN_IMAGE_ROUNDS, settings), FrictionlessReason::MissingToken).await;
@@ -667,8 +787,8 @@ impl Manager<'_> {
         if let Some(threshold) = settings.and_then(|settings| settings.get("autoBanScoreThreshold")).filter(|value| !value.is_null()).and_then(Value::as_f64) {
             if score.number() >= threshold {
                 self.decision("auto_ban_score", json!({ "botScore": score.number(), "autoBanThreshold": threshold, "token": ladder.token }));
-                self.register_blocked_session(&common.with(vec![("solvedImagesCount", rounds(max_rounds(settings))), ("reason", reason(FrictionlessReason::AutoBanScore))])).await?;
-                return Ok(Outcome::Unauthorized);
+                self.register_blocked_session(CaptchaType::Image, &common.with(vec![("solvedImagesCount", rounds(max_rounds(settings))), ("reason", reason(FrictionlessReason::AutoBanScore))])).await?;
+                return Ok(refused(ErrorCode::Unauthorized, "PROV-88"));
             }
         }
         let base_rounds: f64 = self.state.captcha_counts.solved.count.get();
@@ -681,11 +801,31 @@ impl Manager<'_> {
             let image_max: f64 = settings.and_then(|settings| settings.get("imageMaxRounds")).and_then(Value::as_f64).unwrap_or(f64::NAN);
             return self.image(common, clamp(timestamp_decay_function(ladder.timestamp, image_max, ladder.now_ms), settings), FrictionlessReason::OldTimestamp).await;
         }
+        let weight: f64 = settings
+            .and_then(|settings| settings.get("ipDetectorRiskWeight"))
+            .and_then(Value::as_f64)
+            .unwrap_or(prosopo_types::settings::IP_DETECTOR_RISK_WEIGHT_DEFAULT);
+        let raw_bot_score: Value = score_json(score);
+        let (risked, risked_components, detector_risk) = apply_ip_detector_risk(score, &components, ladder.ip_info, weight);
+        if risked != score && !(risked.value.is_nan() && score.value.is_nan() && risked.poisoned == score.poisoned) {
+            score = risked;
+            components = risked_components;
+            self.update_score(score, &components);
+        }
+        let audit = |mut data: Value| {
+            if let Value::Object(fields) = &mut data {
+                fields.insert("rawBotScore".to_string(), raw_bot_score.clone());
+                fields.insert("effectiveBotScore".to_string(), score_json(score));
+                fields.insert("ipDetectorRisk".to_string(), detector_risk.map_or(Value::Null, |risk| json!(risk)));
+                fields.insert("ipDetectorRiskWeight".to_string(), json!(weight));
+            }
+            data
+        };
         let scored_rounds: f64 = clamp(rounds_from_triggered_detectors(base_rounds, ladder.decrypted.triggered_detectors.as_deref()), settings);
         if ladder.bot_image_threshold > ladder.bot_threshold && score.number() > ladder.bot_threshold && score.number() < ladder.bot_image_threshold {
             self.decision(
                 "bot_score_puzzle_band",
-                json!({ "captchaType": CaptchaType::Puzzle.as_str(), "botScore": score.number(), "botThreshold": ladder.bot_threshold, "botImageThreshold": ladder.bot_image_threshold, "token": ladder.token }),
+                audit(json!({ "captchaType": CaptchaType::Puzzle.as_str(), "botScore": score.number(), "botThreshold": ladder.bot_threshold, "botImageThreshold": ladder.bot_image_threshold, "token": ladder.token })),
             );
             return self
                 .send_captcha(CaptchaType::Puzzle, &common.with(vec![("solvedImagesCount", rounds(scored_rounds)), ("reason", reason(FrictionlessReason::BotScorePuzzleBand))]))
@@ -696,16 +836,16 @@ impl Manager<'_> {
             self.logger.info(|| LogRecord::msg("Bot score is greater than threshold").with_data(json!({ "botScore": score.number(), "botThreshold": ladder.bot_threshold, "token": ladder.token })));
             self.decision(
                 "bot_score_above_threshold",
-                json!({ "captchaType": CaptchaType::Image.as_str(), "solvedImagesCount": scored_rounds, "triggeredDetectorCount": ladder.decrypted.triggered_detectors.as_ref().map_or(0, Vec::len) }),
+                audit(json!({ "captchaType": CaptchaType::Image.as_str(), "solvedImagesCount": scored_rounds, "triggeredDetectorCount": ladder.decrypted.triggered_detectors.as_ref().map_or(0, Vec::len) })),
             );
             return self.image(common, scored_rounds, FrictionlessReason::BotScoreAboveThreshold).await;
         }
         if ladder.current_url.is_none() {
-            self.decision("missing_current_url", json!({ "captchaType": CaptchaType::Image.as_str(), "token": ladder.token }));
+            self.decision("missing_current_url", audit(json!({ "captchaType": CaptchaType::Image.as_str(), "token": ladder.token })));
             return self.image(common, clamp(base_rounds, settings), FrictionlessReason::MissingCurrentUrl).await;
         }
-        self.decision("default_pow", json!({ "captchaType": CaptchaType::Pow.as_str() }));
-        let _ = ladder.base_bot_score;
+        self.decision("default_pow", audit(json!({ "captchaType": CaptchaType::Pow.as_str() })));
+
         self.send_captcha(CaptchaType::Pow, &common.with(Vec::new())).await.map(Outcome::Json)
     }
 
@@ -730,43 +870,36 @@ impl Manager<'_> {
         self.update_score(score, &components);
         if rule.policy.kind == AccessPolicyType::Block {
             self.decision("block", json!({ "captchaType": CaptchaType::Image.as_str() }));
-            self.register_blocked_session(&common.with(vec![("solvedImagesCount", rounds(max_rounds(settings))), ("reason", reason(FrictionlessReason::AccessPolicyBlock))])).await?;
-            return Ok(Ok(Outcome::Unauthorized));
+            self.register_blocked_session(CaptchaType::Image, &common.with(vec![("solvedImagesCount", rounds(max_rounds(settings))), ("reason", reason(FrictionlessReason::AccessPolicyBlock))])).await?;
+            return Ok(Ok(Outcome::Refused(CodedError::new(ErrorCode::AccessPolicyBlock, ErrorSite::new("PROV-89")).with_status(401))));
         }
         if let Some(threshold) = settings.and_then(|settings| settings.get("autoBanScoreThreshold")).filter(|value| !value.is_null()).and_then(Value::as_f64) {
             if score.number() >= threshold {
                 self.decision("auto_ban_score", json!({ "botScore": score.number(), "autoBanThreshold": threshold, "captchaType": rule.policy.captcha_type.map(CaptchaType::as_str) }));
-                self.register_blocked_session(&common.with(vec![("solvedImagesCount", rounds(max_rounds(settings))), ("reason", reason(FrictionlessReason::AutoBanScore))])).await?;
-                return Ok(Ok(Outcome::Unauthorized));
+                let blocked_type: CaptchaType = rule.policy.captcha_type.filter(|captcha_type| is_concrete(*captcha_type)).unwrap_or(CaptchaType::Image);
+                self.register_blocked_session(blocked_type, &common.with(vec![("solvedImagesCount", rounds(max_rounds(settings))), ("reason", reason(FrictionlessReason::AutoBanScore))])).await?;
+                return Ok(Ok(refused(ErrorCode::Unauthorized, "PROV-90")));
             }
         }
-        let solved: Option<f64> = rule.policy.solved_images_count().map(|count| count.get());
-        let base = |extra: Vec<(&'static str, Option<Bson>)>| {
-            let mut over = extra;
-            over.push(("reason", reason(FrictionlessReason::UserAccessPolicy)));
-            common.with(over)
+        let Some(captcha_type) = rule.policy.captcha_type.filter(|captcha_type| is_concrete(*captcha_type)) else {
+            return Ok(Err((score, components)));
         };
-        let typed = |captcha_type: CaptchaType| json!({ "captchaType": captcha_type.as_str() });
-        match rule.policy.captcha_type {
-            Some(CaptchaType::Image) => {
-                self.decision("user_access_policy", typed(CaptchaType::Image));
-                let count: f64 = match solved.filter(|count| *count != 0.0 && !count.is_nan()) {
-                    Some(count) => clamp(count, settings),
-                    None => max_rounds(settings),
-                };
-                self.send_captcha_routed(CaptchaType::Image, &base(vec![("solvedImagesCount", rounds(count))]), false).await.map(|answer| Ok(Outcome::Json(answer)))
-            }
-            Some(CaptchaType::Pow) => {
-                self.decision("user_access_policy", typed(CaptchaType::Pow));
-                self.send_captcha_routed(CaptchaType::Pow, &base(Vec::new()), false).await.map(|answer| Ok(Outcome::Json(answer)))
-            }
-            Some(CaptchaType::Puzzle) => {
-                self.decision("user_access_policy", typed(CaptchaType::Puzzle));
-                let extra = solved.map(|count| vec![("solvedImagesCount", rounds(count))]).unwrap_or_default();
-                self.send_captcha_routed(CaptchaType::Puzzle, &base(extra), false).await.map(|answer| Ok(Outcome::Json(answer)))
-            }
-            _ => Ok(Err((score, components))),
+        self.decision("user_access_policy", json!({ "captchaType": captcha_type.as_str() }));
+        let solved: Option<f64> = rule.policy.solved_images_count().map(|count| count.get());
+        let rounds_for_type: Option<f64> = match captcha_type {
+            CaptchaType::Image => Some(match solved.filter(|count| *count != 0.0 && !count.is_nan()) {
+                Some(count) => clamp(count, settings),
+                None => max_rounds(settings),
+            }),
+            CaptchaType::Puzzle => rule.policy.severity.map(|severity| severity.get()).or(solved),
+            _ => None,
+        };
+        let mut over: Vec<(&'static str, Option<Bson>)> = Vec::new();
+        if let Some(count) = rounds_for_type {
+            over.push(("solvedImagesCount", rounds(count)));
         }
+        over.push(("reason", reason(FrictionlessReason::UserAccessPolicy)));
+        self.send_captcha_routed(captcha_type, &common.with(over), false).await.map(|answer| Ok(Outcome::Json(answer)))
     }
 
     /// `handleFrictionlessTrafficFilter`.
@@ -808,6 +941,10 @@ impl Manager<'_> {
                 dispatch(CaptchaType::Puzzle);
                 Some(self.send_captcha(CaptchaType::Puzzle, &common.with(Vec::new())).await?)
             }
+            Some(CaptchaType::IconOrder) => {
+                dispatch(CaptchaType::IconOrder);
+                Some(self.send_captcha(CaptchaType::IconOrder, &common.with(Vec::new())).await?)
+            }
             _ => None,
         };
         Ok(answer.map(Outcome::Json))
@@ -827,11 +964,11 @@ fn maintenance_answer(prefix: &str) -> Value {
 }
 
 /// What a frictionless request ends with: JSON with the honeypot header when the site has one,
-/// a 401, or an error already answered.
+/// a refusal sent as it is, or an error passed on to the error handler.
 enum Answer {
     Json(Value, Option<String>),
-    Unauthorized,
-    ApiError(String, ErrorContext),
+    Refused(CodedError),
+    Error(CodedError),
 }
 
 /// getFrictionlessCaptchaChallenge/handler.ts.
@@ -841,14 +978,15 @@ pub async fn frictionless_route(state: &ChallengeState, request: Request) -> Res
     let path: String = request.uri().path().to_string();
     let method: String = request.method().to_string();
     let (parts, _) = request.into_parts();
-    let answer: Answer = match frictionless(state, &parts, &logger).await {
+    let mut puzzle_key: Option<(http::HeaderName, http::HeaderValue)> = None;
+    let answer: Answer = match frictionless(state, &parts, &logger, &mut puzzle_key).await {
         Ok(answer) => answer,
         Err(error) => {
             logger.error(|| LogRecord::msg("Error in frictionless captcha challenge").with_err(error.to_json()));
-            Answer::ApiError("API.BAD_REQUEST".to_string(), ErrorContext::new().with("code", 400).with_error(error))
+            Answer::Error(CodedError::new(ErrorCode::InvalidRequest, ErrorSite::new("PROV-7")).with_message("BadRequest").with_cause(error))
         }
     };
-    let response: Response = match answer {
+    let mut response: Response = match answer {
         Answer::Json(body, honeypot) => {
             let headers = honeypot
                 .and_then(|value| http::HeaderValue::from_str(&value).ok())
@@ -857,23 +995,167 @@ pub async fn frictionless_route(state: &ChallengeState, request: Request) -> Res
                 .collect();
             send_json(&requested, StatusCode::OK, headers, &body)
         }
-        Answer::Unauthorized => send_json(&requested, StatusCode::UNAUTHORIZED, Vec::new(), &json!({ "error": "Unauthorized" })),
-        Answer::ApiError(key, context) => api_error(&Request::from_parts(parts, axum::body::Body::empty()), &key, context, &logger),
+        Answer::Refused(error) => crate::api::pipeline::send_prosopo_error(&requested, &error),
+        Answer::Error(error) => crate::api::pipeline::handle_errors_with(&requested, error, Some(&logger)),
     };
+    if let Some((name, value)) = puzzle_key {
+        response.headers_mut().insert(name, value);
+    }
     let status: u16 = response.status().as_u16();
     logger.info(|| LogRecord::msg("Frictionless response finished").with_data(json!({ "status": status, "path": path, "method": method })));
     response
 }
 
-fn thrown(message: impl Into<String>) -> ThrownError {
-    ThrownError::from(ErrorObject::new("Error", message))
+fn thrown(message: impl Into<String>) -> Thrown {
+    Thrown::from(JsError::new(message))
 }
 
-async fn frictionless(state: &ChallengeState, request: &http::request::Parts, logger: &Logger) -> Result<Answer, ThrownError> {
+/// `resolveRefreshLineage`'s answer: the lineage the new session carries and what it replaced.
+struct Refresh {
+    refresh_of: String,
+    count: f64,
+    after_ms: f64,
+    replaced_type: CaptchaType,
+    replaced_reason: Option<String>,
+}
+
+/// refreshLineage.ts's `resolveRefreshLineage`: only a session of the same site, user and
+/// address can be refreshed.
+async fn resolve_refresh_lineage(services: &VerifyServices, refresh_of: Option<&str>, site_key: &str, hash: &str, now: DateTime) -> Result<Option<Refresh>, Thrown> {
+    let Some(refresh_of) = refresh_of.filter(|id| !id.is_empty()) else {
+        return Ok(None);
+    };
+    let Some(replaced) = services.db.get_session_record_by_session_id(refresh_of).await? else {
+        return Ok(None);
+    };
+    if replaced.site_key.as_deref() != Some(site_key) || replaced.user_sitekey_ip_hash.as_deref() != Some(hash) {
+        return Ok(None);
+    }
+    Ok(Some(Refresh {
+        refresh_of: refresh_of.to_string(),
+        count: replaced.refresh_count.unwrap_or(0.0) + 1.0,
+        after_ms: crate::util::js_max(0.0, (now.timestamp_millis() - replaced.created_at.timestamp_millis()) as f64),
+        replaced_type: replaced.captcha_type,
+        replaced_reason: replaced.reason.clone(),
+    }))
+}
+
+/// refreshLineage.ts's `isUserImageChoiceActive`: a puzzle's switch to image, or an image the
+/// user chose staying an image until they ask for the puzzle back. `replaced` is the refreshed
+/// session's type and reason.
+pub(crate) fn user_image_choice_active(switch_to_image: bool, switch_to_puzzle: bool, replaced: Option<(CaptchaType, Option<&str>)>, switch_enabled: bool) -> bool {
+    let Some((replaced_type, replaced_reason)) = replaced.filter(|_| switch_enabled) else {
+        return false;
+    };
+    match replaced_type {
+        CaptchaType::Puzzle => switch_to_image,
+        CaptchaType::Image => replaced_reason == Some(FrictionlessReason::PuzzleUserSwitch.as_str()) && !switch_to_puzzle,
+        _ => false,
+    }
+}
+
+/// constants.ts's `isRefreshLimitSwitchEnabled`: a site pinned to puzzle only gets the image
+/// after enough refreshes when it offers the switch.
+pub(crate) fn refresh_limit_switch_enabled(settings: Option<&Value>) -> bool {
+    settings.and_then(|settings| settings.get("captchaType")).and_then(Value::as_str) != Some(CaptchaType::Puzzle.as_str()) || crate::tasks::puzzle::is_puzzle_image_switch_available(settings)
+}
+
+/// The number of touch events in a packed `c2`, after its three header fields.
+const PACKED_TOUCH_HEADER_LENGTH: usize = 3;
+
+/// decryptSolveDevice.ts's `incomingSolveDeviceSignals`: packed (`d`, `c2`) or named
+/// (`deviceCapability`, `collector2`) behavioural data, as solve readings. A device reading
+/// that is not a string is kept as it came.
+fn incoming_solve_device(behaviour: &crate::tasks::decoded::DecodedObject) -> Document {
+    use crate::tasks::decoded::DecodedValue;
+    let mut out: Document = Document::new();
+    let packed_touches = behaviour.get("c2").and_then(DecodedValue::as_array);
+    if packed_touches.is_some() || behaviour.get("d").and_then(DecodedValue::as_str).is_some() {
+        if let Some(device) = behaviour.get("d") {
+            out.insert("deviceCapability", device.to_bson());
+        }
+        if let Some(touches) = packed_touches {
+            out.insert("touchEventCount", prosopo_types_database::number::js_number(touches.len().saturating_sub(PACKED_TOUCH_HEADER_LENGTH) as f64));
+        }
+        return out;
+    }
+    if let Some(device) = behaviour.get("deviceCapability") {
+        out.insert("deviceCapability", device.to_bson());
+    }
+    let length: Option<f64> = match behaviour.get("collector2") {
+        Some(DecodedValue::Array(items)) => Some(items.len() as f64),
+        Some(DecodedValue::String(text)) => Some(text.encode_utf16().count() as f64),
+        _ => None,
+    };
+    if let Some(length) = length {
+        out.insert("touchEventCount", prosopo_types_database::number::js_number(length));
+    }
+    out
+}
+
+/// retrySolveDevice.ts's `isSameAddress`: both composite addresses read, of one family, the same
+/// and not zero.
+fn is_same_address(a: Option<&Bson>, b: &Bson) -> bool {
+    let (Some(Bson::Document(a)), Bson::Document(b)) = (a, b) else {
+        return false;
+    };
+    let read = |document: &Document| -> Option<(String, u128)> {
+        let composite: prosopo_database::records::CompositeIpAddress = bson::deserialize_from_document(document.clone()).ok()?;
+        let address = crate::composite_ip::get_ip_address_from_composite(&composite).ok()?;
+        Some((document.get_str("type").ok()?.to_string(), address.big_int()))
+    };
+    match (read(a), read(b)) {
+        (Some((left_type, left)), Some((right_type, right))) => left_type == right_type && left != 0 && left == right,
+        _ => false,
+    }
+}
+
+/// retrySolveDevice.ts's `resolveRetrySolveDevice`: a retry of a failed puzzle, from the same
+/// site, user, JA4, user agent and address, carries that puzzle's solve readings, once.
+async fn resolve_retry_solve_device(services: &VerifyServices, retry_of: Option<&str>, site_key: &str, user: &str, ip_address: &Bson, user_agent: &str, ja4: Option<&str>) -> Result<Option<(String, Document)>, Thrown> {
+    let (Some(retry_of), Some(ja4)) = (retry_of.filter(|id| !id.is_empty()), ja4.filter(|ja4| !ja4.is_empty())) else {
+        return Ok(None);
+    };
+    let Some((_, record)) = services.db.get_interactive_captcha_record_for_verify(prosopo_database::challenges::Interactive::Puzzle, retry_of).await? else {
+        return Ok(None);
+    };
+    let text = |key: &str| record.get_str(key).ok();
+    let disapproved: bool = record.get_document("result").ok().and_then(|result| result.get_str("status").ok()) == Some("Disapproved");
+    let agent: Option<&str> = record.get_document("headers").ok().and_then(|headers| headers.get_str("user-agent").ok());
+    if record.get_bool("userSubmitted").ok() != Some(true)
+        || !disapproved
+        || text("dappAccount") != Some(site_key)
+        || text("userAccount") != Some(user)
+        || text("ja4") != Some(ja4)
+        || agent != Some(user_agent)
+        || !is_same_address(record.get("ipAddress"), ip_address)
+    {
+        return Ok(None);
+    }
+    let lean: Map<String, Value> = match lean_json(&Bson::Document(record.clone())) {
+        Value::Object(fields) => fields,
+        _ => Map::new(),
+    };
+    let Some(behaviour) = crate::stored_behaviour::stored_behaviour(&lean, None) else {
+        return Ok(None);
+    };
+    let mut device: Document = Document::new();
+    if let Some(capability) = behaviour.get("d") {
+        device.insert("deviceCapability", prosopo_types_database::number::json_to_bson(capability));
+    }
+    if let Some(touches) = behaviour.get("c2").and_then(Value::as_array) {
+        device.insert("touchEventCount", prosopo_types_database::number::js_number(touches.len() as f64));
+    }
+    let challenge: &str = text("challenge").unwrap_or(retry_of);
+    if !services.db.claim_puzzle_captcha_retry(challenge).await? {
+        return Ok(None);
+    }
+    Ok(Some((retry_of.to_string(), device)))
+}
+
+async fn frictionless(state: &ChallengeState, request: &http::request::Parts, logger: &Logger, puzzle_key: &mut Option<(http::HeaderName, http::HeaderValue)>) -> Result<Answer, Thrown> {
     let raw: Value = request.extensions.get::<RequestBody>().map_or_else(|| json!({}), |body| body.0.clone());
-    let parsed: Value = get_frictionless_captcha_challenge_request_body().validate(Some(&raw)).map_err(|issues| {
-        ThrownError::from(ZodLikeError { message: issues.message(), issues: issues.issues.iter().filter_map(|issue| serde_json::to_value(issue).ok()).collect() })
-    })?;
+    let parsed: Value = get_frictionless_captcha_challenge_request_body().validate(Some(&raw)).map_err(|issues| Thrown::from(crate::api::challenge::zod_cause(&issues)))?;
     let text = |key: &str| parsed.get(key).and_then(Value::as_str);
     let token: &str = text("token").unwrap_or_default();
     let head_hash: &str = text("headHash").unwrap_or_default();
@@ -881,12 +1163,23 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     let user: &str = text("user").unwrap_or_default();
     let detector_session_id: Option<&str> = text("detectorSessionId");
     let client_session_id: Option<&str> = text("clientSessionId").filter(|id| !id.is_empty());
+    let behavioural_data: Option<&str> = text("behavioralData").filter(|data| !data.is_empty());
+    let switch_to_image: bool = parsed.get("switchToImage").and_then(Value::as_bool) == Some(true);
+    let switch_to_puzzle: bool = parsed.get("switchToPuzzle").and_then(Value::as_bool) == Some(true);
+    let widget_slot: Option<f64> = parsed.get("widgetSlot").and_then(Value::as_f64);
+    let bypass_key_hash: Option<String> = text("bypassKey").filter(|key| !key.is_empty()).map(prosopo_user_access_policy::hash_bypass_key);
+    let webrtc_report: Option<&Value> = parsed.get("webrtc").filter(|report| !report.is_null());
+    let fingerprint_summary: Option<Map<String, Value>> =
+        crate::fingerprint_summary::summarise_fingerprint_proof(text("fingerprintProof")).map_err(|thrown| Thrown::from(JsError::builtin("TypeError", thrown.0)))?;
     let current_url: Option<String> = prosopo_util::sanitise_page_url(text("currentUrl"));
     let iframe_url: Option<String> = prosopo_util::sanitise_page_url(text("iframeUrl"));
     let is_protect: bool = prosopo_util::is_protect_deployment(current_url.as_deref(), iframe_url.as_deref());
     let session_token: String = if token.is_empty() { format!("notoken-{}", uuid::Uuid::new_v4()) } else { token.to_string() };
     let signals: Option<RequestSignals> = request.extensions.get::<RequestSignals>().cloned();
     let normalized_ip: String = signals.as_ref().map(|signals| signals.ip.clone()).unwrap_or_default();
+    if let Some(secret) = state.pair.as_ref().and_then(|pair| crate::tasks::puzzle_key::puzzle_key_secret(pair).ok()) {
+        *puzzle_key = crate::tasks::puzzle_key::puzzle_key_header(&normalized_ip, &secret);
+    }
     let mode: &str = if text("mode") == Some("invisible") { "invisible" } else { "visible" };
     logger.info(|| {
         LogRecord::msg("Frictionless handler entry").with_data(json!({
@@ -904,7 +1197,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     }
     let services: &Arc<VerifyServices> = state.services.as_ref().ok_or_else(|| thrown("db not setup! Please call isReady() first"))?;
     let config: &FrictionlessConfig = &state.frictionless;
-    let hash: String = crate::hashing::hash_user_ip(user, &normalized_ip, dapp, None);
+    let hash: String = crate::hashing::hash_user_ip(user, &normalized_ip, dapp, widget_slot);
     let pool: Arc<DetectorBundlePool> = state.pool.read().map_or_else(|poisoned| poisoned.into_inner().clone(), |pool| pool.clone());
     let now: DateTime = services.db.source().now();
     let mut manager: Manager<'_> = Manager {
@@ -917,6 +1210,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
         allowed: None,
         audio_alternative: false,
         image_switch: false,
+        refresh_limit_switch: true,
         now,
     };
     let simd_readings = async {
@@ -924,9 +1218,15 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
         let bundle = manager.resolve_bundle_by_detector_session(&pool, detector_session_id).await.map(|(_, bundle)| bundle);
         manager.detection(&pool).decrypt_simd_readings_for_attach(encrypted, bundle.as_ref()).await
     };
+    let solve_device = async {
+        let encrypted: &str = behavioural_data?;
+        let bundle = manager.resolve_bundle_by_detector_session(&pool, detector_session_id).await.map(|(_, bundle)| bundle);
+        let decrypted = manager.detection(&pool).decrypt_behavioral_data(encrypted, bundle.as_ref()).await?;
+        Some(incoming_solve_device(&decrypted))
+    };
     let dedup = async {
-        let existing = services.db.get_session_record_by_token(token).await.map_err(crate::legacy_bridge::legacy)?;
-        let session = services.db.get_session_by_user_sitekey_ip_hash(&hash).await.map_err(crate::legacy_bridge::legacy)?;
+        let existing = services.db.get_session_record_by_token(token).await?;
+        let session = services.db.get_session_by_user_sitekey_ip_hash(&hash).await?;
         if session.is_none() {
             if let Some(queue) = services.write_queue() {
                 if let Some(stale) = queue.get_cached_session_by_hash(&hash).await {
@@ -935,21 +1235,26 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
                 }
             }
         }
-        Ok::<_, prosopo_common::ProsopoError>((existing, session))
+        Ok::<_, Thrown>((existing, session))
     };
-    let (decoded_simd, dedup, client) = futures_util::join!(simd_readings, dedup, services.db.get_client_record(dapp));
-    let (existing_token, dedup) = dedup.map_err(ThrownError::from)?;
-    let client = client.map_err(crate::legacy_bridge::legacy_thrown)?;
+    let stun_socket: Option<&str> = config.stun_probe.as_ref().map(|probe| probe.socket_path.as_str());
+    let webrtc = crate::webrtc_signal::evaluate_web_rtc(webrtc_report, &normalized_ip, stun_socket, services.ip_info.as_deref(), logger);
+    let (decoded_simd, frictionless_solve_device, dedup, client, webrtc) = futures_util::join!(simd_readings, solve_device, dedup, services.db.get_client_record(dapp), webrtc);
+    let (existing_token, dedup) = dedup?;
+    let client = client?;
+    let webrtc: Option<Value> = webrtc.map_err(thrown)?;
     if let Some(existing) = &existing_token {
         logger.info(|| LogRecord::msg("Token has already been used").with_data(json!({ "token": existing.token })));
-        return Ok(Answer::ApiError("API.BAD_REQUEST".to_string(), ErrorContext::new().with("code", 400).with("siteKey", dapp).with("user", user)));
+        return Ok(Answer::Error(
+            CodedError::new(ErrorCode::InvalidRequest, ErrorSite::new("PROV-5")).with_message("BadRequest").with_context(ErrorRecord::new().with("siteKey", dapp).with("user", user)),
+        ));
     }
     let Some(client) = client else {
-        return Ok(Answer::ApiError("API.SITE_KEY_NOT_REGISTERED".to_string(), ErrorContext::new().with("code", 400).with("siteKey", dapp)));
+        return Ok(Answer::Error(CodedError::new(ErrorCode::SiteKeyNotRegistered, ErrorSite::new("PROV-6")).with_context(ErrorRecord::new().with("siteKey", dapp))));
     };
     let settings: Option<Value> = crate::tasks::request::settings_json(&client);
     manager.audio_alternative = crate::tasks::audio_alternative::is_audio_alternative_enabled(settings.as_ref());
-    let allowed: AllowedTypes = resolve_site_allowed_captcha_types(settings.as_ref());
+    let allowed: AllowedTypes = resolve_site_allowed_captcha_types(settings.as_ref(), Some(client.tier));
     manager.allowed = Some(allowed);
     let honeypot: Option<String> = crate::honeypot::honeypot_header(settings.as_ref(), &config.phrase_bank, (state.env)("PROSOPO_HONEYPOT_PHRASE_BANK_PATH").as_deref(), services.db.source().random(), logger);
     let json_answer = |body: Value| Answer::Json(body, honeypot.clone());
@@ -983,7 +1288,6 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     };
     let country_code: Option<String> = valid_info.and_then(|info| info.country_code.clone());
     let asn: Option<f64> = valid_info.and_then(|info| info.asn_number.map(|asn| asn.get()));
-    let carrier: Option<bool> = valid_info.and_then(|info| info.is_mobile);
     let user_agent_header: String = header(&request.headers, "user-agent").unwrap_or_default();
     let ja4: Option<String> = signals.as_ref().map(|signals| signals.ja4.clone()).filter(|ja4| !ja4.is_empty());
     let tcp_mss: Option<f64> = signals.as_ref().and_then(|signals| signals.raw_tls.tcp_mss);
@@ -997,6 +1301,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
         country_code: country_code.as_deref(),
         asn,
         web_bot_auth_agent: signer_url.as_deref(),
+        bypass_key_hash: bypass_key_hash.as_deref(),
     });
     let lookup = || async {
         let storage = services.db.get_user_access_rules_storage().map_err(|error| thrown(crate::legacy_bridge::message(&error)))?;
@@ -1012,8 +1317,15 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
         .map_err(thrown)
     };
     let stored_ip_info: Option<Bson> = ip_info.map(ip_info_literal).transpose().map_err(thrown)?;
-    let platform = |web_view: bool| {
-        derive_platform(&user_agent_header, web_view, MobileSignals { headers: Some(&flat_headers), carrier_network: carrier, tcp_mss, ..MobileSignals::default() })
+    let device = |web_view: bool| {
+        crate::device_platform::derive_device(&crate::device_platform::DeviceInputs {
+            user_agent: &user_agent_header,
+            headers: Some(&flat_headers),
+            ip_info: ip_info.map(|info| (matches!(info, IpInfoResponse::Valid(_)), valid_info.and_then(|info| info.is_mobile))),
+            tcp_mss,
+            web_view,
+            solve: None,
+        })
     };
 
     if let Some(dedup) = dedup {
@@ -1027,7 +1339,8 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
             cached_type
         } else {
             let baseline: RoutingBaseline = RoutingBaseline { captcha_type: cached_type, solved_images_count: dedup.solved_images_count, pow_difficulty: dedup.pow_difficulty };
-            let mut raw: Map<String, Value> = request_raw(&flat_headers, &user_agent_header, signals.as_ref());
+            let replay_webrtc: Option<Value> = webrtc.clone().or_else(|| dedup.webrtc.as_ref().map(stringified_json).filter(|webrtc| !webrtc.is_null()));
+            let mut raw: Map<String, Value> = request_raw(&flat_headers, &user_agent_header, signals.as_ref(), replay_webrtc.as_ref());
             page_and_site_raw(&mut raw, dedup.current_url.as_deref(), dedup.iframe_url.as_deref(), client.settings.as_ref());
             raw.insert("mode".to_string(), json!(dedup.mode.map_or(mode, |mode| mode.as_str())));
             site_mode_and_profile(&mut raw, client.settings.as_ref());
@@ -1041,7 +1354,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
                 ip: normalized_ip.clone(),
                 country_code: country_code.clone().filter(|code| !code.is_empty()),
                 score: dedup.score,
-                platform: platform(dedup.web_view).to_json(),
+                platform: device(dedup.web_view).platform.to_json(),
                 raw,
                 d: dedup.d.as_ref().map(stringified_json),
                 refresh: None,
@@ -1049,8 +1362,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
             let counters = services.usage_counters().map(|counters| counters.as_ref());
             services.decisions.apply_router(counters, &baseline, &context, "route", logger).await.captcha_type
         };
-        let policy_names_type: bool =
-            policy.and_then(|rule| rule.policy.captcha_type).is_some_and(|captcha_type| matches!(captcha_type, CaptchaType::Pow | CaptchaType::Image | CaptchaType::Puzzle | CaptchaType::IconOrder));
+        let policy_names_type: bool = policy.and_then(|rule| rule.policy.captcha_type).is_some_and(is_concrete);
         let conflicts_with_routing: bool = !policy_names_type && coerce_to_enabled_captcha_type(routed_type, Some(allowed), None) != cached_type;
         let conflicts_with_allowed: bool = coerce_to_enabled_captcha_type(cached_type, Some(allowed), None) != cached_type;
         let mut bundle_conflict: Option<String> = None;
@@ -1079,7 +1391,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
                 }
                 LogRecord::msg("Evicting reused session: cached captchaType conflicts with access policy, routing machine or allowed types").with_data(Value::Object(data))
             });
-            services.db.check_and_remove_session(&dedup.session_id).await.map_err(crate::legacy_bridge::legacy_thrown)?;
+            services.db.check_and_remove_session(&dedup.session_id).await?;
             if let Some(queue) = services.write_queue() {
                 futures_util::join!(queue.invalidate_cached_session(&dedup.session_id), queue.invalidate_cached_session_by_hash(&hash));
             }
@@ -1101,36 +1413,42 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     }
 
     let ip_address: Bson = Bson::Document(get_composite_ip_address(&normalized_ip).to_document());
-    let mut tls: Vec<(&'static str, Option<Bson>)> = Vec::new();
+    let mut tls: Vec<(String, Option<Bson>)> = Vec::new();
     if let Some(signals) = &signals {
-        for part in [serde_json::to_value(signals.timing), serde_json::to_value(&signals.raw_tls)].into_iter().flatten() {
-            if let Value::Object(fields) = part {
-                for (key, value) in fields {
-                    let key: &'static str = Box::leak(key.into_boxed_str());
-                    tls.push((key, Some(prosopo_types_database::number::json_to_bson(&value))));
-                }
-            }
+        if let Ok(Value::Object(fields)) = serde_json::to_value(signals.timing) {
+            tls.extend(fields.into_iter().map(|(key, value)| (key, Some(prosopo_types_database::number::json_to_bson(&value)))));
         }
+        tls.extend(signals.raw_tls.record_entries().into_iter().map(|(key, value)| (key, Some(prosopo_types_database::number::json_to_bson(&value)))));
     }
     let common: Common = Common { hash: hash.clone(), dapp: dapp.to_string(), ip_info: stored_ip_info.clone(), headers: flat_headers.clone() };
 
-    let refresh = match text("refreshOf").filter(|id| !id.is_empty()) {
-        Some(refresh_of) => match services.db.get_session_record_by_session_id(refresh_of).await.map_err(crate::legacy_bridge::legacy_thrown)? {
-            Some(replaced) if replaced.site_key.as_deref() == Some(dapp) => Some((
-                refresh_of.to_string(),
-                replaced.refresh_count.unwrap_or(0.0) + 1.0,
-                (now.timestamp_millis() - replaced.created_at.timestamp_millis()).max(0) as f64,
-                replaced.captcha_type,
-            )),
-            _ => None,
-        },
-        None => None,
+    let refresh: Option<Refresh> = resolve_refresh_lineage(services, text("refreshOf"), dapp, &hash, now).await?;
+    let retry: Option<(String, Document)> = match resolve_retry_solve_device(services, text("retryOf"), dapp, user, &ip_address, &user_agent_header, ja4.as_deref()).await {
+        Ok(retry) => retry,
+        Err(error) => {
+            logger.warn(|| LogRecord::msg("Failed to resolve the puzzle a retry replaces").with_err(error.to_json()));
+            None
+        }
     };
-    manager.image_switch = is_image_switch_request_valid(
-        parsed.get("switchToImage").and_then(Value::as_bool) == Some(true),
-        refresh.as_ref().map(|(_, _, _, captcha_type)| *captcha_type),
+    let solve_device: Option<Document> = retry.as_ref().map(|(_, device)| device.clone()).or(frictionless_solve_device);
+    manager.image_switch = user_image_choice_active(
+        switch_to_image,
+        switch_to_puzzle,
+        refresh.as_ref().map(|refresh| (refresh.replaced_type, refresh.replaced_reason.as_deref())),
         crate::tasks::puzzle::is_puzzle_image_switch_available(settings.as_ref()),
     );
+    manager.refresh_limit_switch = refresh_limit_switch_enabled(settings.as_ref());
+    let lineage: Vec<(&'static str, Option<Bson>)> = refresh.as_ref().map_or_else(Vec::new, |refresh| {
+        vec![
+            ("refreshOf", Some(Bson::String(refresh.refresh_of.clone()))),
+            ("refreshCount", Some(prosopo_types_database::number::js_number(refresh.count))),
+            ("refreshedAfterMs", Some(prosopo_types_database::number::js_number(refresh.after_ms))),
+        ]
+    });
+    let retry_fields: Vec<(&'static str, Option<Bson>)> =
+        retry.as_ref().map_or_else(Vec::new, |(retry_of, device)| vec![("retryOf", Some(Bson::String(retry_of.clone()))), ("solveDevice", Some(Bson::Document(device.clone())))]);
+    let webrtc_bson: Option<Bson> = webrtc.as_ref().map(prosopo_types_database::number::json_to_bson);
+    let fingerprint_bson: Option<Bson> = fingerprint_summary.map(|summary| prosopo_types_database::number::json_to_bson(&Value::Object(summary)));
 
     let allow_inputs: AllowInputs<'_> = AllowInputs {
         token: &session_token,
@@ -1159,6 +1477,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
             params.put("ipInfo", stored_ip_info.clone());
             params.put("headers", Some(Bson::Document(flat_headers.clone())));
             params.put("mode", Some(Bson::String(mode.to_string())));
+            params.put("webBotAuthAgent", signer_url.clone().map(Bson::String));
             manager.params = Some(params);
             let mut components: Components = Components::default();
             components.set("baseScore", Bson::Double(0.0));
@@ -1179,7 +1498,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
             None => None,
         };
         let threshold: f64 = resolve_frictionless_threshold(settings.as_ref().and_then(|settings| settings.get("frictionlessThreshold"))).puzzle;
-        let mut over: Vec<(&'static str, Option<Bson>)> = vec![
+        let mut over: Vec<(String, Option<Bson>)> = [
             ("token", Some(Bson::String(if token.is_empty() { format!("nodetector-{}", uuid::Uuid::new_v4()) } else { token.to_string() }))),
             ("score", Some(Bson::Double(0.0))),
             ("threshold", Some(Bson::Double(threshold))),
@@ -1194,33 +1513,39 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
             ("mode", Some(Bson::String(mode.to_string()))),
             ("userSitekeyIpHash", Some(Bson::String(hash.clone()))),
             ("bundleId", bundle_id.map(Bson::String)),
-        ];
-        for (key, value) in &tls {
-            if matches!(*key, "tcpToChelloUs" | "chelloToHandshakeUs") {
-                over.push((key, value.clone()));
-            }
-        }
+        ]
+        .into_iter()
+        .chain(lineage.iter().cloned())
+        .chain(retry_fields.iter().cloned())
+        .chain([
+            ("solveDevice", solve_device.clone().map(Bson::Document)),
+            ("webrtc", webrtc_bson.clone()),
+            ("webBotAuthAgent", signer_url.clone().map(Bson::String)),
+        ])
+        .map(|(key, value)| (key.to_string(), value))
+        .collect();
+        over.extend(tls.iter().cloned());
         over
     };
     if let Some(configured) = configured.filter(|configured| *configured != CaptchaType::Frictionless.as_str()) {
         let over = bypass().await;
+        let over: Vec<(&str, Option<Bson>)> = over.iter().map(|(key, value)| (key.as_str(), value.clone())).collect();
         manager.decision("configured_captcha_type", json!({ "captchaType": configured }));
-        let body: Value = match configured {
-            "image" => {
-                let mut over = over;
-                over.push(("solvedImagesCount", rounds(clamp(state.captcha_counts.solved.count.get(), settings.as_ref()))));
-                manager.send_captcha(CaptchaType::Image, &over).await
-            }
-            "pow" => manager.send_captcha(CaptchaType::Pow, &over).await,
-            "puzzle" => manager.send_captcha(CaptchaType::Puzzle, &over).await,
-            "iconOrder" => manager.send_captcha(CaptchaType::IconOrder, &over).await,
-            other => Err(format!("Unhandled configured captchaType in /frictionless short-circuit: {other}")),
+        let captcha_type: CaptchaType = configured
+            .parse::<CaptchaType>()
+            .ok()
+            .filter(|captcha_type| is_concrete(*captcha_type))
+            .ok_or_else(|| thrown(format!("Unhandled configured captchaType in /frictionless short-circuit: {configured}")))?;
+        let mut over = over;
+        if captcha_type == CaptchaType::Image {
+            over.push(("solvedImagesCount", rounds(clamp(state.captcha_counts.solved.count.get(), settings.as_ref()))));
         }
-        .map_err(thrown)?;
+        let body: Value = manager.send_captcha(captcha_type, &over).await.map_err(thrown)?;
         return Ok(json_answer(body));
     }
     if pool.size() == 0 {
         let over = bypass().await;
+        let over: Vec<(&str, Option<Bson>)> = over.iter().map(|(key, value)| (key.as_str(), value.clone())).collect();
         logger.warn(|| LogRecord::msg("Frictionless decision").with_data(json!({ "requestId": request.extensions.get::<prosopo_api_router::RequestLog>().map(|log| log.request_id.clone()), "decision": "empty_detector_pool_pow_fallback", "captchaType": CaptchaType::Pow.as_str() })));
         if let Some(metrics) = &state.metrics {
             metrics.record_frictionless_decision("empty_detector_pool_pow_fallback");
@@ -1253,10 +1578,13 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
         LangScore::Poisoned => (f64::NAN, true),
     };
     let score: Score = Score { value: base_bot_score + if poisoned { 0.0 } else { l_score }, poisoned };
-    match validation.map_err(ThrownError::from)? {
+    match validation.map_err(|error| crate::legacy_bridge::from_legacy(&error))? {
         crate::tasks::request::Validation::Valid { .. } => {}
         crate::tasks::request::Validation::Invalid(reason) => {
-            return Ok(Answer::ApiError(reason.as_str().to_string(), ErrorContext::new().with("code", 400).with("siteKey", dapp).with("user", user)));
+            return Ok(Answer::Error(
+                CodedError::new(crate::api::error_code_for_reason::error_code_for_reason(Some(reason.as_str()), ErrorCode::InvalidRequest), ErrorSite::new("PROV-80"))
+                    .with_context(ErrorRecord::new().with("siteKey", dapp).with("user", user)),
+            ));
         }
     }
     if let Some(metrics) = state.metrics.as_ref().filter(|_| !poisoned) {
@@ -1299,17 +1627,19 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     params.put("simdReadings", decoded_simd.map(|readings| crate::tasks::decoded::object_to_bson(&readings)));
     params.put("d", decrypted.d.clone().map(|d| prosopo_types_database::number::json_to_bson(&Value::Object(d))));
     params.put("clientMetaData", client_session_id.map(|id| Bson::Document(doc! { "clientSessionId": id })));
-    if let Some((refresh_of, count, after, _)) = &refresh {
-        params.put("refreshOf", Some(Bson::String(refresh_of.clone())));
-        params.put("refreshCount", Some(Bson::Double(*count)));
-        params.put("refreshedAfterMs", Some(Bson::Double(*after)));
+    params.put("fingerprintSummary", fingerprint_bson);
+    params.put("webrtc", webrtc_bson.clone());
+    for (key, value) in lineage.iter().chain(retry_fields.iter()) {
+        params.put(key, value.clone());
     }
+    params.put("solveDevice", solve_device.clone().map(Bson::Document));
     for (key, value) in &tls {
         params.put(key, value.clone());
     }
+    params.put("webBotAuthAgent", signer_url.clone().map(Bson::String));
     manager.params = Some(params);
     let (image_min, image_max) = bounds(settings.as_ref());
-    let mut raw: Map<String, Value> = request_raw(&flat_headers, &user_agent_header, signals.as_ref());
+    let mut raw: Map<String, Value> = request_raw(&flat_headers, &user_agent_header, signals.as_ref(), webrtc.as_ref());
     page_and_site_raw(&mut raw, current_url.as_deref(), iframe_url.as_deref(), client.settings.as_ref());
     if let Some(triggered) = decrypted.triggered_detectors.as_ref().filter(|triggered| !triggered.is_empty()) {
         raw.insert("triggeredDetectors".to_string(), json!(triggered));
@@ -1324,10 +1654,10 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
             ip: normalized_ip.clone(),
             country_code: country_code.clone(),
             score: score.number(),
-            platform: platform(decrypted.web_view).to_json(),
+            platform: device(decrypted.web_view).platform.to_json(),
             raw,
             d: decrypted.d.clone().map(Value::Object),
-            refresh: refresh.as_ref().map(|(_, count, after, _)| json!({ "count": count, "afterMs": after })),
+            refresh: refresh.as_ref().map(|refresh| json!({ "count": refresh.count, "afterMs": refresh.after_ms })),
         },
         image_max_rounds: image_max,
         image_min_rounds: image_min,
@@ -1354,11 +1684,12 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
         user_id: user_id.as_deref(),
         request_user_agent: header(&request.headers, "user-agent"),
         request_user,
-        base_bot_score,
         bot_threshold: ladder.puzzle,
         bot_image_threshold: ladder.image,
         current_url: current_url.as_deref(),
         now_ms: now.timestamp_millis() as f64,
+        referer: header(&request.headers, "referer"),
+        ip_info,
     };
     let outcome: Outcome = manager.run_decision_machine(&ladder_input, score, components).await.map_err(thrown)?;
     Ok(finish(outcome, &json_answer))
@@ -1367,7 +1698,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
 fn finish(outcome: Outcome, json_answer: &dyn Fn(Value) -> Answer) -> Answer {
     match outcome {
         Outcome::Json(body) => json_answer(body),
-        Outcome::Unauthorized => Answer::Unauthorized,
+        Outcome::Refused(error) => Answer::Refused(error),
     }
 }
 
@@ -1409,5 +1740,30 @@ impl Manager<'_> {
             body.insert("agent".to_string(), json!(agent));
         }
         Ok(Value::Object(body))
+    }
+}
+
+/// challengeReferer.unit.test.ts.
+#[cfg(test)]
+mod challenge_referer_tests {
+    use super::is_protect_challenge_referer;
+
+    #[test]
+    fn recognises_the_protect_challenge_page_and_nothing_else() {
+        let cases: [(&str, Option<&str>, bool); 10] = [
+            ("challenge URL with jti", Some("https://protect.example.com/api/protect/challenge?jti=bumblebee-1"), true),
+            ("challenge URL without query", Some("https://protect.example.com/api/protect/challenge"), true),
+            ("challenge sub-path", Some("https://protect.example.com/api/protect/challenge/verify"), true),
+            ("origin only", Some("https://protect.example.com/"), false),
+            ("site page", Some("https://www.example.com/app/catalog/browse"), false),
+            ("similar but different path", Some("https://protect.example.com/api/protect/challenges"), false),
+            ("path only in the query", Some("https://example.com/?next=/api/protect/challenge"), false),
+            ("not a URL", Some("api/protect/challenge"), false),
+            ("empty", Some(""), false),
+            ("absent", None, false),
+        ];
+        for (label, referer, expected) in cases {
+            assert_eq!(is_protect_challenge_referer(referer), expected, "{label}");
+        }
     }
 }

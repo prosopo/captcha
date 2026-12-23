@@ -149,10 +149,19 @@ pub struct PublicState {
     pub external_store: Option<Arc<ExternalStoreCompletedAtReader>>,
 }
 
-/// The decision machine runtimes the Rust provider runs, as the details route reports them.
+/// The decision machine runtimes the Rust provider runs, and that it passes host readings, as
+/// the details route reports them.
 pub fn supported_decision_machine_runtimes() -> Vec<String> {
-    crate::tasks::decision::SUPPORTED_DECISION_MACHINE_RUNTIMES.iter().map(|runtime| runtime.as_str().to_string()).collect()
+    crate::tasks::decision::SUPPORTED_DECISION_MACHINE_RUNTIMES
+        .iter()
+        .map(|runtime| runtime.as_str().to_string())
+        .chain(std::iter::once(DECISION_MACHINE_HOST_READINGS.to_string()))
+        .collect()
 }
+
+/// `DECISION_MACHINE_HOST_READINGS`: listed beside the runtimes, as every routing machine call is
+/// given the provider's clock and a random draw (`now` and `random` on the input).
+pub const DECISION_MACHINE_HOST_READINGS: &str = "wasm-host-readings";
 
 impl PublicState {
     /// The node's own name, or the request's host when none is configured.

@@ -206,16 +206,37 @@ const OTHER_READINGS = sealToBundle(
 	JSON.stringify({ supported: false, reason: "wasm-simd-unsupported" }),
 );
 const GARBAGE_READINGS = "not a payload";
+// JSON.parse reads 1e400 as Infinity, which the stored readings keep and the cache writes as null.
+const EXTREME_READINGS = sealToBundle(
+	'{"supported":true,"schema":1,"runsPerOp":3,"ops":[{"name":"f32x4_div","bestNs":1e400},{"name":"f64x2_sqrt","bestNs":-1e400},{"name":"i8x16_add","bestNs":-0}]}',
+);
+// Non-finite numbers and -0 written as {"$number": String(n)}, which the Rust reads back.
+const recorded = (value: unknown): unknown => {
+	if (typeof value === "number") {
+		if (!Number.isFinite(value) || Object.is(value, -0))
+			return { $number: Object.is(value, -0) ? "-0" : String(value) };
+		return value;
+	}
+	if (Array.isArray(value)) return value.map(recorded);
+	if (value !== null && typeof value === "object")
+		return Object.fromEntries(
+			Object.entries(value).map(([key, entry]) => [key, recorded(entry)]),
+		);
+	return value;
+};
 const decoded: Json[] = [];
-for (const ciphertext of [READINGS, OTHER_READINGS, GARBAGE_READINGS]) {
+for (const ciphertext of [
+	READINGS,
+	OTHER_READINGS,
+	GARBAGE_READINGS,
+	EXTREME_READINGS,
+]) {
 	try {
 		decoded.push({
 			ciphertext,
-			readings: (await decodeSimd(
-				ciphertext,
-				bundlePrivateKey,
-				"",
-			)) as unknown as Json,
+			readings: recorded(
+				await decodeSimd(ciphertext, bundlePrivateKey, ""),
+			) as Json,
 		});
 	} catch (err) {
 		decoded.push({
@@ -533,6 +554,9 @@ await seedSession("s-simd-gone", {
 await seedSession("s-simd-garbage", {
 	bundleId: "bundle-a",
 } as Partial<Session>);
+await seedSession("s-simd-extreme", {
+	bundleId: "bundle-a",
+} as Partial<Session>);
 const viaCache = await seedSession("s-simd-cached");
 await queue.cacheSession("s-simd-cached", {
 	...(viaCache as unknown as Record<string, unknown>),
@@ -816,6 +840,11 @@ const steps: (Step & { padded?: boolean; varies?: boolean })[] = [
 		dapp: FRICTIONLESS.address,
 		sessionId: "s-simd-cached",
 		simdReadings: READINGS,
+	}),
+	pow({
+		dapp: FRICTIONLESS.address,
+		sessionId: "s-simd-extreme",
+		simdReadings: EXTREME_READINGS,
 	}),
 	pow({ dapp: POW.address, simdReadings: READINGS }),
 	pow({ dapp: FRICTIONLESS.address, sessionId: "s-no-origin" }, [

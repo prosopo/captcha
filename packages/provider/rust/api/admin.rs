@@ -18,7 +18,7 @@
 
 use crate::api::maintenance::MaintenanceMode;
 use crate::api::metrics::ProviderMetrics;
-use crate::api::pipeline::validate_address;
+use crate::api::pipeline::validate_site_key;
 use crate::api::public::route_matches;
 use crate::api::rules::at_route;
 use crate::tasks::decision::{invalidate_all_decision_machine_artifact_caches, invalidate_decision_machine_script_cache};
@@ -34,8 +34,7 @@ use bson::{doc, Bson, Document};
 use http::Method;
 use prosopo_api_route::{ApiEndpoint, ApiEndpointError, PathSegment, ApiEndpointResponse, ApiEndpointResponseStatus, ApiRoutes, ApiRoutesProvider};
 use prosopo_api_router::{create_router, DefaultEndpointAdapter};
-use prosopo_common::coded::Thrown;
-use prosopo_common::{ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError};
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, JsError, ProsopoError as CodedError, Thrown};
 use prosopo_database::clients::{ClientRecord, DecisionMachineArtifact};
 use prosopo_database::session::DnsObservation;
 use prosopo_logger::{iso_timestamp, LogLevel, LogObject, LogRecord, Logger};
@@ -86,13 +85,14 @@ fn fail(message: &str) -> ApiEndpointResponse {
     ApiEndpointResponse::new(ApiEndpointResponseStatus::Fail).with_error(message.to_string())
 }
 
-fn bad_request(context: ErrorContext) -> ProsopoError {
-    ProsopoError::new(ErrorClass::Api, ErrorSource::key("API.BAD_REQUEST"), ErrorOptions { context: Some(context), ..ErrorOptions::default() })
+/// clientTasks.ts's `INVALID_REQUEST` "BadRequest" at `site`.
+fn bad_request(site: &'static str, context: ErrorRecord) -> CodedError {
+    CodedError::new(ErrorCode::InvalidRequest, ErrorSite::new(site)).with_message("BadRequest").with_context(context)
 }
 
-/// `ClientSettingsSchema.parse(input)`.
-fn default_settings(input: Value) -> Result<UserSettings, ApiEndpointError> {
-    let parsed: Value = client_settings_schema().validate(Some(&input)).map_err(|error| Box::new(error) as ApiEndpointError)?;
+/// defaultSiteKeySettings.ts: `ClientSettingsSchema.parse({ domains: ["localhost"] })`.
+fn default_site_key_settings() -> Result<UserSettings, ApiEndpointError> {
+    let parsed: Value = client_settings_schema().validate(Some(&json!({ "domains": ["localhost"] }))).map_err(|error| Box::new(error) as ApiEndpointError)?;
     serde_json::from_value(parsed).map_err(|error| Box::new(error) as ApiEndpointError)
 }
 
@@ -164,10 +164,10 @@ impl ApiEndpoint for RegisterSiteKey {
         let log: Logger = child(logger, "admin:site-key:register");
         let settings: UserSettings = match args.settings {
             Some(settings) => settings,
-            None => default_settings(json!({}))?,
+            None => default_site_key_settings()?,
         };
         log.info(|| LogRecord::msg("`Registering site key").with_data(json!({ "siteKey": args.site_key })));
-        validate_address(&args.site_key, "API.INVALID_SITE_KEY")?;
+        validate_site_key(&args.site_key).map_err(|error| Box::new(error) as ApiEndpointError)?;
         self.0.services.db.update_client_records(&[record(&args.site_key, &settings, args.tier)?]).await.map_err(crate::legacy_bridge::boxed)?;
         log.info(|| LogRecord::msg("Site key registered"));
         Ok(success(None))
@@ -186,9 +186,9 @@ impl ApiEndpoint for RegisterSiteKeys {
         for site in args.0 {
             let settings: UserSettings = match site.settings {
                 Some(settings) => settings,
-                None => default_settings(json!({ "domains": ["localhost"] }))?,
+                None => default_site_key_settings()?,
             };
-            validate_address(&site.site_key, "API.INVALID_SITE_KEY")?;
+            validate_site_key(&site.site_key).map_err(|error| Box::new(error) as ApiEndpointError)?;
             records.push(record(&site.site_key, &settings, site.tier)?);
         }
         self.0.services.db.update_client_records(&records).await.map_err(crate::legacy_bridge::boxed)?;
@@ -206,7 +206,7 @@ impl ApiEndpoint for RemoveSiteKey {
         let log: Logger = child(logger, "admin:site-key:remove");
         log.info(|| LogRecord::msg("Removing site key").with_data(json!({ "siteKey": args.site_key })));
         let removed: Result<(), Thrown> = async {
-            validate_address(&args.site_key, "API.INVALID_SITE_KEY").map_err(|error| crate::legacy_bridge::from_legacy(&error))?;
+            validate_site_key(&args.site_key)?;
             self.0.services.db.remove_client_records(std::slice::from_ref(&args.site_key)).await
         }
         .await;
@@ -234,7 +234,7 @@ impl ApiEndpoint for RemoveSiteKeys {
         let removed: Result<(), Thrown> = async {
             let mut accounts: Vec<String> = Vec::new();
             for site in &args.0 {
-                validate_address(&site.site_key, "API.INVALID_SITE_KEY").map_err(|error| crate::legacy_bridge::from_legacy(&error))?;
+                validate_site_key(&site.site_key)?;
                 accounts.push(site.site_key.clone());
             }
             self.0.services.db.remove_client_records(&accounts).await
@@ -268,19 +268,19 @@ impl ApiEndpoint for UpdateDecisionMachine {
             }))
         });
         if args.decision_machine_scope == DecisionMachineScope::Dapp && args.dapp.as_deref().is_none_or(str::is_empty) {
-            let error: ProsopoError = bad_request(ErrorContext::new().with("scope", args.decision_machine_scope.as_str()));
-            log.error(|| LogRecord::msg("Error updating decision machine").with_err(error.message().to_string()));
+            let error: CodedError = bad_request("PROV-52", ErrorRecord::new().with("scope", args.decision_machine_scope.as_str()));
+            log.error(|| LogRecord::msg("Error updating decision machine").with_err(Thrown::from(error.clone()).to_json()));
             return Ok(fail(error.message()));
         }
         if args.decision_machine_runtime == DecisionMachineRuntime::Wasm {
             let max_pages: u32 = memory_limit_pages(std::env::var("DECISION_MACHINE_WASM_MEMORY_MB").ok().as_deref());
             if let Some(problem) = wasm_machine_problem(&crate::api::signals::node_base64_decode(&args.decision_machine_source), args.decision_machine_kind, max_pages) {
-                let mut context: ErrorContext = ErrorContext::new().with("scope", args.decision_machine_scope.as_str());
+                let mut context: ErrorRecord = ErrorRecord::new().with("scope", args.decision_machine_scope.as_str());
                 if let Some(dapp) = &args.dapp {
                     context = context.with("dappAccount", dapp.as_str());
                 }
-                let error: ProsopoError = bad_request(context.with("message", problem.as_str()));
-                log.error(|| LogRecord::msg("Error updating decision machine").with_err(error.message().to_string()));
+                let error: CodedError = bad_request("PROV-105", context.with("message", problem.as_str()));
+                log.error(|| LogRecord::msg("Error updating decision machine").with_err(Thrown::from(error.clone()).to_json()));
                 return Ok(fail(error.message()));
             }
         }
@@ -359,7 +359,7 @@ impl ApiEndpoint for GetDecisionMachine {
         log.info(|| LogRecord::msg("Getting decision machine").with_data(json!({ "id": args.id })));
         let found: Result<Document, Thrown> = match self.0.services.db.get_decision_machine_document_by_id(&args.id).await {
             Ok(Some(artifact)) => Ok(artifact),
-            Ok(None) => Err(crate::legacy_bridge::from_legacy(&bad_request(ErrorContext::new().with("id", args.id.as_str())))),
+            Ok(None) => Err(Thrown::from(bad_request("PROV-53", ErrorRecord::new().with("id", args.id.as_str())))),
             Err(error) => Err(error),
         };
         match found {
@@ -391,7 +391,7 @@ impl ApiEndpoint for RemoveDecisionMachine {
         log.info(|| LogRecord::msg("Removing decision machine").with_data(json!({ "id": args.id })));
         let removed: Result<(), Thrown> = match self.0.services.db.remove_decision_machine_artifact(&args.id).await {
             Ok(true) => Ok(()),
-            Ok(false) => Err(crate::legacy_bridge::from_legacy(&bad_request(ErrorContext::new().with("id", args.id.as_str()).with("message", "Decision machine not found")))),
+            Ok(false) => Err(Thrown::from(bad_request("PROV-54", ErrorRecord::new().with("id", args.id.as_str()).with("message", "Decision machine not found")))),
             Err(error) => Err(error),
         };
         match removed {
@@ -518,8 +518,8 @@ impl DnsEventIngest {
         if services.ip_info.is_none() {
             return;
         }
-        let recomputed: Result<(), ProsopoError> = async {
-            let Some(mut session) = services.db.get_session_record_by_session_id(session_id).await.map_err(crate::legacy_bridge::legacy)? else {
+        let recomputed: Result<(), Thrown> = async {
+            let Some(mut session) = services.db.get_session_record_by_session_id(session_id).await? else {
                 return Ok(());
             };
             let Some(event) = &session.dns_event else {
@@ -532,15 +532,15 @@ impl DnsEventIngest {
             let asymmetry: f64 = compute_dns_asymmetry(enriched.as_ref(), session_ip_info.as_ref(), None);
             if asymmetry > 0.0 {
                 session.score_components.dns_asymmetry = Some(asymmetry);
-                let components: Bson = bson::serialize_to_bson(&session.score_components).map_err(|error| bad_request(ErrorContext::new().with("error", error.to_string())))?;
-                services.db.update_session_record(session_id, &doc! { "scoreComponents": components }, false).await.map_err(crate::legacy_bridge::legacy)?;
+                let components: Bson = bson::serialize_to_bson(&session.score_components).map_err(|error| Thrown::from(JsError::new(error.to_string())))?;
+                services.db.update_session_record(session_id, &doc! { "scoreComponents": components }, false).await?;
             }
             Ok(())
         }
         .await;
         if let Err(error) = recomputed {
             logger.warn(|| {
-                LogRecord::msg("Failed to recompute dnsAsymmetry after DNS event merge").with_err(error.message().to_string()).with_data(json!({ "sessionId": session_id }))
+                LogRecord::msg("Failed to recompute dnsAsymmetry after DNS event merge").with_err(crate::legacy_bridge::message(&error)).with_data(json!({ "sessionId": session_id }))
             });
         }
     }
@@ -686,6 +686,136 @@ impl ApiEndpoint for ReplaceDetectorPool {
     }
 }
 
+/// clientTasks.ts's `REQUIRED_MODULE_EXPORTS`.
+const REQUIRED_MODULE_EXPORTS: [(&str, bool); 4] = [("memory", true), ("dm_alloc", false), ("dm_evaluate", false), ("dm_free", false)];
+
+fn module_engine() -> &'static wasmtime::Engine {
+    static ENGINE: OnceLock<wasmtime::Engine> = OnceLock::new();
+    ENGINE.get_or_init(wasmtime::Engine::default)
+}
+
+/// `missingModuleExports`: why a module cannot be called by machines, or `None` if it can.
+fn missing_module_exports(bytes: &[u8]) -> Option<String> {
+    let module: wasmtime::Module = match wasmtime::Module::new(module_engine(), bytes) {
+        Ok(module) => module,
+        Err(error) => return Some(error.to_string()),
+    };
+    let missing: Vec<&str> = REQUIRED_MODULE_EXPORTS
+        .iter()
+        .filter(|(name, memory)| {
+            !module.exports().any(|export| {
+                export.name() == *name
+                    && match export.ty() {
+                        wasmtime::ExternType::Memory(_) => *memory,
+                        wasmtime::ExternType::Func(_) => !*memory,
+                        _ => false,
+                    }
+            })
+        })
+        .map(|(name, _)| *name)
+        .collect();
+    (!missing.is_empty()).then(|| format!("Missing exports: {}", missing.join(", ")))
+}
+
+/// apiDecisionMachineModuleEndpoints.ts's `respond`: the work's result, or its error's message
+/// as a failure.
+fn respond(scope: &str, logger: &Logger, result: Result<Value, Thrown>) -> ApiEndpointResponse {
+    match result {
+        Ok(data) => success(Some(data)),
+        Err(error) => {
+            logger.error(|| LogRecord::msg(format!("Error in {scope}")).with_err(error.to_json()));
+            fail(&crate::legacy_bridge::message(&error))
+        }
+    }
+}
+
+/// A response's data through its schema; a mismatch throws as zod's parse does.
+fn checked(schema: prosopo_api_route::schema::Schema, data: Value) -> Result<Value, Thrown> {
+    parsed(schema, data).map_err(|message| Thrown::from(JsError::builtin("ZodError", message)))
+}
+
+struct UpdateDecisionMachineModule(Arc<AdminContext>);
+
+impl ApiEndpoint for UpdateDecisionMachineModule {
+    type Args = prosopo_types::api_types::UpdateDecisionMachineModuleBody;
+
+    async fn process_request(&self, args: Self::Args, logger: Option<&Logger>) -> Result<ApiEndpointResponse, ApiEndpointError> {
+        let scope: &str = "decision-machine-module:update";
+        let log: Logger = child(logger, &format!("admin:{scope}"));
+        let db = &self.0.services.db;
+        let result: Result<Value, Thrown> = async {
+            let bytes: Vec<u8> = crate::api::signals::node_base64_decode(&args.wasm);
+            if let Some(missing) = missing_module_exports(&bytes) {
+                return Err(Thrown::from(bad_request("PROV-104", ErrorRecord::new().with("name", args.name.as_str()).with("message", missing))));
+            }
+            let sha256: String = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
+            db.upsert_decision_machine_module(&args.name, &args.version, &sha256, &bytes).await?;
+            invalidate_all_decision_machine_artifact_caches();
+            let result: Value = json!({
+                "name": args.name,
+                "version": args.version,
+                "sha256": sha256,
+                "bytes": bytes.len(),
+                "updatedAt": iso_timestamp(db.source().now().timestamp_millis()),
+            });
+            log.info(|| LogRecord::msg("Decision machine module stored").with_data(result.clone()));
+            checked(prosopo_types::provider_api::update_decision_machine_module_response(), result)
+        }
+        .await;
+        Ok(respond(scope, &log, result))
+    }
+}
+
+struct GetAllDecisionMachineModules(Arc<AdminContext>);
+
+impl ApiEndpoint for GetAllDecisionMachineModules {
+    type Args = EmptyBody;
+
+    async fn process_request(&self, _args: EmptyBody, logger: Option<&Logger>) -> Result<ApiEndpointResponse, ApiEndpointError> {
+        let scope: &str = "decision-machine-module:get-all";
+        let log: Logger = child(logger, &format!("admin:{scope}"));
+        let result: Result<Value, Thrown> = async {
+            let modules = self.0.services.db.get_all_decision_machine_modules().await?;
+            let summaries: Vec<Value> = modules
+                .iter()
+                .map(|module| {
+                    json!({
+                        "name": module.name,
+                        "version": module.version,
+                        "sha256": module.sha256,
+                        "bytes": module.wasm.len(),
+                        "createdAt": iso_timestamp(module.created_at.timestamp_millis()),
+                        "updatedAt": iso_timestamp(module.updated_at.timestamp_millis()),
+                    })
+                })
+                .collect();
+            checked(prosopo_types::provider_api::get_all_decision_machine_modules_response(), Value::Array(summaries))
+        }
+        .await;
+        Ok(respond(scope, &log, result))
+    }
+}
+
+struct RemoveDecisionMachineModule(Arc<AdminContext>);
+
+impl ApiEndpoint for RemoveDecisionMachineModule {
+    type Args = prosopo_types::api_types::RemoveDecisionMachineModuleBody;
+
+    async fn process_request(&self, args: Self::Args, logger: Option<&Logger>) -> Result<ApiEndpointResponse, ApiEndpointError> {
+        let scope: &str = "decision-machine-module:remove";
+        let log: Logger = child(logger, &format!("admin:{scope}"));
+        let result: Result<Value, Thrown> = async {
+            let removed: bool = self.0.services.db.remove_decision_machine_module(&args.name).await?;
+            invalidate_all_decision_machine_artifact_caches();
+            let result: Value = json!({ "success": removed, "name": args.name });
+            log.info(|| LogRecord::msg("Decision machine module removed").with_data(result.clone()));
+            checked(prosopo_types::provider_api::remove_decision_machine_module_response(), result)
+        }
+        .await;
+        Ok(respond(scope, &log, result))
+    }
+}
+
 struct AdminRoutes(Arc<AdminContext>);
 
 impl ApiRoutesProvider for AdminRoutes {
@@ -699,6 +829,9 @@ impl ApiRoutesProvider for AdminRoutes {
         routes.insert(AdminApiPaths::GetDecisionMachine.as_str().to_string(), Arc::new(GetDecisionMachine(context())));
         routes.insert(AdminApiPaths::RemoveDecisionMachine.as_str().to_string(), Arc::new(RemoveDecisionMachine(context())));
         routes.insert(AdminApiPaths::RemoveAllDecisionMachines.as_str().to_string(), Arc::new(RemoveAllDecisionMachines(context())));
+        routes.insert(AdminApiPaths::UpdateDecisionMachineModule.as_str().to_string(), Arc::new(UpdateDecisionMachineModule(context())));
+        routes.insert(AdminApiPaths::GetAllDecisionMachineModules.as_str().to_string(), Arc::new(GetAllDecisionMachineModules(context())));
+        routes.insert(AdminApiPaths::RemoveDecisionMachineModule.as_str().to_string(), Arc::new(RemoveDecisionMachineModule(context())));
         routes.insert(AdminApiPaths::ClearAllCounters.as_str().to_string(), Arc::new(ClearAllCounters(context())));
         routes.insert(AdminApiPaths::SiteKeyRemove.as_str().to_string(), Arc::new(RemoveSiteKey(context())));
         routes.insert(AdminApiPaths::SiteKeysRemove.as_str().to_string(), Arc::new(RemoveSiteKeys(context())));

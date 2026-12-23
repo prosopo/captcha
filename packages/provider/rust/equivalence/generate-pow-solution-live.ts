@@ -48,6 +48,8 @@ import {
 	Tier,
 } from "@prosopo/types";
 import { embedData, solvePoW, u8aToHex } from "@prosopo/util";
+import { buildFingerprintProofFromComponents } from "../../../fingerprint/src/proof.js";
+import { generateInnerConfig, sealPayload } from "@prosopo/native-bundle-payload";
 import { startProviderApi } from "../../src/api/startProviderApi.js";
 import { getCompositeIpAddress } from "../../src/compositeIpAddress.js";
 import decodeBehavior from "../../src/tasks/detection/decodeBehavior.js";
@@ -83,6 +85,8 @@ const NO_INTERACTIVE = getPair("//Dave");
 const SHORT = getPair("//Eve");
 const UNREGISTERED = getPair("//Ferdie");
 const LEGACY = getPair("//Legacy");
+const ALWAYS = getPair("//AlwaysPass");
+const TYPED = getPair("//TypedTimeout");
 const USER = getPair("//User");
 const OTHER_USER = getPair("//Other");
 
@@ -124,6 +128,7 @@ const IPAPI: IpapiTable = {
 	"198.51.100.9": answer("198.51.100.9"),
 };
 
+const INNER_CONFIG = generateInnerConfig();
 const poolDir = mkdtempSync(join(tmpdir(), "pow-solution-pool-"));
 const bundleKeys = generateKeyPairSync("rsa", {
 	modulusLength: 2048,
@@ -136,13 +141,16 @@ const bundlePrivateKey = Buffer.from(bundleKeys.privateKey, "ascii").toString(
 writeFileSync(join(poolDir, "bundle-a.js"), "/* detector */");
 writeFileSync(
 	join(poolDir, "bundle-a.json"),
-	JSON.stringify({ privateKey: bundlePrivateKey, innerConfig: "" }),
+	JSON.stringify({ privateKey: bundlePrivateKey, innerConfig: INNER_CONFIG }),
 );
 const poolFiles: Record<string, string> = {};
 for (const name of readdirSync(poolDir))
 	poolFiles[name] = readFileSync(join(poolDir, name), "utf8");
 
-const sealToBundle = (plaintext: string): string => {
+// Main's pool refuses a sealed bundle without an inner layer, so every payload is sealed
+// with the bundle's inner config first, for its domain (1 behavioural data, 2 SIMD readings).
+const sealToBundle = (plaintext: string, domain = 1): string => {
+	plaintext = sealPayload(plaintext, INNER_CONFIG, domain);
 	const aesKey = randomBytes(32);
 	const iv = randomBytes(12);
 	const cipher = createCipheriv("aes-256-gcm", aesKey, iv);
@@ -187,6 +195,27 @@ const BEHAVIOUR_NO_FOURTH = sealToBundle(
 		timestamp: 2,
 	}),
 );
+const BEHAVIOUR_INPUT = sealToBundle(
+	JSON.stringify({
+		collector1: [{ x: 1, y: 1, t: 1 }],
+		collector2: [{ x: 2, y: 2, t: 2 }],
+		collector3: [],
+		deviceCapability: "touch",
+		input: {
+			v: 2,
+			movements: [
+				{ x: 10, y: 20, t: 100, dx: [1, 2, -1], dy: [0, 1, 1], dt: [16, 16, 17], pk: 1, sr: 60 },
+				{ x: 40, y: 50, t: 300, dx: [3], dy: [-2], dt: [8], pk: 0, sr: 120, fr: [[1, 2]] },
+			],
+			events: [
+				{ x: 12, y: 22, t: 150, e: "pd", pid: 1, pt: 1 },
+				{ x: 13, y: 23, t: 190, e: "pu", pid: 1, pt: 1 },
+				{ x: 41, y: 51, t: 310, e: "c", b: 0 },
+			],
+		},
+		l: { wd: 1, plugins: { count: 4 }, "bad.key": 2 },
+	}),
+);
 const READINGS = sealToBundle(
 	JSON.stringify({
 		supported: true,
@@ -194,12 +223,14 @@ const READINGS = sealToBundle(
 		runsPerOp: 3,
 		ops: [{ name: "f32x4_div", bestNs: 2.01 }],
 	}),
+	2,
 );
 const GARBAGE = "not a payload";
 const decoded: Json[] = [];
 for (const [ciphertext, decode] of [
 	[BEHAVIOUR, decodeBehavior],
 	[BEHAVIOUR_NO_FOURTH, decodeBehavior],
+	[BEHAVIOUR_INPUT, decodeBehavior],
 	[READINGS, decodeSimd],
 	[GARBAGE, decodeSimd],
 ] as const) {
@@ -209,7 +240,7 @@ for (const [ciphertext, decode] of [
 			readings: (await decode(
 				ciphertext,
 				bundlePrivateKey,
-				"",
+				INNER_CONFIG,
 			)) as unknown as Json,
 		});
 	} catch (err) {
@@ -267,6 +298,16 @@ await db.updateClientRecords([
 	{
 		account: SHORT.address,
 		settings: { ...base, captchaType: "pow", solutionTimeout: 1 },
+		tier: Tier.Free,
+	},
+	{
+		account: ALWAYS.address,
+		settings: { ...base, captchaType: "pow", alwaysPass: true },
+		tier: Tier.Free,
+	},
+	{
+		account: TYPED.address,
+		settings: { ...base, captchaType: "pow", captchaTimeouts: { pow: { solutionTimeout: 1 }, image: { solutionTimeout: 600000 } } },
 		tier: Tier.Free,
 	},
 	{
@@ -359,6 +400,10 @@ await seedSession("s-bare", {
 	userSitekeyIpHash: undefined,
 } as Partial<Session>);
 await seedSession("s-garbage");
+await seedSession("s-input");
+await seedSession("s-fingerprint");
+await seedSession("s-deep", { isEscalation: true, escalationDepth: 2, originSessionId: "s-plain" } as Partial<Session>);
+await seedSession("s-shallow", { isEscalation: true, escalationDepth: 1, originSessionId: "s-plain" } as Partial<Session>);
 
 const server: Server = await startProviderApi(env, false, 0);
 const port = (server.address() as AddressInfo).port;
@@ -433,11 +478,28 @@ const challenges = {
 	garbage: await issue(FRICTIONLESS.address, "s-garbage"),
 	shortSalt: await issue(POW.address),
 	zeroCoords: await issue(POW.address),
+	alwaysWrong: await issue(ALWAYS.address),
+	alwaysRight: await issue(ALWAYS.address),
+	typedExpired: await issue(TYPED.address),
+	input: await issue(FRICTIONLESS.address, "s-input"),
+	fingerprint: await issue(FRICTIONLESS.address, "s-fingerprint"),
+	deep: await issue(FRICTIONLESS.address, "s-deep"),
+	shallow: await issue(FRICTIONLESS.address, "s-shallow"),
 };
+const FINGERPRINT_PROOF = JSON.stringify(
+	buildFingerprintProofFromComponents({
+		colorDepth: { value: 24, duration: 1 },
+		timezone: { value: "Europe/Berlin", duration: 1 },
+		deviceBucket: { value: "bucket-9", duration: 1 },
+		canvas: { value: "c", duration: 1 },
+	} as unknown as Parameters<typeof buildFingerprintProofFromComponents>[0]),
+);
 const providerPair = env.pair;
 if (!providerPair) throw new Error("no provider pair");
 const unknownChallenge = `${Date.now()}___${USER.address}___${POW.address}___42`;
 const unknownSignature = u8aToHex(providerPair.sign(unknownChallenge));
+const badTimeChallenge = `1e3___${USER.address}___${POW.address}___42`;
+const badTimeSignature = u8aToHex(providerPair.sign(badTimeChallenge));
 
 // Let every fire-and-forget write of the issuance settle before the stores are dumped.
 await new Promise<void>((resolve) => setTimeout(resolve, 1500));
@@ -583,6 +645,17 @@ const steps: Step[] = [
 		},
 		dapp: POW.address,
 	}),
+	await submit({
+		issued: { challenge: badTimeChallenge, difficulty: 1, signature: badTimeSignature, timestamp: "1000" },
+		dapp: POW.address,
+	}),
+	await submit({ issued: challenges.alwaysWrong, dapp: ALWAYS.address, nonce: -7 }),
+	await submit({ issued: challenges.alwaysRight, dapp: ALWAYS.address }),
+	await submit({ issued: challenges.typedExpired, dapp: TYPED.address }),
+	await submit({ issued: challenges.input, dapp: FRICTIONLESS.address, behavioralData: BEHAVIOUR_INPUT }),
+	await submit({ issued: challenges.fingerprint, dapp: FRICTIONLESS.address, fingerprintProof: FINGERPRINT_PROOF }),
+	await submit({ issued: challenges.deep, dapp: FRICTIONLESS.address, salt: null }),
+	await submit({ issued: challenges.shallow, dapp: FRICTIONLESS.address, salt: null, behavioralData: BEHAVIOUR_INPUT }),
 	await submit({ issued: challenges.plain, dapp: POW.address }),
 	await submit({ issued: challenges.resubmitted, dapp: POW.address }),
 	await submit({ issued: challenges.resubmitted, dapp: POW.address }),

@@ -83,7 +83,7 @@ fn with_stores(variables: HashMap<String, String>) -> HashMap<String, String> {
         .into_iter()
         .map(|(name, value)| {
             let value: String = match name.as_str() {
-                "PROSOPO_DATABASE_PORT" if value == RECORDED_MONGO_PORT => mongo_port(),
+                "PROSOPO_DATABASE_PORT" if value == RECORDED_MONGO_PORT || std::env::var("PROSOPO_TEST_MONGO_PORT").is_ok() => mongo_port(),
                 "REDIS_CONNECTION_URL" if value == RECORDED_REDIS_URL => redis_url(),
                 _ => value.replace(&recorded_host, &live_host),
             };
@@ -591,27 +591,66 @@ fn cached_without_time(entries: &[Value]) -> Vec<Value> {
 
 type Forwarded = Arc<Mutex<Vec<Value>>>;
 
-/// The issuing provider a forwarded verify reaches: what it was sent, kept, and a fixed answer.
-async fn other_provider(port: u16, received: Forwarded) {
-    async fn verify(State(received): State<Forwarded>, request: axum::extract::Request) -> axum::response::Response {
+/// What the stand-in issuer knows: what it was sent, and the signatures the recorded requests
+/// carried, so that one siteverify made (sr25519 signatures are randomised) is recorded as made
+/// by the site key rather than as its bytes.
+#[derive(Clone)]
+struct Issuer {
+    received: Forwarded,
+    known: Arc<Vec<String>>,
+    slow_site: Option<String>,
+}
+
+/// A forwarded body with a signature the site key made, and the requests did not carry, named
+/// as that.
+fn with_site_signature(mut body: Value, site_key: Option<&str>, known: &[String]) -> Value {
+    let (Some(signature), Some(token), Some(site_key)) = (body["dappSignature"].as_str(), body["token"].as_str(), site_key) else {
+        return body;
+    };
+    let Ok(decoded) = prosopo_types::decode_procaptcha_output(token) else {
+        return body;
+    };
+    let mut keyring = prosopo_keyring::Keyring::new(prosopo_types::keyring::KeyringOptions { ss58_format: Some(42), kind: None }).expect("a keyring");
+    let Ok(pair) = keyring.add_from_address(prosopo_util_crypto::u8a::U8aLike::Str(site_key), prosopo_keyring::FromAddress::default()) else {
+        return body;
+    };
+    if prosopo_api_router::verify_signature(signature, &decoded.timestamp, &pair).is_err() || known.iter().any(|request| request.contains(signature)) {
+        return body;
+    }
+    body["dappSignature"] = json!("<signed by the site key>");
+    body
+}
+
+/// The issuing provider a forwarded verify reaches: what it was sent, kept, and a fixed answer,
+/// late for the slow site.
+async fn other_provider(port: u16, issuer: Issuer) {
+    async fn verify(State(issuer): State<Issuer>, request: axum::extract::Request) -> axum::response::Response {
         let (parts, body) = request.into_parts();
         let bytes = axum::body::to_bytes(body, usize::MAX).await.expect("a body");
         let pick = |name: &str| parts.headers.get(name).and_then(|value| value.to_str().ok()).map(str::to_string);
-        received.lock().expect("lock").push(json!({
+        let site_key: Option<String> = pick("prosopo-site-key");
+        let body: Value = with_site_signature(serde_json::from_slice::<Value>(&bytes).expect("JSON"), site_key.as_deref(), &issuer.known);
+        issuer.received.lock().expect("lock").push(json!({
             "method": parts.method.as_str(),
             "path": parts.uri.to_string(),
-            "siteKey": pick("prosopo-site-key"),
+            "siteKey": site_key,
             "user": pick("prosopo-user"),
             "marker": pick("prosopo-verify-forwarded"),
-            "body": serde_json::from_slice::<Value>(&bytes).expect("JSON"),
+            "body": body,
         }));
+        if site_key.is_some() && site_key == issuer.slow_site {
+            tokio::time::sleep(Duration::from_millis(SLOW_ISSUER_MS)).await;
+        }
         let answer: Value = json!({ "status": "ok", "verified": true, "score": 0.25, "forwardedBy": "issuer" });
         axum::response::Response::builder().header("Content-Type", "application/json").body(axum::body::Body::from(answer.to_string())).expect("a response")
     }
     let listener: tokio::net::TcpListener = tokio::net::TcpListener::bind(("::", port)).await.expect("binds the issuer's port");
-    let router: Router = Router::new().route("/{*path}", post(verify)).with_state(received);
+    let router: Router = Router::new().route("/{*path}", post(verify)).with_state(issuer);
     tokio::spawn(async move { axum::serve(listener, router).await.expect("serves") });
 }
+
+/// generate-verify.ts's `SLOW_ISSUER_MS`: longer than the timed site's siteverify budget.
+const SLOW_ISSUER_MS: u64 = 3500;
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs MongoDB and Redis Stack"]
@@ -623,7 +662,14 @@ async fn verifies_as_the_express_app_verifies() {
     let ipapi: String = fake_ipapi(vectors["ipapi"].clone()).await;
     let dns: String = fake_dns(vectors["dns"].clone()).await;
     let received: Forwarded = Arc::new(Mutex::new(Vec::new()));
-    other_provider(28123, received.clone()).await;
+    let known: Vec<String> = vectors["exchanges"]
+        .as_array()
+        .expect("exchanges")
+        .iter()
+        .map(|step| String::from_utf8_lossy(&base64::engine::general_purpose::STANDARD.decode(step["request"].as_str().expect("base64")).expect("base64 decodes")).into_owned())
+        .collect();
+    let timed: String = get_pair(Some(Secret::Text("//TimedSite")), None, None, None).expect("a pair").address().expect("an address");
+    other_provider(28123, Issuer { received: received.clone(), known: Arc::new(known), slow_site: Some(timed) }).await;
     let pair: KeyringPair = get_pair(Some(Secret::Text(MNEMONIC)), None, None, None).expect("the provider pair");
     let list: String = vectors["providerList"].as_str().expect("a provider list").replace("{{SELF}}", &pair.address().expect("an address"));
     std::env::set_var("PROSOPO_PROVIDER_LIST", list);
@@ -798,7 +844,8 @@ async fn list_server(port: u16, lists: Value) {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs MongoDB and Redis Stack"]
 async fn scheduled_jobs_run_as_the_node_ones_do() {
-    use prosopo_provider::tasks::schedulers::{check_if_task_is_running, get_client_list, store_commitments_external, update_spam_email_domains};
+    use prosopo_provider::tasks::scheduled_task_lease::{run_under_scheduled_task_lease, LeaseStore, SCHEDULED_TASK_LEASE_TTL_MS, SCHEDULED_TASK_MAX_RUN_MS};
+    use prosopo_provider::tasks::schedulers::{get_client_list, store_commitments_external, update_spam_email_domains};
     use prosopo_provider::tasks::spam_sync::UpdateSpamEmailDomainsOptions;
     use prosopo_types::client::ScheduledTaskNames;
     let _live = LIVE.lock().await;
@@ -814,27 +861,32 @@ async fn scheduled_jobs_run_as_the_node_ones_do() {
     list_server(u16::try_from(vectors["listPort"].as_u64().expect("a port")).expect("a port"), vectors["lists"].clone()).await;
     let mut variables: HashMap<String, String> = serde_json::from_value(vectors["variables"].clone()).expect("variables");
     variables.insert("PROSOPO_IPAPI_URL".to_string(), ipapi);
-    let clock: Arc<PinnedClock> = Arc::new(PinnedClock(AtomicI64::new(vectors["runningChecks"][0]["at"].as_i64().expect("a time"))));
+    let clock: Arc<PinnedClock> = Arc::new(PinnedClock(AtomicI64::new(vectors["leaseRuns"][0]["at"].as_i64().expect("a time"))));
     let (_router, env) = live_app_at(&variables, clock.clone()).await;
     restore_database(database, &vectors["seed"]).await;
     restore_database(clients, &vectors["clientsSeed"]).await;
     let db = env.0.db.clone().expect("a database");
     let logger: Logger = env.0.logger.clone();
     let mut failures: Vec<String> = Vec::new();
-    for check in vectors["runningChecks"].as_array().expect("checks") {
-        clock.0.store(check["at"].as_i64().expect("a time"), Ordering::SeqCst);
-        let name: ScheduledTaskNames = check["name"].as_str().expect("a name").parse().expect("a task name");
-        let running: bool = check_if_task_is_running(name, &db).await.expect("checks");
-        if Value::Bool(running) != check["running"] {
-            failures.push(format!("{} running: rust {running}, ts {}", name.as_str(), check["running"]));
+    for run in vectors["leaseRuns"].as_array().expect("lease runs") {
+        clock.0.store(run["at"].as_i64().expect("a time"), Ordering::SeqCst);
+        let name: ScheduledTaskNames = run["name"].as_str().expect("a name").parse().expect("a task name");
+        let task_ran: Arc<std::sync::atomic::AtomicBool> = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = task_ran.clone();
+        let store: Arc<dyn LeaseStore> = db.clone();
+        let ran: bool = run_under_scheduled_task_lease(store, &logger, name, move |_| async move { flag.store(true, Ordering::SeqCst) }, SCHEDULED_TASK_LEASE_TTL_MS, SCHEDULED_TASK_MAX_RUN_MS).await.expect("takes the lease");
+        if json!({ "ran": ran, "taskRan": task_ran.load(Ordering::SeqCst) }) != json!({ "ran": run["ran"], "taskRan": run["taskRan"] }) {
+            failures.push(format!("{} under its lease: rust ran {ran}, ts {}", name.as_str(), run["ran"]));
         }
+        let leases: Vec<Value> = dump(database, "schedulerleases").await;
+        failures.extend(compare_records(&run["leasesAfter"], &leases, &[]).into_iter().map(|failure| format!("{} leases after: {failure}", name.as_str())));
     }
     let at = |job: &str| clock.0.store(vectors["ran"][job].as_i64().expect("a time"), Ordering::SeqCst);
     let config = &env.0.config;
     at("storeCommitmentsExternal");
-    store_commitments_external(&db, config.mongo_captcha_uri.as_deref(), &logger).await.expect("stores");
+    store_commitments_external(&db, config.mongo_captcha_uri.as_deref(), &logger, None).await.expect("stores");
     at("storeCommitmentsExternalAgain");
-    store_commitments_external(&db, config.mongo_captcha_uri.as_deref(), &logger).await.expect("stores");
+    store_commitments_external(&db, config.mongo_captcha_uri.as_deref(), &logger, None).await.expect("stores");
     at("getClientList");
     get_client_list(&db, config.mongo_client_uri.as_deref(), &logger).await.expect("pulls");
     let cache_dir: String = std::env::temp_dir().join(format!("spam-cache-{}", uuid::Uuid::new_v4())).to_string_lossy().into_owned();
@@ -865,10 +917,13 @@ async fn scheduled_jobs_run_as_the_node_ones_do() {
         ("spamemaildomains", vec!["_id", "createdAt", "updatedAt"]),
         ("powcaptchas", fresh_records.to_vec()),
         ("sessions", fresh_records.to_vec()),
+        ("puzzlecaptchas", fresh_records.to_vec()),
+        ("iconordercaptchas", fresh_records.to_vec()),
+        ("audiocaptchas", fresh_records.to_vec()),
     ] {
         failures.extend(compare_records(&vectors["after"][collection], &dump(database, collection).await, &fresh).into_iter().map(|failure| format!("{collection}: {failure}")));
     }
-    for collection in ["powcaptchas", "sessions"] {
+    for collection in ["powcaptchas", "sessions", "puzzlecaptchas", "iconordercaptchas", "audiocaptchas"] {
         let expected: &Value = &vectors["centralAfter"][collection];
         failures.extend(compare_records(expected, &dump(central, collection).await, &fresh_records).into_iter().map(|failure| format!("central {collection}: {failure}")));
     }
@@ -1044,7 +1099,7 @@ impl RecordedDecoder {
             .0
             .iter()
             .find(|(ciphertext, _)| ciphertext == encrypted)
-            .map_or_else(|| Err("not a payload the generator sent".to_string()), |(_, decoded)| decoded.clone());
+            .map_or_else(|| Err(format!("not a payload the generator sent: {encrypted}")), |(_, decoded)| decoded.clone());
         Box::pin(async move { found })
     }
 }
@@ -1748,6 +1803,14 @@ fn masked_draws(session: &mut Map<String, Value>, side: &str, failures: &mut Vec
     if !banded {
         failures.push(format!("{side} puzzle escalation drew outside every band: {tolerance} {puzzle}"));
     }
+    if let Some(Value::Object(params)) = session.get_mut("challengeParams") {
+        if params.get("type") == Some(&json!("puzzle")) {
+            if params.get("tolerance").and_then(extended_number) != Some(tolerance) {
+                failures.push(format!("{side} session's challengeParams do not carry its drawn tolerance {tolerance}: {}", Value::Object(params.clone())));
+            }
+            params.insert("tolerance".to_string(), json!("<drawn>"));
+        }
+    }
     session.insert("puzzleTolerance".to_string(), json!("<drawn>"));
     session.insert("puzzle".to_string(), json!("<drawn>"));
 }
@@ -1882,7 +1945,9 @@ async fn pow_solutions_are_judged_as_the_express_app_judges_them() {
     if json!(expected_counters) != json!(usage_counters().await) {
         failures.push(format!("counters differ\n  ts:   {}\n  rust: {}", json!(expected_counters), json!(usage_counters().await)));
     }
-    assert_eq!(minted_ts.len(), minted_rust.len(), "escalations minted");
+    if minted_ts.len() != minted_rust.len() {
+        failures.push(format!("escalations minted: rust {}, ts {}", minted_rust.len(), minted_ts.len()));
+    }
     assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.join("\n"));
 }
 
@@ -1891,6 +1956,7 @@ async fn pow_solutions_are_judged_as_the_express_app_judges_them() {
 /// background writes race on compared regardless of their order), the cache and the counters.
 /// The port, to send more on, and the differences.
 async fn replay_solutions(vectors: &Value, collections: &[&str], extra_fresh: &[&str]) -> (u16, Vec<String>) {
+    let _caches = DecisionMachineCaches::fresh();
     let database: &str = vectors["database"].as_str().expect("a database");
     reset(database).await;
     let ipapi: String = fake_ipapi(vectors["ipapi"].clone()).await;
@@ -1926,18 +1992,80 @@ async fn replay_solutions(vectors: &Value, collections: &[&str], extra_fresh: &[
         let _: () = redis::cmd("SET").arg(entry["key"].as_str().expect("a key")).arg(entry["value"].as_str().expect("a value")).arg("EX").arg(86400).query_async(&mut connection).await.expect("counts");
     }
     let port: u16 = serve(router).await;
-    let (compared, mut failures) = replay_with(port, &vectors["exchanges"], |step| clock.0.store(step["at"].as_i64().expect("a time"), Ordering::SeqCst)).await;
+    let decode = |text: &Value| base64::engine::general_purpose::STANDARD.decode(text.as_str().expect("base64")).expect("base64 decodes");
+    let mut failures: Vec<String> = Vec::new();
+    let (mut minted_ts, mut minted_rust): (Vec<(String, String)>, Vec<(String, String)>) = (Vec::new(), Vec::new());
+    let mut compared: usize = 0;
+    for (index, step) in vectors["exchanges"].as_array().expect("exchanges").iter().enumerate() {
+        clock.0.store(step["at"].as_i64().expect("a time"), Ordering::SeqCst);
+        let request: Vec<u8> = decode(&step["request"]);
+        let actual: Answer = answer(&exchange(port, &with_admin_jwt(&request)).await);
+        let expected: Answer = answer(&decode(&step["response"]));
+        compared += 1;
+        let name: String = format!("<escalation-{index}>");
+        minted_ts.extend(escalation_id(&expected).map(|id| (id, name.clone())));
+        minted_rust.extend(escalation_id(&actual).map(|id| (id, name.clone())));
+        let (expected_headers, expected_body) = without_request_id(&expected);
+        let (actual_headers, actual_body) = without_request_id(&actual);
+        let expected_body: String = with_escalations_named(&String::from_utf8_lossy(&expected_body), &minted_ts);
+        let actual_body: String = with_escalations_named(&String::from_utf8_lossy(&actual_body), &minted_rust);
+        let headers = |headers: Vec<(String, String)>| -> Vec<(String, String)> { headers.into_iter().filter(|(name, _)| name != "etag" && name != "content-length").collect() };
+        if expected.status_line != actual.status_line || headers(expected_headers.clone()) != headers(actual_headers.clone()) || expected_body != actual_body {
+            failures.push(format!(
+                "{}\n      rust {:?} {:?} {}\n      ts   {:?} {:?} {}",
+                shown(&request).lines().next().unwrap_or_default(),
+                actual.status_line,
+                actual_headers,
+                actual_body,
+                expected.status_line,
+                expected_headers,
+                expected_body
+            ));
+        }
+    }
+    if minted_ts.len() != minted_rust.len() {
+        failures.push(format!("escalations minted: rust {}, ts {}", minted_rust.len(), minted_ts.len()));
+    }
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let mut fresh: Vec<&str> = vec!["lastUpdatedTimestamp", "submittedAtTimestamp", "failedAtTimestamp", "behavioralDataPacked._id"];
     fresh.extend_from_slice(extra_fresh);
+    let escalated = |record: &Value, minted: &[(String, String)], side: &str, failures: &mut Vec<String>| -> Value {
+        let mut record: Value = serde_json::from_str(&with_escalations_named(&record.to_string(), minted)).expect("JSON");
+        if let Some(session) = record.as_object_mut().filter(|session| session.get("isEscalation") == Some(&json!(true))) {
+            if session.contains_key("_id") {
+                session.insert("_id".to_string(), json!("<fresh>"));
+            }
+            session.insert("createdAt".to_string(), json!("<fresh>"));
+            masked_draws(session, side, failures);
+        }
+        record
+    };
     for collection in collections {
-        let raced = |records: &[Value]| -> Vec<Value> { records.iter().map(|record| with_fields_last(record, &SUBMIT_RACE)).collect() };
-        let expected: Value = Value::Array(raced(vectors["after"][collection].as_array().expect("records")));
-        let actual: Vec<Value> = raced(&dump(database, collection).await);
+        let named = |records: &[Value], minted: &[(String, String)], side: &str, failures: &mut Vec<String>| -> Vec<Value> {
+            records.iter().map(|record| with_fields_last(&escalated(record, minted, side, failures), &SUBMIT_RACE)).collect()
+        };
+        let expected: Value = Value::Array(named(vectors["after"][collection].as_array().expect("records"), &minted_ts, "ts", &mut failures));
+        let actual: Vec<Value> = named(&dump(database, collection).await, &minted_rust, "rust", &mut failures);
         failures.extend(compare_records(&expected, &actual, &fresh).into_iter().map(|failure| format!("{collection}: {failure}")));
     }
-    let expected_cache: Vec<Value> = vectors["cacheAfter"].as_array().expect("cache").iter().map(cache_entry_without_time).collect();
-    let actual_cache: Vec<Value> = cache_entries().await.iter().map(cache_entry_without_time).collect();
+    let cached = |entries: &[Value], minted: &[(String, String)], side: &str, failures: &mut Vec<String>| -> Vec<Value> {
+        let mut out: Vec<Value> = entries
+            .iter()
+            .map(|entry| {
+                let key: String = with_escalations_named(entry["key"].as_str().unwrap_or_default(), minted);
+                let raw: String = with_escalations_named(entry["raw"].as_str().unwrap_or_default(), minted);
+                let raw: String = match serde_json::from_str::<Value>(&raw) {
+                    Ok(session @ Value::Object(_)) => escalated(&session, &[], side, failures).to_string(),
+                    _ => raw,
+                };
+                cache_entry_without_time(&json!({ "key": key, "raw": raw }))
+            })
+            .collect();
+        out.sort_by_key(|entry| entry["key"].to_string());
+        out
+    };
+    let expected_cache: Vec<Value> = cached(vectors["cacheAfter"].as_array().expect("cache"), &minted_ts, "ts", &mut failures);
+    let actual_cache: Vec<Value> = cached(&cache_entries().await, &minted_rust, "rust", &mut failures);
     if json!(expected_cache) != json!(actual_cache) {
         failures.push(format!("cache differs\n  ts:   {}\n  rust: {}", json!(expected_cache), json!(actual_cache)));
     }
@@ -1960,10 +2088,10 @@ async fn interactive_solutions_are_graded_as_the_express_app_grades_them() {
     let (port, failures) = replay_solutions(&vectors, &["puzzlecaptchas", "audiocaptchas", "iconordercaptchas", "sessions"], &[]).await;
     assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.join("\n"));
 
-    // DEVIATION: the TS graded both of two concurrent right answers to one puzzle (its claim
-    // reads `userSubmitted` off the record it fetched); the Rust claims atomically, as the TS
-    // does for audio and icon-order, so exactly one is graded.
-    assert_eq!(vectors["race"]["verdicts"], json!([true, true]), "the TS run graded both");
+    // Two concurrent right answers to one puzzle: each implementation claims it atomically, so
+    // exactly one is graded.
+    let ts_graded: usize = vectors["race"]["verdicts"].as_array().expect("verdicts").iter().filter(|verdict| **verdict == json!(true)).count();
+    assert_eq!(ts_graded, 1, "the TS run graded exactly one: {}", vectors["race"]["verdicts"]);
     let race: Vec<u8> = base64::engine::general_purpose::STANDARD.decode(vectors["race"]["request"].as_str().expect("base64")).expect("base64 decodes");
     let (first, second) = tokio::join!(exchange(port, &race), exchange(port, &race));
     let verdicts: Vec<bool> = [first, second]
@@ -2120,7 +2248,7 @@ async fn frictionless_sessions_are_issued_as_the_express_app_issues_them() {
     variables.insert("PROSOPO_DETECTOR_POOL_DIR".to_string(), pool.path().to_string_lossy().into_owned());
     variables.insert("NODE_ENV".to_string(), "production".to_string());
     let mut decoded: DecodedPayloads = Vec::new();
-    for section in ["payloads", "simd"] {
+    for section in ["payloads", "simd", "behaviour"] {
         for (ciphertext, result) in vectors[section].as_object().expect("a table") {
             decoded.push((ciphertext.clone(), Ok(recorded_object(result.as_object().expect("an object")))));
         }
@@ -2153,6 +2281,7 @@ async fn frictionless_sessions_are_issued_as_the_express_app_issues_them() {
             let (headers, body) = without_request_id(answer);
             let body: String = sessions_named(&String::from_utf8_lossy(&body), ids);
             let body: String = regex::Regex::new(r#""dns_url":"https://<session-(\d+)>\.dns\.example/[0-9a-f]{16}\.(gif|png|webp)\?sid=<session-\d+>""#).expect("a pattern").replace_all(&body, r#""dns_url":"<dns $1>""#).into_owned();
+            let body: String = regex::Regex::new(r#""dns_asset_url":"https://<session-(\d+)>\.dns\.example/[0-9a-f]{16}\.(gif|png|webp)\?sid=<session-\d+>""#).expect("a pattern").replace_all(&body, r#""dns_asset_url":"<asset $1>""#).into_owned();
             let body: String = regex::Regex::new(r#""sessionId":"pronode1-[0-9a-f-]{36}""#).expect("a pattern").replace_all(&body, r#""sessionId":"<unrecorded>""#).into_owned();
             (answer.status_line.clone(), headers.into_iter().filter(|(name, _)| name != "etag" && name != "content-length").collect(), body)
         };
@@ -2229,10 +2358,13 @@ async fn frictionless_sessions_are_issued_as_the_express_app_issues_them() {
     assert_eq!(ts_ids.len(), rust_ids.len(), "sessions minted");
 }
 
-/// A routing machine's echoed input with the refresh's age, which each side measures off its own
+/// A routing machine's echoed input with the provider's clock and draw (each side reads its own,
+/// and only one in [0, 1) passes as a draw) and the refresh's age, which each side measures off its own
 /// clock, masked.
 fn echoed_input_masked(reason: &str) -> String {
-    regex::Regex::new(r#""afterMs":\d+"#).expect("a pattern").replace_all(reason, r#""afterMs":"<fresh>""#).into_owned()
+    let fresh: String = regex::Regex::new(r#""afterMs":\d+"#).expect("a pattern").replace_all(reason, r#""afterMs":"<fresh>""#).into_owned();
+    let now: String = regex::Regex::new(r#""now":\d{13}([,}])"#).expect("a pattern").replace_all(&fresh, r#""now":"<clock>"$1"#).into_owned();
+    regex::Regex::new(r#""random":(0|0\.\d+|\d(\.\d+)?e-\d+)([,}])"#).expect("a pattern").replace_all(&now, r#""random":"<draw>"$3"#).into_owned()
 }
 
 /// A session's puzzle drawn for a severity level: its values masked but its keys kept, except the
@@ -2247,9 +2379,6 @@ fn masked_routed_draws(session: &mut Map<String, Value>, side: &str, failures: &
         return;
     }
     if let Some(Value::Object(puzzle)) = session.get_mut("puzzle") {
-        for field in ROUTING_TS_AHEAD_IN_DRAWS {
-            puzzle.shift_remove(field);
-        }
         for (key, value) in puzzle.iter_mut() {
             if key != "decoyCount" && key != "holeDarken" {
                 *value = json!("<drawn>");
@@ -2258,15 +2387,6 @@ fn masked_routed_draws(session: &mut Map<String, Value>, side: &str, failures: &
     }
 }
 
-/// What the TS provider writes on the sessions the routing replay mints that the Rust port does
-/// not yet, none of it routing's: on every session, and on escalations. The TS's session writes
-/// have also moved on (a version key, `challengeParams` mid-record), so the replay compares a
-/// session's fields regardless of their order; the routing input each echoes is compared byte
-/// for byte all the same, as a string.
-const ROUTING_TS_AHEAD: [&str; 2] = ["challengeParams", "__v"];
-const ROUTING_TS_AHEAD_ON_ESCALATIONS: [&str; 3] = ["escalationDepth", "solveDevice", "puzzleLevel"];
-/// A puzzle draw's settings the TS has and the port does not.
-const ROUTING_TS_AHEAD_IN_DRAWS: [&str; 1] = ["lookalikeDecoys"];
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs MongoDB and Redis Stack"]
@@ -2329,6 +2449,7 @@ async fn routing_machines_route_as_the_express_app_routes() {
             let (_, body) = without_request_id(answer);
             let body: String = sessions_named(&String::from_utf8_lossy(&body), ids);
             let body: String = regex::Regex::new(r#""dns_url":"https://<session-(\d+)>\.dns\.example/[0-9a-f]{16}\.(gif|png|webp)\?sid=<session-\d+>""#).expect("a pattern").replace_all(&body, r#""dns_url":"<dns $1>""#).into_owned();
+            let body: String = regex::Regex::new(r#""dns_asset_url":"https://<session-(\d+)>\.dns\.example/[0-9a-f]{16}\.(gif|png|webp)\?sid=<session-\d+>""#).expect("a pattern").replace_all(&body, r#""dns_asset_url":"<asset $1>""#).into_owned();
             let body: String = regex::Regex::new(r#","dns_asset_url":"[^"]*""#).expect("a pattern").replace_all(&body, "").into_owned();
             (answer.status_line.clone(), body)
         };
@@ -2344,19 +2465,10 @@ async fn routing_machines_route_as_the_express_app_routes() {
             .map(|record| {
                 let mut record: Value = serde_json::from_str(&sessions_named(&record.to_string(), ids)).expect("JSON");
                 if let Some(session) = record.as_object_mut() {
-                    for field in ROUTING_TS_AHEAD {
-                        session.remove(field);
-                    }
-                    if session.get("isEscalation") == Some(&json!(true)) {
-                        for field in ROUTING_TS_AHEAD_ON_ESCALATIONS {
-                            session.remove(field);
-                        }
-                    }
                     if let Some(reason) = session.get("reason").and_then(Value::as_str).map(echoed_input_masked) {
                         session.insert("reason".to_string(), json!(reason));
                     }
                     masked_routed_draws(session, side, failures);
-                    session.sort_keys();
                 }
                 record
             })
@@ -2428,44 +2540,6 @@ async fn restore_counters(counters: &Value) {
     }
 }
 
-/// Deviations of the Rust from the TS merged in from main that are not about decision machines,
-/// left out of this comparison until the verify route catches up: the CORS layer does not yet
-/// expose the puzzle key header, verify answers lack `siteverifyPolicy` and `hostname`, and the
-/// Rust session schema predates `shadowRules`, so the merge it writes reaches the cached session
-/// (compared) but not the stored one.
-const NOT_YET_IN_THE_VERIFY_ANSWER: [&str; 2] = ["siteverifyPolicy", "hostname"];
-
-/// `replay_with`, comparing the answers as JSON without the deviations above: status line, the
-/// headers but the CORS exposure and those that follow the body (length, ETag), and the body.
-async fn replay_decisions(port: u16, exchanges: &Value, before: impl Fn(&Value)) -> (usize, Vec<String>) {
-    let decode = |text: &Value| base64::engine::general_purpose::STANDARD.decode(text.as_str().expect("base64")).expect("base64 decodes");
-    let comparable = |answer: &Answer| {
-        let (headers, body) = without_request_id(answer);
-        let headers: Vec<(String, String)> =
-            headers.into_iter().filter(|(name, _)| !["access-control-expose-headers", "content-length", "etag"].contains(&name.as_str())).collect();
-        let mut body: Value = serde_json::from_slice(&body).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&body).into_owned()));
-        if let Some(fields) = body.as_object_mut() {
-            for field in NOT_YET_IN_THE_VERIFY_ANSWER {
-                fields.shift_remove(field);
-            }
-        }
-        (answer.status_line.clone(), headers, body)
-    };
-    let mut failures: Vec<String> = Vec::new();
-    let mut compared: usize = 0;
-    for step in exchanges.as_array().expect("exchanges") {
-        before(step);
-        let request: Vec<u8> = decode(&step["request"]);
-        let actual = comparable(&answer(&exchange(port, &request).await));
-        let expected = comparable(&answer(&decode(&step["response"])));
-        compared += 1;
-        if actual != expected {
-            failures.push(format!("{}\n      rust {:?}\n      ts   {:?}", shown(&request).lines().next().unwrap_or_default(), actual, expected));
-        }
-    }
-    (compared, failures)
-}
-
 fn without_shadow_rules(records: Vec<Value>) -> Vec<Value> {
     records
         .into_iter()
@@ -2519,7 +2593,7 @@ async fn verifies_with_decision_machines_as_the_express_app_does() {
     restore_cached_sessions(&vectors["cache"]).await;
     restore_counters(&vectors["countersSeed"]).await;
     let port: u16 = serve(router).await;
-    let (compared, mut failures) = replay_decisions(port, &vectors["exchanges"], |step| clock.0.store(step["at"].as_i64().expect("a time"), Ordering::SeqCst)).await;
+    let (compared, mut failures) = replay_with(port, &vectors["exchanges"], |step| clock.0.store(step["at"].as_i64().expect("a time"), Ordering::SeqCst)).await;
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let fresh: [&str; 3] = ["lastUpdatedTimestamp", "verifiedAtTimestamp", "failedAtTimestamp"];
     for collection in ["powcaptchas", "puzzlecaptchas", "audiocaptchas", "iconordercaptchas"] {

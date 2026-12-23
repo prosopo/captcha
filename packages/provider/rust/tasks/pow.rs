@@ -17,31 +17,25 @@
 //! `buildEscalation`.
 
 use crate::composite_ip::{get_composite_ip_address, is_same_ip_origin};
-use crate::device_platform::{derive_platform, Platform};
-use crate::mobile_signals::MobileSignals;
-use crate::tasks::captcha_type_selection::coerce_to_enabled_captcha_type;
+use crate::device_platform::Platform;
 use crate::tasks::decision::{RoutingBaseline, RoutingContext};
 use crate::tasks::decision_machine::output::RoutingOutput;
-use crate::tasks::frictionless::{compute_frictionless_score, stringified_json};
+use crate::tasks::frictionless::compute_frictionless_score;
 use crate::tasks::post_solve_routing::{session_routing_signals, PostSolveRoutingContext};
 use crate::tasks::detection::{collector_length, DecodedSubmission, DetectionServices, PackedBehaviour};
-use crate::tasks::frictionless::SessionStores;
-use crate::tasks::puzzle::PuzzleDifficultySamplers;
 use crate::tasks::usage_counters::build_all_window_increments;
 use crate::tasks::verify::VerifyServices;
-use bson::{Bson, DateTime, Document};
-use prosopo_captcha_severity::{resolve_max_escalation_level, severity_to_puzzle_difficulty};
-use prosopo_common::{ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError};
+use bson::Document;
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, ProsopoError as CodedError};
+use prosopo_common::ProsopoError;
 use prosopo_database::challenges::{is_blocking, Coords};
 use prosopo_database::records::{ChallengeRecord, StoredResult};
-use prosopo_database::session::Session;
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::api_types::ClientMetaData;
 use prosopo_types::captcha_type::CaptchaType;
 use prosopo_types::datasets::CaptchaStatus;
 use prosopo_types::decision_machine::{CounterCaptchaType, CounterKind};
 use prosopo_types::reasons::{FrictionlessReason, ResultReason};
-use prosopo_types::settings::{AllowedTypes, IMAGE_MAX_ROUNDS_DEFAULT};
 use prosopo_types::stored::SimdReadingsStage;
 use prosopo_types_database::number::json_to_bson;
 use serde_json::{json, Map, Value};
@@ -58,23 +52,49 @@ pub fn validate_solution(nonce: f64, challenge: &str, difficulty: f64) -> Result
     prosopo_util::hash_meets_difficulty(&hash, difficulty).map_err(|error| error.to_string())
 }
 
-/// Why a PoW signature check did not pass: the signature is wrong, or it could not be checked
-/// at all (a malformed signature or address), which the TS throws as a plain error.
+/// Why a solution submission could not be judged: a refusal main's TS throws as a coded error
+/// (passed on as it is when not severe), or a fault (a 500 to the widget).
 #[derive(Debug)]
-pub enum PowSignatureError {
-    Invalid(ProsopoError),
-    Unreadable(String),
+pub enum PowSolutionError {
+    Coded(CodedError),
+    Failed(String),
 }
 
-/// `checkPowSignature`: `signature` is `address`'s over the UTF-8 of `message`.
-pub fn check_pow_signature(message: &str, signature: &str, address: &str, signature_type: Option<&str>) -> Result<(), PowSignatureError> {
-    let verification = signature_verify(U8aLike::Bytes(message.as_bytes()), U8aLike::Str(signature), U8aLike::Str(address))
-        .map_err(|error| PowSignatureError::Unreadable(error.to_string()))?;
-    if verification.is_valid {
+impl From<prosopo_common::coded::Thrown> for PowSolutionError {
+    fn from(error: prosopo_common::coded::Thrown) -> PowSolutionError {
+        match error {
+            prosopo_common::coded::Thrown::Prosopo(error) => PowSolutionError::Coded(*error),
+            other => PowSolutionError::Failed(crate::legacy_bridge::message(&other)),
+        }
+    }
+}
+
+impl From<CodedError> for PowSolutionError {
+    fn from(error: CodedError) -> PowSolutionError {
+        PowSolutionError::Coded(error)
+    }
+}
+
+impl PowSolutionError {
+    /// What the handler's catch receives.
+    pub fn thrown(self) -> prosopo_common::coded::Thrown {
+        match self {
+            PowSolutionError::Coded(error) => prosopo_common::coded::Thrown::from(error),
+            PowSolutionError::Failed(message) => prosopo_common::coded::Thrown::from(prosopo_common::coded::JsError::new(message)),
+        }
+    }
+}
+
+/// `checkPowSignature`: `signature` is `address`'s over the UTF-8 of `message`, else
+/// UNAUTHORIZED at `PROV-75`. A signature or address that cannot be read is invalid too
+/// (signatureCheck.ts's `isSignatureValid`).
+pub fn check_pow_signature(message: &str, signature: &str, address: &str, signature_type: Option<&str>) -> Result<(), CodedError> {
+    let valid: bool = signature_verify(U8aLike::Bytes(message.as_bytes()), U8aLike::Str(signature), U8aLike::Str(address)).is_ok_and(|verification| verification.is_valid);
+    if valid {
         return Ok(());
     }
     let label: String = signature_type.map_or_else(|| "undefined".to_string(), str::to_string);
-    let mut context: ErrorContext = ErrorContext::new()
+    let mut context: ErrorRecord = ErrorRecord::new()
         .with("ERROR", format!("Signature is invalid for this message: {label}"))
         .with("failedFuncName", "checkPowSignature")
         .with("address", address)
@@ -83,11 +103,17 @@ pub fn check_pow_signature(message: &str, signature: &str, address: &str, signat
     if let Some(signature_type) = signature_type {
         context = context.with("signatureType", signature_type);
     }
-    Err(PowSignatureError::Invalid(ProsopoError::new(
-        ErrorClass::Api,
-        ErrorSource::key("GENERAL.INVALID_SIGNATURE"),
-        ErrorOptions { context: Some(context), ..ErrorOptions::default() },
-    )))
+    Err(CodedError::new(ErrorCode::Unauthorized, ErrorSite::new("PROV-75")).with_message("Invalid signature").with_context(context))
+}
+
+/// The challenge's issue time, `parseInteger(at(split, 0), { min: 0 })`, else INVALID_TIMESTAMP at
+/// `PROV-96`.
+pub(crate) fn challenge_timestamp(challenge: &str, part: Option<&str>, function: &str, site: &'static str) -> Result<f64, CodedError> {
+    prosopo_util::parse_integer(prosopo_util::NumericInput::Str(part.unwrap_or_default()), prosopo_util::ParseIntegerOptions::min(0.0)).map_err(|error| {
+        CodedError::new(ErrorCode::InvalidTimestamp, ErrorSite::new(site))
+            .with_cause(prosopo_common::coded::JsError::builtin("ParseError", error.message()).with_prop("kind", Value::from(error.kind().as_str())).with_prop("input", Value::from(error.input())))
+            .with_context(ErrorRecord::new().with("failedFuncName", function).with("challenge", challenge))
+    })
 }
 
 /// `isCoordsAllZero`: there are coordinates, and every group has some and all are `(0, 0)`.
@@ -128,19 +154,8 @@ pub struct PowSubmission<'a> {
     pub salt: Option<&'a str>,
     pub simd_readings: Option<&'a str>,
     pub client_meta_data: Option<&'a ClientMetaData>,
-}
-
-/// Why a solution submission could not be judged; each is a 500 to the widget.
-#[derive(Debug)]
-pub enum PowSolutionError {
-    Signature(PowSignatureError),
-    Failed(String),
-}
-
-impl From<prosopo_common::coded::Thrown> for PowSolutionError {
-    fn from(error: prosopo_common::coded::Thrown) -> PowSolutionError {
-        PowSolutionError::Failed(crate::legacy_bridge::message(&error))
-    }
+    /// `summariseFingerprintProof` of the submission's proof.
+    pub fingerprint_summary: Option<&'a Map<String, Value>>,
 }
 
 impl From<ProsopoError> for PowSolutionError {
@@ -217,12 +232,12 @@ impl PowSolutionServices<'_> {
 
     /// `verifyPowCaptchaSolution`.
     pub async fn verify(&self, submission: &PowSubmission<'_>) -> Result<PowVerified, PowSolutionError> {
-        check_pow_signature(submission.challenge, submission.provider_signature, self.provider_address, Some("challenge")).map_err(PowSolutionError::Signature)?;
+        check_pow_signature(submission.challenge, submission.provider_signature, self.provider_address, Some("challenge"))?;
         let split: Vec<&str> = submission.challenge.split(prosopo_types::datasets::POW_SEPARATOR).collect();
         let part = |index: usize| split.get(index).copied().ok_or_else(|| PowSolutionError::Failed(format!("Index {index} is out of bounds")));
-        let timestamp: f64 = prosopo_util::parse_int(part(0)?, 10);
+        let timestamp: f64 = challenge_timestamp(submission.challenge, Some(part(0)?), "verifyPowCaptchaSolution", "PROV-96")?;
         let user_account: &str = part(1)?;
-        check_pow_signature(&prosopo_util::number_to_string(timestamp), submission.user_signature, user_account, Some("timestamp")).map_err(PowSolutionError::Signature)?;
+        check_pow_signature(&prosopo_util::number_to_string(timestamp), submission.user_signature, user_account, Some("timestamp"))?;
         let db = &self.services.db;
         let Some(record) = db.get_pow_captcha_record_by_challenge(submission.challenge).await? else {
             self.logger.debug(|| LogRecord::msg(format!("No record of this challenge: {}", submission.challenge)));
@@ -252,12 +267,14 @@ impl PowSolutionServices<'_> {
         let ip = prosopo_util::get_ip_address(submission.ip).map_err(|error| PowSolutionError::Failed(error.to_string()))?;
         if correct {
             if let Some(counters) = self.services.usage_counters() {
-                counters.incr_many_async(dapp_account, build_all_window_increments(CounterKind::Solved, CounterCaptchaType::Type(CaptchaType::Pow), ip.address(), user_account, None, None));
+                let bucket: Option<&str> = submission.fingerprint_summary.and_then(|summary| summary.get("bucketId")).and_then(Value::as_str);
+                counters.incr_many_async(dapp_account, build_all_window_increments(CounterKind::Solved, CounterCaptchaType::Type(CaptchaType::Pow), ip.address(), user_account, None, bucket));
             }
         }
         let decoded: DecodedSubmission = self.detection.decode_submission_payloads(record.session_id.as_deref(), submission.behavioral_data, submission.simd_readings).await;
         let mut record_updates: Document = Document::new();
         let mut routing_behaviour: Option<Value> = None;
+        let mut routing_input: Option<Value> = None;
         if submission.behavioral_data.is_some_and(|data| !data.is_empty()) {
             if let Some(behaviour) = &decoded.behavioural {
                 let unpacked: PackedBehaviour = PackedBehaviour::of(behaviour);
@@ -276,14 +293,25 @@ impl PowSolutionServices<'_> {
                         "captchaResult": if correct { "passed" } else { "failed" },
                     }))
                 });
-                record_updates.insert("behavioralDataPacked", unpacked.packed().to_bson());
                 record_updates.insert("deviceCapability", unpacked.device_capability.to_bson());
+                match behaviour.get("input").filter(|input| prosopo_types::input_batch::is_input_batch(&input.to_json())) {
+                    Some(input) => {
+                        record_updates.insert("input", input.to_bson());
+                        routing_input = Some(input.to_json());
+                    }
+                    None => {
+                        record_updates.insert("behavioralDataPacked", unpacked.packed().to_bson());
+                    }
+                }
                 let mut behaviour_packed: Map<String, Value> = ["c1", "c2", "c3", "c4"].iter().zip(unpacked.collectors.iter()).map(|(key, collector)| (key.to_string(), collector.to_json())).collect();
                 if let Some(capability) = behaviour.get("deviceCapability") {
                     behaviour_packed.insert("d".to_string(), capability.to_json());
                 }
                 routing_behaviour = Some(Value::Object(behaviour_packed));
             }
+        }
+        if let Some(summary) = submission.fingerprint_summary {
+            record_updates.insert("fingerprintSummary", json_to_bson(&Value::Object(summary.clone())));
         }
         let stored_meta: Option<ClientMetaData> = crate::client_meta_data::to_stored_client_meta_data(submission.client_meta_data);
         if let Some(meta) = &stored_meta {
@@ -322,7 +350,7 @@ impl PowSolutionServices<'_> {
             });
         }
         let (mut routed, device) = match self.routing {
-            Some(routing) => match self.post_pow_routing(routing, &record, dapp_account, user_account, routing_behaviour.as_ref(), coords.as_ref()).await? {
+            Some(routing) => match self.post_pow_routing(routing, &record, dapp_account, user_account, routing_behaviour.as_ref(), routing_input.as_ref(), coords.as_ref()).await? {
                 Some((routed, device)) => (Some(routed), Some(device)),
                 None => (None, None),
             },
@@ -345,6 +373,7 @@ impl PowSolutionServices<'_> {
         dapp_account: &str,
         user_account: &str,
         behaviour: Option<&Value>,
+        input: Option<&Value>,
         coords: Option<&Coords>,
     ) -> Result<Option<(RoutingOutput, Platform)>, PowSolutionError> {
         let Some(session_id) = record.session_id.as_deref().filter(|id| !id.is_empty()) else {
@@ -359,6 +388,9 @@ impl PowSolutionServices<'_> {
         let mut raw: Map<String, Value> = routing.raw.clone();
         if let Some(behaviour) = behaviour {
             raw.insert("behavioralDataPacked".to_string(), behaviour.clone());
+        }
+        if let Some(input) = input {
+            raw.insert("input".to_string(), input.clone());
         }
         let points: Option<Vec<Vec<[f64; 2]>>> =
             coords.map(|groups| groups.iter().map(|group| group.iter().map(|point| [point.first().copied().unwrap_or(f64::NAN), point.get(1).copied().unwrap_or(f64::NAN)]).collect()).collect());
@@ -376,7 +408,7 @@ impl PowSolutionServices<'_> {
             score: compute_frictionless_score(&session.score_components),
             platform: device.to_json(),
             raw,
-            d: session.d.as_ref().map(stringified_json),
+            d: crate::tasks::post_solve_routing::detector_data(&session),
             refresh: None,
         };
         let baseline: RoutingBaseline = RoutingBaseline { captcha_type: CaptchaType::Pow, solved_images_count: None, pow_difficulty: record.difficulty };
@@ -386,40 +418,12 @@ impl PowSolutionServices<'_> {
     }
 }
 
-/// What a site allows an escalation to serve.
-pub struct SiteConstraints {
-    pub allowed: AllowedTypes,
-    pub image_max_rounds: Option<f64>,
-    pub puzzle_max_difficulty: Option<f64>,
-}
-
-/// What `buildEscalation` needs of the provider.
-pub struct EscalationServices<'a> {
-    pub services: &'a VerifyServices,
-    pub samplers: &'a PuzzleDifficultySamplers,
-    pub session_id_prefix: &'a str,
-    pub base_image_rounds: f64,
-    pub now: DateTime,
-    pub logger: &'a Logger,
-}
-
-/// `PowCaptchaSolutionEscalation`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Escalation {
-    pub captcha_type: CaptchaType,
-    pub session_id: String,
-}
-
-/// The origin's fields an escalation carries, as `buildEscalation` lists them.
-const CARRIED: [&str; 18] = [
-    "token", "score", "threshold", "scoreComponents", "ipAddress", "userSitekeyIpHash", "webView", "iFrame", "decryptedHeadHash", "ipInfo", "headers", "mode",
-    "simdReadings", "d", "bundleId", "currentUrl", "iframeUrl", "clientMetaData",
-];
+pub use crate::tasks::escalation::{Escalation, EscalationServices, SiteConstraints};
+use crate::tasks::escalation::{record_behaviour, EscalationOrigin};
 
 impl EscalationServices<'_> {
-    /// `buildEscalation`: a fresh session of the routed type, carrying the origin session's
-    /// risk profile, unless the routing kept the user on PoW or the site allows neither visual
-    /// type. `per_connection` is this request's handshake and TCP signals, by their session keys.
+    /// submitPoWCaptchaSolution.ts's `buildEscalation`: the PoW solve's escalation, minted over
+    /// its session with the record's own behavioural data and fingerprint summary.
     pub async fn build(&self, verified: &PowVerified, challenge: &str, per_connection: &Map<String, Value>, site: &SiteConstraints) -> Result<Option<Escalation>, PowSolutionError> {
         let Some(routed) = verified.routed.as_ref().filter(|_| verified.verified) else {
             return Ok(None);
@@ -427,85 +431,19 @@ impl EscalationServices<'_> {
         if !is_interactive_captcha_type(routed.captcha_type) {
             return Ok(None);
         }
-        let db = &self.services.db;
-        let Some(record) = db.get_pow_captcha_record_by_challenge(challenge).await? else {
+        let Some((record, document)) = self.services.db.get_pow_captcha_record_for_verify(challenge).await? else {
             return Ok(None);
         };
-        let Some(origin_id) = record.session_id.clone().filter(|id| !id.is_empty()) else {
+        let Some(session_id) = record.session_id.clone().filter(|id| !id.is_empty()) else {
             return Ok(None);
         };
-        let Some(origin) = db.get_session_record_by_session_id(&origin_id).await? else {
-            return Ok(None);
+        let origin: EscalationOrigin = EscalationOrigin {
+            session_id,
+            dapp_account: record.dapp_account.clone(),
+            captcha_type: CaptchaType::Pow,
+            behaviour: record_behaviour(&document, None),
+            fingerprint_summary: document.get("fingerprintSummary").cloned(),
         };
-        let escalated: CaptchaType = coerce_to_enabled_captcha_type(routed.captcha_type, Some(site.allowed), None);
-        if escalated == CaptchaType::Pow {
-            return Ok(None);
-        }
-        let image_max_rounds: f64 = site.image_max_rounds.unwrap_or(IMAGE_MAX_ROUNDS_DEFAULT);
-        let puzzle = if escalated == CaptchaType::Puzzle { self.puzzle_overrides(&origin, &record, site, routed.solved_images_count, verified.device.as_ref()) } else { None };
-        let origin_document: Document = bson::serialize_to_document(&origin).map_err(|error| PowSolutionError::Failed(error.to_string()))?;
-        let mut fields: Document = Document::new();
-        for key in CARRIED {
-            if let Some(value) = origin_document.get(key).filter(|value| !matches!(value, Bson::Null)) {
-                fields.insert(key, value.clone());
-            }
-        }
-        fields.insert("captchaType", escalated.as_str());
-        fields.insert("siteKey", origin.site_key.clone().unwrap_or_else(|| record.dapp_account.clone()));
-        if escalated == CaptchaType::Image {
-            fields.insert("solvedImagesCount", routed.solved_images_count.or(origin.solved_images_count).unwrap_or(self.base_image_rounds).min(image_max_rounds));
-        }
-        if let Some(reason) = routed.reason.clone().or_else(|| origin.reason.clone()) {
-            fields.insert("reason", reason);
-        }
-        if origin.is_protect == Some(true) {
-            fields.insert("isProtect", true);
-        }
-        fields.insert("isEscalation", true);
-        fields.insert("originSessionId", origin.session_id.clone());
-        for (key, value) in per_connection {
-            fields.insert(key.clone(), json_to_bson(value));
-        }
-        if let Some(sampled) = &puzzle {
-            fields.insert("puzzleTolerance", sampled.tolerance);
-            fields.insert("puzzle", json_to_bson(&sampled.puzzle_settings()));
-        }
-        let session_id: String = format!("{}-{}", self.session_id_prefix, uuid::Uuid::new_v4());
-        let stores: SessionStores<'_> = SessionStores { db, write_queue: self.services.write_queue() };
-        let session: Session = stores.create_session(session_id, self.now, &fields, false).await.map_err(PowSolutionError::Failed)?;
-        if let Some(queue) = self.services.write_queue() {
-            queue.cache_session_escalation(&origin_id, &session.session_id, None).await;
-        }
-        Ok(Some(Escalation { captcha_type: escalated, session_id: session.session_id }))
-    }
-
-    /// The puzzle drawn for an escalation, off the image-rounds severity (the router's count, else
-    /// the origin's) and the ceiling for the device routing judged, else the origin's; none at
-    /// level 0, which leaves the site's own puzzle settings in force.
-    fn puzzle_overrides(&self, origin: &Session, record: &ChallengeRecord, site: &SiteConstraints, requested: Option<f64>, routed_device: Option<&Platform>) -> Option<crate::tasks::puzzle::SampledPuzzleDifficulty> {
-        let user_agent: &str = origin.headers.as_ref().and_then(|headers| headers.get_str("user-agent").ok()).unwrap_or_default();
-        let ip_info: Option<Value> = origin.ip_info.as_ref().map(crate::tasks::verify::bson_json);
-        let carrier_network: Option<bool> =
-            ip_info.as_ref().filter(|info| info.get("isValid").and_then(Value::as_bool) == Some(true)).and_then(|info| info.get("isMobile").and_then(Value::as_bool));
-        let packed: Option<Value> = record.behavioral_data_packed.as_ref().map(crate::tasks::verify::bson_json);
-        let touch_event_count: Option<f64> = packed.as_ref().and_then(|packed| packed.get("c2")).and_then(Value::as_array).map(|events| events.len() as f64);
-        let is_mobile: bool = routed_device.map(|device| device.is_mobile).unwrap_or_else(|| derive_platform(
-            user_agent,
-            origin.web_view,
-            MobileSignals {
-                headers: origin.headers.as_ref(),
-                carrier_network,
-                tcp_mss: origin.tcp_mss,
-                device_capability: record.device_capability.as_deref(),
-                touch_event_count,
-                ..MobileSignals::default()
-            },
-        )
-        .is_mobile);
-        let level: f64 = severity_to_puzzle_difficulty(requested.or(origin.solved_images_count), self.base_image_rounds, Some(resolve_max_escalation_level(site.puzzle_max_difficulty, is_mobile)));
-        if level == 0.0 {
-            return None;
-        }
-        Some(self.samplers.sample(level, prosopo_puzzle_assets::DEFAULT_RENDER_SETTINGS.hole_darken, None))
+        self.mint(routed, &origin, verified.device.as_ref(), per_connection, site).await.map_err(PowSolutionError::Failed)
     }
 }

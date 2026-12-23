@@ -70,6 +70,7 @@ const check = (email: unknown, dapp: unknown = ON, siteKey: string = ON, extra: 
 	body: JSON.stringify({ ...(email !== undefined && { email }), ...(dapp !== undefined && { dapp }) }),
 });
 
+const raw = (body: Record<string, unknown>): Step => ({ method: "POST", path, headers: headers(ON), body: JSON.stringify(body) });
 const steps: Step[] = [
 	check("a@spam-direct.zz"),
 	check(" A@SPAM-DIRECT.ZZ "),
@@ -99,6 +100,16 @@ const steps: Step[] = [
 	{ method: "GET", path, headers: headers(ON) },
 	{ method: "POST", path: `${path}/`, headers: headers(ON), body: JSON.stringify({ email: "a@spam-direct.zz", dapp: ON }) },
 	{ method: "POST", path, headers: [["Prosopo-Site-Key", ON], ["Origin", "https://example.com"], ["Content-Type", "text/plain"]], body: "x" },
+	raw({ email: "a@spam-direct.zz", siteKey: ON }),
+	raw({ email: "a@clean.eqv.zz", siteKey: ON, dapp: ON }),
+	raw({ email: "a@spam-direct.zz", siteKey: ON, dapp: OFF }),
+	raw({ email: "a@spam-direct.zz", siteKey: ON, secret: "//Charlie" }),
+	raw({ email: "a@spam-direct.zz", dapp: ON, secret: "//Charlie//1" }),
+	raw({ email: "a@spam-direct.zz", siteKey: ON, secret: "//Alice" }),
+	raw({ email: "a@spam-direct.zz", siteKey: ON, secret: "not a secret" }),
+	raw({ email: "a@spam-direct.zz", secret: "//Charlie" }),
+	raw({ email: "a@spam-direct.zz", siteKey: OFF, secret: "//Dave" }),
+	raw({ email: "a@spam-direct.zz", siteKey: UNREGISTERED, secret: "//Charlie" }),
 ];
 
 await resetStores(DATABASE);
@@ -111,7 +122,7 @@ const records = [
 	{ account: OFF, settings: { domains: ["example.com"], spamEmailDomainCheckEnabled: false }, tier: Tier.Free },
 ] as unknown as IUserDataSlim[];
 await env.getDb().updateClientRecords(records);
-await env.getDb().bulkUpdateSpamEmailDomains(SPAM_LIST.map((domain) => ({ filter: { domain }, update: { domain } })), true);
+for (const domain of SPAM_LIST) await env.getDb().setHandAddedSpamEmailDomain(domain, "block");
 const database = await dumpDatabase(DATABASE);
 
 const server: Server = await startProviderApi(env, false, 0);

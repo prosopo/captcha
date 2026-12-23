@@ -16,7 +16,7 @@
 // Node 24. `validateSolution` over solved and unsolved nonces, odd nonces (fractions, -0,
 // exponent forms) and every difficulty edge; `checkPowSignature` over signatures the TS made,
 // tampered ones, other signers, malformed signatures and addresses; `isCoordsAllZero`;
-// `derivePlatform`; `coerceToEnabledCaptchaType` for every type and site flag combination;
+// `deriveDevice`'s platform; `coerceToEnabledCaptchaType` for every type and site flag combination;
 // and the deterministic parts of `samplePuzzleDifficulty` (the level, the piece scale, and the
 // decoy floor when it overrides every draw).
 import { writeFileSync } from "node:fs";
@@ -35,7 +35,7 @@ import {
 	validateSolution,
 } from "../../src/tasks/powCaptcha/powTasksUtils.js";
 import { samplePuzzleDifficulty } from "../../src/tasks/puzzle/puzzleDifficulty.js";
-import { derivePlatform } from "../../src/utils/devicePlatform.js";
+import { deriveDevice } from "../../src/utils/devicePlatform.js";
 
 if (!process.version.startsWith("v24.")) {
 	throw new Error(
@@ -50,13 +50,16 @@ const outcome = (run: () => unknown): Json => {
 		return { ok: run() as Json };
 	} catch (error) {
 		const e = error as {
-			translationKey?: string;
+			errorId?: string;
+			status?: number;
 			message?: string;
 			context?: Json;
 		};
-		return e.translationKey
+		return e.errorId
 			? {
-					key: e.translationKey,
+					errorId: e.errorId,
+					status: e.status ?? null,
+					message: e.message ?? null,
 					context: JSON.parse(JSON.stringify(e.context ?? null)),
 				}
 			: { thrown: String(e.message) };
@@ -205,7 +208,14 @@ for (const userAgent of userAgents) {
 				userAgent,
 				webView,
 				signals: signals as Json,
-				result: derivePlatform(userAgent, webView, signals) as unknown as Json,
+				result: deriveDevice({
+					userAgent,
+					webView,
+					...("headers" in signals && { headers: signals.headers }),
+					...("carrierNetwork" in signals && { ipInfo: { isValid: true, isMobile: signals.carrierNetwork } }),
+					...("tcpMss" in signals && { tcpMss: signals.tcpMss }),
+					...("deviceCapability" in signals && { solve: { deviceCapability: signals.deviceCapability, touchEventCount: signals.touchEventCount } }),
+				}).platform as unknown as Json,
 			});
 		}
 	}

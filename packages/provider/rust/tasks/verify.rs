@@ -38,12 +38,12 @@ use crate::tasks::traffic::{check_traffic_filter, TrafficCheckResult, TrafficFil
 use crate::tasks::usage_counters::{build_all_window_increments, CounterIncrement, UsageCounters};
 use prosopo_types::decision_machine::{CounterCaptchaType, CounterDimension, CounterKind, DecisionMachineDecision};
 use bson::{doc, Bson, Document};
-use prosopo_common::{ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError, ThrownError};
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, JsError, ProsopoError as CodedError, Thrown};
 use prosopo_database::challenges::{is_blocking, Interactive};
 use prosopo_database::provider::ProviderDatabase;
 use prosopo_database::records::{ChallengeRecord, CommitmentRecord, CompositeIpAddress, StoredResult};
 use prosopo_database::redis_cache::RedisWriteQueue;
-use prosopo_logger::{ErrorObject, LogObject, LogRecord, Logger};
+use prosopo_logger::{LogObject, LogRecord, Logger};
 use prosopo_types::captcha_type::CaptchaType;
 use prosopo_types::client::Tier;
 use prosopo_types::datasets::CaptchaStatus;
@@ -53,7 +53,7 @@ use prosopo_types::matched_access_rule::{AccessPolicyType, MatchedAccessRule};
 use prosopo_types::reasons::ResultReason;
 use prosopo_types::settings::TrafficFilterAction;
 use prosopo_types::settings_types::{IPValidationRules, TrafficCategoryPolicy};
-use prosopo_types::stored::IpAddressType;
+use prosopo_types::siteverify::{resolve_siteverify_policy, SiteverifySettings};
 use prosopo_user_access_policy::{describe_matched_rule, AccessRule};
 use serde_json::{json, Map, Value};
 use std::sync::{Arc, OnceLock};
@@ -130,14 +130,13 @@ impl<'a> From<&'a ChallengeRecord> for HardBlockRecordView<'a> {
     }
 }
 
-/// A commitment is read without its `ja4` (`DAPP_USER_COMMITMENT_PROJECTION` leaves it out).
 impl<'a> From<&'a CommitmentRecord> for HardBlockRecordView<'a> {
     fn from(record: &'a CommitmentRecord) -> HardBlockRecordView<'a> {
         HardBlockRecordView {
             dapp_account: &record.dapp_account,
             user_account: &record.user_account,
             ip_address: &record.ip_address,
-            ja4: None,
+            ja4: record.ja4.as_deref(),
             session_id: record.session_id.as_deref(),
             headers: record.headers.as_ref(),
             coords: record.coords.as_deref(),
@@ -240,13 +239,13 @@ impl VerifyServices {
     /// `getSessionRecordWithOriginFallback`: an escalation lacking SIMD readings, a DNS event,
     /// detector data or a fingerprint summary takes them from the session it escalated, and the
     /// detector data sent at submit is merged over the session's own.
-    pub async fn get_session_record_with_origin_fallback(&self, session_id: &str) -> Result<Option<VerifySession>, ProsopoError> {
-        let Some(session) = self.db.get_session_document_for_verify(session_id).await.map_err(crate::legacy_bridge::legacy)? else {
+    pub async fn get_session_record_with_origin_fallback(&self, session_id: &str) -> Result<Option<VerifySession>, Thrown> {
+        let Some(session) = self.db.get_session_document_for_verify(session_id).await? else {
             return Ok(None);
         };
         let origin_id: Option<String> = session.get_str("originSessionId").ok().filter(|id| !id.is_empty()).map(str::to_string);
         let merged: Document = match origin_id.filter(|_| needs_origin(&session)) {
-            Some(origin_id) => match self.db.get_session_document_for_verify(&origin_id).await.map_err(crate::legacy_bridge::legacy)? {
+            Some(origin_id) => match self.db.get_session_document_for_verify(&origin_id).await? {
                 Some(origin) => merge_origin_session(session, &origin),
                 None => session,
             },
@@ -294,12 +293,8 @@ impl VerifyServices {
 
     /// `checkForHardBlock`: the deferred or type-less Block rule that applies to the record's
     /// user, if any.
-    pub async fn check_for_hard_block(&self, record: &HardBlockRecordView<'_>, ip_info: Option<&IpInfoResponse>) -> Result<Option<AccessRule>, String> {
+    pub async fn check_for_hard_block(&self, record: &HardBlockRecordView<'_>, ip_info: Option<&IpInfoResponse>, head_hash: Option<&str>) -> Result<Option<AccessRule>, String> {
         let storage = self.db.get_user_access_rules_storage().map_err(|error| crate::legacy_bridge::message(&error))?;
-        let head_hash: Option<String> = match record.session_id {
-            Some(session_id) => self.db.get_session_record_by_session_id(session_id).await.map_err(|error| crate::legacy_bridge::message(&error))?.map(|session| session.decrypted_head_hash),
-            None => None,
-        };
         let coords: Option<String> = record.coords.map(coords_json);
         let address: String = get_ip_address_from_composite(record.ip_address).map_err(|error| error.to_string())?.address().to_string();
         let headers: Map<String, Value> = match record.headers.map(bson_json) {
@@ -316,11 +311,12 @@ impl VerifyServices {
             ja4: record.ja4,
             ip: Some(&address),
             user: Some(record.user_account),
-            head_hash: head_hash.as_deref(),
+            head_hash,
             coords: coords.as_deref(),
             country_code: country_code.as_deref(),
             asn,
             web_bot_auth_agent: None,
+            bypass_key_hash: None,
         });
         let options: PrioritisedRuleOptions = PrioritisedRuleOptions { block_only: true, include_deferred: true, ..PrioritisedRuleOptions::default() };
         let rules: Vec<AccessRule> =
@@ -328,22 +324,25 @@ impl VerifyServices {
         Ok(find_hard_block_policy(rules))
     }
 
+    /// The dapp's server's IP looked up, when it gave one.
+    pub async fn current_ip_info(&self, ip: Option<&str>) -> Option<IpInfoResponse> {
+        match ip.filter(|ip| !ip.is_empty()) {
+            Some(ip) => Some(self.ip_info().lookup(ip).await),
+            None => None,
+        }
+    }
+
     /// `resolveTrafficFilterCheck`: the site's filter, abusers blocked unless it says otherwise,
-    /// over the IP the dapp's server gave (looked up now) or else the one the record stored.
-    pub async fn resolve_traffic_filter_check(
+    /// over the IP the dapp's server gave or else the one the record stored.
+    pub fn resolve_traffic_filter_check(
         &self,
         record_ip_info: Option<&IpInfoResponse>,
         filter: Option<&TrafficFilterView>,
-        current_ip: Option<&str>,
+        current_ip_info: Option<&IpInfoResponse>,
         enriched: Option<&EnrichedDnsEvent>,
     ) -> TrafficCheckResult {
         let effective: TrafficFilterView = effective_traffic_filter(filter);
-        let looked_up: Option<IpInfoResponse> = match current_ip.filter(|ip| !ip.is_empty()) {
-            Some(ip) => Some(self.ip_info().lookup(ip).await),
-            None => None,
-        };
-        let ip_info: Option<&IpInfoResponse> = if current_ip.is_some_and(|ip| !ip.is_empty()) { looked_up.as_ref() } else { record_ip_info };
-        check_traffic_filter(ip_info, &effective, &extra_ip_infos_from_enriched_dns_event(enriched), enriched.and_then(|event| event.path_valid))
+        check_traffic_filter(current_ip_info.or(record_ip_info), &effective, &extra_ip_infos_from_enriched_dns_event(enriched), enriched.and_then(|event| event.path_valid))
     }
 }
 
@@ -380,6 +379,8 @@ pub struct ServerVerifyRequest<'a> {
     pub traffic_filter: Option<TrafficFilterView>,
     pub store_metadata: bool,
     pub client_session_id: Option<&'a str>,
+    /// `settings.ipValidationRules`, which the PoW verify reads from the record the route read.
+    pub ip_validation_rules: Option<&'a Value>,
     /// The site's settings as stored, for what the decision machines are given of them.
     pub stored_settings: Option<&'a Map<String, Value>>,
 }
@@ -396,6 +397,7 @@ pub struct VerifyOutcome {
     pub score: Option<f64>,
     pub reason: Option<String>,
     pub session_id: Option<String>,
+    pub hostname: Option<String>,
 }
 
 fn not_verified(reason: &str, session_id: Option<&String>) -> VerifyOutcome {
@@ -404,14 +406,48 @@ fn not_verified(reason: &str, session_id: Option<&String>) -> VerifyOutcome {
         score: None,
         reason: Some(reason.to_string()),
         session_id: session_id.filter(|id| !id.is_empty()).cloned(),
+        hostname: None,
     }
 }
 
 const FAILED_FUNC_NAME: &str = "serverVerifyPowCaptchaSolution";
 
-fn thrown(class: ErrorClass, key: &str, context: ErrorContext) -> ThrownError {
-    ThrownError::from(ProsopoError::new(class, ErrorSource::key(key), ErrorOptions { context: Some(context), ..ErrorOptions::default() }))
+/// `solvedOnHostname`: the page the widget reported, else the challenge request's Origin.
+pub fn solved_on_hostname(current_url: Option<&str>, headers: Option<&Bson>) -> Option<String> {
+    let origin: Option<String> = match headers.map(bson_json) {
+        Some(Value::Object(headers)) => headers.get("origin").and_then(Value::as_str).map(str::to_string),
+        _ => None,
+    };
+    prosopo_util::hostname_of_url(current_url).or_else(|| prosopo_util::hostname_of_url(origin.as_deref()))
 }
+
+/// The session's `currentUrl`, as the verify reads it.
+fn session_current_url(session: Option<&VerifySession>) -> Option<&str> {
+    session.and_then(|session| session.stored.get("currentUrl")).and_then(Value::as_str)
+}
+
+/// The session's `decryptedHeadHash`, for the hard-block check.
+fn session_head_hash(session: Option<&VerifySession>) -> Option<&str> {
+    session.and_then(|session| session.stored.get("decryptedHeadHash")).and_then(Value::as_str)
+}
+
+/// `Number.isFinite(score) && { score }`.
+fn finite(score: Option<f64>) -> Option<f64> {
+    score.filter(|score| score.is_finite())
+}
+
+/// The PoW and interactive verifies' "Dapp user solution not found".
+fn solution_not_found(site: &'static str, failed_func_name: &str, dapp_account: &str, challenge_dapp_account: &str) -> Thrown {
+    Thrown::from(
+        CodedError::new(ErrorCode::SolutionNotFound, ErrorSite::new(site)).with_message("Dapp user solution not found").with_context(
+            ErrorRecord::new().with("failedFuncName", failed_func_name).with("dappAccount", dapp_account).with("challengeDappAccount", challenge_dapp_account),
+        ),
+    )
+}
+
+/// The PoW verify's outcome writes, backgrounded up to a cap once the claim has made the token
+/// single-use.
+static VERIFY_OUTCOME_WRITES: std::sync::LazyLock<crate::tasks::background_writes::BackgroundWrites> = std::sync::LazyLock::new(|| crate::tasks::background_writes::BackgroundWrites::new(500));
 
 /// A failed check: the stored result and the reason answered.
 struct Failure {
@@ -493,30 +529,27 @@ fn dns_addresses(session: &VerifySession) -> Option<DnsEventAddresses> {
 /// `serverVerifyPowCaptchaSolution`: whether the dapp's token stands for a solved, unused PoW
 /// challenge that passes the site's checks. The record is claimed first, so a token verifies
 /// once.
-pub async fn server_verify_pow_captcha_solution(services: &VerifyServices, request: &ServerVerifyRequest<'_>, logger: &Logger) -> Result<VerifyOutcome, ThrownError> {
+pub async fn server_verify_pow_captcha_solution(services: &Arc<VerifyServices>, request: &ServerVerifyRequest<'_>, logger: &Logger) -> Result<VerifyOutcome, Thrown> {
     let mut bindings: LogObject = LogObject::new();
     bindings.insert("challenge".to_string(), json!(request.challenge));
     bindings.insert("dappAccount".to_string(), json!(request.dapp));
     let logger: Logger = logger.with(&bindings, None);
     let db: &ProviderDatabase = &services.db;
 
-    let Some((record, record_document)) = db.get_pow_captcha_record_for_verify(request.challenge).await.map_err(crate::legacy_bridge::legacy_thrown)? else {
+    let Some((record, record_document)) = db.get_pow_captcha_record_for_verify(request.challenge).await? else {
         logger.debug(|| LogRecord::msg(format!("No record of this challenge: {}", request.challenge)));
         return Ok(not_verified("CAPTCHA.DAPP_USER_SOLUTION_NOT_FOUND", None));
     };
     if record.result.status != CaptchaStatus::Approved {
-        let context: ErrorContext = ErrorContext::new().with("code", 400).with("failedFuncName", FAILED_FUNC_NAME).with("challenge", request.challenge);
-        return Err(thrown(ErrorClass::Api, "CAPTCHA.INVALID_SOLUTION", context));
+        return Ok(not_verified("CAPTCHA.INVALID_SOLUTION", record.session_id.as_ref()));
     }
     if record.server_checked == Some(true) {
         return Ok(not_verified("API.USER_ALREADY_VERIFIED", record.session_id.as_ref()));
     }
     if request.dapp != record.dapp_account {
-        let context: ErrorContext =
-            ErrorContext::new().with("failedFuncName", FAILED_FUNC_NAME).with("dappAccount", request.dapp).with("challengeDappAccount", record.dapp_account.as_str());
-        return Err(thrown(ErrorClass::Env, "CAPTCHA.DAPP_USER_SOLUTION_NOT_FOUND", context));
+        return Err(solution_not_found("PROV-74", FAILED_FUNC_NAME, request.dapp, &record.dapp_account));
     }
-    if db.mark_dapp_user_pow_commitments_checked(std::slice::from_ref(&record.challenge)).await.map_err(crate::legacy_bridge::legacy_thrown)? == 0 {
+    if db.mark_dapp_user_pow_commitments_checked(std::slice::from_ref(&record.challenge)).await? == 0 {
         return Ok(not_verified("API.USER_ALREADY_VERIFIED", record.session_id.as_ref()));
     }
 
@@ -540,8 +573,15 @@ pub async fn server_verify_pow_captcha_solution(services: &VerifyServices, reque
         failure = Some(Failure::new(ResultReason::ClientSessionMismatch, "API.CLIENT_SESSION_MISMATCH"));
     }
 
+    let ip: Option<&str> = request.ip;
+    let mut session: Option<VerifySession> = match record.session_id.as_deref().filter(|id| !id.is_empty()) {
+        Some(session_id) => services.get_session_record_with_origin_fallback(session_id).await?,
+        None => None,
+    };
+    let current_ip_info: Option<IpInfoResponse> = if failure.is_none() { services.current_ip_info(ip).await } else { None };
+
     if failure.is_none() && db.get_user_access_rules_storage().is_ok() {
-        match services.check_for_hard_block(&HardBlockRecordView::from(&record), record_ip_info.as_ref()).await {
+        match services.check_for_hard_block(&HardBlockRecordView::from(&record), record_ip_info.as_ref(), session_head_hash(session.as_ref())).await {
             Ok(Some(rule)) => {
                 logger.info(|| {
                     LogRecord::msg("User blocked by access policy in server PoW verification")
@@ -593,17 +633,12 @@ pub async fn server_verify_pow_captcha_solution(services: &VerifyServices, reque
         email_normalised = Some(normalised);
     }
 
-    let mut session: Option<VerifySession> = match record.session_id.as_deref().filter(|id| !id.is_empty()) {
-        Some(session_id) => services.get_session_record_with_origin_fallback(session_id).await?,
-        None => None,
-    };
-    let ip: Option<&str> = request.ip;
     let primary_ip: Option<String> = ip.map(str::to_string).or_else(|| record_ip_info.as_ref().map(ip_of));
     let dns_event: Option<DnsEventAddresses> = session.as_ref().and_then(dns_addresses);
     let enriched: Option<EnrichedDnsEvent> = enrich_dns_event(dns_event.as_ref(), services.ip_info(), primary_ip.as_deref()).await;
 
     if failure.is_none() {
-        let check: TrafficCheckResult = services.resolve_traffic_filter_check(record_ip_info.as_ref(), request.traffic_filter.as_ref(), ip, enriched.as_ref()).await;
+        let check: TrafficCheckResult = services.resolve_traffic_filter_check(record_ip_info.as_ref(), request.traffic_filter.as_ref(), current_ip_info.as_ref(), enriched.as_ref());
         if let Some(reason) = check.blocked {
             logger.info(|| {
                 LogRecord::msg("Traffic filter rejected request in PoW verification").with_data(json!({
@@ -626,12 +661,10 @@ pub async fn server_verify_pow_captcha_solution(services: &VerifyServices, reque
     }
 
     if let (None, Some(ip)) = (&failure, ip.filter(|ip| !ip.is_empty())) {
-        let challenge_ip = get_ip_address_from_composite(&record.ip_address).map_err(|error| ThrownError::from(ErrorObject::new("Error", error.to_string())))?;
-        let client = db.get_client_record(request.dapp).await.map_err(crate::legacy_bridge::legacy_thrown)?;
-        let rules: Option<Value> = client.as_ref().and_then(|client| client.settings.as_ref()).and_then(|settings| settings.get("ipValidationRules")).map(bson_json);
+        let challenge_ip = get_ip_address_from_composite(&record.ip_address).map_err(|error| Thrown::from(JsError::new(error.to_string())))?;
         updates.insert("providedIp", get_composite_ip_address(ip).to_document());
-        if rules.as_ref().and_then(|rules| rules.get("enabled")) == Some(&json!(true)) {
-            let rules: Option<IPValidationRules> = rules.and_then(|rules| serde_json::from_value(rules).ok());
+        if request.ip_validation_rules.and_then(|rules| rules.get("enabled")) == Some(&json!(true)) {
+            let rules: Option<IPValidationRules> = request.ip_validation_rules.and_then(|rules| serde_json::from_value(rules.clone()).ok());
             let peer_ip: Option<&str> = enriched.as_ref().and_then(|event| event.peer_ip.as_deref());
             let lookup: ValidationLookup = ValidationLookup(services.ip_info.as_deref());
             let validation: IpCheck = deep_validate_ip_address(ip, &challenge_ip, &logger, &lookup, rules.as_ref(), peer_ip).await;
@@ -701,30 +734,41 @@ pub async fn server_verify_pow_captcha_solution(services: &VerifyServices, reque
         updates.insert("result", failure.result.to_document());
         updates.insert("blocked", is_blocking(CaptchaType::Pow, &failure.result));
     }
-    let record_write = async {
-        if updates.is_empty() {
-            return Ok(());
-        }
-        db.update_pow_captcha_record(&record.challenge, &updates).await
+    let writer: Arc<VerifyServices> = services.clone();
+    let challenge: String = record.challenge.clone();
+    let session_id: Option<String> = record.session_id.clone().filter(|id| !id.is_empty());
+    let session_update = session_updates(CaptchaType::Pow, &final_result, matched_rule.as_ref(), shadow_rules.as_deref());
+    let write_logger: Logger = logger.clone();
+    let writes = async move {
+        let record_write = async {
+            if updates.is_empty() {
+                return Ok(());
+            }
+            writer.db.update_pow_captcha_record(&challenge, &updates).await
+        };
+        let session_write = async {
+            if let Some(session_id) = session_id.as_deref() {
+                writer.update_session_record_with_cache(session_id, session_update, true, &write_logger).await;
+            }
+        };
+        let (written, ()) = futures_util::join!(record_write, session_write);
+        written
     };
-    let session_write = async {
-        if let Some(session_id) = record.session_id.as_deref().filter(|id| !id.is_empty()) {
-            services
-                .update_session_record_with_cache(session_id, session_updates(CaptchaType::Pow, &final_result, matched_rule.as_ref(), shadow_rules.as_deref()), true, &logger)
-                .await;
-        }
-    };
-    let (written, ()) = futures_util::join!(record_write, session_write);
-    written.map_err(crate::legacy_bridge::legacy_thrown)?;
+    let error_logger: Logger = logger.clone();
+    VERIFY_OUTCOME_WRITES
+        .add(writes, move |error: Thrown| error_logger.error(|| LogRecord::msg("Failed to record the outcome of a PoW verification").with_err(error.to_json())))
+        .await;
 
     if let Some(failure) = failure {
         return Ok(not_verified(&failure.reason, record.session_id.as_ref()));
     }
+    let hostname: Option<String> = solved_on_hostname(session_current_url(session.as_ref()), record.headers.as_ref());
     Ok(VerifyOutcome {
         verified: true,
-        score: score.filter(|score| *score != 0.0 && !score.is_nan()),
+        score: finite(score),
         reason: None,
         session_id: record.session_id.filter(|id| !id.is_empty()),
+        hostname,
     })
 }
 
@@ -770,14 +814,14 @@ const INTERACTIVE_FUNC_NAME: &str = "serverVerifyInteractiveCaptchaSolution";
 impl VerifyServices {
     /// `disapproveVerification`: the result on the record and, unless the refusal leaves it
     /// out, on the session.
-    async fn disapprove_verification(&self, kind: Interactive, record: &ChallengeRecord, refusal: Refusal, logger: &Logger) -> Result<(), ProsopoError> {
+    async fn disapprove_verification(&self, kind: Interactive, record: &ChallengeRecord, refusal: Refusal, logger: &Logger) -> Result<(), Thrown> {
         let captcha_type: CaptchaType = captcha_type_of(kind);
         let result: StoredResult = StoredResult::new(CaptchaStatus::Disapproved, Some(&refusal.reason));
         let mut updates: Document = doc! { "result": result.to_document() };
         if is_blocking(captcha_type, &result) {
             updates.insert("blocked", true);
         }
-        self.db.update_interactive_captcha_record(kind, &record.challenge, &updates).await.map_err(crate::legacy_bridge::legacy)?;
+        self.db.update_interactive_captcha_record(kind, &record.challenge, &updates).await?;
         if let (Some(matched_rule), Some(session_id)) = (refusal.session, record.session_id.as_deref().filter(|id| !id.is_empty())) {
             self.update_session_record_with_cache(session_id, session_updates(captcha_type, &result, matched_rule.as_ref(), None), false, logger).await;
         }
@@ -792,7 +836,7 @@ impl VerifyServices {
         record: &ChallengeRecord,
         request: &ServerVerifyRequest<'_>,
         logger: &Logger,
-    ) -> Result<Result<Checked, Refusal>, ThrownError> {
+    ) -> Result<Result<Checked, Refusal>, Thrown> {
         let db: &ProviderDatabase = &self.db;
         let label: &str = log_label(kind);
         let submit_to_verify_ms: f64 =
@@ -809,8 +853,12 @@ impl VerifyServices {
             return Ok(Err(Refusal::new(ResultReason::ClientSessionMismatch)));
         }
         let record_ip_info: Option<IpInfoResponse> = record_ip_info(record.ip_info.as_ref());
+        let mut session: Option<VerifySession> = match record.session_id.as_deref().filter(|id| !id.is_empty()) {
+            Some(session_id) => self.get_session_record_with_origin_fallback(session_id).await?,
+            None => None,
+        };
         if db.get_user_access_rules_storage().is_ok() {
-            match self.check_for_hard_block(&HardBlockRecordView::from(record), record_ip_info.as_ref()).await {
+            match self.check_for_hard_block(&HardBlockRecordView::from(record), record_ip_info.as_ref(), session_head_hash(session.as_ref())).await {
                 Ok(Some(rule)) => {
                     logger.info(|| {
                         LogRecord::msg(format!("User blocked by access policy in server {label} verification"))
@@ -852,15 +900,12 @@ impl VerifyServices {
             }
             email_normalised = Some(normalised);
         }
-        let mut session: Option<VerifySession> = match record.session_id.as_deref().filter(|id| !id.is_empty()) {
-            Some(session_id) => self.get_session_record_with_origin_fallback(session_id).await?,
-            None => None,
-        };
         let ip: Option<&str> = request.ip;
         let primary_ip: Option<String> = ip.map(str::to_string).or_else(|| record_ip_info.as_ref().map(ip_of));
         let dns_event: Option<DnsEventAddresses> = session.as_ref().and_then(dns_addresses);
         let enriched: Option<EnrichedDnsEvent> = enrich_dns_event(dns_event.as_ref(), self.ip_info(), primary_ip.as_deref()).await;
-        let check: TrafficCheckResult = self.resolve_traffic_filter_check(record_ip_info.as_ref(), request.traffic_filter.as_ref(), ip, enriched.as_ref()).await;
+        let current_ip_info: Option<IpInfoResponse> = self.current_ip_info(ip).await;
+        let check: TrafficCheckResult = self.resolve_traffic_filter_check(record_ip_info.as_ref(), request.traffic_filter.as_ref(), current_ip_info.as_ref(), enriched.as_ref());
         if let Some(reason) = check.blocked {
             logger.info(|| {
                 LogRecord::msg(format!("Traffic filter rejected request in {label} verification")).with_data(json!({
@@ -877,13 +922,13 @@ impl VerifyServices {
         }
         if let (true, Some(email)) = (request.store_metadata, email) {
             let normalised: String = email_normalised.unwrap_or_else(|| normalise_email_for_matching(email));
-            db.update_interactive_captcha_record(kind, &record.challenge, &doc! { "metadata": { "email": email, "emailNormalised": normalised } }).await.map_err(crate::legacy_bridge::legacy_thrown)?;
+            db.update_interactive_captcha_record(kind, &record.challenge, &doc! { "metadata": { "email": email, "emailNormalised": normalised } }).await?;
         }
         if let Some(ip) = ip.filter(|ip| !ip.is_empty()) {
-            let challenge_ip = get_ip_address_from_composite(&record.ip_address).map_err(|error| ThrownError::from(ErrorObject::new("Error", error.to_string())))?;
-            let client = db.get_client_record(request.dapp).await.map_err(crate::legacy_bridge::legacy_thrown)?;
+            let challenge_ip = get_ip_address_from_composite(&record.ip_address).map_err(|error| Thrown::from(JsError::new(error.to_string())))?;
+            let client = db.get_client_record(request.dapp).await?;
             let rules: Option<Value> = client.as_ref().and_then(|client| client.settings.as_ref()).and_then(|settings| settings.get("ipValidationRules")).map(bson_json);
-            db.update_interactive_captcha_record(kind, &record.challenge, &doc! { "providedIp": get_composite_ip_address(ip).to_document() }).await.map_err(crate::legacy_bridge::legacy_thrown)?;
+            db.update_interactive_captcha_record(kind, &record.challenge, &doc! { "providedIp": get_composite_ip_address(ip).to_document() }).await?;
             if rules.as_ref().and_then(|rules| rules.get("enabled")) == Some(&json!(true)) {
                 let rules: Option<IPValidationRules> = rules.and_then(|rules| serde_json::from_value(rules).ok());
                 let peer_ip: Option<&str> = enriched.as_ref().and_then(|event| event.peer_ip.as_deref());
@@ -930,30 +975,24 @@ pub async fn server_verify_interactive_captcha_solution(
     kind: Interactive,
     request: &ServerVerifyRequest<'_>,
     logger: &Logger,
-) -> Result<VerifyOutcome, ThrownError> {
+) -> Result<VerifyOutcome, Thrown> {
     let mut bindings: LogObject = LogObject::new();
     bindings.insert("challenge".to_string(), json!(request.challenge));
     bindings.insert("dappAccount".to_string(), json!(request.dapp));
     let logger: Logger = logger.with(&bindings, None);
     let db: &ProviderDatabase = &services.db;
-    let Some((record, record_document)) = db.get_interactive_captcha_record_for_verify(kind, request.challenge).await.map_err(crate::legacy_bridge::legacy_thrown)? else {
+    let Some((record, record_document)) = db.get_interactive_captcha_record_for_verify(kind, request.challenge).await? else {
         logger.debug(|| LogRecord::msg(format!("No record of this challenge: {}", request.challenge)));
-        return Ok(VerifyOutcome { verified: false, score: None, reason: None, session_id: None });
+        return Ok(VerifyOutcome { verified: false, score: None, reason: None, session_id: None, hostname: None });
     };
-    let not_verified: VerifyOutcome = VerifyOutcome { verified: false, score: None, reason: None, session_id: record.session_id.clone() };
-    if record.result.status != CaptchaStatus::Approved {
-        let context: ErrorContext = ErrorContext::new().with("code", 400).with("failedFuncName", INTERACTIVE_FUNC_NAME).with("challenge", request.challenge);
-        return Err(thrown(ErrorClass::Api, "CAPTCHA.INVALID_SOLUTION", context));
-    }
-    if record.server_checked == Some(true) {
+    let not_verified: VerifyOutcome = VerifyOutcome { verified: false, score: None, reason: None, session_id: record.session_id.clone(), hostname: None };
+    if record.result.status != CaptchaStatus::Approved || record.server_checked == Some(true) {
         return Ok(not_verified);
     }
     if request.dapp != record.dapp_account {
-        let context: ErrorContext =
-            ErrorContext::new().with("failedFuncName", INTERACTIVE_FUNC_NAME).with("dappAccount", request.dapp).with("challengeDappAccount", record.dapp_account.as_str());
-        return Err(thrown(ErrorClass::Env, "CAPTCHA.DAPP_USER_SOLUTION_NOT_FOUND", context));
+        return Err(solution_not_found("PROV-72", INTERACTIVE_FUNC_NAME, request.dapp, &record.dapp_account));
     }
-    if !db.mark_interactive_captcha_record_checked(kind, &record.challenge).await.map_err(crate::legacy_bridge::legacy_thrown)? {
+    if !db.mark_interactive_captcha_record_checked(kind, &record.challenge).await? {
         return Ok(not_verified);
     }
     let checked: Checked = match services.interactive_checks(kind, &record, request, &logger).await? {
@@ -1005,11 +1044,13 @@ pub async fn server_verify_interactive_captcha_solution(
         let approved: StoredResult = StoredResult::new(CaptchaStatus::Approved, None);
         services.update_session_record_with_cache(session_id, session_updates(captcha_type, &approved, None, shadow_rules.as_deref()), false, &logger).await;
     }
+    let hostname: Option<String> = solved_on_hostname(session_current_url(checked.session.as_ref()), record.headers.as_ref());
     Ok(VerifyOutcome {
         verified: true,
-        score: score.filter(|score| *score != 0.0 && !score.is_nan()),
+        score: finite(score),
         reason: None,
         session_id: record.session_id.filter(|id| !id.is_empty()),
+        hostname,
     })
 }
 
@@ -1025,14 +1066,18 @@ pub struct ImageVerifyOutcome {
 /// What image verification is asked beyond the shared request.
 pub struct ImageVerifyRequest<'a> {
     pub shared: ServerVerifyRequest<'a>,
+    /// The token's user, which the commitment must belong to as well as the site.
+    pub user: &'a str,
     pub commitment_id: Option<&'a str>,
     pub max_verified_time: Option<f64>,
+    /// `captchaTimeouts.image.verifiedTimeout`, which caps the site server's window.
+    pub image_verified_timeout: Option<f64>,
     pub disallow_web_view: Option<bool>,
 }
 
 fn image_not_verified(status: &str, session_id: Option<&String>) -> ImageVerifyOutcome {
     ImageVerifyOutcome {
-        outcome: VerifyOutcome { verified: false, score: None, reason: None, session_id: session_id.filter(|id| !id.is_empty()).cloned() },
+        outcome: VerifyOutcome { verified: false, score: None, reason: None, session_id: session_id.filter(|id| !id.is_empty()).cloned(), hostname: None },
         status: status.to_string(),
         commitment_id: None,
     }
@@ -1042,7 +1087,7 @@ fn image_not_verified(status: &str, session_id: Option<&String>) -> ImageVerifyO
 /// challenge that passes the site's checks. Unlike the other types the commitment's own result
 /// decides, a refusal found after the IP check is written to the session only, and the answer's
 /// status is the reason.
-pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &ImageVerifyRequest<'_>, logger: &Logger) -> Result<ImageVerifyOutcome, ThrownError> {
+pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &ImageVerifyRequest<'_>, logger: &Logger) -> Result<ImageVerifyOutcome, Thrown> {
     let shared: &ServerVerifyRequest = &request.shared;
     let mut bindings: LogObject = LogObject::new();
     bindings.insert("commitmentId".to_string(), json!(request.commitment_id));
@@ -1053,18 +1098,37 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
         logger.debug(|| LogRecord::msg("Not verified - token carried no commitmentId"));
         return Ok(image_not_verified("API.USER_NOT_VERIFIED_NO_SOLUTION", None));
     };
-    let Some((solution, solution_document)) = db.get_dapp_user_commitment_for_verify(commitment_id).await.map_err(crate::legacy_bridge::legacy_thrown)? else {
-        let context: ErrorContext = ErrorContext::new().with("failedFuncName", "getDappUserCommitmentById").with("commitmentId", commitment_id);
-        return Err(thrown(ErrorClass::Env, "CAPTCHA.DAPP_USER_SOLUTION_NOT_FOUND", context));
+    let Some((solution, solution_document)) = db.get_dapp_user_commitment_for_verify(commitment_id).await? else {
+        logger.debug(|| LogRecord::msg("Not verified - no solution found"));
+        return Ok(image_not_verified("API.USER_NOT_VERIFIED_NO_SOLUTION", None));
     };
-    if solution.server_checked == Some(true) || db.mark_dapp_user_commitments_checked(std::slice::from_ref(&solution.id)).await.map_err(crate::legacy_bridge::legacy_thrown)? == 0 {
-        return Ok(image_not_verified("API.USER_ALREADY_VERIFIED", solution.session_id.as_ref()));
+    let belongs_to_caller: bool = solution.dapp_account == shared.dapp && solution.user_account == request.user;
+    let already_verified = || {
+        if belongs_to_caller {
+            image_not_verified("API.USER_ALREADY_VERIFIED", solution.session_id.as_ref())
+        } else {
+            image_not_verified("API.USER_NOT_VERIFIED_NO_SOLUTION", None)
+        }
+    };
+    if solution.server_checked == Some(true) || db.mark_dapp_user_commitments_checked(std::slice::from_ref(&solution.id)).await? == 0 {
+        return Ok(already_verified());
+    }
+    if !belongs_to_caller {
+        logger.debug(|| {
+            LogRecord::msg("Not verified - commitment belongs to another site or user").with_data(json!({
+                "commitmentDapp": solution.dapp_account,
+                "commitmentUser": solution.user_account,
+                "user": request.user,
+            }))
+        });
+        return Ok(image_not_verified("API.USER_NOT_VERIFIED_NO_SOLUTION", None));
     }
     if solution.result.status == CaptchaStatus::Disapproved {
         let status: &str = solution.result.reason.as_deref().filter(|reason| !reason.is_empty()).unwrap_or("API.USER_NOT_VERIFIED");
         return Ok(image_not_verified(status, solution.session_id.as_ref()));
     }
-    let max_verified_time: f64 = request.max_verified_time.filter(|time| *time != 0.0 && !time.is_nan()).unwrap_or(60_000.0);
+    let max_verified_time: f64 =
+        crate::util::js_min(request.max_verified_time.filter(|time| *time != 0.0 && !time.is_nan()).unwrap_or(60_000.0), request.image_verified_timeout.unwrap_or(f64::INFINITY));
     let since_completion: f64 =
         solution.submitted_at_timestamp.map_or(f64::INFINITY, |submitted| (db.source().now().timestamp_millis() - submitted.timestamp_millis()) as f64);
     if since_completion > max_verified_time {
@@ -1089,8 +1153,12 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
         fail_status = fail(ResultReason::ClientSessionMismatch.as_str(), &mut result_update);
     }
     let record_ip_info: Option<IpInfoResponse> = record_ip_info(solution.ip_info.as_ref());
+    let mut session: Option<VerifySession> = match solution.session_id.as_deref().filter(|id| !id.is_empty()) {
+        Some(session_id) => services.get_session_record_with_origin_fallback(session_id).await?,
+        None => None,
+    };
     if fail_status.is_none() && db.get_user_access_rules_storage().is_ok() {
-        match services.check_for_hard_block(&HardBlockRecordView::from(&solution), record_ip_info.as_ref()).await {
+        match services.check_for_hard_block(&HardBlockRecordView::from(&solution), record_ip_info.as_ref(), session_head_hash(session.as_ref())).await {
             Ok(Some(rule)) => {
                 logger.info(|| {
                     LogRecord::msg("User blocked by access policy in server image verification").with_data(json!({
@@ -1142,16 +1210,13 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
         email_normalised = Some(normalised);
     }
 
-    let mut session: Option<VerifySession> = match solution.session_id.as_deref().filter(|id| !id.is_empty()) {
-        Some(session_id) => services.get_session_record_with_origin_fallback(session_id).await?,
-        None => None,
-    };
     let ip: Option<&str> = shared.ip;
     let primary_ip: Option<String> = ip.map(str::to_string).or_else(|| record_ip_info.as_ref().map(ip_of));
     let dns_event: Option<DnsEventAddresses> = session.as_ref().and_then(dns_addresses);
     let enriched: Option<EnrichedDnsEvent> = enrich_dns_event(dns_event.as_ref(), services.ip_info(), primary_ip.as_deref()).await;
     if fail_status.is_none() {
-        let check: TrafficCheckResult = services.resolve_traffic_filter_check(record_ip_info.as_ref(), shared.traffic_filter.as_ref(), ip, enriched.as_ref()).await;
+        let current_ip_info: Option<IpInfoResponse> = services.current_ip_info(ip).await;
+        let check: TrafficCheckResult = services.resolve_traffic_filter_check(record_ip_info.as_ref(), shared.traffic_filter.as_ref(), current_ip_info.as_ref(), enriched.as_ref());
         if let Some(reason) = check.blocked {
             logger.info(|| {
                 LogRecord::msg("Traffic filter rejected request").with_data(json!({
@@ -1174,8 +1239,8 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
     };
     let mut provided_ip: Option<Document> = None;
     if let Some(ip) = ip.filter(|ip| !ip.is_empty()) {
-        let solution_ip = get_ip_address_from_composite(&solution.ip_address).map_err(|error| ThrownError::from(ErrorObject::new("Error", error.to_string())))?;
-        let client = db.get_client_record(shared.dapp).await.map_err(crate::legacy_bridge::legacy_thrown)?;
+        let solution_ip = get_ip_address_from_composite(&solution.ip_address).map_err(|error| Thrown::from(JsError::new(error.to_string())))?;
+        let client = db.get_client_record(shared.dapp).await?;
         let rules: Option<Value> = client.as_ref().and_then(|client| client.settings.as_ref()).and_then(|settings| settings.get("ipValidationRules")).map(bson_json);
         provided_ip = Some(get_composite_ip_address(ip).to_document());
         if fail_status.is_none() && rules.as_ref().and_then(|rules| rules.get("enabled")) == Some(&json!(true)) {
@@ -1296,67 +1361,77 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
         }
     };
     let (side, result, ()) = futures_util::join!(side_write, result_write, session_write);
-    side.map_err(crate::legacy_bridge::legacy_thrown)?;
-    result.map_err(crate::legacy_bridge::legacy_thrown)?;
+    side?;
+    result?;
 
+    let hostname: Option<String> = if is_approved { solved_on_hostname(session_current_url(session.as_ref()), solution.headers.as_ref()) } else { None };
     Ok(ImageVerifyOutcome {
         outcome: VerifyOutcome {
             verified: is_approved,
-            score: score.filter(|score| *score != 0.0 && !score.is_nan()),
+            score: finite(score),
             reason: None,
             session_id: solution.session_id.clone().filter(|id| !id.is_empty()),
+            hostname,
         },
         status: if is_approved { ResultReason::UserVerified.as_str().to_string() } else { failure_status },
         commitment_id: Some(solution.id.clone()),
     })
 }
 
-/// `::ffff:a.b.c.d` sits in the low 48 bits of a v6 address with a zero upper half.
-const V4_MAPPED_MARKER: u64 = 0xffff;
-
-/// A dual-stack socket reports an IPv4 client as `::ffff:a.b.c.d` while the operator usually
-/// forwards the plain `a.b.c.d`, so both reduce to the v4 address before they are compared.
-fn unmap_v4(ip: &CompositeIpAddress) -> (IpAddressType, u64, u64) {
-    let upper: u64 = ip.upper.map_or(0, |half| half.0);
-    if ip.ip_type == IpAddressType::V6 && upper == 0 && ip.lower.0 >> 32 == V4_MAPPED_MARKER {
-        return (IpAddressType::V4, ip.lower.0 & 0xffff_ffff, 0);
-    }
-    (ip.ip_type, ip.lower.0, upper)
+/// What `verifyAuthenticatedSession` answers: the verdict, its status (a translation key, sent
+/// untranslated) and, when verified, the solving page's host.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AuthenticatedOutcome {
+    pub verified: bool,
+    pub status: &'static str,
+    pub hostname: Option<String>,
 }
 
-/// `ipMatchesSession`: the operator's IP is the session's, family and both halves, once
-/// IPv4-mapped v6 addresses are unmapped. The TS also rejects a stored half it cannot read as
-/// a number; here that cannot reach this point, as `IpHalf` only deserialises from one.
-pub fn ip_matches_session(operator_ip: &str, session_ip: &CompositeIpAddress) -> bool {
-    unmap_v4(&get_composite_ip_address(operator_ip)) == unmap_v4(session_ip)
+fn authenticated_refusal(status: &'static str) -> AuthenticatedOutcome {
+    AuthenticatedOutcome { verified: false, status, hostname: None }
 }
 
-/// `verifyAuthenticatedSession`: a Web Bot Auth session verifies once, for the IP it was
-/// issued to. The status is a translation key, sent untranslated.
-pub async fn verify_authenticated_session(services: &VerifyServices, session_id: &str, ip: Option<&str>, client_session_id: Option<&str>) -> Result<(bool, &'static str), ThrownError> {
-    let Some(ip) = ip.filter(|ip| !ip.is_empty()) else {
-        return Ok((false, "API.AUTHENTICATED_IP_REQUIRED"));
-    };
-    let Some(session) = services.db.get_session_record_by_session_id(session_id).await.map_err(crate::legacy_bridge::legacy_thrown)? else {
-        return Ok((false, "API.USER_NOT_VERIFIED_NO_SOLUTION"));
+/// `verifyAuthenticatedSession`: a Web Bot Auth session verifies once, and, when the site
+/// validates IPs, from the IP it was issued to.
+pub async fn verify_authenticated_session(
+    services: &VerifyServices,
+    session_id: &str,
+    ip: Option<&str>,
+    client_session_id: Option<&str>,
+    ip_validation_rules: Option<&Value>,
+    logger: &Logger,
+) -> Result<AuthenticatedOutcome, Thrown> {
+    let Some(session) = services.db.get_session_record_by_session_id(session_id).await? else {
+        return Ok(authenticated_refusal("API.USER_NOT_VERIFIED_NO_SOLUTION"));
     };
     if session.captcha_type != CaptchaType::Authenticated {
-        return Ok((false, "API.INCORRECT_CAPTCHA_TYPE"));
+        return Ok(authenticated_refusal("API.INCORRECT_CAPTCHA_TYPE"));
     }
     if session.server_checked == Some(true) {
-        return Ok((false, "API.USER_ALREADY_VERIFIED"));
+        return Ok(authenticated_refusal("API.USER_ALREADY_VERIFIED"));
     }
-    if !ip_matches_session(ip, &session.ip_address) {
-        return Ok((false, "API.AUTHENTICATED_IP_MISMATCH"));
+    if let (Some(ip), true) = (ip.filter(|ip| !ip.is_empty()), ip_validation_rules.and_then(|rules| rules.get("enabled")) == Some(&json!(true))) {
+        let challenge_ip = get_ip_address_from_composite(&session.ip_address).map_err(|error| Thrown::from(JsError::new(error.to_string())))?;
+        let rules: Option<IPValidationRules> = ip_validation_rules.and_then(|rules| serde_json::from_value(rules.clone()).ok());
+        let lookup: ValidationLookup = ValidationLookup(services.ip_info.as_deref());
+        let validation: IpCheck = deep_validate_ip_address(ip, &challenge_ip, &services.logger, &lookup, rules.as_ref(), None).await;
+        if !validation.is_valid {
+            logger.info(|| {
+                LogRecord::msg("IP validation failed for authenticated session").with_data(json!({ "sessionId": session_id, "ip": ip, "error": validation.error_message }))
+            });
+            return Ok(authenticated_refusal("API.FAILED_IP_VALIDATION"));
+        }
     }
     let recorded: Option<&str> = session.client_meta_data.as_ref().and_then(|meta| meta.client_session_id.as_deref());
     if is_client_session_mismatch(client_session_id, recorded) {
-        return Ok((false, "API.CLIENT_SESSION_MISMATCH"));
+        return Ok(authenticated_refusal("API.CLIENT_SESSION_MISMATCH"));
     }
-    if !services.db.claim_session_server_check(session_id).await.map_err(crate::legacy_bridge::legacy_thrown)? {
-        return Ok((false, "API.USER_ALREADY_VERIFIED"));
+    if !services.db.claim_session_server_check(session_id).await? {
+        return Ok(authenticated_refusal("API.USER_ALREADY_VERIFIED"));
     }
-    Ok((true, "API.USER_VERIFIED"))
+    let headers: Option<Bson> = session.headers.clone().map(Bson::Document);
+    let hostname: Option<String> = solved_on_hostname(session.current_url.as_deref(), headers.as_ref());
+    Ok(AuthenticatedOutcome { verified: true, status: "API.USER_VERIFIED", hostname })
 }
 
 fn ip_of(info: &IpInfoResponse) -> String {
@@ -1371,9 +1446,16 @@ pub fn can_client_see_score(tier: Tier, score: Option<f64>) -> bool {
     score.is_some() && tier != Tier::Free
 }
 
+/// `resolveSiteverifyPolicy(settings?.siteverify)`, as the verify answer carries it.
+pub fn siteverify_policy(settings: Option<&Value>) -> Value {
+    let stored: Option<SiteverifySettings> = settings.and_then(|settings| settings.get("siteverify")).filter(|value| value.is_object()).and_then(|value| serde_json::from_value(value.clone()).ok());
+    serde_json::to_value(resolve_siteverify_policy(stored.as_ref())).unwrap_or(Value::Null)
+}
+
 /// `getVerificationResponse`: the localised status, the verdict, the score and the failure
-/// reason where the tier allows, and the session id.
-pub fn get_verification_response(outcome: &VerifyOutcome, tier: Tier, status: String) -> Value {
+/// reason where the tier allows, the session id, the solving page's host when verified, and the
+/// site's siteverify policy.
+pub fn get_verification_response(outcome: &VerifyOutcome, tier: Tier, status: String, settings: Option<&Value>) -> Value {
     let mut out: Map<String, Value> = Map::new();
     out.insert("status".to_string(), json!(status));
     out.insert("verified".to_string(), json!(outcome.verified));
@@ -1386,5 +1468,9 @@ pub fn get_verification_response(outcome: &VerifyOutcome, tier: Tier, status: St
     if let Some(session_id) = outcome.session_id.as_ref().filter(|id| !id.is_empty()) {
         out.insert("sessionId".to_string(), json!(session_id));
     }
+    if let (true, Some(hostname)) = (outcome.verified, outcome.hostname.as_ref().filter(|hostname| !hostname.is_empty())) {
+        out.insert("hostname".to_string(), json!(hostname));
+    }
+    out.insert("siteverifyPolicy".to_string(), siteverify_policy(settings));
     Value::Object(out)
 }

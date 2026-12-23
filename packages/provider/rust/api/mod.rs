@@ -14,6 +14,7 @@
 
 //! The provider's HTTP API (startProviderApi.ts), route by route as MIGRATION.md §3 phases them.
 
+pub mod always_pass;
 pub mod admin;
 pub mod assets;
 pub mod block;
@@ -36,8 +37,11 @@ pub mod pipeline;
 pub mod public;
 pub mod verify;
 pub mod query;
+pub mod rate_limit_store;
 pub mod rules;
 pub mod signals;
+pub mod site_secret;
+pub mod siteverify;
 pub mod solution;
 
 use axum::middleware::from_fn;
@@ -63,6 +67,9 @@ pub fn not_found_only() -> Router {
     Router::new().fallback(|request: axum::extract::Request| async move { express::not_found(&request) })
 }
 
+/// `DEFAULT_ADMIN_JWT_MAX_LIFETIME_SECONDS`.
+pub const DEFAULT_ADMIN_JWT_MAX_LIFETIME_SECONDS: f64 = 3600.0;
+
 /// `adminAuthOptions(process.env, host)`: the audiences an admin token may name, whether it
 /// must name one, its longest lifetime, and single use for tokens with a `jti`.
 pub fn admin_auth_options(env: &dyn Fn(&str) -> Option<String>, host: Option<&str>) -> prosopo_api_router::AuthMiddlewareOptions {
@@ -74,12 +81,14 @@ pub fn admin_auth_options(env: &dyn Fn(&str) -> Option<String>, host: Option<&st
     let derived: Vec<String> = host.filter(|host| !host.is_empty()).map(|host| vec![host.to_string(), format!("https://{host}")]).unwrap_or_default();
     let candidates: Vec<String> = if configured.is_empty() { derived } else { configured };
     let audience: Option<Vec<String>> = (!candidates.is_empty() || require_audience).then_some(candidates);
-    let max_lifetime: f64 = prosopo_util::parse_int(&env("PROSOPO_ADMIN_JWT_MAX_LIFETIME_SECONDS").unwrap_or_default(), 10);
+    let lifetime: Option<String> = env("PROSOPO_ADMIN_JWT_MAX_LIFETIME_SECONDS");
+    let lifetime_input: prosopo_util::NumericInput<'_> = lifetime.as_deref().map_or(prosopo_util::NumericInput::Undefined, prosopo_util::NumericInput::Str);
+    let max_lifetime: f64 = prosopo_util::parse_integer(lifetime_input, prosopo_util::ParseIntegerOptions::min(1.0)).unwrap_or(DEFAULT_ADMIN_JWT_MAX_LIFETIME_SECONDS);
     prosopo_api_router::AuthMiddlewareOptions {
         verify: prosopo_util_crypto::jwt::JwtVerifyOptions {
             audience,
             require_audience,
-            max_lifetime_seconds: Some(if max_lifetime.is_finite() && max_lifetime > 0.0 { max_lifetime } else { 3600.0 }),
+            max_lifetime_seconds: Some(max_lifetime),
         },
         replay_guard: Some(std::sync::Arc::new(prosopo_api_router::MemoryJwtReplayGuard::new(None, None))),
     }

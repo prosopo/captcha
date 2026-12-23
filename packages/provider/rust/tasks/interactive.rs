@@ -17,7 +17,9 @@
 //! (puzzleTasksUtils.ts, audioTasksUtils.ts, icon-order-assets' `gradeClicks`).
 
 use crate::tasks::detection::{collector_length, DecodedSubmission, DetectionServices, PackedBehaviour};
-use crate::tasks::pow::{check_pow_signature, coords_of, submitted_session, PowSolutionError};
+use crate::tasks::decision::RoutingBaseline;
+use crate::tasks::escalation::{Escalation, PostSolve, PostSolveSubject};
+use crate::tasks::pow::{challenge_timestamp, check_pow_signature, coords_of, submitted_session, PowSolutionError};
 use crate::tasks::usage_counters::build_all_window_increments;
 use crate::tasks::verify::VerifyServices;
 use bson::Document;
@@ -32,9 +34,17 @@ use prosopo_types::decision_machine::{CounterCaptchaType, CounterKind};
 use prosopo_types::reasons::ResultReason;
 use prosopo_types::stored::SimdReadingsStage;
 use prosopo_types_database::number::json_to_bson;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 /// `validatePuzzleSolution`: within `tolerance` of the target, by Euclidean distance.
+/// `FAR_PUZZLE_MISS_DISTANCE`.
+pub const FAR_PUZZLE_MISS_DISTANCE: f64 = 50.0;
+
+/// `puzzleDropDistance`.
+pub fn puzzle_drop_distance(final_x: f64, final_y: f64, target_x: f64, target_y: f64) -> f64 {
+    ((final_x - target_x).powi(2) + (final_y - target_y).powi(2)).sqrt()
+}
+
 pub fn validate_puzzle_solution(final_x: f64, final_y: f64, target_x: f64, target_y: f64, tolerance: f64) -> bool {
     ((final_x - target_x).powi(2) + (final_y - target_y).powi(2)).sqrt() <= tolerance
 }
@@ -58,6 +68,54 @@ pub enum Answer<'a> {
 }
 
 impl Answer<'_> {
+    /// The routing machine's phase after this type's solve.
+    fn phase(&self) -> &'static str {
+        match self {
+            Answer::Puzzle { .. } => "postPuzzle",
+            Answer::Audio { .. } => "postAudio",
+            Answer::IconOrder { .. } => "postIconOrder",
+        }
+    }
+
+    /// `logLabel`.
+    fn label(&self) -> &'static str {
+        match self {
+            Answer::Puzzle { .. } => "puzzle",
+            Answer::Audio { .. } => "audio",
+            Answer::IconOrder { .. } => "icon-order",
+        }
+    }
+
+    /// `rawFor`: what of the answer and its record the routing machine reads.
+    fn routing_raw(&self, record: &ChallengeRecord) -> Map<String, Value> {
+        let mut raw: Map<String, Value> = Map::new();
+        let point = |x: Option<f64>, y: Option<f64>| {
+            let mut out: Map<String, Value> = Map::new();
+            for (key, value) in [("x", x), ("y", y)] {
+                if let Some(value) = value {
+                    out.insert(key.to_string(), json!(value));
+                }
+            }
+            Value::Object(out)
+        };
+        match self {
+            Answer::Puzzle { puzzle_events, .. } => {
+                raw.insert("puzzleEvents".to_string(), (*puzzle_events).clone());
+                raw.insert("puzzleOrigin".to_string(), point(record.origin_x, record.origin_y));
+                raw.insert("puzzleTarget".to_string(), point(record.target_x, record.target_y));
+            }
+            Answer::Audio { replays, audio_events, .. } => {
+                raw.insert("audioEvents".to_string(), audio_events.clone());
+                raw.insert("audioReplays".to_string(), json!(replays));
+            }
+            Answer::IconOrder { clicks, icon_order_events } => {
+                raw.insert("iconOrderEvents".to_string(), (*icon_order_events).clone());
+                raw.insert("iconOrderClicks".to_string(), (*clicks).clone());
+            }
+        }
+        raw
+    }
+
     fn kind(&self) -> Interactive {
         match self {
             Answer::Puzzle { .. } => Interactive::Puzzle,
@@ -85,12 +143,27 @@ impl Answer<'_> {
         }
     }
 
+    /// `isFarMiss`: a puzzle dropped `FAR_PUZZLE_MISS_DISTANCE` or more from its target. Only
+    /// the puzzle counts far misses.
+    fn is_far_miss(&self, record: &ChallengeRecord) -> bool {
+        match self {
+            Answer::Puzzle { final_x, final_y, .. } => {
+                puzzle_drop_distance(*final_x, *final_y, record.target_x.unwrap_or(f64::NAN), record.target_y.unwrap_or(f64::NAN)) >= FAR_PUZZLE_MISS_DISTANCE
+            }
+            _ => false,
+        }
+    }
+
     /// `persistInteraction`: the raw trail, whatever the verdict.
-    fn interaction(&self) -> Document {
+    fn interaction(&self, record: &ChallengeRecord) -> Document {
         let mut out: Document = Document::new();
         match self {
-            Answer::Puzzle { puzzle_events, .. } => {
+            Answer::Puzzle { final_x, final_y, puzzle_events } => {
                 out.insert("puzzleEvents", json_to_bson(puzzle_events));
+                out.insert("finalX", prosopo_types_database::number::js_number(*final_x));
+                out.insert("finalY", prosopo_types_database::number::js_number(*final_y));
+                let distance: f64 = puzzle_drop_distance(*final_x, *final_y, record.target_x.unwrap_or(f64::NAN), record.target_y.unwrap_or(f64::NAN));
+                out.insert("distanceFromTarget", prosopo_types_database::number::js_number(distance));
             }
             Answer::Audio { answer, replays, audio_events } => {
                 out.insert("audioEvents", json_to_bson(audio_events));
@@ -138,30 +211,36 @@ fn captcha_type_of(kind: Interactive) -> CaptchaType {
 }
 
 impl InteractiveServices<'_> {
-    /// `recordSubmissionResult`: the record's verdict, then the session's. The interactive
-    /// managers are built without the write queue, so the cached session is left as it was.
-    async fn record_result(&self, kind: Interactive, record: &ChallengeRecord, result: &StoredResult, user_signature: &str, coords: Option<&Coords>, client_meta_data: Option<&ClientMetaData>) -> Result<(), PowSolutionError> {
+    /// `recordSubmissionResult`: the record's verdict, then the session's, cached and stored. An
+    /// escalated solve does not block its session.
+    #[allow(clippy::too_many_arguments)]
+    async fn record_result(&self, kind: Interactive, record: &ChallengeRecord, result: &StoredResult, user_signature: &str, coords: Option<&Coords>, client_meta_data: Option<&ClientMetaData>, escalated: bool) -> Result<(), PowSolutionError> {
         self.services.db.update_interactive_captcha_record_result(kind, &record.challenge, result, false, true, Some(user_signature), coords, None).await?;
         if let Some(session_id) = record.session_id.as_deref().filter(|id| !id.is_empty()) {
-            let (_, stored) = submitted_session(captcha_type_of(kind), result, client_meta_data);
-            self.services.schedule_mongo_session_update(session_id, stored, false, self.logger);
+            let (mut cached, mut stored) = submitted_session(captcha_type_of(kind), result, client_meta_data);
+            if escalated {
+                cached.remove("blocked");
+                stored.remove("blocked");
+            }
+            self.services.update_session_record_with_cache(session_id, (cached, stored), false, self.logger).await;
         }
         Ok(())
     }
 
-    /// `submitInteractiveCaptchaSolution`: whether the answer was right, recorded once.
-    pub async fn submit(&self, submission: &InteractiveSubmission<'_>) -> Result<bool, PowSolutionError> {
+    /// `submitInteractiveCaptchaSolution`: whether the answer was right, recorded once, and the
+    /// escalation post-solve routing asked for.
+    pub async fn submit(&self, submission: &InteractiveSubmission<'_>, post_solve: Option<&PostSolve<'_>>) -> Result<(bool, Option<Escalation>), PowSolutionError> {
         let kind: Interactive = submission.answer.kind();
-        check_pow_signature(submission.challenge, submission.provider_signature, self.provider_address, Some("challenge")).map_err(PowSolutionError::Signature)?;
+        check_pow_signature(submission.challenge, submission.provider_signature, self.provider_address, Some("challenge"))?;
         let split: Vec<&str> = submission.challenge.split(prosopo_types::datasets::POW_SEPARATOR).collect();
         let part = |index: usize| split.get(index).copied().ok_or_else(|| PowSolutionError::Failed(format!("Index {index} is out of bounds")));
-        let timestamp: f64 = prosopo_util::parse_int(part(0)?, 10);
+        let timestamp: f64 = challenge_timestamp(submission.challenge, Some(part(0)?), "submitInteractiveCaptchaSolution", "PROV-97")?;
         let user_account: &str = part(1)?;
-        check_pow_signature(&prosopo_util::number_to_string(timestamp), submission.user_signature, user_account, Some("timestamp")).map_err(PowSolutionError::Signature)?;
+        check_pow_signature(&prosopo_util::number_to_string(timestamp), submission.user_signature, user_account, Some("timestamp"))?;
         let db = &self.services.db;
         let Some(record) = db.get_interactive_captcha_record_by_challenge(kind, submission.challenge).await? else {
             self.logger.debug(|| LogRecord::msg(format!("No record of this challenge: {}", submission.challenge)));
-            return Ok(false);
+            return Ok((false, None));
         };
         let (coords, salt_unreadable): (Option<Coords>, bool) = match submission.salt.filter(|salt| !salt.is_empty()).map(coords_of) {
             None => (None, false),
@@ -171,39 +250,45 @@ impl InteractiveServices<'_> {
                 (None, true)
             }
         };
-        // The TS claims a puzzle by reading `userSubmitted` off the record it fetched, which two
-        // concurrent submissions can both pass; audio and icon-order claim atomically, and so
-        // does the Rust for all three (MIGRATION-LOG.md, DEVIATION in slice 3m).
         let claimed: bool = match kind {
-            Interactive::Puzzle => record.user_submitted != Some(true) && db.claim_puzzle_captcha_submission(submission.challenge).await?,
+            Interactive::Puzzle => db.claim_puzzle_captcha_submission(submission.challenge).await?,
             _ => db.claim_interactive_captcha_submission(kind, submission.challenge).await?,
         };
         if !claimed {
             self.logger.debug(|| LogRecord::msg(format!("Challenge already submitted: {}", submission.challenge)));
-            return Ok(false);
+            return Ok((false, None));
         }
         if salt_unreadable {
             let result: StoredResult = StoredResult::new(CaptchaStatus::Disapproved, Some(ResultReason::CaptchaInvalidSalt.as_str()));
-            self.record_result(kind, &record, &result, submission.user_signature, None, None).await?;
-            return Ok(false);
+            self.record_result(kind, &record, &result, submission.user_signature, None, None, false).await?;
+            return Ok((false, None));
         }
         if !prosopo_util::verify_recency_at(submission.challenge, submission.timeout, self.now_ms) {
             let result: StoredResult = StoredResult::new(CaptchaStatus::Disapproved, Some(ResultReason::CaptchaInvalidTimestamp.as_str()));
-            self.record_result(kind, &record, &result, submission.user_signature, coords.as_ref(), None).await?;
-            return Ok(false);
+            self.record_result(kind, &record, &result, submission.user_signature, coords.as_ref(), None, false).await?;
+            return Ok((false, None));
         }
         let correct: bool = submission.answer.is_correct(&record);
         let result: StoredResult =
             if correct { StoredResult::new(CaptchaStatus::Approved, None) } else { StoredResult::new(CaptchaStatus::Disapproved, Some(ResultReason::CaptchaInvalidSolution.as_str())) };
         let dapp_account: &str = part(2)?;
         let ip = prosopo_util::get_ip_address(submission.ip).map_err(|error| PowSolutionError::Failed(error.to_string()))?;
-        if correct {
-            if let Some(counters) = self.services.usage_counters() {
-                counters.incr_many_async(dapp_account, build_all_window_increments(CounterKind::Solved, CounterCaptchaType::Type(captcha_type_of(kind)), ip.address(), user_account, None, None));
+        if let Some(counters) = self.services.usage_counters() {
+            let counted: Option<CounterKind> = if correct {
+                Some(CounterKind::Solved)
+            } else if submission.answer.is_far_miss(&record) {
+                Some(CounterKind::FarMiss)
+            } else {
+                None
+            };
+            if let Some(counted) = counted {
+                counters.incr_many_async(dapp_account, build_all_window_increments(counted, CounterCaptchaType::Type(captcha_type_of(kind)), ip.address(), user_account, None, None));
             }
         }
-        db.update_interactive_captcha_record(kind, submission.challenge, &submission.answer.interaction()).await?;
+        db.update_interactive_captcha_record(kind, submission.challenge, &submission.answer.interaction(&record)).await?;
         let decoded: DecodedSubmission = self.detection.decode_submission_payloads(record.session_id.as_deref(), submission.behavioral_data, submission.simd_readings).await;
+        let mut behaviour_packed: Option<Value> = None;
+        let mut input: Option<Value> = None;
         if submission.behavioral_data.is_some_and(|data| !data.is_empty()) {
             if let Some(behaviour) = &decoded.behavioural {
                 let unpacked: PackedBehaviour = PackedBehaviour::of(behaviour);
@@ -222,8 +307,21 @@ impl InteractiveServices<'_> {
                         "captchaResult": if correct { "passed" } else { "failed" },
                     }))
                 });
+                let mut packed: Map<String, Value> = ["c1", "c2", "c3", "c4"].iter().zip(unpacked.collectors.iter()).map(|(key, collector)| (key.to_string(), collector.to_json())).collect();
+                if let Some(capability) = behaviour.get("deviceCapability") {
+                    packed.insert("d".to_string(), capability.to_json());
+                }
+                behaviour_packed = Some(Value::Object(packed));
                 let mut updates: Document = Document::new();
-                updates.insert("behavioralDataPacked", unpacked.packed().to_bson());
+                match behaviour.get("input").filter(|input| prosopo_types::input_batch::is_input_batch(&input.to_json())) {
+                    Some(batch) => {
+                        updates.insert("input", batch.to_bson());
+                        input = Some(batch.to_json());
+                    }
+                    None => {
+                        updates.insert("behavioralDataPacked", unpacked.packed().to_bson());
+                    }
+                }
                 updates.insert("deviceCapability", unpacked.device_capability.to_bson());
                 db.update_interactive_captcha_record(kind, submission.challenge, &updates).await?;
             }
@@ -234,10 +332,40 @@ impl InteractiveServices<'_> {
             updates.insert("clientMetaData", json_to_bson(&serde_json::to_value(meta).unwrap_or(Value::Null)));
             db.update_interactive_captcha_record(kind, submission.challenge, &updates).await?;
         }
-        self.record_result(kind, &record, &result, submission.user_signature, coords.as_ref(), stored_meta.as_ref()).await?;
+        let escalation: Option<Escalation> = match post_solve.filter(|_| correct) {
+            Some(post_solve) => {
+                let mut raw: Map<String, Value> = Map::new();
+                if let Some(coords) = &coords {
+                    raw.insert("coords".to_string(), json!(coords));
+                }
+                raw.extend(submission.answer.routing_raw(&record));
+                let subject: PostSolveSubject<'_> = PostSolveSubject {
+                    challenge: submission.challenge,
+                    session_id: record.session_id.as_deref(),
+                    dapp_account: &record.dapp_account,
+                    user_account: &record.user_account,
+                    solved_type: captcha_type_of(kind),
+                    behaviour: behaviour_packed,
+                    input,
+                };
+                let solved: CaptchaType = captcha_type_of(kind);
+                let baseline_for = |session: &prosopo_database::session::Session| -> Option<RoutingBaseline> {
+                    let captcha_type: CaptchaType = if kind == Interactive::Audio { session.captcha_type } else { solved };
+                    matches!(captcha_type, CaptchaType::Pow | CaptchaType::Image | CaptchaType::Puzzle | CaptchaType::IconOrder)
+                        .then_some(RoutingBaseline { captcha_type, solved_images_count: None, pow_difficulty: None })
+                };
+                post_solve.run(submission.answer.phase(), submission.answer.label(), baseline_for, raw, subject).await
+            }
+            None => None,
+        };
+        let recorded: StoredResult = if escalation.is_some() { StoredResult::new(CaptchaStatus::Disapproved, Some(ResultReason::CaptchaDecisionMachineDenied.as_str())) } else { result };
+        self.record_result(kind, &record, &recorded, submission.user_signature, coords.as_ref(), stored_meta.as_ref(), escalation.is_some()).await?;
         if let (Some(session_id), Some(readings)) = (record.session_id.as_deref().filter(|id| !id.is_empty()), decoded.simd) {
             self.detection.record_session_simd_readings_if_absent_with_cache(session_id, readings, SimdReadingsStage::Submit).await;
         }
-        Ok(correct)
+        Ok(match escalation {
+            Some(escalation) => (false, Some(escalation)),
+            None => (correct, None),
+        })
     }
 }

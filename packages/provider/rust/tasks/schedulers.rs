@@ -15,8 +15,7 @@
 //! The schedulers (src/schedulers) and the jobs they run: records sent to the central
 //! database (`storeCommitmentsExternal`), the site list pulled from the client database
 //! (`getClientList`), and the spam email domain lists fetched (`updateSpamEmailDomains`). A
-//! job does not start while a run of it began in the last two minutes and has not completed
-//! (`checkIfTaskIsRunning`).
+//! job runs only under its lease (`runUnderScheduledTaskLease`).
 
 use crate::tasks::cron::CronTime;
 use bson::{doc, Bson, DateTime, Document};
@@ -30,6 +29,8 @@ use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::client::{ScheduledTaskNames, ScheduledTaskStatus};
 use prosopo_types_database::scheduled_task::ScheduledTaskResult;
 use prosopo_util::{HttpCacheFileFetcher, ReqwestHttpClient};
+use prosopo_database::challenges::Interactive;
+use crate::tasks::scheduled_task_lease::{run_under_scheduled_task_lease, AbortSignal, LeaseStore, SCHEDULED_TASK_LEASE_TTL_MS, SCHEDULED_TASK_MAX_RUN_MS};
 use serde_json::json;
 use std::future::Future;
 use std::sync::Arc;
@@ -56,36 +57,26 @@ fn date_string(millis: i64) -> String {
     let weekday: usize = millis.div_euclid(86_400_000).rem_euclid(7) as usize;
     format!("{} {} {} {}", DAYS[weekday], MONTHS[month - 1], &iso[8..10], &iso[0..4])
 }
-const RUNNING_WINDOW_MS: i64 = 2 * 60 * 1000;
 const CLIENT_LIST_WINDOW_MS: i64 = 10 * 60 * 1000;
-
-/// `checkIfTaskIsRunning`: a run that began in the last two minutes and has no completed
-/// status. An older one is taken to have failed.
-pub async fn check_if_task_is_running(name: ScheduledTaskNames, db: &ProviderDatabase) -> Result<bool, ProsopoError> {
-    let Some(running) = db.get_last_scheduled_task_status(name, Some(ScheduledTaskStatus::Running)).await.map_err(crate::legacy_bridge::legacy)? else {
-        return Ok(false);
-    };
-    if running.datetime.timestamp_millis() <= db.source().now().timestamp_millis() - RUNNING_WINDOW_MS {
-        return Ok(false);
-    }
-    Ok(db.get_scheduled_task_status(running.id, ScheduledTaskStatus::Completed).await.map_err(crate::legacy_bridge::legacy)?.is_none())
-}
+/// `INTERACTIVE_RESYNC_WINDOW_MS`: how far back the interactive records are re-sent.
+const INTERACTIVE_RESYNC_WINDOW_MS: i64 = 48 * 60 * 60 * 1000;
 
 fn task_result(data: Option<Document>, error: Option<String>) -> ScheduledTaskResult {
     ScheduledTaskResult { data: data.map(Bson::Document), error: error.map(Bson::String) }
 }
 
-/// `isRecordUpdated`: changed since it was last stored, or never stamped either way.
+/// `isRecordUpdated`: changed since it was last stored, within the clock skew two nodes may
+/// have, or never stamped either way.
 fn is_record_updated(record: &Document) -> bool {
     match (record.get_datetime("lastUpdatedTimestamp").ok(), record.get_datetime("storedAtTimestamp").ok()) {
-        (Some(updated), Some(stored)) => updated.timestamp_millis() > stored.timestamp_millis(),
+        (Some(updated), Some(stored)) => updated.timestamp_millis() as f64 > stored.timestamp_millis() as f64 - prosopo_util_crypto::CLOCK_SKEW_LEEWAY_SECONDS * 1000.0,
         _ => true,
     }
 }
 
-/// `processBatchesWithCursor`: batches read after the previous batch's last `_id` until one
-/// comes back empty.
-async fn process_batches<Fetch, FetchFuture, Process, ProcessFuture>(fetch: Fetch, mut process: Process) -> Result<(), ProsopoError>
+/// `processBatchesWithCursor`: batches read after the previous batch's last `_id`, until one
+/// comes back short (the tail, which the next sweep picks up) or the run is told to stop.
+async fn process_batches<Fetch, FetchFuture, Process, ProcessFuture>(fetch: Fetch, mut process: Process, signal: Option<&AbortSignal>) -> Result<(), ProsopoError>
 where
     Fetch: Fn(Option<Bson>) -> FetchFuture,
     FetchFuture: Future<Output = Result<Vec<Document>, ProsopoError>>,
@@ -94,15 +85,20 @@ where
 {
     let mut after: Option<Bson> = None;
     loop {
+        if let Some(reason) = signal.filter(|signal| signal.aborted()).map(|signal| signal.reason().unwrap_or_default()) {
+            return Err(plain_error(reason));
+        }
         let batch: Vec<Document> = fetch(after.clone()).await?;
-        let Some(last) = batch.last().and_then(|row| row.get("_id")).cloned() else {
-            if !batch.is_empty() {
-                process(batch).await?;
-            }
+        if batch.is_empty() {
             return Ok(());
-        };
+        }
+        let short: bool = (batch.len() as f64) < BATCH_SIZE;
+        let last: Option<Bson> = batch.last().and_then(|row| row.get("_id")).cloned();
         process(batch).await?;
-        after = Some(last);
+        match last {
+            Some(last) if !short => after = Some(last),
+            _ => return Ok(()),
+        }
     }
 }
 
@@ -120,79 +116,146 @@ fn changed(batch: Vec<Document>, filter: bool) -> Vec<Document> {
     }
 }
 
-/// `storeCommitmentsExternal`: image commitments, PoW records and sessions not yet in the
-/// central database, sent there in batches and marked stored as of the sweep's start.
-pub async fn store_commitments_external(db: &ProviderDatabase, captcha_uri: Option<&str>, logger: &Logger) -> Result<(), ProsopoError> {
+/// One phase of the sweep: the unstored records of one kind, in batches, sent to the central
+/// database and marked stored as of the sweep's start. The number sent.
+async fn sweep_phase<Fetch, FetchFuture, Send_, SendFuture, Mark, MarkFuture>(fetch: Fetch, send: Send_, mark: Mark, only_changed: bool, keep: fn(&Document) -> bool, signal: Option<&AbortSignal>) -> Result<i64, ProsopoError>
+where
+    Fetch: Fn(Option<Bson>) -> FetchFuture,
+    FetchFuture: Future<Output = Result<Vec<Document>, ProsopoError>>,
+    Send_: Fn(Vec<Document>) -> SendFuture,
+    SendFuture: Future<Output = Result<(), ProsopoError>>,
+    Mark: Fn(Vec<Document>) -> MarkFuture,
+    MarkFuture: Future<Output = Result<(), ProsopoError>>,
+{
+    let mut processed: i64 = 0;
+    process_batches(
+        fetch,
+        |batch| {
+            let batch: Vec<Document> = changed(batch, only_changed).into_iter().filter(keep).collect();
+            processed += batch.len() as i64;
+            let (send, mark) = (&send, &mark);
+            async move {
+                if !batch.is_empty() {
+                    send(batch.clone()).await?;
+                    mark(batch).await?;
+                }
+                Ok(())
+            }
+        },
+        signal,
+    )
+    .await?;
+    Ok(processed)
+}
+
+fn any_record(_: &Document) -> bool {
+    true
+}
+
+fn commitment_with_id(record: &Document) -> bool {
+    record.get_str("id").ok() != Some("")
+}
+
+/// `storeCommitmentsExternal`: image commitments, PoW records, sessions and (within the last
+/// two days) puzzle, icon-order and audio records not yet in the central database, sent there in
+/// batches and marked stored as of the sweep's start. A run past its time limit is abandoned:
+/// recorded as failed with the reason, and stopped at its next batch.
+pub async fn store_commitments_external(db: &Arc<ProviderDatabase>, captcha_uri: Option<&str>, logger: &Logger, signal: Option<&AbortSignal>) -> Result<(), ProsopoError> {
     let Some(uri) = captcha_uri.filter(|uri| !uri.is_empty()) else {
         logger.info(|| LogRecord::msg("Mongo env not set"));
         return Ok(());
     };
     let last = db.get_last_scheduled_task_status(ScheduledTaskNames::StoreCommitmentsExternal, Some(ScheduledTaskStatus::Completed)).await.map_err(crate::legacy_bridge::legacy)?;
     let task_id = db.create_scheduled_task_status(ScheduledTaskNames::StoreCommitmentsExternal, ScheduledTaskStatus::Running).await.map_err(crate::legacy_bridge::legacy)?;
+    if let Some(signal) = signal {
+        let (abandon_db, abandon_log) = (db.clone(), logger.clone());
+        signal.on_abort(move |reason: String| {
+            abandon_log.error(|| LogRecord::msg("Abandoning the external captcha storage sweep").with_err(json!({ "message": reason })));
+            tokio::spawn(async move {
+                if let Err(error) = abandon_db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Failed, Some(&task_result(None, Some(reason)))).await {
+                    abandon_log.error(|| LogRecord::msg("Failed to record an abandoned sweep as failed").with_err(error.to_json()));
+                }
+            });
+        });
+    }
     let only_changed: bool = last.as_ref().is_some_and(|task| task.updated.is_some());
     let captcha_db: Option<CaptchaDatabase> = MongoDatabase::new(uri, None, None, Some(logger.clone()), MongoConnectionTimeouts::default())
         .ok()
         .map(|mongo| CaptchaDatabase::new(mongo, db.shared_source(), logger.clone()));
+    let db: &ProviderDatabase = db;
     let sweep = async {
         let captcha_db: &CaptchaDatabase = captcha_db.as_ref().ok_or_else(|| plain_error("Invalid scheme, expected connection string to start with \"mongodb://\" or \"mongodb+srv://\""))?;
         let swept_at: DateTime = db.source().now();
-        let mut commitments: usize = 0;
-        process_batches(
+        let save = |batch: CaptchaBatch| async move { captcha_db.save_captchas(&batch).await.map_err(crate::legacy_bridge::legacy) };
+        let commitments: i64 = sweep_phase(
             |after| async move { db.get_unstored_dapp_user_commitments(Some(BATCH_SIZE), after.as_ref()).await.map_err(crate::legacy_bridge::legacy) },
-            |batch| {
-                let batch: Vec<Document> = changed(batch, only_changed).into_iter().filter(|record| record.get_str("id").ok() != Some("")).collect();
-                commitments += batch.len();
-                async move {
-                    if !batch.is_empty() {
-                        captcha_db.save_captchas(&CaptchaBatch { commitments: batch.clone(), ..CaptchaBatch::default() }).await.map_err(crate::legacy_bridge::legacy)?;
-                        db.mark_dapp_user_commitments_stored(&keys(&batch, "id"), Some(swept_at)).await.map_err(crate::legacy_bridge::legacy)?;
-                    }
-                    Ok(())
-                }
-            },
+            |batch| save(CaptchaBatch { commitments: batch, ..CaptchaBatch::default() }),
+            |batch| async move { db.mark_dapp_user_commitments_stored(&keys(&batch, "id"), Some(swept_at)).await.map_err(crate::legacy_bridge::legacy) },
+            only_changed,
+            commitment_with_id,
+            signal,
         )
         .await?;
-        let mut pow: usize = 0;
-        process_batches(
+        let pow: i64 = sweep_phase(
             |after| async move { db.get_unstored_dapp_user_pow_commitments(Some(BATCH_SIZE), after.as_ref()).await.map_err(crate::legacy_bridge::legacy) },
-            |batch| {
-                let batch: Vec<Document> = changed(batch, only_changed);
-                pow += batch.len();
-                async move {
-                    if !batch.is_empty() {
-                        captcha_db.save_captchas(&CaptchaBatch { pow: batch.clone(), ..CaptchaBatch::default() }).await.map_err(crate::legacy_bridge::legacy)?;
-                        db.mark_dapp_user_pow_commitments_stored(&keys(&batch, "challenge"), Some(swept_at)).await.map_err(crate::legacy_bridge::legacy)?;
-                    }
-                    Ok(())
-                }
-            },
+            |batch| save(CaptchaBatch { pow: batch, ..CaptchaBatch::default() }),
+            |batch| async move { db.mark_dapp_user_pow_commitments_stored(&keys(&batch, "challenge"), Some(swept_at)).await.map_err(crate::legacy_bridge::legacy) },
+            only_changed,
+            any_record,
+            signal,
         )
         .await?;
-        let mut sessions: usize = 0;
-        process_batches(
+        let sessions: i64 = sweep_phase(
             |after| async move { db.get_unstored_session_records(Some(BATCH_SIZE), after.as_ref()).await.map_err(crate::legacy_bridge::legacy) },
-            |batch| {
-                let batch: Vec<Document> = changed(batch, only_changed);
-                sessions += batch.len();
-                async move {
-                    if !batch.is_empty() {
-                        captcha_db.save_captchas(&CaptchaBatch { sessions: batch.clone(), ..CaptchaBatch::default() }).await.map_err(crate::legacy_bridge::legacy)?;
-                        db.mark_session_records_stored(&keys(&batch, "sessionId"), Some(swept_at)).await.map_err(crate::legacy_bridge::legacy)?;
-                    }
-                    Ok(())
-                }
-            },
+            |batch| save(CaptchaBatch { sessions: batch, ..CaptchaBatch::default() }),
+            |batch| async move { db.mark_session_records_stored(&keys(&batch, "sessionId"), Some(swept_at)).await.map_err(crate::legacy_bridge::legacy) },
+            only_changed,
+            any_record,
+            signal,
         )
         .await?;
+        let since: DateTime = DateTime::from_millis(swept_at.timestamp_millis() - INTERACTIVE_RESYNC_WINDOW_MS);
+        let mut interactive: Vec<i64> = Vec::new();
+        for kind in [Interactive::Puzzle, Interactive::IconOrder, Interactive::Audio] {
+            interactive.push(
+                sweep_phase(
+                    |after| async move { db.get_unstored_interactive_captcha_records(kind, Some(BATCH_SIZE), after.as_ref(), Some(since)).await.map_err(crate::legacy_bridge::legacy) },
+                    |batch| {
+                        save(match kind {
+                            Interactive::Puzzle => CaptchaBatch { puzzle: batch, ..CaptchaBatch::default() },
+                            Interactive::IconOrder => CaptchaBatch { icon_order: batch, ..CaptchaBatch::default() },
+                            Interactive::Audio => CaptchaBatch { audio: batch, ..CaptchaBatch::default() },
+                        })
+                    },
+                    |batch| async move { db.mark_interactive_captcha_records_stored(kind, &keys(&batch, "challenge"), Some(swept_at)).await.map_err(crate::legacy_bridge::legacy) },
+                    only_changed,
+                    any_record,
+                    signal,
+                )
+                .await?,
+            );
+        }
         Ok::<Document, ProsopoError>(doc! {
-            "processedSessionRecords": sessions as i64,
-            "processedCommitments": commitments as i64,
-            "processedPowRecords": pow as i64,
+            "processedSessionRecords": sessions,
+            "processedCommitments": commitments,
+            "processedPowRecords": pow,
+            "processedPuzzleRecords": interactive[0],
+            "processedIconOrderRecords": interactive[1],
+            "processedAudioRecords": interactive[2],
         })
     };
-    match sweep.await {
+    let outcome = sweep.await;
+    if let Some(signal) = signal {
+        signal.clear_on_abort();
+    }
+    match outcome {
         Ok(data) => {
             db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Completed, Some(&task_result(Some(data), None))).await.map_err(crate::legacy_bridge::legacy)?;
+            if let Some(captcha_db) = &captcha_db {
+                captcha_db.close().await;
+            }
+        }
+        Err(_) if signal.is_some_and(AbortSignal::aborted) => {
             if let Some(captcha_db) = &captcha_db {
                 captcha_db.close().await;
             }
@@ -209,7 +272,8 @@ pub async fn store_commitments_external(db: &ProviderDatabase, captcha_uri: Opti
 }
 
 /// `getClientList`: the sites the client database changed since ten minutes before the last
-/// completed pull (everything, the first time), stored as client records.
+/// completed pull (everything, the first time), stored as client records, and the sites it no
+/// longer serves (disabled accounts, deleted sites) removed.
 pub async fn get_client_list(db: &ProviderDatabase, client_uri: Option<&str>, logger: &Logger) -> Result<(), ProsopoError> {
     let Some(uri) = client_uri.filter(|uri| !uri.is_empty()) else {
         logger.info(|| LogRecord::msg("Mongo env not set"));
@@ -225,15 +289,19 @@ pub async fn get_client_list(db: &ProviderDatabase, client_uri: Option<&str>, lo
         logger.info(|| LogRecord::msg(format!("Getting updated client records since {}", date_string(since))));
         let records = client_db.get_updated_clients(since as f64).await.map_err(crate::legacy_bridge::legacy)?;
         db.update_client_records(&records).await.map_err(crate::legacy_bridge::legacy)?;
-        Ok::<usize, ProsopoError>(records.len())
+        let revoked: Vec<String> = client_db.get_revoked_site_keys().await.map_err(crate::legacy_bridge::legacy)?;
+        db.remove_client_records(&revoked).await.map_err(crate::legacy_bridge::legacy)?;
+        Ok::<(usize, usize), ProsopoError>((records.len(), revoked.len()))
     };
     match pull.await {
-        Ok(count) => {
-            let data: Document = doc! { "clientRecords": count as i64 };
+        Ok((count, revoked)) => {
+            let data: Document = doc! { "clientRecords": count as i64, "revokedClientRecords": revoked as i64 };
             db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Completed, Some(&task_result(Some(data), None))).await.map_err(crate::legacy_bridge::legacy)?;
         }
         Err(error) => {
-            logger.error(|| LogRecord::msg("Error getting client list").with_err(error.message().to_string()));
+            logger.error(|| {
+                LogRecord::msg("Error getting client list").with_err(json!({ "code": "DB_QUERY_FAILED", "errorId": "DB_QUERY_FAILED:PROV-51", "message": "Unknown database error", "cause": error.message() }))
+            });
             db.update_scheduled_task_status(task_id, ScheduledTaskStatus::Failed, Some(&task_result(None, Some(js_string(&error))))).await.map_err(crate::legacy_bridge::legacy)?;
         }
     }
@@ -271,10 +339,10 @@ pub async fn update_spam_email_domains(db: &ProviderDatabase, logger: &Logger, o
 }
 
 /// A scheduler: the job run at each firing time of `schedule` (`new CronJob(schedule, tick)`),
-/// a tick not awaited by the next, unless a run of it is still going.
+/// a tick not awaited by the next, each run under the task's lease.
 pub fn start_scheduler<Job, JobFuture>(name: ScheduledTaskNames, schedule: &str, db: Arc<ProviderDatabase>, logger: Logger, job: Job) -> Result<tokio::task::JoinHandle<()>, ProsopoError>
 where
-    Job: Fn() -> JobFuture + Send + Sync + 'static,
+    Job: Fn(AbortSignal) -> JobFuture + Send + Sync + 'static,
     JobFuture: Future<Output = ()> + Send + 'static,
 {
     let time: CronTime = CronTime::parse(schedule).map_err(|error| plain_error(error.0))?;
@@ -292,11 +360,10 @@ where
             tokio::time::sleep(Duration::from_millis(u64::try_from(next - now).unwrap_or(0))).await;
             let (db, logger, job) = (db.clone(), logger.clone(), job.clone());
             tokio::spawn(async move {
-                let running: bool = check_if_task_is_running(name, &db).await.unwrap_or(false);
-                logger.info(|| LogRecord::msg(format!("{} task running: {running}", name.as_str())).with_data(json!({ "taskRunning": running })));
-                if !running {
-                    logger.info(|| LogRecord::msg(format!("{} task....", name.as_str())));
-                    job().await;
+                let store: Arc<dyn LeaseStore> = db;
+                let ran = run_under_scheduled_task_lease(store, &logger, name, move |signal| job(signal), SCHEDULED_TASK_LEASE_TTL_MS, SCHEDULED_TASK_MAX_RUN_MS).await;
+                if let Err(error) = ran {
+                    logger.error(|| LogRecord::msg(format!("{} lease could not be taken", name.as_str())).with_err(error.to_json()));
                 }
             });
         }

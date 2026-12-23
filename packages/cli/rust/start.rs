@@ -33,6 +33,7 @@ use prosopo_provider::api::domain::DomainState;
 use prosopo_load_balancer::ProviderDirectory;
 use prosopo_env::is_maintenance_mode;
 use prosopo_provider::api::admin::{AdminContext, AdminState};
+use prosopo_provider::tasks::scheduled_task_lease::AbortSignal;
 use prosopo_provider::tasks::schedulers::{get_client_list, start_scheduler, store_commitments_external, update_spam_email_domains};
 use prosopo_provider::tasks::spam_sync::UpdateSpamEmailDomainsOptions;
 use prosopo_types::client::ScheduledTaskNames;
@@ -149,7 +150,15 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
         let configured = config.rate_limits.0.iter().map(|(path, limit)| (path.clone(), limit.window_ms.get(), limit.limit.get()));
         let rules = get_api_rule_rate_limits(env.as_ref());
         let rules = rules.iter().map(|(route, limit)| (route.path().to_string(), limit.window_ms as f64, limit.limit as f64)).collect::<Vec<_>>();
-        rate_limiters(configured.chain(rules))
+        let redis_db: Option<Arc<ProviderDatabase>> = db.clone();
+        let redis: prosopo_provider::api::rate_limit_store::RedisSource = Arc::new(move || {
+            redis_db.as_ref().and_then(|db| db.get_redis_connection().ok()).map(|connection| Arc::new(connection) as Arc<dyn prosopo_provider::api::rate_limit_store::RateLimitRedis>)
+        });
+        let mut limiters = rate_limiters(configured.chain(rules), redis, &logger);
+        if prosopo_provider::api::siteverify::is_siteverify_enabled(&|name: &str| env(name)) {
+            limiters.push(prosopo_provider::api::pipeline::siteverify_rate_limiter(&|name: &str| env(name), &logger));
+        }
+        limiters
     };
     let pair_address: Option<String> = pair.as_ref().and_then(|pair| pair.address().ok());
     let signing_pair: Option<KeyringPair> = pair.clone();
@@ -176,13 +185,14 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
         }),
     };
     let maintenance: Arc<MaintenanceMode> = Arc::new(MaintenanceMode::from_env(env("MAINTENANCE_MODE").as_deref()));
+    let siteverify_enabled: bool = prosopo_provider::api::siteverify::is_siteverify_enabled(&|name: &str| env(name));
     let pipeline_state: Arc<PipelineState> = Arc::new(PipelineState {
         limiters,
         logger: logger.clone(),
         node_env,
         ip_info: ip_info.clone(),
         admin_keys: gate.auth.auth_account.iter().chain(gate.auth.pair.iter()).cloned().collect(),
-        allowed_paths: std::collections::HashSet::new(),
+        allowed_paths: siteverify_enabled.then(|| prosopo_provider::api::siteverify::SITEVERIFY_PATH.to_string()).into_iter().collect(),
         db: db.clone(),
         maintenance: maintenance.clone(),
     });
@@ -212,6 +222,9 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
         providers: Arc::new(ProviderDirectory::default()),
         default_environment: config.default_environment.clone(),
         address: pair_address,
+        host: config.host.clone(),
+        siteverify_enabled,
+        siteverify_policies: std::sync::Mutex::new(prosopo_types::siteverify::SiteverifyPolicyCache::default()),
     });
     let block: Arc<BlockState> = Arc::new(BlockState {
         db: db.clone(),
@@ -242,6 +255,7 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
             l_rules: config.l_rules.as_ref().map(|rules| rules.iter().map(|(language, penalty)| (language.clone(), serde_json::json!(penalty.get()))).collect()),
             host: config.host.clone(),
             phrase_bank: prosopo_provider::honeypot::PhraseBank::default(),
+            stun_probe: config.stun_probe.clone(),
         },
     });
     let captcha: Arc<CaptchaState> = Arc::new(CaptchaState { challenge, db: db.clone(), maintenance, metrics: metrics.clone(), dns_servers: config.dns_servers.clone() });
@@ -332,7 +346,7 @@ fn start_schedulers(env: &ProviderEnvironment) -> Vec<tokio::task::JoinHandle<()
         config.scheduled_tasks.as_ref().and_then(pick).and_then(|scheduled| scheduled.schedule.clone())
     };
     let mut started: Vec<tokio::task::JoinHandle<()>> = Vec::new();
-    let mut schedule_job = |name: ScheduledTaskNames, schedule: Option<String>, failure: &'static str, job: Box<dyn Fn() -> JobFuture + Send + Sync>| {
+    let mut schedule_job = |name: ScheduledTaskNames, schedule: Option<String>, failure: &'static str, job: Box<dyn Fn(AbortSignal) -> JobFuture + Send + Sync>| {
         let Some(schedule) = schedule else {
             return;
         };
@@ -346,10 +360,10 @@ fn start_schedulers(env: &ProviderEnvironment) -> Vec<tokio::task::JoinHandle<()
         ScheduledTaskNames::StoreCommitmentsExternal,
         schedule(|tasks| tasks.captcha_scheduler.as_ref()),
         "Failed to start scheduler:",
-        Box::new(move || {
+        Box::new(move |signal: AbortSignal| {
             let (db, uri, log) = (captcha_db.clone(), captcha_uri.clone(), captcha_log.clone());
             Box::pin(async move {
-                if let Err(error) = store_commitments_external(&db, uri.as_deref(), &log).await {
+                if let Err(error) = store_commitments_external(&db, uri.as_deref(), &log, Some(&signal)).await {
                     log.error(|| LogRecord::msg("Error storing commitments externally").with_err(error.message().to_string()));
                 }
             })
@@ -360,7 +374,7 @@ fn start_schedulers(env: &ProviderEnvironment) -> Vec<tokio::task::JoinHandle<()
         ScheduledTaskNames::GetClientList,
         schedule(|tasks| tasks.client_list_scheduler.as_ref()),
         "Failed to start client list scheduler",
-        Box::new(move || {
+        Box::new(move |_: AbortSignal| {
             let (db, uri, log) = (client_db.clone(), client_uri.clone(), client_log.clone());
             Box::pin(async move {
                 if let Err(error) = get_client_list(&db, uri.as_deref(), &log).await {
@@ -375,7 +389,7 @@ fn start_schedulers(env: &ProviderEnvironment) -> Vec<tokio::task::JoinHandle<()
         ScheduledTaskNames::UpdateSpamEmailDomains,
         schedule(|tasks| tasks.spam_email_domains_scheduler.as_ref()),
         "Failed to start spam email domains scheduler",
-        Box::new(move || {
+        Box::new(move |_: AbortSignal| {
             let (db, urls, log) = (spam_db.clone(), spam_urls.clone(), spam_log.clone());
             let options: UpdateSpamEmailDomainsOptions = UpdateSpamEmailDomainsOptions {
                 blocklist_urls: urls,

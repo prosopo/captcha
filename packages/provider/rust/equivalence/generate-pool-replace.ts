@@ -72,6 +72,8 @@ await resetStores(DATABASE);
 const ipapi = await fakeIpapi({});
 const variables = liveVariables(DATABASE, ipapi.url, {
 	PROSOPO_DETECTOR_POOL_DIR: poolDir,
+	PROSOPO_STUN_PROBE_SOCKET: "/run/stun-probe/lookup.sock",
+	PROSOPO_STUN_URL: "stun:stun.example.com:3478",
 });
 process.env.PROSOPO_DETECTOR_POOL_DIR = poolDir;
 const env = await liveEnvironment(variables);
@@ -125,6 +127,19 @@ const steps: Step[] = [
 	}),
 	assign,
 	push({ bundles: { broken: { js: "x" } } }),
+	push({
+		bundles: {
+			kept: bundle("kept"),
+			"no-inner": { js: "/* detector no-inner */", privateKey: "pk-no-inner" },
+			open: {
+				js: "/* detector open */",
+				privateKey: "pk-open",
+				format: "open-v1",
+			},
+		},
+	}),
+	assign,
+	push({ bundles: { open: { ...bundle("open"), format: "open-v2" } } }),
 	push({ bundles: { "no-token": bundle("no-token") } }, false),
 	push({ bundles: { "too-big": { ...bundle("too-big"), js: big } } }, false),
 	push({ bundles: { "big-c": { ...bundle("big-c"), js: big } } }),

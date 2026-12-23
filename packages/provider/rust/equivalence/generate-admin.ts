@@ -18,7 +18,7 @@
 // in MongoDB and Redis. `{{ADMIN_JWT}}` stands for a token freshly issued by the provider's
 // pair. Each request carries the time it was sent, for the Rust clock. Run on Node 24 with the
 // live stores up.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import type { AddressInfo, Server } from "node:net";
 import { fileURLToPath } from "node:url";
 import { RedisWriteQueue } from "@prosopo/database";
@@ -78,6 +78,8 @@ const IPAPI: IpapiTable = {
 };
 
 const json: [string, string] = ["Content-Type", "application/json"];
+const MODULES = JSON.parse(readFileSync(fileURLToPath(new URL("./decision-machine-modules.json", import.meta.url)), "utf8")) as Record<string, string>;
+const MACHINES = JSON.parse(readFileSync(fileURLToPath(new URL("./decision-machine-wasm-modules.json", import.meta.url)), "utf8")) as Record<string, string>;
 const auth: [string, string] = ["Authorization", "Bearer {{ADMIN_JWT}}"];
 const admin = (route: string, body: unknown, headers: [string, string][] = [json, auth]): Step => ({
 	method: "POST",
@@ -168,6 +170,16 @@ const steps: Step[] = [
 	admin("decision-machine/remove", { id: "nope" }),
 	admin("decision-machine/remove-all", {}),
 	admin("decision-machine/get-all", {}),
+	admin("decision-machine/module/get-all", {}),
+	admin("decision-machine/module/update", { name: "echo-module", version: "1.0.0", wasm: MODULES.echo }),
+	admin("decision-machine/module/update", { name: "echo-module", version: "1.0.1", wasm: MODULES.echo }),
+	admin("decision-machine/module/update", { name: "machine-not-module", version: "1.0.0", wasm: MACHINES["route-only"] }),
+	admin("decision-machine/module/update", { name: "", version: "1.0.0", wasm: MODULES.echo }),
+	admin("decision-machine/module/get-all", {}),
+	admin("decision-machine/module/remove", { name: "echo-module" }),
+	admin("decision-machine/module/remove", { name: "echo-module" }),
+	admin("decision-machine/module/get-all", {}),
+	admin("decision-machine/update", { decisionMachineScope: "global", decisionMachineRuntime: "wasm", decisionMachineSource: MACHINES["no-entry"], decisionMachineKind: "routing" }),
 	admin("counters/clear-all", { dapp: SITE }),
 	admin("counters/clear-all", {}),
 	admin("counters/clear-all", {}),

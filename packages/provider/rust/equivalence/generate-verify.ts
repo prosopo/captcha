@@ -24,7 +24,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo, Server } from "node:net";
 import { fileURLToPath } from "node:url";
 import { RedisWriteQueue } from "@prosopo/database";
-import { getPair } from "@prosopo/keyring";
+import { Keyring, getPair } from "@prosopo/keyring";
 import {
 	ALWAYS_FAIL_SITE_KEY,
 	ALWAYS_PASS_SITE_KEY,
@@ -36,8 +36,10 @@ import {
 	type PoWChallengeId,
 	type Session,
 	Tier,
+	decodeProcaptchaOutput,
 	encodeProcaptchaOutput,
 } from "@prosopo/types";
+import { verifySignature } from "@prosopo/api-express-router";
 import { type AccessRuleEntry, accessRuleInput } from "@prosopo/user-access-policy";
 import { u8aToHex } from "@prosopo/util";
 import { startProviderApi } from "../../src/api/startProviderApi.js";
@@ -79,6 +81,8 @@ const TRAFFIC = pair("//Charlie");
 const STRICT = pair("//Dave");
 const SESSIONS = pair("//Eve");
 const UNREGISTERED = pair("//Ferdie");
+const ALWAYS = pair("//AlwaysPassSite");
+const TIMED = pair("//TimedSite");
 const USER = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
 const BLOCKED_USER = "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y";
 const RESTRICTED_USER = "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy";
@@ -127,12 +131,27 @@ const providerList = JSON.stringify({
 });
 const selfAddress = getPair(MNEMONIC).address;
 process.env.PROSOPO_PROVIDER_LIST = providerList.replace("{{SELF}}", selfAddress);
-const variables = liveVariables(DATABASE, ipapi.url, { PROSOPO_DNS_SERVERS: JSON.stringify([dns.server]) });
+const variables = liveVariables(DATABASE, ipapi.url, { PROSOPO_DNS_SERVERS: JSON.stringify([dns.server]), PROSOPO_SITEVERIFY_ENABLED: "1" });
 const env = await liveEnvironment(variables);
 if (env.pair?.address !== selfAddress) throw new Error("the provider pair is not the mnemonic's");
 const db = env.getDb();
 
 const forwarded: Json[] = [];
+// Longer than the timed site's siteverify budget, so its forwarded verify outlasts it.
+const SLOW_ISSUER_MS = 3500;
+// siteverify signs with sr25519, whose signatures are randomised, so a forwarded signature the
+// site key made is recorded as that rather than as its bytes.
+const withSiteSignature = (body: Record<string, Json>, siteKey: string | null): Json => {
+	const signature = body.dappSignature;
+	if (typeof signature !== "string" || !siteKey || typeof body.token !== "string") return body;
+	try {
+		const { timestamp } = decodeProcaptchaOutput(body.token);
+		verifySignature(signature, timestamp, new Keyring({ type: "sr25519", ss58Format: 42 }).addFromAddress(siteKey));
+		return signers.has(signature) ? body : { ...body, dappSignature: "<signed by the site key>" };
+	} catch {
+		return body;
+	}
+};
 const other: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
 	let body = "";
 	req.on("data", (chunk: Buffer) => {
@@ -140,9 +159,14 @@ const other: Server = createServer((req: IncomingMessage, res: ServerResponse) =
 	});
 	req.on("end", () => {
 		const pick = (name: string) => (req.headers[name] as string | undefined) ?? null;
-		forwarded.push({ method: req.method ?? "", path: req.url ?? "", siteKey: pick("prosopo-site-key"), user: pick("prosopo-user"), marker: pick("prosopo-verify-forwarded"), body: JSON.parse(body) as Json });
-		res.writeHead(200, { "Content-Type": "application/json" });
-		res.end(JSON.stringify({ status: "ok", verified: true, score: 0.25, forwardedBy: "issuer" }));
+		const parsed = JSON.parse(body) as Record<string, Json>;
+		forwarded.push({ method: req.method ?? "", path: req.url ?? "", siteKey: pick("prosopo-site-key"), user: pick("prosopo-user"), marker: pick("prosopo-verify-forwarded"), body: withSiteSignature(parsed, pick("prosopo-site-key")) });
+		const answer = () => {
+			res.writeHead(200, { "Content-Type": "application/json" });
+			res.end(JSON.stringify({ status: "ok", verified: true, score: 0.25, forwardedBy: "issuer" }));
+		};
+		if (pick("prosopo-site-key") === TIMED.address) setTimeout(answer, SLOW_ISSUER_MS);
+		else answer();
 	});
 });
 await new Promise<void>((resolve) => other.listen(OTHER_PORT, "::", () => resolve()));
@@ -175,9 +199,19 @@ const records = [
 	},
 	{ account: STRICT.address, settings: { ...base, verifiedTimeout: 1000 }, tier: Tier.Free },
 	{ account: SESSIONS.address, settings: { ...base, disallowWebView: true }, tier: Tier.Professional },
+	{ account: ALWAYS.address, settings: { ...base, alwaysPass: true }, tier: Tier.Professional },
+	{
+		account: TIMED.address,
+		settings: {
+			...base,
+			captchaTimeouts: { pow: { verifiedTimeout: 60000 }, image: { verifiedTimeout: 60000 }, puzzle: { verifiedTimeout: 60000 } },
+			siteverify: { onTimeout: "reject", budgetMs: 3000 },
+		},
+		tier: Tier.Professional,
+	},
 ] as unknown as IUserDataSlim[];
 await db.updateClientRecords(records);
-await db.bulkUpdateSpamEmailDomains(SPAM_LIST.map((domain) => ({ filter: { domain }, update: { domain } })), true);
+for (const domain of SPAM_LIST) await db.setHandAddedSpamEmailDomain(domain, "block");
 
 const rules: unknown[] = [
 	{ type: "block", userId: BLOCKED_USER, clientId: FREE.address, deferToVerify: true, description: "a deferred user block" },
@@ -196,7 +230,8 @@ type Seed = {
 	user?: string;
 	ip?: string;
 	status?: CaptchaStatus;
-	submitted?: "now" | "old" | "never";
+	submitted?: "now" | "old" | "minutes" | "never";
+	origin?: string;
 	sessionId?: string;
 	clientSessionId?: string;
 	coords?: [number, number][][];
@@ -210,25 +245,32 @@ const seedPow = async (seed: Seed): Promise<string> => {
 	nonce += 1;
 	const challenge = `${requestedAt}${POW_SEPARATOR}${user}${POW_SEPARATOR}${seed.dapp}${POW_SEPARATOR}${nonce}` as PoWChallengeId;
 	const ip = seed.ip ?? "203.0.113.7";
-	await db.storePowCaptchaRecord(
+	await db.storePowCaptchaRecord({
 		challenge,
-		{ requestedAtTimestamp: requestedAt, userAccount: user, dappAccount: seed.dapp },
-		4,
-		"0xprovidersignature",
-		getCompositeIpAddress(ip),
-		recordHeaders,
-		seed.ja4 ?? JA4,
-		seed.sessionId,
-		seed.serverChecked ?? false,
-		false,
-		undefined,
-		await ipInfoFor(ip),
-	);
+		components: { requestedAtTimestamp: requestedAt, userAccount: user, dappAccount: seed.dapp },
+		difficulty: 4,
+		providerSignature: "0xprovidersignature",
+		ipAddress: getCompositeIpAddress(ip),
+		headers: seed.origin ? { ...recordHeaders, origin: seed.origin } : recordHeaders,
+		ja4: seed.ja4 ?? JA4,
+		sessionId: seed.sessionId,
+		serverChecked: seed.serverChecked ?? false,
+		userSubmitted: false,
+		ipInfo: await ipInfoFor(ip),
+	});
 	if (seed.submitted !== "never") {
-		await db.updatePowCaptchaRecordResult(challenge, { status: seed.status ?? CaptchaStatus.approved }, seed.serverChecked ?? false, true, "0xusersignature", seed.coords);
+		await db.updatePowCaptchaRecordResult({
+			challenge,
+			result: { status: seed.status ?? CaptchaStatus.approved },
+			serverChecked: seed.serverChecked ?? false,
+			userSubmitted: true,
+			userSignature: "0xusersignature",
+			coords: seed.coords,
+		});
 	}
 	const extra: Record<string, unknown> = {};
 	if (seed.submitted === "old") extra.submittedAtTimestamp = new Date(Date.now() - 3_600_000);
+	if (seed.submitted === "minutes") extra.submittedAtTimestamp = new Date(Date.now() - 120_000);
 	if (seed.clientSessionId) extra.clientMetaData = { clientSessionId: seed.clientSessionId };
 	if (Object.keys(extra).length > 0) await db.updatePowCaptchaRecord(challenge, extra);
 	return challenge;
@@ -258,6 +300,8 @@ await seedSession("s-dns", { dnsEvent: { receivedAt: new Date(Date.now() - 9000)
 await seedSession("s-origin", { dnsEvent: { receivedAt: new Date(Date.now() - 9000), resolverIp: "192.0.2.53", pathValid: false }, d: { a: 1, b: 2 } } as Partial<Session>);
 await seedSession("s-escalation", { originSessionId: "s-origin", isEscalation: true, d: { b: 3 }, scoreComponents: { baseScore: 0.1, timeout: 0.2 } } as Partial<Session>);
 await seedSession("s-zero", { scoreComponents: { baseScore: 0 } } as Partial<Session>);
+await seedSession("s-host", { currentUrl: "https://Shop.Example.com/login?next=1" } as Partial<Session>);
+await seedSession("s-host-bad", { currentUrl: "not a url" } as Partial<Session>);
 const queue = new RedisWriteQueue(db.getRedisConnection(), env.logger);
 for (const sessionId of ["s-cached", "s-cached-fail"]) {
 	const cached = await seedSession(sessionId);
@@ -303,6 +347,18 @@ const seeds: Seed[] = [
 	{ name: "forward-marked", dapp: FREE.address },
 	{ name: "spanish", dapp: FREE.address },
 	{ name: "mismatch", dapp: PRO.address },
+	{ name: "hostname", dapp: PRO.address, sessionId: "s-host", origin: "https://protect.example.com" },
+	{ name: "hostname-origin", dapp: PRO.address, sessionId: "s-host-bad", origin: "https://Origin.Example.org" },
+	{ name: "hostname-free", dapp: FREE.address, origin: "https://origin.example.org" },
+	{ name: "always", dapp: ALWAYS.address },
+	{ name: "always-failed", dapp: ALWAYS.address, status: CaptchaStatus.disapproved },
+	{ name: "timed-type", dapp: TIMED.address, submitted: "minutes", sessionId: "s-zero" },
+	{ name: "timed-ok", dapp: FREE.address, submitted: "minutes" },
+	{ name: "sv-pow", dapp: PRO.address, sessionId: "s-host" },
+	{ name: "sv-pow-legacy", dapp: PRO.address },
+	{ name: "sv-pow-form", dapp: PRO.address },
+	{ name: "sv-pow-timed", dapp: TIMED.address },
+	{ name: "sv-pow-again", dapp: TIMED.address },
 ];
 for (const seed of seeds) challenges[seed.name] = await seedPow(seed);
 
@@ -326,8 +382,14 @@ const interactiveSeeds: InteractiveSeed[] = [
 	{ name: "i-icon-far", kind: "iconOrder", dapp: TRAFFIC.address },
 	{ name: "i-icon-dns", kind: "iconOrder", dapp: SESSIONS.address, sessionId: "s-i-dns" },
 	{ name: "i-icon-escalation", kind: "iconOrder", dapp: SESSIONS.address, sessionId: "s-i-escalation" },
+	{ name: "i-puzzle-timed", kind: "puzzle", dapp: TIMED.address, submitted: "minutes" },
+	{ name: "i-puzzle-minutes", kind: "puzzle", dapp: FREE.address, submitted: "minutes" },
+	{ name: "i-puzzle-host", kind: "puzzle", dapp: PRO.address, sessionId: "s-i-host" },
+	{ name: "i-audio-always", kind: "audio", dapp: ALWAYS.address, status: CaptchaStatus.disapproved },
+	{ name: "sv-puzzle", kind: "puzzle", dapp: PRO.address },
 ];
 for (const sessionId of ["s-i-plain", "s-i-replayed", "s-i-old", "s-i-client", "s-i-deferred", "s-i-vpn", "s-i-spam", "s-i-count"]) await seedSession(sessionId);
+await seedSession("s-i-host", { currentUrl: "https://puzzle.example.com/x" } as Partial<Session>);
 await seedSession("s-i-dns", { dnsEvent: { receivedAt: new Date(Date.now() - 9000), peerIp: "192.0.2.54", resolverIp: "192.0.2.53", pathValid: false } } as Partial<Session>);
 await seedSession("s-i-escalation", { originSessionId: "s-origin", isEscalation: true, scoreComponents: { baseScore: 0.15 } } as Partial<Session>);
 const seedInteractive = async (seed: InteractiveSeed): Promise<string> => {
@@ -337,20 +399,30 @@ const seedInteractive = async (seed: InteractiveSeed): Promise<string> => {
 	const challenge = `${requestedAt}${POW_SEPARATOR}${user}${POW_SEPARATOR}${seed.dapp}${POW_SEPARATOR}${nonce}` as PoWChallengeId;
 	const ip = seed.ip ?? "203.0.113.7";
 	const components = { requestedAtTimestamp: requestedAt, userAccount: user, dappAccount: seed.dapp };
-	const shared = ["0xprovidersignature", getCompositeIpAddress(ip), recordHeaders, "t13d1516h2_8daaf6152771_02713d6af862", seed.sessionId, await ipInfoFor(ip)] as const;
-	const result = { status: seed.status ?? CaptchaStatus.approved };
+	const shared = {
+		challenge,
+		components,
+		providerSignature: "0xprovidersignature",
+		ipAddress: getCompositeIpAddress(ip),
+		headers: recordHeaders,
+		ja4: "t13d1516h2_8daaf6152771_02713d6af862",
+		sessionId: seed.sessionId,
+		ipInfo: await ipInfoFor(ip),
+	};
+	const update = { challenge, result: { status: seed.status ?? CaptchaStatus.approved }, serverChecked: false, userSubmitted: true, userSignature: "0xusersignature" };
 	if (seed.kind === "puzzle") {
-		await db.storePuzzleCaptchaRecord(challenge, components, 120, 40, 10, 40, 6, ...shared);
-		if (seed.submitted !== "never") await db.updatePuzzleCaptchaRecordResult(challenge, result, false, true, "0xusersignature");
+		await db.storePuzzleCaptchaRecord({ ...shared, targetX: 120, targetY: 40, originX: 10, originY: 40, tolerance: 6 });
+		if (seed.submitted !== "never") await db.updatePuzzleCaptchaRecordResult(update);
 	} else if (seed.kind === "audio") {
-		await db.storeAudioCaptchaRecord(challenge, components, "4817", ...shared);
-		if (seed.submitted !== "never") await db.updateAudioCaptchaRecordResult(challenge, result, false, true, "0xusersignature");
+		await db.storeAudioCaptchaRecord({ ...shared, answer: "4817" });
+		if (seed.submitted !== "never") await db.updateAudioCaptchaRecordResult(update);
 	} else {
-		await db.storeIconOrderCaptchaRecord(challenge, components, [{ x: 10, y: 20, size: 32, kind: "star" }], 8, ...shared);
-		if (seed.submitted !== "never") await db.updateIconOrderCaptchaRecordResult(challenge, result, false, true, "0xusersignature");
+		await db.storeIconOrderCaptchaRecord({ ...shared, targets: [{ x: 10, y: 20, size: 32, kind: "star" }], tolerance: 8 });
+		if (seed.submitted !== "never") await db.updateIconOrderCaptchaRecordResult(update);
 	}
 	const extra: Record<string, unknown> = {};
 	if (seed.submitted === "old") extra.submittedAtTimestamp = new Date(Date.now() - 3_600_000);
+	if (seed.submitted === "minutes") extra.submittedAtTimestamp = new Date(Date.now() - 120_000);
 	if (seed.clientSessionId) extra.clientMetaData = { clientSessionId: seed.clientSessionId };
 	if (Object.keys(extra).length > 0) {
 		if (seed.kind === "puzzle") await db.updatePuzzleCaptchaRecord(challenge, extra);
@@ -382,8 +454,16 @@ const imageSeeds: ImageSeed[] = [
 	{ name: "img-webview", dapp: SESSIONS.address, sessionId: "s-img-webview" },
 	{ name: "img-dns", dapp: SESSIONS.address, sessionId: "s-img-dns" },
 	{ name: "img-forward", dapp: FREE.address },
+	{ name: "img-other-user", dapp: FREE.address, sessionId: "s-img-other" },
+	{ name: "img-other-site", dapp: FREE.address },
+	{ name: "img-timed", dapp: TIMED.address, submitted: "minutes" },
+	{ name: "img-minutes", dapp: FREE.address, submitted: "minutes" },
+	{ name: "img-host", dapp: PRO.address, sessionId: "s-img-host" },
+	{ name: "img-always", dapp: ALWAYS.address, status: CaptchaStatus.disapproved },
+	{ name: "sv-img", dapp: PRO.address },
 ];
-for (const sessionId of ["s-img-plain", "s-img-disapproved", "s-img-pending", "s-img-client", "s-img-deferred", "s-img-far"]) await seedSession(sessionId);
+for (const sessionId of ["s-img-plain", "s-img-disapproved", "s-img-pending", "s-img-client", "s-img-deferred", "s-img-far", "s-img-other"]) await seedSession(sessionId);
+await seedSession("s-img-host", { currentUrl: "https://images.example.com/form" } as Partial<Session>);
 await seedSession("s-img-webview", { webView: true } as Partial<Session>);
 await seedSession("s-img-dns", { dnsEvent: { receivedAt: new Date(Date.now() - 9000), peerIp: "192.0.2.77", resolverIp: "192.0.2.53", pathValid: true } } as Partial<Session>);
 const seedImage = async (seed: ImageSeed): Promise<string> => {
@@ -406,7 +486,7 @@ const seedImage = async (seed: ImageSeed): Promise<string> => {
 		serverChecked: false,
 		ipInfo: await ipInfoFor(ip),
 		requestedAtTimestamp: new Date(now - 8000),
-		...(seed.submitted !== "never" && { submittedAtTimestamp: new Date(seed.submitted === "old" ? now - 3_600_000 : now - 2000) }),
+		...(seed.submitted !== "never" && { submittedAtTimestamp: new Date(seed.submitted === "old" ? now - 3_600_000 : seed.submitted === "minutes" ? now - 120_000 : now - 2000) }),
 		...(seed.sessionId && { sessionId: seed.sessionId }),
 		...(seed.clientSessionId && { clientMetaData: { clientSessionId: seed.clientSessionId } }),
 		pending: false,
@@ -425,6 +505,10 @@ await seedSession("s-auth-2", { captchaType: CaptchaType.authenticated } as Part
 await seedSession("s-auth-family", { captchaType: CaptchaType.authenticated } as Partial<Session>);
 await seedSession("s-auth-v6", { captchaType: CaptchaType.authenticated, ipAddress: getCompositeIpAddress("2001:db8::7") } as Partial<Session>);
 await seedSession("s-auth-client", { captchaType: CaptchaType.authenticated, clientMetaData: { clientSessionId: "widget-auth" } } as Partial<Session>);
+await seedSession("s-auth-ipv", { captchaType: CaptchaType.authenticated } as Partial<Session>);
+await seedSession("s-auth-ipv-far", { captchaType: CaptchaType.authenticated } as Partial<Session>);
+await seedSession("s-auth-host", { captchaType: CaptchaType.authenticated, currentUrl: "https://Agent.Example.com/" } as Partial<Session>);
+await seedSession("s-auth-sv", { captchaType: CaptchaType.authenticated } as Partial<Session>);
 
 const database = await dumpDatabase(DATABASE);
 const redis = await dumpRedisHashes();
@@ -432,7 +516,7 @@ const client = await db.getRedisConnection().getClient();
 const cache: Json[] = [];
 for (const key of (await client.keys("cache:session:*")).sort()) cache.push({ key, value: JSON.parse((await client.get(key)) ?? "null") as Json });
 
-const signer = (dapp: string) => [FREE, PRO, TRAFFIC, STRICT, SESSIONS, UNREGISTERED].find((candidate) => candidate.address === dapp);
+const signer = (dapp: string) => [FREE, PRO, TRAFFIC, STRICT, SESSIONS, UNREGISTERED, ALWAYS, TIMED].find((candidate) => candidate.address === dapp);
 const token = (o: { dapp: string; user?: string; challenge?: string; commitmentId?: string; providerUrl?: string; timestamp?: string }) =>
 	encodeProcaptchaOutput({
 		dapp: o.dapp,
@@ -443,7 +527,12 @@ const token = (o: { dapp: string; user?: string; challenge?: string; commitmentI
 		timestamp: o.timestamp ?? "1700000000000",
 		signature: { provider: { challenge: "0xprovider" }, user: { timestamp: "0xuser" } },
 	});
-const signed = (dapp: string, timestamp = "1700000000000") => u8aToHex((signer(dapp) ?? FREE).sign(timestamp));
+const signers = new Set<string>();
+const signed = (dapp: string, timestamp = "1700000000000") => {
+	const signature = u8aToHex((signer(dapp) ?? FREE).sign(timestamp));
+	signers.add(signature);
+	return signature;
+};
 
 const path = "/v1/prosopo/provider/client/pow/verify";
 const json: [string, string] = ["Content-Type", "application/json"];
@@ -459,20 +548,38 @@ const ofInteractive = (name: string, extra: Record<string, unknown> = {}, header
 	return { method: "POST", path: interactivePath[seed.kind], headers: [json, ...headers], body: JSON.stringify(body) };
 };
 const imagePath = "/v1/prosopo/provider/client/image/dapp/verify";
-const ofImage = (name: string, extra: Record<string, unknown> = {}, headers: [string, string][] = [], tokenExtra: { providerUrl?: string } = {}): Step => {
+const ofImage = (name: string, extra: Record<string, unknown> = {}, headers: [string, string][] = [], tokenExtra: { providerUrl?: string; user?: string; dapp?: string } = {}): Step => {
 	const seed = imageSeeds.find((candidate) => candidate.name === name) as ImageSeed;
-	const body = { token: token({ dapp: seed.dapp, user: seed.user, commitmentId: commitments[name], timestamp: "1700000000001", ...tokenExtra }), dappSignature: signed(seed.dapp, "1700000000001"), ...extra };
+	const dapp = tokenExtra.dapp ?? seed.dapp;
+	const body = { token: token({ dapp: seed.dapp, user: seed.user, commitmentId: commitments[name], timestamp: "1700000000001", ...tokenExtra }), dappSignature: signed(dapp, "1700000000001"), ...extra };
 	return { method: "POST", path: imagePath, headers: [json, ...headers], body: JSON.stringify(body) };
 };
 const authenticatedPath = "/v1/prosopo/provider/client/authenticated/verify";
-const authenticated = (sessionId: string | undefined, extra: Record<string, unknown> = {}, headers: [string, string][] = [], tokenExtra: { providerUrl?: string; user?: string } = {}): Step => {
-	const body = { token: token({ dapp: FREE.address, ...(sessionId !== undefined && { commitmentId: sessionId }), ...tokenExtra }), dappSignature: signed(FREE.address), ...extra };
+const authenticated = (sessionId: string | undefined, extra: Record<string, unknown> = {}, headers: [string, string][] = [], tokenExtra: { providerUrl?: string; user?: string; dapp?: string } = {}): Step => {
+	const dapp = tokenExtra.dapp ?? FREE.address;
+	const body = { token: token({ dapp, ...(sessionId !== undefined && { commitmentId: sessionId }), ...tokenExtra }), dappSignature: signed(dapp), ...extra };
 	return { method: "POST", path: authenticatedPath, headers: [json, ...headers], body: JSON.stringify(body) };
 };
 const ofSeed = (name: string, extra: Record<string, unknown> = {}, headers: [string, string][] = [], tokenExtra: { providerUrl?: string; user?: string } = {}): Step => {
 	const seed = seeds.find((candidate) => candidate.name === name) as Seed;
 	return verify({ token: token({ dapp: seed.dapp, user: seed.user, challenge: challenges[name], ...tokenExtra }), dappSignature: signed(seed.dapp), ...extra }, headers);
 };
+
+const siteverify = (body: Record<string, unknown>): Step => ({ method: "POST", path: "/siteverify", headers: [json], body: JSON.stringify(body) });
+const siteverifyForm = (body: string): Step => ({ method: "POST", path: "/siteverify", headers: [["Content-Type", "application/x-www-form-urlencoded"]], body });
+const now = Date.now();
+const svToken = (o: { dapp: string; challenge?: string; commitmentId?: string; captchaType?: CaptchaType; providerUrl?: string; timestamp?: number }) =>
+	encodeProcaptchaOutput({
+		dapp: o.dapp,
+		user: USER,
+		...(o.challenge !== undefined && { challenge: o.challenge }),
+		...(o.commitmentId !== undefined && { commitmentId: o.commitmentId }),
+		...(o.providerUrl !== undefined && { providerUrl: o.providerUrl }),
+		...(o.captchaType !== undefined && { captchaType: o.captchaType }),
+		timestamp: String(o.timestamp ?? now),
+		signature: { provider: { challenge: "0xprovider" }, user: { timestamp: "0xuser" } },
+	});
+const svPow = (name: string, extra: { providerUrl?: string; timestamp?: number } = {}) => svToken({ dapp: (seeds.find((seed) => seed.name === name) as Seed).dapp, challenge: challenges[name], captchaType: CaptchaType.pow, ...extra });
 
 const steps: Step[] = [
 	ofSeed("free"),
@@ -600,6 +707,47 @@ const steps: Step[] = [
 	verify({ dappSignature: "0x00" }, [], authenticatedPath),
 	{ method: "GET", path, headers: [json] },
 	{ method: "POST", path, headers: [["Content-Type", "text/plain"]], body: "token" },
+	ofSeed("hostname"),
+	ofSeed("hostname-origin"),
+	ofSeed("hostname-free"),
+	ofSeed("always"),
+	ofSeed("always-failed"),
+	ofSeed("timed-type"),
+	ofSeed("timed-ok"),
+	ofInteractive("i-puzzle-timed"),
+	ofInteractive("i-puzzle-minutes"),
+	ofInteractive("i-puzzle-host"),
+	ofInteractive("i-audio-always"),
+	ofImage("img-other-user", {}, [], { user: BLOCKED_USER }),
+	ofImage("img-other-user", {}, [], { user: BLOCKED_USER }),
+	ofImage("img-other-user"),
+	ofImage("img-other-site", {}, [], { dapp: PRO.address }),
+	ofImage("img-other-site"),
+	ofImage("img-timed"),
+	ofImage("img-minutes"),
+	ofImage("img-host"),
+	ofImage("img-always"),
+	authenticated("s-auth-ipv", { ip: "203.0.113.8" }, [], { dapp: TRAFFIC.address }),
+	authenticated("s-auth-ipv-far", { ip: "198.51.100.20" }, [], { dapp: TRAFFIC.address }),
+	authenticated("s-auth-host"),
+	siteverify({ token: svPow("sv-pow"), secret: "//Bob", ip: "203.0.113.7", email: "sv-user@clean.eqv.zz", clientSessionId: "widget-sv" }),
+	siteverify({ token: svPow("sv-pow-legacy"), secret: "//Bob//1", ip: null }),
+	siteverifyForm(new URLSearchParams({ token: svPow("sv-pow-form"), secret: "//Bob" }).toString()),
+	siteverifyForm(`token=${svPow("sv-pow-form")}&token=x&secret=%2F%2FBob`),
+	siteverify({ token: svPow("sv-pow-form") }),
+	siteverify({ secret: "//Bob" }),
+	siteverify({ token: "0xnot-a-token", secret: "//Bob" }),
+	siteverify({ token: svPow("sv-pow-form"), secret: "not a secret" }),
+	siteverify({ token: svPow("sv-pow-form"), secret: "//Alice" }),
+	siteverify({ token: svToken({ dapp: ALWAYS_PASS_SITE_KEY, captchaType: CaptchaType.pow, challenge: "x" }) }),
+	siteverify({ token: svToken({ dapp: ALWAYS_FAIL_SITE_KEY, captchaType: CaptchaType.pow, challenge: "x" }) }),
+	siteverify({ token: svPow("sv-pow-form", { timestamp: now - 24 * 60 * 60 * 1000 }), secret: "//Bob" }),
+	siteverify({ token: svToken({ dapp: PRO.address, challenge: challenges["sv-puzzle"], captchaType: CaptchaType.puzzle }), secret: "//Bob" }),
+	siteverify({ token: svToken({ dapp: PRO.address, challenge: "", commitmentId: commitments["sv-img"], captchaType: CaptchaType.image }), secret: "//Bob", timeouts: { image: { cachedTimeout: 123456 } } }),
+	siteverify({ token: svToken({ dapp: FREE.address, commitmentId: "s-auth-sv", captchaType: CaptchaType.authenticated }), secret: "//Alice", ip: "203.0.113.7" }),
+	siteverify({ token: svToken({ dapp: FREE.address, challenge: challenges["sv-pow-form"] }), secret: "//Alice" }),
+	siteverify({ token: svPow("sv-pow-timed"), secret: "//TimedSite" }),
+	siteverify({ token: svPow("sv-pow-again", { providerUrl: OTHER_URL }), secret: "//TimedSite" }),
 ];
 
 const server: Server = await startProviderApi(env, false, 0);

@@ -15,7 +15,7 @@
 // Writes detector-assign-vectors.json: the provider's real app, on a live environment (see
 // live-harness.ts), assigning detector bundles: callers at several addresses over a pool of
 // three bundles with its assign secret, a site with and without its client URL and asset
-// origin, bodies that do not parse, and a provider whose pool is empty. Each answer's detector
+// origin, bodies that do not parse, bundles the pool refuses, and a node with no STUN probe. Each answer's detector
 // session id is random, so the Rust masks it and checks the Redis binding it names instead.
 // Run on Node 24 with the live stores up.
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -56,9 +56,21 @@ for (const id of ["bundle-a", "bundle-b", "bundle-c"]) {
 	writeFileSync(join(poolDir, `${id}.js`), `/* detector ${id} */`);
 	writeFileSync(
 		join(poolDir, `${id}.json`),
-		JSON.stringify({ privateKey: `pk-${id}`, innerConfig: "" }),
+		JSON.stringify({ privateKey: `pk-${id}`, innerConfig: `cfg-${id}` }),
 	);
 }
+// Refused at load: a sealed bundle with no inner layer, and an open-format one on a node
+// that has not opted in to them.
+writeFileSync(join(poolDir, "no-inner.js"), "/* detector no-inner */");
+writeFileSync(
+	join(poolDir, "no-inner.json"),
+	JSON.stringify({ privateKey: "pk-no-inner", innerConfig: "" }),
+);
+writeFileSync(join(poolDir, "open.js"), "/* detector open */");
+writeFileSync(
+	join(poolDir, "open.json"),
+	JSON.stringify({ privateKey: "pk-open", format: "open-v1" }),
+);
 
 await resetStores(DATABASE);
 const ipapi = await fakeIpapi({});

@@ -56,6 +56,18 @@ pub fn build_dns_asset_url(session_id: &str, env: &dyn Fn(&str) -> Option<String
     beacon_url(session_id, &asset_path_key(session_id), env)
 }
 
+/// `dnsBeaconUrls`: `dns_url` and `dns_asset_url`, each only when the sidecar is configured.
+pub fn dns_beacon_urls(session_id: &str, env: &dyn Fn(&str) -> Option<String>) -> serde_json::Map<String, serde_json::Value> {
+    let mut out: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
+    if let Some(url) = build_dns_event_url(session_id, env) {
+        out.insert("dns_url".to_string(), serde_json::Value::String(url));
+    }
+    if let Some(url) = build_dns_asset_url(session_id, env) {
+        out.insert("dns_asset_url".to_string(), serde_json::Value::String(url));
+    }
+    out
+}
+
 /// `isDnsAssetPath`: whether `path` is the session's asset path.
 pub fn is_dns_asset_path(session_id: &str, path: &str, env: &dyn Fn(&str) -> Option<String>) -> bool {
     env("DNS_EVENT_HMAC_SECRET").filter(|secret| !secret.is_empty()).is_some_and(|secret| derive_path(&asset_path_key(session_id), &secret) == path)
@@ -83,5 +95,30 @@ mod tests {
         assert!(is_dns_asset_path("s1", asset_path, &env));
         assert!(!is_dns_asset_path("s2", asset_path, &env));
         assert!(!is_dns_asset_path("s1", asset_path, &|_: &str| None));
+    }
+
+    // apiDnsEventEndpoint.unit.test.ts, dnsBeaconUrls.
+    #[test]
+    fn puts_both_urls_on_the_sessions_host_on_different_paths() {
+        let urls = dns_beacon_urls("session-1", &env);
+        let host_and_path = |key: &str| -> (String, String) {
+            let url: &str = urls[key].as_str().expect("a url").trim_start_matches("https://");
+            let (host, rest) = url.split_once('/').expect("a path");
+            (host.to_string(), format!("/{}", rest.split('?').next().unwrap_or_default()))
+        };
+        let (main_host, main_path) = host_and_path("dns_url");
+        let (asset_host, asset_path) = host_and_path("dns_asset_url");
+        assert_eq!(asset_host, "session-1.d.example");
+        assert_eq!(asset_host, main_host);
+        assert_ne!(asset_path, main_path);
+        let name: &str = asset_path.trim_start_matches('/');
+        let (digest, extension) = name.split_once('.').expect("an extension");
+        assert!(digest.len() == 16 && digest.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()));
+        assert!(["gif", "png", "webp"].contains(&extension));
+    }
+
+    #[test]
+    fn omits_both_when_the_sidecar_is_not_configured() {
+        assert!(dns_beacon_urls("session-1", &|_: &str| Some(String::new())).is_empty());
     }
 }

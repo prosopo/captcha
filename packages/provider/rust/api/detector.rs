@@ -91,8 +91,21 @@ pub fn client_index(ip: &str, secret: &[u8]) -> usize {
     digest[..6].iter().fold(0usize, |index, byte| (index << 8) | usize::from(*byte))
 }
 
-fn no_bundle(requested: &Requested) -> Response {
-    send_json(requested, StatusCode::OK, Vec::new(), &json!({ "useProviderBundle": false, "status": "ok" }))
+fn timing_allow_origin() -> Vec<(http::HeaderName, http::HeaderValue)> {
+    vec![(http::HeaderName::from_static("timing-allow-origin"), http::HeaderValue::from_static("*"))]
+}
+
+/// `{ stunUrl }` when the node runs a STUN probe.
+fn stun(state: &ChallengeState) -> Map<String, Value> {
+    state.frictionless.stun_probe.iter().map(|probe| ("stunUrl".to_string(), json!(probe.url))).collect()
+}
+
+fn no_bundle(state: &ChallengeState, requested: &Requested) -> Response {
+    let mut answer: Map<String, Value> = Map::new();
+    answer.insert("useProviderBundle".to_string(), json!(false));
+    answer.extend(stun(state));
+    answer.insert("status".to_string(), json!("ok"));
+    send_json(requested, StatusCode::OK, timing_allow_origin(), &Value::Object(answer))
 }
 
 /// `siteConfig`: the site's `clientUrl` and `assetOrigin`, when it has both.
@@ -125,13 +138,13 @@ pub async fn assign_detector_bundle_route(state: &ChallengeState, request: Reque
     let requested: Requested = Requested::of(&request);
     let pool: Arc<DetectorBundlePool> = state.pool.read().map_or_else(|poisoned| poisoned.into_inner().clone(), |pool| pool.clone());
     if pool.size() == 0 {
-        return no_bundle(&requested);
+        return no_bundle(state, &requested);
     }
     let ip: String = request.extensions().get::<RequestSignals>().map(|signals| signals.ip.clone()).unwrap_or_default();
     let body: Option<Value> = request.extensions().get::<RequestBody>().map(|body| body.0.clone());
     let fallback = |error: String| {
         logger.warn(|| LogRecord::msg("assignDetectorBundle failed; falling back to bundled detector").with_err(error));
-        no_bundle(&requested)
+        no_bundle(state, &requested)
     };
     let secret: Vec<u8> = match state.assign_secret.get(Path::new(&state.pool_dir), &logger) {
         Ok(secret) => secret,
@@ -146,18 +159,20 @@ pub async fn assign_detector_bundle_route(state: &ChallengeState, request: Reque
         return fallback("db not setup! Please call isReady() first".to_string());
     };
     let Some(queue) = services.write_queue() else {
-        return no_bundle(&requested);
+        return no_bundle(state, &requested);
     };
     if !queue.cache_detector_bundle(&detector_session_id, bundle_id, None).await {
-        return no_bundle(&requested);
+        return no_bundle(state, &requested);
     }
+    logger.info(|| LogRecord::msg("Detector bundle assigned").with_data(json!({ "bundleId": bundle_id, "release": bundle.release, "detectorSessionId": detector_session_id })));
     let mut answer: Map<String, Value> = Map::new();
     answer.insert("useProviderBundle".to_string(), json!(true));
     answer.insert("detectorSessionId".to_string(), json!(detector_session_id));
     answer.insert("detectorScript".to_string(), json!(bundle.js));
     answer.extend(site_config(state, body.as_ref(), &logger).await);
+    answer.extend(stun(state));
     answer.insert("status".to_string(), json!("ok"));
-    send_json(&requested, StatusCode::OK, Vec::new(), &Value::Object(answer))
+    send_json(&requested, StatusCode::OK, timing_allow_origin(), &Value::Object(answer))
 }
 
 #[cfg(test)]

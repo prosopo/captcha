@@ -72,6 +72,13 @@ export type EnrichedDnsEvent = {
 	resolverIpInfo?: IPInfoResponse;
 };
 
+/**
+ * Listed beside the runtimes in a provider's public details when it passes
+ * every routing machine call its clock and a random draw (`now` and `random`
+ * on the input). A wasm machine has neither of its own.
+ */
+export const DECISION_MACHINE_HOST_READINGS = "wasm-host-readings";
+
 export type DecisionMachineBehavioralDataPacked = {
 	c1: unknown[];
 	c2: unknown[];
@@ -584,6 +591,10 @@ export interface RoutingMachineInputBase {
 	// refreshes in a row led here, and how long the replaced session had been
 	// alive. `route` phase only; undefined on every other request.
 	refresh?: RoutingMachineRefresh;
+	// The provider's clock (ms since the epoch) and a draw from [0, 1), taken
+	// once per call so `requiredCounters` and `route` see the same values.
+	now: number;
+	random: number;
 }
 
 export interface RoutingMachineRefresh {

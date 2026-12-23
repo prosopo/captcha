@@ -82,7 +82,7 @@ pub fn switch_type_on_user_request(resolved: CaptchaType, switch_to_image: bool,
 
 /// `resolveSiteAllowedCaptchaTypes`: the owner's `frictionlessTypes` count only for a
 /// frictionless site; a site pinned to a type is held to the feature flags alone.
-pub fn resolve_site_allowed_captcha_types(settings: Option<&serde_json::Value>) -> AllowedTypes {
+pub fn resolve_site_allowed_captcha_types(settings: Option<&serde_json::Value>, tier: Option<prosopo_types::client::Tier>) -> AllowedTypes {
     let mut narrowed: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
     if let Some(flags) = settings.and_then(|settings| settings.get("captchaTypeFeatureFlags")) {
         narrowed.insert("captchaTypeFeatureFlags".to_string(), flags.clone());
@@ -93,7 +93,7 @@ pub fn resolve_site_allowed_captcha_types(settings: Option<&serde_json::Value>) 
             narrowed.insert("frictionlessTypes".to_string(), types.clone());
         }
     }
-    resolve_allowed_captcha_types(Some(&serde_json::Value::Object(narrowed)))
+    prosopo_types::settings::resolve_allowed_captcha_types_for_tier(Some(&serde_json::Value::Object(narrowed)), tier)
 }
 
 /// The allowed types as the `IFrictionlessTypes` object the TS passes around.
