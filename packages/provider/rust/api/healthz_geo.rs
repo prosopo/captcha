@@ -125,7 +125,7 @@ pub type HealthzProbe = Arc<dyn Fn(String, Duration) -> Pin<Box<dyn Future<Outpu
 
 /// `fetchHealthzProbe`: a GET of `https://<host>/healthz` with a 2xx answer.
 pub fn fetch_healthz_probe() -> HealthzProbe {
-    let client: reqwest::Client = reqwest::Client::new();
+    let client: reqwest::Client = prosopo_util::http_client();
     Arc::new(move |host: String, timeout: Duration| {
         let client: reqwest::Client = client.clone();
         Box::pin(async move {

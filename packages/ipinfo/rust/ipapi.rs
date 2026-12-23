@@ -68,7 +68,7 @@ pub struct ReqwestFetch {
 impl Default for ReqwestFetch {
     fn default() -> ReqwestFetch {
         ReqwestFetch {
-            client: reqwest::Client::new(),
+            client: prosopo_util::http_client(),
         }
     }
 }

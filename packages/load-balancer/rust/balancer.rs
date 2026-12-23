@@ -233,9 +233,14 @@ pub trait ProviderListFetch: Send + Sync {
     fn get(&self, url: &str) -> FetchFuture;
 }
 
-#[derive(Default)]
 pub struct ReqwestFetch {
     client: reqwest::Client,
+}
+
+impl Default for ReqwestFetch {
+    fn default() -> ReqwestFetch {
+        ReqwestFetch { client: prosopo_util::http_client() }
+    }
 }
 
 impl ProviderListFetch for ReqwestFetch {

@@ -13,6 +13,7 @@ autobenches = false
 path = "rust/lib.rs"
 
 [dependencies]
+prosopo-util = { path = "../util" }
 maxminddb = "0.26"
 prosopo-logger = { path = "../logger" }
 prosopo-types = { path = "../types" }

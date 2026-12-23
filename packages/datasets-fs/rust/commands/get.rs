@@ -57,7 +57,7 @@ pub async fn get(args: &InputArgs, context: &mut Context) -> Result<Vec<GetOutco
     collect(&node_fs::read_json(&args.input)?, &mut urls)?;
 
     let logger = &context.logger;
-    let client: reqwest::Client = reqwest::Client::new();
+    let client: reqwest::Client = prosopo_util::http_client();
     let mut progress: Progress = Progress::start(urls.len() as f64);
     let mut outcomes: Vec<GetOutcome> = Vec::new();
     for url in urls {

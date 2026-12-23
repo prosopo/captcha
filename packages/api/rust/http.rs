@@ -104,9 +104,14 @@ pub trait Transport: Send + Sync {
 
 /// `fetch` over reqwest. The status text is the canonical reason phrase: undici reports the
 /// server's own, which reqwest does not expose. A network failure is undici's "fetch failed".
-#[derive(Default)]
 pub struct ReqwestTransport {
     client: reqwest::Client,
+}
+
+impl Default for ReqwestTransport {
+    fn default() -> ReqwestTransport {
+        ReqwestTransport { client: prosopo_util::http_client() }
+    }
 }
 
 impl Transport for ReqwestTransport {

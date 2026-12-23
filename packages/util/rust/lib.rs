@@ -24,6 +24,8 @@ mod email;
 mod error;
 #[cfg(feature = "io")]
 mod fetch_with_etag;
+#[cfg(feature = "io")]
+mod http_client;
 mod hex;
 mod ip;
 mod js;
@@ -67,6 +69,8 @@ pub use crate::fetch_with_etag::{
 pub use crate::hex::{embed_data, extract_data, u8a_to_hex, u8a_to_hex_with};
 pub use crate::ip::{get_ip_address, get_ip_address_from_big_int, Address4, Address6, IpAddress};
 pub use crate::js::{number_to_string, parse_int, to_fixed, trim as js_trim};
+#[cfg(feature = "io")]
+pub use crate::http_client::{http_client, http_client_builder, read_extra_ca_certificates};
 #[cfg(feature = "io")]
 pub use crate::package_dir::{package_dir, package_dir_of_url};
 pub use crate::parse::{

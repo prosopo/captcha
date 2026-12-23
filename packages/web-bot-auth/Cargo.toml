@@ -13,6 +13,7 @@ autobenches = false
 path = "rust/lib.rs"
 
 [dependencies]
+prosopo-util = { path = "../util" }
 curve25519-dalek = { version = "4.1", features = ["digest"] }
 http = "1.1"
 indexmap = "2.6"

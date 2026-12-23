@@ -132,7 +132,7 @@ impl reqwest::dns::Resolve for PublicOnlyResolver {
 /// `checkForRedirect`: a 3xx with a `Location` is the URL it points to, resolved against the
 /// request's.
 pub async fn check_for_redirect(url: &str, timeout: Duration) -> RedirectResult {
-    let builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(timeout).dns_resolver(std::sync::Arc::new(PublicOnlyResolver));
+    let builder = prosopo_util::http_client_builder().redirect(reqwest::redirect::Policy::none()).timeout(timeout).dns_resolver(std::sync::Arc::new(PublicOnlyResolver));
     let client = match builder.build() {
         Ok(client) => client,
         Err(_) => return RedirectResult::default(),

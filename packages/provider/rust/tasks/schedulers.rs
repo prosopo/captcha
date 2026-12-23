@@ -314,7 +314,7 @@ pub async fn update_spam_email_domains(db: &ProviderDatabase, logger: &Logger, o
         true => None,
         false => Some(db.create_scheduled_task_status(ScheduledTaskNames::UpdateSpamEmailDomains, ScheduledTaskStatus::Running).await.map_err(crate::legacy_bridge::legacy)?),
     };
-    let fetcher = HttpCacheFileFetcher::new(ReqwestHttpClient::new(reqwest::Client::new()));
+    let fetcher = HttpCacheFileFetcher::new(ReqwestHttpClient::new(prosopo_util::http_client()));
     let options: UpdateSpamEmailDomainsOptions = UpdateSpamEmailDomainsOptions { now: Some(options.now.unwrap_or_else(|| db.source().now())), ..options.clone() };
     match sync_spam_email_domains(db, logger, &options, &fetcher).await {
         Ok(plan) => {

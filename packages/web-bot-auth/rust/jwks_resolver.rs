@@ -144,7 +144,7 @@ pub struct ReqwestJwksFetch {
 
 impl ReqwestJwksFetch {
     pub fn new() -> Result<Self, JwksFetchError> {
-        let client: reqwest::Client = reqwest::Client::builder()
+        let client: reqwest::Client = prosopo_util::http_client_builder()
             .redirect(reqwest::redirect::Policy::custom(
                 |attempt: reqwest::redirect::Attempt| attempt.error("redirect not allowed"),
             ))
