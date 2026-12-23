@@ -688,6 +688,17 @@ await record("clients", "update client records", "updateClientRecords", [
 	],
 ]);
 await record("clients", "update client records again", "updateClientRecords", [[{ account: "client1", settings: customSettings, tier: "enterprise" }]]);
+// A site's settings as the portal stores them, with the spam filter's nested defaults, and the
+// same filter written the other way round, each first inserted and then written again.
+const emailRules = { enabled: false, normaliseGmail: false, useDefaultPatterns: false, customRegexBlocklist: [] };
+const portalSettings = { ...settings, spamFilter: { enabled: false, emailRules } };
+const reversedSettings = { ...settings, spamFilter: { emailRules, enabled: true } };
+const rulesOnlySettings = { ...settings, spamFilter: { emailRules: { enabled: true } } };
+const { spamFilter: _noFilter, ...unfilteredSettings } = settings as typeof settings & { spamFilter?: unknown };
+await record("clients", "insert portal settings with a spam filter", "updateClientRecords", [[{ account: "client4", settings: portalSettings, tier: "professional" }, { account: "client5", settings: reversedSettings, tier: "professional" }]]);
+await record("clients", "write portal settings with a spam filter again", "updateClientRecords", [[{ account: "client4", settings: portalSettings, tier: "professional" }, { account: "client5", settings: reversedSettings, tier: "professional" }]]);
+await record("clients", "insert settings with only email rules or no spam filter", "updateClientRecords", [[{ account: "client6", settings: rulesOnlySettings, tier: "professional" }, { account: "client7", settings: unfilteredSettings, tier: "professional" }]]);
+await record("clients", "write settings with only email rules over a full spam filter", "updateClientRecords", [[{ account: "client4", settings: rulesOnlySettings, tier: "professional" }, { account: "client5", settings: unfilteredSettings, tier: "professional" }]]);
 await record("clients", "update no client records", "updateClientRecords", [[{ account: "", settings, tier: "free" }]]);
 await record("clients", "update an empty list of client records", "updateClientRecords", [[]]);
 await record("clients", "all client records", "getAllClientRecords", []);

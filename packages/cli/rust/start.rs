@@ -448,9 +448,8 @@ pub async fn start_with(mut env: ProviderEnvironment, port: Option<u16>, sole: b
     let logger: Logger = env.logger.clone();
     logger.info(|| LogRecord::msg("Starting Prosopo API"));
     if sole {
-        for cleanup in env.cleanup() {
-            let _ = cleanup.await;
-        }
+        // start.ts does not wait for the clean-up, so the schedulers start at once.
+        drop(env.cleanup());
         start_schedulers(&env);
     } else {
         logger.info(|| LogRecord::msg("Start-up cleanup and the schedulers are left to the Node provider while both run"));
