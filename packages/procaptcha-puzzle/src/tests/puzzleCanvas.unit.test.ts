@@ -432,6 +432,19 @@ describe("dragging with a mouse", () => {
 		expect(piecePosition()).toEqual({ x: 150, y: 90 });
 	});
 
+	test("the background, and the notch cut into it, stays put while dragging", () => {
+		render(props());
+		const background = overlay().querySelector<HTMLImageElement>(
+			`img[src="${props().background}"]`,
+		);
+		if (!background) throw new Error("expected the background to be rendered");
+		mouseDown(20, 100);
+		mouseMove(280, 40);
+		expect(background.style.transform).toBe("");
+		expect(background.style.left).toBe("0px");
+		expect(background.style.top).toBe("0px");
+	});
+
 	test("grabbing the piece off-centre keeps the offset", () => {
 		render(props());
 		// Grabbed 5px right of the centre, so the centre trails the pointer by 5.

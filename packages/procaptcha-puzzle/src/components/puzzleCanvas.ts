@@ -121,20 +121,6 @@ const stylesheet = (focusRingColor: string): string => `
 }
 `;
 
-// [column, row, scaleX, scaleY] — the centre tile plus the eight mirrored
-// copies that surround it.
-const KALEIDOSCOPE_TILES: readonly [number, number, number, number][] = [
-	[0, 0, -1, -1],
-	[1, 0, 1, -1],
-	[2, 0, -1, -1],
-	[0, 1, -1, 1],
-	[1, 1, 1, 1],
-	[2, 1, -1, 1],
-	[0, 2, -1, -1],
-	[1, 2, 1, -1],
-	[2, 2, -1, -1],
-];
-
 const clamp = (value: number, min: number, max: number): number =>
 	Math.max(min, Math.min(max, value));
 
@@ -190,45 +176,22 @@ export const mountPuzzleCanvas = (
 
 	/*
 	 * The background. The notch is cut into these pixels by the provider; the
-	 * widget is never told where it is. The transform/filter below react only
-	 * to piece displacement, so no target information leaks through them.
-	 *
-	 * The background is tiled as a 3×3 mirrored kaleidoscope so the parallax
-	 * translate never reveals a blank margin — the surrounding 8 tiles are the
-	 * same image mirrored on each axis, giving a seamless continuation in
-	 * every direction.
+	 * widget is never told where it is. Only a colour filter reacts to the drag:
+	 * moving or scaling this layer would move the notch away from the
+	 * coordinates the provider grades the drop against.
 	 */
-	const backgroundTiles = KALEIDOSCOPE_TILES.map(([column, row, sx, sy]) =>
-		createElement("img", {
-			style: {
-				position: "absolute",
-				left: `${column * CONTAINER_WIDTH}px`,
-				top: `${row * CONTAINER_HEIGHT}px`,
-				width: `${CONTAINER_WIDTH}px`,
-				height: `${CONTAINER_HEIGHT}px`,
-				transform: `scale(${sx}, ${sy})`,
-				pointerEvents: "none",
-				userSelect: "none",
-			},
-			attributes: { alt: "", draggable: false },
-		}),
-	);
-
-	const backgroundLayer = createElement("div", {
+	const backgroundLayer = createElement("img", {
 		style: {
-			// Position the wrapper so the centre tile lands at (0, 0), i.e.
-			// exactly where the untranslated background would sit.
-			left: `-${CONTAINER_WIDTH}px`,
-			top: `-${CONTAINER_HEIGHT}px`,
 			position: "absolute",
-			width: `${CONTAINER_WIDTH * 3}px`,
-			height: `${CONTAINER_HEIGHT * 3}px`,
+			left: "0",
+			top: "0",
+			width: `${CONTAINER_WIDTH}px`,
+			height: `${CONTAINER_HEIGHT}px`,
 			pointerEvents: "none",
 			userSelect: "none",
-			transformOrigin: "center center",
-			willChange: "transform, filter",
+			willChange: "filter",
 		},
-		children: backgroundTiles,
+		attributes: { alt: "", draggable: false },
 	});
 
 	/*
@@ -464,34 +427,21 @@ export const mountPuzzleCanvas = (
 	};
 
 	/*
-	 * Client-side reaction to drag motion. Purely visual — computed from the
-	 * piece's displacement from its starting position, never from anything that
-	 * could hint at the target (the widget does not know the target). The
-	 * background translates a few pixels *opposite* the piece for a parallax
-	 * feel, and shifts hue/saturation with drag distance for a subtle
-	 * live-canvas effect. On release everything eases back via the CSS
-	 * transition below.
+	 * Shifts hue/saturation with drag distance for a subtle live-canvas effect,
+	 * computed only from the piece's displacement from its start. On release it
+	 * eases back via the CSS transition below.
 	 */
-	const PARALLAX_FACTOR = 0.08;
-
 	const applyBackgroundMotion = () => {
 		const deltaX = posX - props.originX;
 		const deltaY = posY - props.originY;
 		const dragDistance = Math.hypot(deltaX, deltaY);
-		const translateX = dragging ? -deltaX * PARALLAX_FACTOR : 0;
-		const translateY = dragging ? -deltaY * PARALLAX_FACTOR : 0;
-		const scale = dragging ? 1.03 : 1;
-		// Cap the filter influence so a long drag doesn't kaleidoscope the frame.
 		const hueShift = dragging ? clamp(deltaX * 0.12, -18, 18) : 0;
 		const satBoost = dragging ? 1 + Math.min(0.25, dragDistance * 0.0035) : 1;
 		const brightness = dragging ? 1 - Math.min(0.06, dragDistance * 0.0008) : 1;
 
 		applyStyles(backgroundLayer, {
-			transform: `translate(${translateX.toFixed(2)}px, ${translateY.toFixed(2)}px) scale(${scale.toFixed(3)})`,
 			filter: `hue-rotate(${hueShift.toFixed(2)}deg) saturate(${satBoost.toFixed(3)}) brightness(${brightness.toFixed(3)})`,
-			transition: dragging
-				? "none"
-				: "transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease",
+			transition: dragging ? "none" : "filter 0.35s ease",
 		});
 	};
 
@@ -540,9 +490,7 @@ export const mountPuzzleCanvas = (
 				: `0 0 ${theme.shape.panel} ${theme.shape.panel}`,
 		});
 		audioAlternativeFooter.update(audioAlternativeFooterProps());
-		for (const tile of backgroundTiles) {
-			tile.src = props.background;
-		}
+		backgroundLayer.src = props.background;
 		applyAttributes(piece, {
 			tabindex: props.submitting ? -1 : 0,
 			"aria-roledescription": t("WIDGET.PUZZLE.PIECE_ROLE", {
