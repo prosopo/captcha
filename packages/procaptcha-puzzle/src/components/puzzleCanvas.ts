@@ -34,10 +34,13 @@ import {
 	sendChallengeMark,
 	settledBoardRect,
 } from "@prosopo/procaptcha-common";
-import type {
-	ChallengeMarkInput,
-	PlacementType,
-	PuzzleEvent,
+import {
+	type ChallengeMarkInput,
+	PUZZLE_BOARD_HEIGHT,
+	PUZZLE_BOARD_WIDTH,
+	type PlacementType,
+	type PuzzleEvent,
+	puzzleBackgroundMotion,
 } from "@prosopo/types";
 import type { Theme } from "@prosopo/widget-skeleton";
 
@@ -79,8 +82,8 @@ export interface PuzzleCanvasProps {
 	markChallenge?: ChallengeMarker;
 }
 
-const CONTAINER_WIDTH = 300;
-const CONTAINER_HEIGHT = 200;
+const CONTAINER_WIDTH = PUZZLE_BOARD_WIDTH;
+const CONTAINER_HEIGHT = PUZZLE_BOARD_HEIGHT;
 
 const PIECE_CSS_CLASS = "prosopo-puzzle-piece";
 
@@ -464,32 +467,34 @@ export const mountPuzzleCanvas = (
 	};
 
 	/*
-	 * Client-side reaction to drag motion. Purely visual — computed from the
-	 * piece's displacement from its starting position, never from anything that
-	 * could hint at the target (the widget does not know the target). The
-	 * background translates a few pixels *opposite* the piece for a parallax
-	 * feel, and shifts hue/saturation with drag distance for a subtle
-	 * live-canvas effect. On release everything eases back via the CSS
-	 * transition below.
+	 * Client-side reaction to the piece moving, by pointer or by arrow keys.
+	 * Purely visual — computed from the piece's displacement from its starting
+	 * position, never from anything that could hint at the target (the widget
+	 * does not know the target). The background translates a few pixels
+	 * *opposite* the piece for a parallax feel, and shifts hue/saturation with
+	 * drag distance for a subtle live-canvas effect. On release everything
+	 * eases back via the CSS transition below.
 	 */
-	const PARALLAX_FACTOR = 0.08;
-
 	const applyBackgroundMotion = () => {
+		const moving = dragging || keyboardDragging;
 		const deltaX = posX - props.originX;
 		const deltaY = posY - props.originY;
 		const dragDistance = Math.hypot(deltaX, deltaY);
-		const translateX = dragging ? -deltaX * PARALLAX_FACTOR : 0;
-		const translateY = dragging ? -deltaY * PARALLAX_FACTOR : 0;
-		const scale = dragging ? 1.03 : 1;
+		const { translateX, translateY, scale } = moving
+			? puzzleBackgroundMotion(
+					{ x: posX, y: posY },
+					{ x: props.originX, y: props.originY },
+				)
+			: { translateX: 0, translateY: 0, scale: 1 };
 		// Cap the filter influence so a long drag doesn't kaleidoscope the frame.
-		const hueShift = dragging ? clamp(deltaX * 0.12, -18, 18) : 0;
-		const satBoost = dragging ? 1 + Math.min(0.25, dragDistance * 0.0035) : 1;
-		const brightness = dragging ? 1 - Math.min(0.06, dragDistance * 0.0008) : 1;
+		const hueShift = moving ? clamp(deltaX * 0.12, -18, 18) : 0;
+		const satBoost = moving ? 1 + Math.min(0.25, dragDistance * 0.0035) : 1;
+		const brightness = moving ? 1 - Math.min(0.06, dragDistance * 0.0008) : 1;
 
 		applyStyles(backgroundLayer, {
 			transform: `translate(${translateX.toFixed(2)}px, ${translateY.toFixed(2)}px) scale(${scale.toFixed(3)})`,
 			filter: `hue-rotate(${hueShift.toFixed(2)}deg) saturate(${satBoost.toFixed(3)}) brightness(${brightness.toFixed(3)})`,
-			transition: dragging
+			transition: moving
 				? "none"
 				: "transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease",
 		});
@@ -652,6 +657,7 @@ export const mountPuzzleCanvas = (
 		posX = clamp(posX + deltaX, 0, CONTAINER_WIDTH);
 		posY = clamp(posY + deltaY, 0, CONTAINER_HEIGHT);
 		applyPiecePosition();
+		applyBackgroundMotion();
 
 		puzzleEvents.push({ x: posX, y: posY, t: Date.now() });
 		mark((cid) => ({ e: "step", cid, piece: [posX, posY] }));
@@ -697,6 +703,7 @@ export const mountPuzzleCanvas = (
 			// Ends the run, so the next arrow press opens a clean trail just as
 			// the next mouse grab would.
 			keyboardDragging = false;
+			applyBackgroundMotion();
 			complete(posX, posY);
 		}
 	});
