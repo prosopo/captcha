@@ -46,6 +46,22 @@ export const resolveTestSiteKeyVerdict = (
 	return mode === TestSiteKeyMode.Pass;
 };
 
+export const resolveTestSiteKeyVerifyVerdict = (
+	siteKey: string,
+	presentsSiteCredential: boolean,
+	logger?: Logger,
+): boolean | null => {
+	const verdict = resolveTestSiteKeyVerdict(siteKey, logger);
+	if (verdict === null || !presentsSiteCredential) {
+		return verdict;
+	}
+	logger?.warn(() => ({
+		msg: "Reserved TEST site key - credential presented, not verified",
+		data: { siteKey },
+	}));
+	return false;
+};
+
 export const testSiteKeyVerificationResponse = (
 	verified: boolean,
 ): VerificationResponse => ({
