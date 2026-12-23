@@ -2362,10 +2362,13 @@ async fn frictionless_sessions_are_issued_as_the_express_app_issues_them() {
     assert_eq!(ts_ids.len(), rust_ids.len(), "sessions minted");
 }
 
-/// A routing machine's echoed input with the refresh's age, which each side measures off its own
+/// A routing machine's echoed input with the provider's clock and draw (each side reads its own,
+/// and only one in [0, 1) passes as a draw) and the refresh's age, which each side measures off its own
 /// clock, masked.
 fn echoed_input_masked(reason: &str) -> String {
-    regex::Regex::new(r#""afterMs":\d+"#).expect("a pattern").replace_all(reason, r#""afterMs":"<fresh>""#).into_owned()
+    let fresh: String = regex::Regex::new(r#""afterMs":\d+"#).expect("a pattern").replace_all(reason, r#""afterMs":"<fresh>""#).into_owned();
+    let now: String = regex::Regex::new(r#""now":\d{13}([,}])"#).expect("a pattern").replace_all(&fresh, r#""now":"<clock>"$1"#).into_owned();
+    regex::Regex::new(r#""random":(0|0\.\d+|\d(\.\d+)?e-\d+)([,}])"#).expect("a pattern").replace_all(&now, r#""random":"<draw>"$3"#).into_owned()
 }
 
 /// A session's puzzle drawn for a severity level: its values masked but its keys kept, except the

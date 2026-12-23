@@ -174,7 +174,7 @@ async fn the_public_router_answers_as_the_express_app_does() {
             rest: crate::api::not_found_only(),
             pool_push_keys: Arc::new(Vec::new()),
             // What the TS build runs, as its version is what the TS build reports.
-            decision_machine_runtimes: vec!["node".to_string(), "wasm".to_string()],
+            decision_machine_runtimes: crate::api::public::supported_decision_machine_runtimes(),
             external_store: app["mongoCaptchaUri"]
                 .as_str()
                 .filter(|uri| !uri.is_empty())

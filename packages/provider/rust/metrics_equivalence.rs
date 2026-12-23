@@ -242,7 +242,7 @@ async fn metrics_and_the_request_counter_are_served_as_the_express_app_serves_th
         rest: crate::api::not_found_only(),
             pool_push_keys: Arc::new(Vec::new()),
             // What the TS build runs, as its version is what the TS build reports.
-            decision_machine_runtimes: vec!["node".to_string(), "wasm".to_string()],
+            decision_machine_runtimes: crate::api::public::supported_decision_machine_runtimes(),
             external_store: None,
     };
     let listener: tokio::net::TcpListener = tokio::net::TcpListener::bind("[::]:0").await.expect("binds");

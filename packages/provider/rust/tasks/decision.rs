@@ -347,6 +347,8 @@ impl DecisionMachineRunner {
         if let Some(refresh) = &context.refresh {
             input.insert("refresh".to_string(), refresh.clone());
         }
+        input.insert("now".to_string(), json!(self.db.source().now().timestamp_millis()));
+        input.insert("random".to_string(), crate::tasks::decision_machine::output::json_number(self.db.source().random()));
         let partial: Value = Value::Object(input.clone());
         let specs: Vec<CounterSpec> = self.required_counters(&partial, logger).await;
         let mut counter_map: Map<String, Value> = Map::new();
@@ -510,6 +512,74 @@ mod tests {
 
     fn denied() -> DecisionOutput {
         DecisionOutput { reason: Some("javascript".to_string()), ..DecisionOutput { decision: prosopo_types::decision_machine::DecisionMachineDecision::Deny, ..DecisionOutput::allow() } }
+    }
+
+    /// routingHostReadings.unit.test.ts: a routing machine that names the readings it was given.
+    const READINGS: &str = r#"module.exports = { route: (input) => ({ captchaType: "image", reason: `${input.now}:${input.random}` }) };"#;
+
+    struct PinnedSource(i64);
+
+    impl prosopo_database::source::Source for PinnedSource {
+        fn now(&self) -> bson::DateTime {
+            bson::DateTime::from_millis(self.0)
+        }
+
+        fn random(&self) -> f64 {
+            SystemSource.random()
+        }
+
+        fn object_id(&self) -> bson::oid::ObjectId {
+            SystemSource.object_id()
+        }
+    }
+
+    fn routing_context() -> RoutingContext {
+        RoutingContext {
+            dapp_account: "dapp".to_string(),
+            user_account: "user".to_string(),
+            tier: None,
+            ip: "1.2.3.4".to_string(),
+            country_code: None,
+            score: 0.3,
+            platform: json!({ "isApple": false, "isWebView": false, "isMobile": false }),
+            raw: json!({ "headers": {}, "userAgent": "Mozilla/5.0" }).as_object().cloned().unwrap_or_default(),
+            d: None,
+            refresh: None,
+        }
+    }
+
+    async fn routed_reason(runner: &DecisionMachineRunner) -> String {
+        let baseline: RoutingBaseline = RoutingBaseline { captcha_type: CaptchaType::Pow, solved_images_count: None, pow_difficulty: Some(1000.0) };
+        runner.apply_router(None, &baseline, &routing_context(), "route", &logger()).await.reason.unwrap_or_default()
+    }
+
+    fn readings_runner(now: i64) -> DecisionMachineRunner {
+        let artifacts: Arc<Artifacts> = Arc::new(Artifacts::default());
+        let at: bson::DateTime = bson::DateTime::from_millis(0);
+        artifacts.stored.lock().expect("unpoisoned").push(doc! { "scope": "global", "kind": "routing", "runtime": "node", "source": READINGS, "createdAt": at, "updatedAt": at });
+        let db: ProviderDatabase = ProviderDatabase::new(artifacts, Arc::new(PinnedSource(now)), get_logger(LogLevel::Error, "test"));
+        let mut runner: DecisionMachineRunner =
+            DecisionMachineRunner::new(Arc::new(db), None, RunnerLimits { exec_timeout: Duration::from_secs(2), load_timeout_ms: 1000, cache_ttl: Duration::from_secs(300), wasm_max_pages: 1024 });
+        runner.generation = Box::leak(Box::new(AtomicU64::new(0)));
+        runner
+    }
+
+    #[tokio::test]
+    async fn gives_the_routing_machine_the_providers_clock_and_a_draw() {
+        let runner: DecisionMachineRunner = readings_runner(1_800_000_000_000);
+        let reason: String = routed_reason(&runner).await;
+        let (now, random) = reason.split_once(':').expect("now:random");
+        assert_eq!(now, "1800000000000");
+        let random: f64 = random.parse().expect("a number");
+        assert!((0.0..1.0).contains(&random), "{random}");
+    }
+
+    #[tokio::test]
+    async fn takes_fresh_readings_on_each_call() {
+        let runner: DecisionMachineRunner = readings_runner(1_800_000_000_000);
+        let first: String = routed_reason(&runner).await;
+        let second: String = routed_reason(&runner).await;
+        assert_ne!(first.split_once(':').map(|(_, random)| random.to_string()), second.split_once(':').map(|(_, random)| random.to_string()));
     }
 
     #[tokio::test]
