@@ -15,7 +15,7 @@
 import { generateBackground } from "./background.js";
 import { PUZZLE_RENDERER_VERSION, drawPuzzle } from "./draw.js";
 import { encodeBackground, encodePiece } from "./encode.js";
-import { pieceMask, placePiece, regionUnderPiece } from "./placement.js";
+import { pieceMask, placePiece } from "./placement.js";
 import type { Regrain } from "./presentation.js";
 import { createPrng, createSeed } from "./prng.js";
 import type {
@@ -197,12 +197,10 @@ export const renderPuzzleBoard = async ({
 		start,
 		...(regrain && { regrain }),
 	});
-	const underlay = regionUnderPiece(board, pieceSize, start.x, start.y);
 	placePiece(board, piece, start.x, start.y);
 	return {
 		board: await encodeBackground(board),
 		mask: pieceMask(piece),
-		underlay: await encodeBackground(underlay),
 		pieceSize,
 		seed,
 		rendererVersion,

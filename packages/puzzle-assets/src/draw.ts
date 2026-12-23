@@ -34,7 +34,10 @@ import type {
 	RgbaImage,
 } from "./types.js";
 
-export const PUZZLE_RENDERER_VERSION: PuzzleRendererVersion = 3;
+// Version 3 boards (a decoy under the piece's start) were served for a short
+// while and are still redrawn for replay, but are no longer served: without
+// the pixels under the piece the widget cannot show that decoy.
+export const PUZZLE_RENDERER_VERSION: PuzzleRendererVersion = 2;
 
 export interface DrawnPuzzle {
 	background: RgbaImage;

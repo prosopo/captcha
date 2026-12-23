@@ -175,7 +175,6 @@ describe("per-device puzzle floors at issuance", () => {
 		renderPuzzleBoardImagesMock.mockResolvedValue({
 			background: "bg",
 			mask: Buffer.alloc(4),
-			underlay: "underlay",
 			pieceSize: 60,
 			backgroundSeed: "seed",
 			renderSeed: "seed",
@@ -288,7 +287,6 @@ describe("the floors need corroboration", () => {
 		renderPuzzleBoardImagesMock.mockResolvedValue({
 			background: "bg",
 			mask: Buffer.alloc(4),
-			underlay: "underlay",
 			pieceSize: 30,
 			backgroundSeed: "seed",
 			renderSeed: "seed",
@@ -347,7 +345,6 @@ describe("the session's fingerprint summary at issuance", () => {
 		renderPuzzleBoardImagesMock.mockResolvedValue({
 			background: "bg",
 			mask: Buffer.alloc(4),
-			underlay: "underlay",
 			pieceSize: 60,
 			backgroundSeed: "seed",
 			renderSeed: "seed",

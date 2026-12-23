@@ -52,8 +52,6 @@ export interface RenderedPuzzleBoard {
 	board: Buffer;
 	/** The piece's alpha, one byte per pixel, row-major, `pieceSize` square. */
 	mask: Buffer;
-	/** The board under the piece at its start position, `pieceSize` square, WebP. */
-	underlay: Buffer;
 	pieceSize: number;
 	/** See `RenderedPuzzle.seed`. */
 	seed: Buffer;

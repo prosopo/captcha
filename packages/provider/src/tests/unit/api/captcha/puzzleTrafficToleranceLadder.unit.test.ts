@@ -32,7 +32,6 @@ vi.mock(
 			.mockResolvedValue({
 				background: "bg",
 				mask: Buffer.alloc(4),
-				underlay: "underlay",
 				pieceSize: 60,
 				backgroundSeed: "seed",
 				renderSeed: "seed",
