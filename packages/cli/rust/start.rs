@@ -33,6 +33,7 @@ use prosopo_provider::api::domain::DomainState;
 use prosopo_load_balancer::ProviderDirectory;
 use prosopo_env::is_maintenance_mode;
 use prosopo_provider::api::admin::{AdminContext, AdminState};
+use prosopo_provider::tasks::scheduled_task_lease::AbortSignal;
 use prosopo_provider::tasks::schedulers::{get_client_list, start_scheduler, store_commitments_external, update_spam_email_domains};
 use prosopo_provider::tasks::spam_sync::UpdateSpamEmailDomainsOptions;
 use prosopo_types::client::ScheduledTaskNames;
@@ -333,7 +334,7 @@ fn start_schedulers(env: &ProviderEnvironment) -> Vec<tokio::task::JoinHandle<()
         config.scheduled_tasks.as_ref().and_then(pick).and_then(|scheduled| scheduled.schedule.clone())
     };
     let mut started: Vec<tokio::task::JoinHandle<()>> = Vec::new();
-    let mut schedule_job = |name: ScheduledTaskNames, schedule: Option<String>, failure: &'static str, job: Box<dyn Fn() -> JobFuture + Send + Sync>| {
+    let mut schedule_job = |name: ScheduledTaskNames, schedule: Option<String>, failure: &'static str, job: Box<dyn Fn(AbortSignal) -> JobFuture + Send + Sync>| {
         let Some(schedule) = schedule else {
             return;
         };
@@ -347,10 +348,10 @@ fn start_schedulers(env: &ProviderEnvironment) -> Vec<tokio::task::JoinHandle<()
         ScheduledTaskNames::StoreCommitmentsExternal,
         schedule(|tasks| tasks.captcha_scheduler.as_ref()),
         "Failed to start scheduler:",
-        Box::new(move || {
+        Box::new(move |signal: AbortSignal| {
             let (db, uri, log) = (captcha_db.clone(), captcha_uri.clone(), captcha_log.clone());
             Box::pin(async move {
-                if let Err(error) = store_commitments_external(&db, uri.as_deref(), &log).await {
+                if let Err(error) = store_commitments_external(&db, uri.as_deref(), &log, Some(&signal)).await {
                     log.error(|| LogRecord::msg("Error storing commitments externally").with_err(error.message().to_string()));
                 }
             })
@@ -361,7 +362,7 @@ fn start_schedulers(env: &ProviderEnvironment) -> Vec<tokio::task::JoinHandle<()
         ScheduledTaskNames::GetClientList,
         schedule(|tasks| tasks.client_list_scheduler.as_ref()),
         "Failed to start client list scheduler",
-        Box::new(move || {
+        Box::new(move |_: AbortSignal| {
             let (db, uri, log) = (client_db.clone(), client_uri.clone(), client_log.clone());
             Box::pin(async move {
                 if let Err(error) = get_client_list(&db, uri.as_deref(), &log).await {
@@ -376,7 +377,7 @@ fn start_schedulers(env: &ProviderEnvironment) -> Vec<tokio::task::JoinHandle<()
         ScheduledTaskNames::UpdateSpamEmailDomains,
         schedule(|tasks| tasks.spam_email_domains_scheduler.as_ref()),
         "Failed to start spam email domains scheduler",
-        Box::new(move || {
+        Box::new(move |_: AbortSignal| {
             let (db, urls, log) = (spam_db.clone(), spam_urls.clone(), spam_log.clone());
             let options: UpdateSpamEmailDomainsOptions = UpdateSpamEmailDomainsOptions {
                 blocklist_urls: urls,

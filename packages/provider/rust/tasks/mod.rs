@@ -35,6 +35,7 @@ pub mod pow;
 pub mod puzzle;
 pub mod puzzle_key;
 pub mod request;
+pub mod scheduled_task_lease;
 pub mod schedulers;
 pub mod shadow_rules;
 pub mod spam;

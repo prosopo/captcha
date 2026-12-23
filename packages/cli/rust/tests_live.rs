@@ -798,7 +798,8 @@ async fn list_server(port: u16, lists: Value) {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs MongoDB and Redis Stack"]
 async fn scheduled_jobs_run_as_the_node_ones_do() {
-    use prosopo_provider::tasks::schedulers::{check_if_task_is_running, get_client_list, store_commitments_external, update_spam_email_domains};
+    use prosopo_provider::tasks::scheduled_task_lease::{run_under_scheduled_task_lease, LeaseStore, SCHEDULED_TASK_LEASE_TTL_MS, SCHEDULED_TASK_MAX_RUN_MS};
+    use prosopo_provider::tasks::schedulers::{get_client_list, store_commitments_external, update_spam_email_domains};
     use prosopo_provider::tasks::spam_sync::UpdateSpamEmailDomainsOptions;
     use prosopo_types::client::ScheduledTaskNames;
     let _live = LIVE.lock().await;
@@ -814,27 +815,32 @@ async fn scheduled_jobs_run_as_the_node_ones_do() {
     list_server(u16::try_from(vectors["listPort"].as_u64().expect("a port")).expect("a port"), vectors["lists"].clone()).await;
     let mut variables: HashMap<String, String> = serde_json::from_value(vectors["variables"].clone()).expect("variables");
     variables.insert("PROSOPO_IPAPI_URL".to_string(), ipapi);
-    let clock: Arc<PinnedClock> = Arc::new(PinnedClock(AtomicI64::new(vectors["runningChecks"][0]["at"].as_i64().expect("a time"))));
+    let clock: Arc<PinnedClock> = Arc::new(PinnedClock(AtomicI64::new(vectors["leaseRuns"][0]["at"].as_i64().expect("a time"))));
     let (_router, env) = live_app_at(&variables, clock.clone()).await;
     restore_database(database, &vectors["seed"]).await;
     restore_database(clients, &vectors["clientsSeed"]).await;
     let db = env.0.db.clone().expect("a database");
     let logger: Logger = env.0.logger.clone();
     let mut failures: Vec<String> = Vec::new();
-    for check in vectors["runningChecks"].as_array().expect("checks") {
-        clock.0.store(check["at"].as_i64().expect("a time"), Ordering::SeqCst);
-        let name: ScheduledTaskNames = check["name"].as_str().expect("a name").parse().expect("a task name");
-        let running: bool = check_if_task_is_running(name, &db).await.expect("checks");
-        if Value::Bool(running) != check["running"] {
-            failures.push(format!("{} running: rust {running}, ts {}", name.as_str(), check["running"]));
+    for run in vectors["leaseRuns"].as_array().expect("lease runs") {
+        clock.0.store(run["at"].as_i64().expect("a time"), Ordering::SeqCst);
+        let name: ScheduledTaskNames = run["name"].as_str().expect("a name").parse().expect("a task name");
+        let task_ran: Arc<std::sync::atomic::AtomicBool> = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = task_ran.clone();
+        let store: Arc<dyn LeaseStore> = db.clone();
+        let ran: bool = run_under_scheduled_task_lease(store, &logger, name, move |_| async move { flag.store(true, Ordering::SeqCst) }, SCHEDULED_TASK_LEASE_TTL_MS, SCHEDULED_TASK_MAX_RUN_MS).await.expect("takes the lease");
+        if json!({ "ran": ran, "taskRan": task_ran.load(Ordering::SeqCst) }) != json!({ "ran": run["ran"], "taskRan": run["taskRan"] }) {
+            failures.push(format!("{} under its lease: rust ran {ran}, ts {}", name.as_str(), run["ran"]));
         }
+        let leases: Vec<Value> = dump(database, "schedulerleases").await;
+        failures.extend(compare_records(&run["leasesAfter"], &leases, &[]).into_iter().map(|failure| format!("{} leases after: {failure}", name.as_str())));
     }
     let at = |job: &str| clock.0.store(vectors["ran"][job].as_i64().expect("a time"), Ordering::SeqCst);
     let config = &env.0.config;
     at("storeCommitmentsExternal");
-    store_commitments_external(&db, config.mongo_captcha_uri.as_deref(), &logger).await.expect("stores");
+    store_commitments_external(&db, config.mongo_captcha_uri.as_deref(), &logger, None).await.expect("stores");
     at("storeCommitmentsExternalAgain");
-    store_commitments_external(&db, config.mongo_captcha_uri.as_deref(), &logger).await.expect("stores");
+    store_commitments_external(&db, config.mongo_captcha_uri.as_deref(), &logger, None).await.expect("stores");
     at("getClientList");
     get_client_list(&db, config.mongo_client_uri.as_deref(), &logger).await.expect("pulls");
     let cache_dir: String = std::env::temp_dir().join(format!("spam-cache-{}", uuid::Uuid::new_v4())).to_string_lossy().into_owned();
@@ -865,10 +871,13 @@ async fn scheduled_jobs_run_as_the_node_ones_do() {
         ("spamemaildomains", vec!["_id", "createdAt", "updatedAt"]),
         ("powcaptchas", fresh_records.to_vec()),
         ("sessions", fresh_records.to_vec()),
+        ("puzzlecaptchas", fresh_records.to_vec()),
+        ("iconordercaptchas", fresh_records.to_vec()),
+        ("audiocaptchas", fresh_records.to_vec()),
     ] {
         failures.extend(compare_records(&vectors["after"][collection], &dump(database, collection).await, &fresh).into_iter().map(|failure| format!("{collection}: {failure}")));
     }
-    for collection in ["powcaptchas", "sessions"] {
+    for collection in ["powcaptchas", "sessions", "puzzlecaptchas", "iconordercaptchas", "audiocaptchas"] {
         let expected: &Value = &vectors["centralAfter"][collection];
         failures.extend(compare_records(expected, &dump(central, collection).await, &fresh_records).into_iter().map(|failure| format!("central {collection}: {failure}")));
     }

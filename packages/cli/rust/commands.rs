@@ -662,7 +662,7 @@ async fn handle(invocation: Invocation, env: &mut ProviderEnvironment, logger: &
         }
         Invocation::StoreCaptchas => {
             let db = database(env)?;
-            if let Err(error) = store_commitments_external(&db, config.mongo_captcha_uri.as_deref(), &env.logger).await {
+            if let Err(error) = store_commitments_external(&db, config.mongo_captcha_uri.as_deref(), &env.logger, None).await {
                 env.logger.error(|| LogRecord::default().with_err(error.message().to_string()));
             }
             Ok(())
