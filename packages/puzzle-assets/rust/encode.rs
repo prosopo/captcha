@@ -59,9 +59,6 @@ fn encode_webp(
     config.quality = quality;
     config.method = EFFORT;
     config.alpha_quality = 100;
-    // Keep RGB under alpha 0 so lossless really is lossless: the piece has
-    // edge pixels whose coverage rounds to alpha 0 but still carry colour.
-    config.exact = i32::from(lossless);
     Encoder::from_rgba(&image.data, image.width, image.height)
         .encode_advanced(&config)
         .map(|memory| memory.to_vec())

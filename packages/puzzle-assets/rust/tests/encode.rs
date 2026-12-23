@@ -39,8 +39,11 @@ fn rendered() -> (RgbaImage, RgbaImage) {
     (out.background, out.piece)
 }
 
+/// sharp's lossless WebP, as `encodePiece` writes it: every pixel's alpha, and the colour of
+/// every visible one, exactly; under alpha 0 libwebp picks the colour that compresses best, as
+/// sharp leaves it to (the bytes match sharp's for this piece).
 #[test]
-fn lossless_piece_decodes_to_the_exact_rgba() {
+fn lossless_piece_decodes_to_the_visible_rgba() {
     let (_, piece) = rendered();
     let webp = encode_piece(&piece).unwrap();
     let decoded = webp::Decoder::new(&webp).decode().unwrap();
@@ -49,7 +52,12 @@ fn lossless_piece_decodes_to_the_exact_rgba() {
         (piece.width, piece.height)
     );
     assert!(decoded.is_alpha());
-    assert_eq!(&*decoded, piece.data.as_slice());
+    for (got, want) in decoded.chunks(4).zip(piece.data.chunks(4)) {
+        assert_eq!(got[3], want[3]);
+        if want[3] != 0 {
+            assert_eq!(got, want);
+        }
+    }
 }
 
 #[test]
