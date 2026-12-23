@@ -97,8 +97,9 @@ impl ManagedConnection {
         }
     }
 
-    /// Every declared index created, each collection's in order and the collections side by
-    /// side, as each model's `init` runs on its own. An index that fails does not stop the ones
+    /// mongoose's autoCreate then autoIndex: each collection created, then every declared index,
+    /// each collection's in order and the collections side by side, as each model's `init` runs
+    /// on its own. A collection whose creation fails is not indexed, as `init` stops there. An index that fails does not stop the ones
     /// after it, and is not logged: mongoose's autoIndex goes on to the next and only emits the
     /// error on a model nobody listens to.
     async fn auto_index(&self) {
@@ -111,6 +112,11 @@ impl ManagedConnection {
             .map(|&(collection, schema)| {
                 let executor: Arc<dyn Executor> = executor.clone();
                 tokio::spawn(async move {
+                    if let Err(error) = executor.run(Operation::Command(bson::doc! { "create": collection })).await {
+                        if error.code_name() != Some("NamespaceExists") {
+                            return;
+                        }
+                    }
                     for index in schema.indexes() {
                         let _ = executor.run(Operation::Command(create_index_command(collection, &index))).await;
                     }
