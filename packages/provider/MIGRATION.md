@@ -315,10 +315,7 @@ in Rust until phase 6 is complete.**
      anything else of `Intl` throws. A vm context's `console` does nothing, and
      so does this one's. QuickJS's `performance`, `queueMicrotask`, `atob`,
      `btoa`, `DOMException` and `InternalError` are removed. Not reproduced: V8's
-     `WebAssembly` global (no machine uses it), and the `node:vm` escape through
-     a host-realm `Function` (`this.constructor.constructor`, or
-     `callModule.constructor`), which reaches V8's `process`; here there is
-     nothing to reach.
+     `WebAssembly` global (no machine uses it).
    - *The pool* (`tasks/decision_machine/mod.rs`): decisionMachinePool.ts's two
      workers as two threads, each with its own compiled machines and modules;
      the job's time limit (`DECISION_MACHINE_EXEC_TIMEOUT_MS`) covers queueing

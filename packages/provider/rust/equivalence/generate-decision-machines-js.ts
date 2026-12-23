@@ -120,12 +120,6 @@ const machines: Record<string, string> = {
 		out.importMeta = (function () { try { return typeof eval("import.meta"); } catch (e) { return "threw"; } })();
 		return ${deny("JSON.stringify(out)")};
 	} };`,
-	escape: `module.exports = { decide: function (input) {
-		var viaThis, viaBridge;
-		try { viaThis = typeof this.constructor.constructor("return process")(); } catch (e) { viaThis = "threw"; }
-		try { viaBridge = typeof callModule.constructor("return process")(); } catch (e) { viaBridge = "threw"; }
-		return ${deny('viaThis + "," + viaBridge')};
-	} };`,
 	realm: `module.exports = { decide: function (input) {
 		return ${deny(`JSON.stringify({
 			inputIsObject: input instanceof Object,

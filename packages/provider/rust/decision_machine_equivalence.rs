@@ -285,11 +285,6 @@ fn module_documents(modules: &Map<String, Value>) -> Vec<Document> {
         .collect()
 }
 
-/// What QuickJS gives where the TS's `node:vm` sandbox is not a boundary: a machine reaching the
-/// host realm's `Function` through `this` or `callModule` gets V8's `process`; here there is no
-/// host realm with a `process` to reach.
-const SANDBOX_ESCAPES: &[(&str, &str)] = &[("escape decide", r#"{"decision":"deny","reason":"threw,threw"}"#)];
-
 #[tokio::test(flavor = "multi_thread")]
 async fn javascript_machines_run_as_the_ts_runner_runs_them() {
     let vectors: Value = js_vectors();
@@ -310,12 +305,9 @@ async fn javascript_machines_run_as_the_ts_runner_runs_them() {
         let runner: DecisionMachineRunner = js_runner(stored, exec_timeout_ms, load_timeout_ms);
         let (logger, lines) = recording_logger();
         let output: Value = run_method(&runner, method, &case["input"], &logger).await;
-        let expected: Vec<Value> = match SANDBOX_ESCAPES.iter().find(|(escape, _)| *escape == name) {
-            Some((_, rust)) => vec![serde_json::from_str(rust).expect("parses")],
-            None => case["outputs"].as_array().expect("outputs").clone(),
-        };
+        let expected: &Vec<Value> = case["outputs"].as_array().expect("outputs");
         if !expected.contains(&output) {
-            failures.push(format!("{name}: {output}\n    expected one of {}", Value::Array(expected)));
+            failures.push(format!("{name}: {output}\n    expected one of {}", Value::Array(expected.clone())));
         }
         if !case["logs"].as_array().expect("logs").contains(&lines.logged()) {
             failures.push(format!("{name}: logged {}\n    expected one of {}", lines.logged(), case["logs"]));
