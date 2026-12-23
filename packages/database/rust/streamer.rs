@@ -22,10 +22,12 @@ use crate::source::SystemSource;
 use bson::{Bson, DateTime, Document};
 use crate::errors::{thrown_message, Thrown};
 use prosopo_logger::{LogRecord, Logger};
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 pub type BoxedFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
@@ -54,6 +56,15 @@ fn label(kind: StoredKind) -> &'static str {
     }
 }
 
+/// The value of the field that names a record of `kind`.
+fn record_key(kind: StoredKind, record: &Document) -> String {
+    match record.get(kind.key()) {
+        Some(Bson::String(key)) => key.clone(),
+        Some(other) => other.to_string(),
+        None => String::new(),
+    }
+}
+
 /// The time the record was last changed, which a later local change is compared against.
 fn record_timestamp(record: &Document, now: DateTime) -> DateTime {
     ["lastUpdatedTimestamp", "createdAt", "requestedAtTimestamp"]
@@ -70,6 +81,9 @@ pub struct CentralDbStreamer {
     logger: Logger,
     last_failure: tokio::sync::Mutex<Option<Instant>>,
     in_flight: Mutex<Vec<JoinHandle<()>>>,
+    /// For each record, the send that has to land before the next one for it starts.
+    last_send: Mutex<HashMap<(StoredKind, String), (u64, oneshot::Receiver<()>)>>,
+    sends: std::sync::atomic::AtomicU64,
 }
 
 impl CentralDbStreamer {
@@ -90,6 +104,8 @@ impl CentralDbStreamer {
             logger,
             last_failure: tokio::sync::Mutex::new(None),
             in_flight: Mutex::new(Vec::new()),
+            last_send: Mutex::new(HashMap::new()),
+            sends: std::sync::atomic::AtomicU64::new(0),
         }
     }
 
@@ -135,24 +151,58 @@ impl CentralDbStreamer {
         }
     }
 
-    /// `stream*Record`: sends the record, then marks it stored.
-    pub fn stream_record(self: &Arc<Self>, kind: StoredKind, record: Document, mark_stored: Option<MarkStored>) {
-        let streamer: Arc<CentralDbStreamer> = self.clone();
-        self.spawn(streamer.send(kind, record, mark_stored));
+    /// Queues a send for the record `key` names behind the last one queued for it. The TS
+    /// issues its writes one after another on a single thread, so they reach mongo1 in the
+    /// order they were made; tasks here run side by side, and an older copy could otherwise
+    /// land over a newer one or two upserts of a new record insert it twice.
+    fn queue(&self, kind: StoredKind, key: String) -> (Option<oneshot::Receiver<()>>, oneshot::Sender<()>, u64) {
+        let (done, waiter) = oneshot::channel::<()>();
+        let id: u64 = self.sends.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let previous = self.last_send.lock().expect("lock").insert((kind, key), (id, waiter)).map(|(_, previous)| previous);
+        (previous, done, id)
     }
 
-    /// `stream*Update`: reads the record as it now is and sends that; nothing if it is gone.
-    pub fn stream_update(self: &Arc<Self>, kind: StoredKind, fetch: FetchRecord, mark_stored: Option<MarkStored>) {
+    fn release(&self, kind: StoredKind, key: String, id: u64, done: oneshot::Sender<()>) {
+        let mut last_send = self.last_send.lock().expect("lock");
+        if last_send.get(&(kind, key.clone())).is_some_and(|(last, _)| *last == id) {
+            last_send.remove(&(kind, key));
+        }
+        let _ = done.send(());
+    }
+
+    /// `stream*Record`: sends the record, then marks it stored.
+    pub fn stream_record(self: &Arc<Self>, kind: StoredKind, record: Document, mark_stored: Option<MarkStored>) {
+        let key: String = record_key(kind, &record);
+        let (previous, done, id) = self.queue(kind, key.clone());
         let streamer: Arc<CentralDbStreamer> = self.clone();
         self.spawn(async move {
+            if let Some(previous) = previous {
+                let _ = previous.await;
+            }
+            streamer.clone().send(kind, record, mark_stored).await;
+            streamer.release(kind, key, id, done);
+        });
+    }
+
+    /// `stream*Update`: reads the record `key` names as it now is and sends that; nothing if it
+    /// is gone.
+    pub fn stream_update(self: &Arc<Self>, kind: StoredKind, key: &str, fetch: FetchRecord, mark_stored: Option<MarkStored>) {
+        let key: String = key.to_string();
+        let (previous, done, id) = self.queue(kind, key.clone());
+        let streamer: Arc<CentralDbStreamer> = self.clone();
+        self.spawn(async move {
+            if let Some(previous) = previous {
+                let _ = previous.await;
+            }
             match fetch.await {
-                Ok(Some(record)) => streamer.send(kind, record, mark_stored).await,
+                Ok(Some(record)) => streamer.clone().send(kind, record, mark_stored).await,
                 Ok(None) => {}
                 Err(error) => streamer.logger.error(|| {
                     LogRecord::msg(format!("Failed to fetch {} record for central DB streaming", label(kind)))
                         .with_err(thrown_message(&error))
                 }),
             }
+            streamer.release(kind, key, id, done);
         });
     }
 

@@ -422,7 +422,7 @@ impl ProviderDatabase {
     }
 
     /// Reads a record just changed with `read`, sends it, then marks it stored.
-    pub(crate) fn stream_update(&self, kind: StoredKind, read: Operation, mark_stored: MarkStored) {
+    pub(crate) fn stream_update(&self, kind: StoredKind, key: &str, read: Operation, mark_stored: MarkStored) {
         if let Some(streamer) = self.central_db_streamer() {
             let executor: Arc<dyn Executor> = self.executor.clone();
             let logger: Logger = self.logger.clone();
@@ -431,7 +431,7 @@ impl ProviderDatabase {
                 let reply: Reply = executor.run(read).await.map_err(raw)?;
                 Ok(reply.documents().into_iter().next())
             });
-            streamer.stream_update(kind, fetch, Some(mark_stored));
+            streamer.stream_update(kind, key, fetch, Some(mark_stored));
         }
     }
 

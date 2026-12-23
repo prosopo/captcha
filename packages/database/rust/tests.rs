@@ -384,6 +384,7 @@ mod central_db_streamer {
     use crate::operation::{Executor, Operation, Reply, ReplyFuture};
     use crate::source::SystemSource;
     use crate::streamer::{CentralDbStreamer, FetchRecord, MarkStored};
+    use std::time::Duration;
     use bson::{doc, DateTime, Document};
     use prosopo_logger::{get_logger_with_runtime, ConsoleMethod, DirectiveStore, LogLevel, LogRuntime, Sink, SystemClock};
     use std::sync::{Arc, Mutex};
@@ -618,7 +619,7 @@ mod central_db_streamer {
     async fn fetches_then_streams(kind: StoredKind) {
         let fixture: Fixture = fixture();
         let record: Document = doc! { "challenge": "test-challenge", "lastUpdatedTimestamp": at("2026-03-01T00:00:00Z") };
-        fixture.streamer.stream_update(kind, fetched(Some(record)), Some(fixture.mark_stored()));
+        fixture.streamer.stream_update(kind, "test-challenge", fetched(Some(record)), Some(fixture.mark_stored()));
         fixture.streamer.idle().await;
         assert_upserted(&fixture.central.updates()[0], "challenge", "test-challenge");
         assert_eq!(fixture.marked(), vec![at("2026-03-01T00:00:00Z")]);
@@ -636,7 +637,7 @@ mod central_db_streamer {
 
     async fn sends_nothing_for_a_missing_record(kind: StoredKind) {
         let fixture: Fixture = fixture();
-        fixture.streamer.stream_update(kind, fetched(None), None);
+        fixture.streamer.stream_update(kind, "test-challenge", fetched(None), None);
         fixture.streamer.idle().await;
         assert_eq!(fixture.central.updates().len(), 0);
     }
@@ -653,7 +654,7 @@ mod central_db_streamer {
 
     async fn logs_a_failed_fetch(kind: StoredKind) {
         let fixture: Fixture = fixture();
-        fixture.streamer.stream_update(kind, fetch_failing(), None);
+        fixture.streamer.stream_update(kind, "test-challenge", fetch_failing(), None);
         fixture.streamer.idle().await;
         assert!(fixture.lines.errors() > 0);
         assert_eq!(fixture.central.updates().len(), 0);
@@ -674,7 +675,7 @@ mod central_db_streamer {
         let fixture: Fixture = fixture();
         let record: Document = doc! { "id": "commitment-123", "lastUpdatedTimestamp": at("2026-01-15T00:00:00Z") };
         fixture.streamer.stream_record(StoredKind::Commitment, record.clone(), Some(fixture.mark_stored()));
-        fixture.streamer.stream_update(StoredKind::Commitment, fetched(Some(record)), Some(fixture.mark_stored()));
+        fixture.streamer.stream_update(StoredKind::Commitment, "commitment-123", fetched(Some(record)), Some(fixture.mark_stored()));
         fixture.streamer.idle().await;
         for update in fixture.central.updates() {
             assert_upserted(&update, "id", "commitment-123");
@@ -754,6 +755,30 @@ mod central_db_streamer {
         let update: Document = fixture.central.updates().remove(0);
         assert!(!written(&update).contains_key("token"));
         assert_eq!(written(&update).get_str("sessionId").ok(), Some("session-with-token"));
+    }
+
+    #[tokio::test]
+    async fn lands_the_copies_of_one_record_in_the_order_they_were_sent() {
+        let fixture: Fixture = fixture();
+        let copy = |difficulty: i32| doc! { "challenge": "c1", "difficulty": difficulty };
+        let slow_read: FetchRecord = Box::pin(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            Ok(Some(doc! { "challenge": "c1", "difficulty": 2 }))
+        });
+        fixture.streamer.stream_record(StoredKind::Pow, copy(1), None);
+        fixture.streamer.stream_update(StoredKind::Pow, "c1", slow_read, None);
+        fixture.streamer.stream_record(StoredKind::Pow, copy(3), None);
+        fixture.streamer.stream_record(StoredKind::Pow, doc! { "challenge": "c2", "difficulty": 9 }, None);
+        fixture.streamer.idle().await;
+        let landed: Vec<(String, i32)> = fixture
+            .central
+            .updates()
+            .iter()
+            .map(|update| (written(update).get_str("challenge").expect("a challenge").to_string(), written(update).get_i32("difficulty").expect("a difficulty")))
+            .collect();
+        let of_c1: Vec<i32> = landed.iter().filter(|(challenge, _)| challenge == "c1").map(|(_, difficulty)| *difficulty).collect();
+        assert_eq!(of_c1, [1, 2, 3]);
+        assert!(landed.iter().position(|(challenge, _)| challenge == "c2") < landed.iter().position(|(_, difficulty)| *difficulty == 2), "another record does not wait: {landed:?}");
     }
 
     #[tokio::test]

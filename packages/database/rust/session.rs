@@ -357,7 +357,7 @@ impl ProviderDatabase {
         self.update_session(session_id, statement, 32).await?;
         if stream_to_central {
             let read: Operation = Operation::find(collections::SESSION, self.filter(&SESSION_RECORD, doc! { "sessionId": session_id })).with_limit(1);
-            self.stream_update(StoredKind::Session, read, self.mark_session_stored(session_id, true));
+            self.stream_update(StoredKind::Session, session_id, read, self.mark_session_stored(session_id, true));
         }
         Ok(())
     }

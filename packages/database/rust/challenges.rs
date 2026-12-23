@@ -296,7 +296,7 @@ impl ProviderDatabase {
 
     fn stream_pow_update(&self, challenge: &str) {
         let read: Operation = self.find_challenge_operation(collections::POW_CAPTCHA, &POW_CAPTCHA_RECORD, challenge, challenge_projection(true));
-        self.stream_update(StoredKind::Pow, read, self.mark_challenge_stored(collections::POW_CAPTCHA, &POW_CAPTCHA_RECORD, challenge));
+        self.stream_update(StoredKind::Pow, challenge, read, self.mark_challenge_stored(collections::POW_CAPTCHA, &POW_CAPTCHA_RECORD, challenge));
     }
 
     pub(crate) fn interactive_read(&self, kind: Interactive, challenge: &str) -> Operation {
@@ -310,7 +310,7 @@ impl ProviderDatabase {
         projection.extend(kind.answer_projection());
         projection.extend(kind.stream_projection());
         let read: Operation = self.find_challenge_operation(kind.collection(), kind.schema(), challenge, projection);
-        self.stream_update(kind.stored_kind(), read, self.mark_challenge_stored(kind.collection(), kind.schema(), challenge));
+        self.stream_update(kind.stored_kind(), challenge, read, self.mark_challenge_stored(kind.collection(), kind.schema(), challenge));
     }
 
     async fn find_challenge(&self, read: Operation, challenge: &str, site: u32) -> Result<Option<ChallengeRecord>, Thrown> {

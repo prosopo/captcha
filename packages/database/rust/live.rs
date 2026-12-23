@@ -1642,7 +1642,7 @@ mod central_database {
         let central: Central = Central::new("puzzle-update").await;
         let challenge: &str = "4___puzzle___e2e-update";
         let record: Document = puzzle(challenge, doc! { "result": { "status": "Approved" }, "userSubmitted": true });
-        central.streamer.stream_update(StoredKind::Puzzle, Box::pin(async move { Ok(Some(record)) }), None);
+        central.streamer.stream_update(StoredKind::Puzzle, challenge, Box::pin(async move { Ok(Some(record)) }), None);
         central.streamer.idle().await;
         let stored: Document = central.find(StoredKind::Puzzle, doc! { "challenge": challenge }).await.remove(0);
         assert_eq!(stored.get_bool("userSubmitted").ok(), Some(true));

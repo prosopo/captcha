@@ -296,7 +296,7 @@ impl ProviderDatabase {
         let read: Operation =
             Operation::find(collections::COMMITMENT, self.filter(&USER_COMMITMENT_RECORD, doc! { "id": id })).with_limit(1);
         let mark_stored: MarkStored = self.mark_stored_callback(collections::COMMITMENT, &USER_COMMITMENT_RECORD, doc! { "id": id }, true, true);
-        self.stream_update(StoredKind::Commitment, read, mark_stored);
+        self.stream_update(StoredKind::Commitment, id, read, mark_stored);
         Ok(())
     }
 
