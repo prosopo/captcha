@@ -441,7 +441,7 @@ impl ImageSolutionServices<'_> {
             input,
             fingerprint_summary: session_fingerprint,
         };
-        db.store_user_image_captcha_solution(&received, &commit).await?;
+        let central_copy = db.store_user_image_captcha_solution_held(&received, &commit).await?;
         let mut solutions: Vec<SolutionRecord> = Vec::new();
         for captcha in &stored {
             let Some(found) = db.get_solution_by_captcha_id(&captcha.captcha_id).await? else {
@@ -506,6 +506,7 @@ impl ImageSolutionServices<'_> {
             }
         };
         let (written, ()) = futures_util::join!(commitment_write, session_writes);
+        central_copy.send();
         written?;
         response.verified = verified;
         response.captchas = if verified {

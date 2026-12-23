@@ -53,6 +53,7 @@ import {
 } from "@prosopo/types";
 import { embedData, u8aToHex } from "@prosopo/util";
 import { generateInnerConfig, sealPayload } from "@prosopo/native-bundle-payload";
+import mongoose from "mongoose";
 import { startProviderApi } from "../../src/api/startProviderApi.js";
 import { getCompositeIpAddress } from "../../src/compositeIpAddress.js";
 import decodeBehavior from "../../src/tasks/detection/decodeBehavior.js";
@@ -66,6 +67,8 @@ import {
 	fakeIpapi,
 	liveEnvironment,
 	liveVariables,
+	MONGO_URL,
+	RECORDED_MONGO_PORT,
 	requestBytes,
 	resetStores,
 	send,
@@ -80,6 +83,8 @@ if (!process.version.startsWith("v24.")) {
 process.env.NODE_ENV = "production";
 Reflect.deleteProperty(process.env, "MAINTENANCE_MODE");
 const DATABASE = "equivalence_image_solution";
+// The central database each commitment and session is streamed to.
+const CENTRAL = "equivalence_image_solution_central";
 
 const IMAGE = getPair("//Alice");
 const FRICTIONLESS = getPair("//Bob");
@@ -245,9 +250,16 @@ for (const [ciphertext, decode] of [
 }
 
 await resetStores(DATABASE);
+{
+	const raw = new mongoose.mongo.MongoClient(MONGO_URL);
+	await raw.connect();
+	await raw.db(CENTRAL).dropDatabase();
+	await raw.close();
+}
 const ipapi = await fakeIpapi(IPAPI);
 const variables = liveVariables(DATABASE, ipapi.url, {
 	PROSOPO_DETECTOR_POOL_DIR: poolDir,
+	PROSOPO_MONGO_CAPTCHA_URI: `mongodb://root:root@127.0.0.1:${RECORDED_MONGO_PORT}/${CENTRAL}?authSource=admin`,
 });
 process.env.PROSOPO_DETECTOR_POOL_DIR = poolDir;
 const env = await liveEnvironment(variables);
@@ -607,6 +619,7 @@ for (const step of steps) {
 }
 await new Promise<void>((resolve) => setTimeout(resolve, 1500));
 const after = await dumpDatabase(DATABASE);
+const centralAfter = await dumpDatabase(CENTRAL);
 const cacheAfter = await dumpCache();
 await client.quit();
 await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -616,6 +629,7 @@ writeFileSync(
 	fileURLToPath(new URL("./image-solution-live-vectors.json", import.meta.url)),
 	`${JSON.stringify({
 		database: DATABASE,
+		central: CENTRAL,
 		provider: providerPair?.address ?? null,
 		datasetId: dataset.datasetId,
 		variables: {
@@ -634,6 +648,10 @@ writeFileSync(
 			usercommitments: after.usercommitments,
 			usersolutions: after.usersolutions,
 			sessions: after.sessions,
+		},
+		centralAfter: {
+			usercommitments: centralAfter.usercommitments ?? [],
+			sessions: centralAfter.sessions ?? [],
 		},
 		cacheAfter,
 	})}\n`,

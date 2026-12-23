@@ -38,6 +38,34 @@ pub type MarkStored = Box<dyn FnOnce(DateTime) -> BoxedFuture<Result<(), String>
 /// The local record as it is now, for an update to send.
 pub type FetchRecord = BoxedFuture<Result<Option<Document>, Thrown>>;
 
+/// A record's send, its place among the record's sends taken when it was made, held until the
+/// writer lets it go: on `send`, or when dropped.
+pub struct DeferredSend {
+    gate: Option<oneshot::Sender<()>>,
+}
+
+impl DeferredSend {
+    pub fn none() -> DeferredSend {
+        DeferredSend { gate: None }
+    }
+
+    pub fn send(mut self) {
+        self.release();
+    }
+
+    fn release(&mut self) {
+        if let Some(gate) = self.gate.take() {
+            let _ = gate.send(());
+        }
+    }
+}
+
+impl Drop for DeferredSend {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
 const RECONNECT_COOLDOWN: Duration = Duration::from_millis(5_000);
 
 /// The central database is far from some providers: the TLS handshake alone can take most of
@@ -170,14 +198,28 @@ impl CentralDbStreamer {
         let _ = done.send(());
     }
 
+    /// [`Self::stream_record`], once the returned send is released.
+    pub fn deferred_record(self: &Arc<Self>, kind: StoredKind, record: Document, mark_stored: Option<MarkStored>) -> DeferredSend {
+        let (gate, opened) = oneshot::channel::<()>();
+        self.queued_record(kind, record, mark_stored, Some(opened));
+        DeferredSend { gate: Some(gate) }
+    }
+
     /// `stream*Record`: sends the record, then marks it stored.
     pub fn stream_record(self: &Arc<Self>, kind: StoredKind, record: Document, mark_stored: Option<MarkStored>) {
+        self.queued_record(kind, record, mark_stored, None);
+    }
+
+    fn queued_record(self: &Arc<Self>, kind: StoredKind, record: Document, mark_stored: Option<MarkStored>, gate: Option<oneshot::Receiver<()>>) {
         let key: String = record_key(kind, &record);
         let (previous, done, id) = self.queue(kind, key.clone());
         let streamer: Arc<CentralDbStreamer> = self.clone();
         self.spawn(async move {
             if let Some(previous) = previous {
                 let _ = previous.await;
+            }
+            if let Some(gate) = gate {
+                let _ = gate.await;
             }
             streamer.clone().send(kind, record, mark_stored).await;
             streamer.release(kind, key, id, done);

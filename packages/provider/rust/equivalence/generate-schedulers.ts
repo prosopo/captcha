@@ -121,6 +121,9 @@ for (const [index, status] of [CaptchaStatus.approved, CaptchaStatus.disapproved
 		deadlineTimestamp: new Date(now + 60000),
 		threshold: 0.8,
 	} as Parameters<typeof db.storeUserImageCaptchaSolution>[1]);
+	// The solution route's verdict, which puts the commitment on the sweep.
+	if (status === CaptchaStatus.approved) await db.approveDappUserCommitment(`0xcommitment${index}`, [[[1, 2]]]);
+	else await db.disapproveDappUserCommitment({ commitmentId: `0xcommitment${index}`, reason: "CAPTCHA.INVALID_SOLUTION" as never, coords: [[[3, 4]]] });
 }
 for (const [index, kind] of (["puzzle", "iconOrder", "audio"] as const).entries()) {
 	const context = {

@@ -513,6 +513,29 @@ const COMMITMENT_RACE: [&str; 3] = ["blocked", "metadata", "providedIp"];
 /// own later writes on both sides, so where `storedAtTimestamp` falls among them varies.
 const STORED_RACE: [&str; 1] = ["storedAtTimestamp"];
 
+/// The record with `second` put after `first` where it lands just before it. A new image
+/// commitment's `blocked` comes from the route's verdict and its `storedAtTimestamp` from the
+/// mongo1 copy landing, two writes Node does not order: five runs of the generator put them
+/// each way round for different solves (an escalated solve and the answer after a right one
+/// most often store first), so only their relative place is let go; the Rust writes the verdict
+/// first, as Node does for most solves.
+fn with_adjacent_in_order(record: &Value, first: &str, second: &str) -> Value {
+    let Some(fields) = record.as_object() else {
+        return record.clone();
+    };
+    let keys: Vec<&String> = fields.keys().collect();
+    let swap: Option<usize> = keys.windows(2).position(|pair| pair[0] == second && pair[1] == first);
+    let Some(at) = swap else {
+        return record.clone();
+    };
+    let mut ordered: Map<String, Value> = Map::new();
+    for (index, key) in keys.iter().enumerate() {
+        let key: &String = if index == at { keys[at + 1] } else if index == at + 1 { keys[at] } else { key };
+        ordered.insert(key.clone(), fields[key].clone());
+    }
+    Value::Object(ordered)
+}
+
 /// The record with `fields` moved to the end, in that order.
 fn with_fields_last(record: &Value, fields: &[&str]) -> Value {
     let mut ordered: Map<String, Value> = record.as_object().expect("a record").clone();
@@ -938,14 +961,42 @@ async fn scheduled_jobs_run_as_the_node_ones_do() {
         ("puzzlecaptchas", fresh_records.to_vec()),
         ("iconordercaptchas", fresh_records.to_vec()),
         ("audiocaptchas", fresh_records.to_vec()),
+        ("usercommitments", fresh_records.to_vec()),
     ] {
         failures.extend(compare_records(&vectors["after"][collection], &dump(database, collection).await, &fresh).into_iter().map(|failure| format!("{collection}: {failure}")));
     }
-    for collection in ["powcaptchas", "sessions", "puzzlecaptchas", "iconordercaptchas", "audiocaptchas"] {
+    for collection in ["powcaptchas", "sessions", "puzzlecaptchas", "iconordercaptchas", "audiocaptchas", "usercommitments"] {
         let expected: &Value = &vectors["centralAfter"][collection];
         failures.extend(compare_records(expected, &dump(central, collection).await, &fresh_records).into_iter().map(|failure| format!("central {collection}: {failure}")));
     }
     assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.join("\n"));
+}
+
+/// The central copies compared record by record: every record the TS streamed has one Rust copy,
+/// equal to one of the TS's. Two of Node's stream writes of one new record can race and each
+/// insert it (no unique index on mongo1 either), leaving two different copies; the Rust's
+/// writes of one record go in order and leave one.
+fn compare_central_copies(expected: &Value, actual: &[Value], fresh: &[&str], key: &str) -> Vec<String> {
+    let group = |records: &[Value]| -> std::collections::BTreeMap<String, Vec<String>> {
+        let mut out: std::collections::BTreeMap<String, Vec<String>> = std::collections::BTreeMap::new();
+        for record in records {
+            out.entry(record[key].to_string()).or_default().push(normalised(record, fresh));
+        }
+        out
+    };
+    let expected = group(expected.as_array().expect("records"));
+    let actual = group(actual);
+    let mut failures: Vec<String> = Vec::new();
+    if expected.keys().collect::<Vec<_>>() != actual.keys().collect::<Vec<_>>() {
+        failures.push(format!("records differ: ts {:?}, rust {:?}", expected.keys().collect::<Vec<_>>(), actual.keys().collect::<Vec<_>>()));
+    }
+    for (name, copies) in &actual {
+        let theirs: &[String] = expected.get(name).map_or(&[], Vec::as_slice);
+        if copies.len() != 1 || !theirs.contains(&copies[0]) {
+            failures.push(format!("{name}: rust {}\n  ts {}", copies.join("\n     "), theirs.join("\n     ")));
+        }
+    }
+    failures
 }
 
 /// The central records with a copy that differs only in `_id` dropped: two stream writes of
@@ -1999,6 +2050,9 @@ async fn replay_solutions(vectors: &Value, collections: &[&str], extra_fresh: &[
     let _caches = DecisionMachineCaches::fresh();
     let database: &str = vectors["database"].as_str().expect("a database");
     reset(database).await;
+    if let Some(central) = vectors["central"].as_str() {
+        mongodb::Client::with_uri_str(mongo_url()).await.expect("connects").database(central).drop().await.expect("drops");
+    }
     let ipapi: String = fake_ipapi(vectors["ipapi"].clone()).await;
     let pool = tempfile::TempDir::new().expect("a pool directory");
     for (name, contents) in vectors["poolFiles"].as_object().expect("pool files") {
@@ -2081,12 +2135,31 @@ async fn replay_solutions(vectors: &Value, collections: &[&str], extra_fresh: &[
         record
     };
     for collection in collections {
+        let commitments: bool = *collection == "usercommitments";
+        let race: &[&str] = if commitments { &[] } else { &SUBMIT_RACE };
         let named = |records: &[Value], minted: &[(String, String)], side: &str, failures: &mut Vec<String>| -> Vec<Value> {
-            records.iter().map(|record| with_fields_last(&escalated(record, minted, side, failures), &SUBMIT_RACE)).collect()
+            records
+                .iter()
+                .map(|record| with_fields_last(&escalated(record, minted, side, failures), race))
+                .map(|record| if commitments { with_adjacent_in_order(&record, "blocked", "storedAtTimestamp") } else { record })
+                .collect()
         };
         let expected: Value = Value::Array(named(vectors["after"][collection].as_array().expect("records"), &minted_ts, "ts", &mut failures));
         let actual: Vec<Value> = named(&dump(database, collection).await, &minted_rust, "rust", &mut failures);
         failures.extend(compare_records(&expected, &actual, &fresh).into_iter().map(|failure| format!("{collection}: {failure}")));
+    }
+    if let (Some(central), Some(copies)) = (vectors["central"].as_str(), vectors["centralAfter"].as_object()) {
+        for (collection, expected) in copies {
+            let named = |records: &[Value], minted: &[(String, String)], side: &str, failures: &mut Vec<String>| -> Vec<Value> {
+                records.iter().map(|record| with_fields_last(&escalated(record, minted, side, failures), &SUBMIT_RACE)).collect()
+            };
+            let expected: Value = Value::Array(named(expected.as_array().expect("records"), &minted_ts, "ts", &mut failures));
+            let actual: Vec<Value> = named(&dump(central, collection).await, &minted_rust, "rust", &mut failures);
+            let mut central_fresh: Vec<&str> = fresh.clone();
+            central_fresh.extend(["_id", "verifiedAtTimestamp"]);
+            let key: &str = if collection == "sessions" { "sessionId" } else { "id" };
+            failures.extend(compare_central_copies(&expected, &actual, &central_fresh, key).into_iter().map(|failure| format!("central {collection}: {failure}")));
+        }
     }
     let cached = |entries: &[Value], minted: &[(String, String)], side: &str, failures: &mut Vec<String>| -> Vec<Value> {
         let mut out: Vec<Value> = entries
@@ -2147,8 +2220,19 @@ async fn image_solutions_are_graded_as_the_express_app_grades_them() {
     let _live = LIVE.lock().await;
     let vectors: Value = serde_json::from_str(include_str!("../../provider/rust/equivalence/image-solution-live-vectors.json")).expect("image-solution-live-vectors.json parses");
     // An upserted commitment or solution gets a fresh document id, and a solution its creation time.
-    let (_, failures) = replay_solutions(&vectors, &["usercommitments", "usersolutions", "sessions"], &["_id", "createdAt"]).await;
+    let (_, failures) = replay_solutions(&vectors, &["usercommitments", "usersolutions", "sessions"], &["_id", "createdAt", "storedAtTimestamp"]).await;
     assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.join("\n"));
+    let commitments: Vec<Value> = dump(vectors["database"].as_str().expect("a database"), "usercommitments").await;
+    let verdict_first: Vec<bool> = commitments
+        .iter()
+        .filter_map(|record| {
+            let keys: Vec<&String> = record.as_object()?.keys().collect();
+            let blocked: usize = keys.iter().position(|key| *key == "blocked")?;
+            let stored: usize = keys.iter().position(|key| *key == "storedAtTimestamp")?;
+            Some(blocked < stored)
+        })
+        .collect();
+    assert!(verdict_first.len() > 5 && verdict_first.iter().all(|first| *first), "the verdict is written before the copy is marked stored: {verdict_first:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

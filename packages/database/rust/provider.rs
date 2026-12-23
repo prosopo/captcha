@@ -20,7 +20,7 @@ use crate::captcha::StoredKind;
 use crate::mongo::MongoDatabase;
 use crate::operation::{Executor, MongoExecutor, Operation, Reply, UpdateStatement};
 use crate::source::{Source, SourceIds};
-use crate::streamer::{CentralDbStreamer, FetchRecord, MarkStored};
+use crate::streamer::{CentralDbStreamer, DeferredSend, FetchRecord, MarkStored};
 use bson::{doc, Bson, DateTime, Document};
 use prosopo_redis_client::{connect_to_redis, setup_redis_index, RedisConnection, RedisOptions};
 use prosopo_user_access_policy::redis::{access_rules_redis_index, RedisAccessRulesStorage};
@@ -418,6 +418,14 @@ impl ProviderDatabase {
     pub(crate) fn stream_record(&self, kind: StoredKind, record: Document, mark_stored: MarkStored) {
         if let Some(streamer) = self.central_db_streamer() {
             streamer.stream_record(kind, record, Some(mark_stored));
+        }
+    }
+
+    /// [`Self::stream_record`], held until the returned send is released.
+    pub(crate) fn deferred_stream_record(&self, kind: StoredKind, record: Document, mark_stored: MarkStored) -> DeferredSend {
+        match self.central_db_streamer() {
+            Some(streamer) => streamer.deferred_record(kind, record, Some(mark_stored)),
+            None => DeferredSend::none(),
         }
     }
 

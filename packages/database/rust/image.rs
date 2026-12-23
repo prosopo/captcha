@@ -17,7 +17,7 @@
 
 use crate::captcha::StoredKind;
 use crate::challenges::{is_blocking, Coords};
-use crate::streamer::MarkStored;
+use crate::streamer::{DeferredSend, MarkStored};
 use crate::operation::{Operation, Reply, UpdateStatement};
 use crate::errors::{db_error, mongoose, raw, ErrorCode, ErrorRecord, Thrown};
 use crate::provider::{collections, decode, ProviderDatabase};
@@ -97,8 +97,17 @@ impl ProviderDatabase {
     /// `storeUserImageCaptchaSolution`: with solutions, the commitment upserted by id and each
     /// solution upserted by commitment and captcha. Without any, nothing is stored.
     pub async fn store_user_image_captcha_solution(&self, captchas: &[CaptchaSolution], commit: &UserCommitment) -> Result<(), Thrown> {
+        self.store_user_image_captcha_solution_held(captchas, commit).await.map(DeferredSend::send)
+    }
+
+    /// [`Self::store_user_image_captcha_solution`], its central copy held back until the caller
+    /// releases it. The TS's copy reaches mongo1, and the record is marked stored, only after the
+    /// solution route has written its verdict (the mongo1 round trip and mongoose's cast of the
+    /// whole record outlast the route's few local reads), so the route releases it once the
+    /// verdict is written.
+    pub async fn store_user_image_captcha_solution_held(&self, captchas: &[CaptchaSolution], commit: &UserCommitment) -> Result<DeferredSend, Thrown> {
         if captchas.is_empty() {
-            return Ok(());
+            return Ok(DeferredSend::none());
         }
         let mut record: UserCommitment = commit.clone();
         record.last_updated_timestamp = Some(self.source().now());
@@ -135,8 +144,7 @@ impl ProviderDatabase {
         self.run(Operation::update(collections::USER_SOLUTION, statements)).await?;
         let mark_stored: MarkStored =
             self.mark_stored_callback(collections::COMMITMENT, &USER_COMMITMENT_RECORD, doc! { "id": commit.id.as_str() }, false, false);
-        self.stream_record(StoredKind::Commitment, record.to_document(), mark_stored);
-        Ok(())
+        Ok(self.deferred_stream_record(StoredKind::Commitment, record.to_document(), mark_stored))
     }
 
     /// `getCheckedDappUserCommitments`: every server-checked commitment, as stored.
