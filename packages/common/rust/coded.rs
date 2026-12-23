@@ -133,6 +133,26 @@ impl Thrown {
         }
     }
 
+    /// What the logger's reflection sees: an `Error` keeps its name and message, which
+    /// `JSON.stringify` would drop.
+    pub fn to_log_err(&self) -> prosopo_logger::LogErr {
+        match self {
+            Thrown::Error(error) => {
+                let base = prosopo_logger::ErrorObject::new(error.name(), error.message());
+                let base = match error.stack() {
+                    Some(stack) => base.with_stack(stack),
+                    None => base,
+                };
+                error
+                    .props()
+                    .entries()
+                    .fold(base, |object, (key, value)| object.with_prop(key, value.to_log_err()))
+                    .into()
+            }
+            Thrown::Prosopo(_) | Thrown::Value(_) => self.to_json().into(),
+        }
+    }
+
     fn prop(&self, key: &str) -> Option<&Value> {
         match self {
             Thrown::Prosopo(_) => None,

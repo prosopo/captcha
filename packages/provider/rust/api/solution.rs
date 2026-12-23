@@ -111,7 +111,7 @@ impl Failure<'_> {
                 return handle_errors_with(requested, error, Some(logger));
             }
         }
-        logger.error(|| LogRecord::msg(format!("Error in {} captcha solution submission", self.label)).with_err(error.to_json()).with_data(json!({ "body": self.summary() })));
+        logger.error(|| LogRecord::msg(format!("Error in {} captcha solution submission", self.label)).with_err(error.to_log_err()));
         let site_key: Value = self.raw.and_then(|body| body.get("dapp")).cloned().unwrap_or(Value::Null);
         let wrapped: CodedError = CodedError::new(ErrorCode::Unexpected, ErrorSite::new(self.sites.unexpected))
             .with_message("BadRequest")

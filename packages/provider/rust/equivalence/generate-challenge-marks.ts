@@ -15,7 +15,10 @@
 // Writes challenge-marks-vectors.json: challengeMarks.ts's puzzleTrail, iconOrderTrail and
 // trimBatch, and the provider's trailInBatch, over input batches whose marks open, grab, step,
 // release and submit puzzle and icon-order challenges, with pointer, touch and scroll paths,
-// releases and panel moves, some trimmed at a `from`. Numbers NaN cannot cross JSON, so the
+// releases and panel moves, some trimmed at a `from`, and most with one malformation a client
+// could send (a mark that is null or not an object, a grab without its rect, a board that cannot
+// be destructured, an event without its name, a path without its deltas), recording the
+// TypeError where the TS throws one. Numbers NaN cannot cross JSON, so the
 // batches hold none.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -36,9 +39,13 @@ if (!process.version.startsWith("v24.")) {
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
+// mulberry32: consecutive draws of a plain LCG correlate, which left some malformations only
+// on batches that could never reach them.
 const random = ((seed: number) => () => {
-	seed = (seed * 1103515245 + 12345) % 2147483648;
-	return seed / 2147483648;
+	seed = (seed + 0x6d2b79f5) | 0;
+	let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+	t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+	return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 })(20261223);
 const int = (min: number, max: number): number => min + Math.floor(random() * (max - min + 1));
 const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)] as T;
@@ -115,18 +122,113 @@ const batchCase = (): InputBatch => {
 
 const trailJson = (points: { x: number; y: number; t: number }[] | undefined): Json => (points === undefined ? null : (points as unknown as Json));
 
+// What the TS gives, or the TypeError it throws.
+const outcome = (run: () => Json): Json => {
+	try {
+		return { value: run() };
+	} catch (err) {
+		return { throws: err instanceof Error ? `${err.name}: ${err.message}` : String(err) };
+	}
+};
+
+type Loose = Record<string, unknown>;
+const marksOf = (batch: Loose): Loose[] => (Array.isArray(batch.marks) ? (batch.marks as Loose[]) : []);
+
+// One malformation of the kind a client could send, or none.
+const malform = (batch: Loose): string => {
+	const kind = pick([
+		"none", "none", "nullMark", "marksObject", "marksString", "marksNumber", "marksTrue", "numberMark",
+		"grabNoRect", "grabRectNull", "grabNoOffset", "stepNoPiece", "stepPieceNull", "boardObject", "boardNumber", "boardTrue", "boardString",
+		"eventNoE", "eventNumberE", "eventNullE", "pathNoDx", "pathNoDt", "pathDxNull", "pathArray", "openRectZero",
+	]);
+	const marks = marksOf(batch);
+	const movements = batch.movements as Loose[];
+	const events = batch.events as Loose[];
+	switch (kind) {
+		case "nullMark":
+			marks.splice(int(0, marks.length), 0, null as unknown as Loose);
+			break;
+		case "marksObject":
+			batch.marks = { 0: marks[0] ?? null };
+			break;
+		case "marksString":
+			batch.marks = "marks";
+			break;
+		case "marksNumber":
+			batch.marks = 5;
+			break;
+		case "marksTrue":
+			batch.marks = true;
+			break;
+		case "numberMark":
+			marks.push(7 as unknown as Loose, "x" as unknown as Loose);
+			break;
+		case "grabNoRect":
+			for (const m of marks) if (m && m.e === "grab") delete m.rect;
+			break;
+		case "grabRectNull":
+			for (const m of marks) if (m && m.e === "grab") m.rect = null;
+			break;
+		case "grabNoOffset":
+			for (const m of marks) if (m && m.e === "grab") delete m.offset;
+			break;
+		case "stepNoPiece":
+			for (const m of marks) if (m && m.e === "step") delete m.piece;
+			break;
+		case "stepPieceNull":
+			for (const m of marks) if (m && m.e === "step") m.piece = null;
+			break;
+		case "boardObject":
+		case "boardNumber":
+		case "boardTrue":
+		case "boardString":
+			for (const m of marks) {
+				if (m && m.e === "open") m.board = { boardObject: { w: 1 }, boardNumber: 5, boardTrue: true, boardString: "ab" }[kind];
+			}
+			break;
+		case "eventNoE":
+			if (events[0]) delete events[0].e;
+			else events.push({ x: 1, y: 1, t: 1100 });
+			break;
+		case "eventNumberE":
+			events.push({ x: 1, y: 1, t: 1100, e: 3 });
+			break;
+		case "eventNullE":
+			events.push({ x: 1, y: 1, t: 1100, e: null });
+			break;
+		case "pathNoDx":
+			if (movements[0]) delete movements[0].dx;
+			break;
+		case "pathNoDt":
+			if (movements[0]) delete movements[0].dt;
+			break;
+		case "pathDxNull":
+			if (movements[0]) movements[0].dx = null;
+			break;
+		case "pathArray":
+			movements.push([] as unknown as Loose);
+			break;
+		case "openRectZero":
+			for (const m of marks) if (m && m.e === "open") m.rect = 0;
+			break;
+	}
+	return kind;
+};
+
 const cases: Json[] = [];
-for (let i = 0; i < 1500; i++) {
+for (let i = 0; i < 4000; i++) {
 	const batch = batchCase();
+	const malformation = malform(batch as unknown as Loose);
 	const cid = pick([undefined, undefined, "c-1", "c-2", "c-3", "c-4"]);
 	cases.push({
+		malformation,
 		batch: batch as unknown as Json,
 		cid: cid ?? null,
-		puzzleTrail: trailJson(puzzleTrail(batch, cid)),
-		iconOrderTrail: trailJson(iconOrderTrail(batch, cid)),
-		trimmed: trimBatch(batch) as unknown as Json,
-		puzzleInBatch: trailJson(trailInBatch(batch, cid ?? "c-1", puzzleTrail)),
-		iconOrderInBatch: trailJson(trailInBatch(batch, cid ?? "c-1", iconOrderTrail)),
+		puzzleTrail: outcome(() => trailJson(puzzleTrail(batch, cid))),
+		iconOrderTrail: outcome(() => trailJson(iconOrderTrail(batch, cid))),
+		trimmed: outcome(() => trimBatch(batch) as unknown as Json),
+		puzzleInBatch: outcome(() => trailJson(trailInBatch(batch, cid ?? "c-1", puzzleTrail))),
+		iconOrderInBatch: outcome(() => trailJson(trailInBatch(batch, cid ?? "c-1", iconOrderTrail))),
 	});
 }
 

@@ -58,6 +58,8 @@ pub fn validate_solution(nonce: f64, challenge: &str, difficulty: f64) -> Result
 pub enum PowSolutionError {
     Coded(CodedError),
     Failed(String),
+    /// A `TypeError` the TS throws, by its message.
+    TypeError(String),
 }
 
 impl From<prosopo_common::coded::Thrown> for PowSolutionError {
@@ -81,6 +83,7 @@ impl PowSolutionError {
         match self {
             PowSolutionError::Coded(error) => prosopo_common::coded::Thrown::from(error),
             PowSolutionError::Failed(message) => prosopo_common::coded::Thrown::from(prosopo_common::coded::JsError::new(message)),
+            PowSolutionError::TypeError(message) => prosopo_common::coded::Thrown::from(prosopo_common::coded::JsError::builtin("TypeError", message)),
         }
     }
 }
@@ -293,21 +296,30 @@ impl PowSolutionServices<'_> {
                         "captchaResult": if correct { "passed" } else { "failed" },
                     }))
                 });
-                record_updates.insert("deviceCapability", unpacked.device_capability.to_bson());
-                match behaviour.get("input").filter(|input| prosopo_types::input_batch::is_input_batch(&input.to_json())) {
-                    Some(input) => {
-                        record_updates.insert("input", crate::tasks::decoded::trim_batch(input).to_bson());
-                        routing_input = Some(input.to_json());
-                    }
-                    None => {
-                        record_updates.insert("behavioralDataPacked", unpacked.packed().to_bson());
+                let batch = behaviour.get("input").filter(|input| prosopo_types::input_batch::is_input_batch(&input.to_json()));
+                let stored_batch = batch.map(crate::tasks::decoded::trim_batch).transpose();
+                match stored_batch {
+                    Err(message) => self.logger.error(|| {
+                        LogRecord::msg("Failed to process behavioral data").with_err(prosopo_logger::ErrorObject::new("TypeError", message))
+                    }),
+                    Ok(stored_batch) => {
+                        record_updates.insert("deviceCapability", unpacked.device_capability.to_bson());
+                        match stored_batch {
+                            Some(stored_batch) => {
+                                record_updates.insert("input", stored_batch.to_bson());
+                                routing_input = batch.map(|input| input.to_json());
+                            }
+                            None => {
+                                record_updates.insert("behavioralDataPacked", unpacked.packed().to_bson());
+                            }
+                        }
+                        let mut behaviour_packed: Map<String, Value> = ["c1", "c2", "c3", "c4"].iter().zip(unpacked.collectors.iter()).map(|(key, collector)| (key.to_string(), collector.to_json())).collect();
+                        if let Some(capability) = behaviour.get("deviceCapability") {
+                            behaviour_packed.insert("d".to_string(), capability.to_json());
+                        }
+                        routing_behaviour = Some(Value::Object(behaviour_packed));
                     }
                 }
-                let mut behaviour_packed: Map<String, Value> = ["c1", "c2", "c3", "c4"].iter().zip(unpacked.collectors.iter()).map(|(key, collector)| (key.to_string(), collector.to_json())).collect();
-                if let Some(capability) = behaviour.get("deviceCapability") {
-                    behaviour_packed.insert("d".to_string(), capability.to_json());
-                }
-                routing_behaviour = Some(Value::Object(behaviour_packed));
             }
         }
         if let Some(summary) = submission.fingerprint_summary {

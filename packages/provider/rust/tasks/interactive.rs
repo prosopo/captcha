@@ -89,7 +89,7 @@ impl Answer<'_> {
 
     /// `rawFor`: what of the answer and its record the routing machine reads, the trail the
     /// input batch carries over the one sent beside it.
-    fn routing_raw(&self, record: &ChallengeRecord, challenge: &str, input: Option<&Value>) -> Map<String, Value> {
+    fn routing_raw(&self, record: &ChallengeRecord, challenge: &str, input: Option<&Value>) -> Result<Map<String, Value>, String> {
         let mut raw: Map<String, Value> = Map::new();
         let point = |x: Option<f64>, y: Option<f64>| {
             let mut out: Map<String, Value> = Map::new();
@@ -102,7 +102,7 @@ impl Answer<'_> {
         };
         match self {
             Answer::Puzzle { puzzle_events, .. } => {
-                let trail: Option<Vec<TrailPoint>> = trail_in_batch(input, challenge, puzzle_trail);
+                let trail: Option<Vec<TrailPoint>> = trail_in_batch(input, challenge, puzzle_trail)?;
                 raw.insert("puzzleEvents".to_string(), trail.map_or_else(|| (*puzzle_events).clone(), |trail| trail_json(&trail)));
                 raw.insert("puzzleOrigin".to_string(), point(record.origin_x, record.origin_y));
                 raw.insert("puzzleTarget".to_string(), point(record.target_x, record.target_y));
@@ -112,12 +112,12 @@ impl Answer<'_> {
                 raw.insert("audioReplays".to_string(), json!(replays));
             }
             Answer::IconOrder { clicks, icon_order_events } => {
-                let trail: Option<Vec<TrailPoint>> = trail_in_batch(input, challenge, icon_order_trail);
+                let trail: Option<Vec<TrailPoint>> = trail_in_batch(input, challenge, icon_order_trail)?;
                 raw.insert("iconOrderEvents".to_string(), trail.map_or_else(|| (*icon_order_events).clone(), |trail| trail_json(&trail)));
                 raw.insert("iconOrderClicks".to_string(), (*clicks).clone());
             }
         }
-        raw
+        Ok(raw)
     }
 
     fn kind(&self) -> Interactive {
@@ -160,11 +160,11 @@ impl Answer<'_> {
 
     /// `persistInteraction`: the raw interaction, whatever the verdict; the trail left off when
     /// the stored input batch carries it.
-    fn interaction(&self, record: &ChallengeRecord, challenge: &str, stored_input: Option<&Value>) -> Document {
+    fn interaction(&self, record: &ChallengeRecord, challenge: &str, stored_input: Option<&Value>) -> Result<Document, String> {
         let mut out: Document = Document::new();
         match self {
             Answer::Puzzle { final_x, final_y, puzzle_events } => {
-                if trail_in_batch(stored_input, challenge, puzzle_trail).is_none() {
+                if trail_in_batch(stored_input, challenge, puzzle_trail)?.is_none() {
                     out.insert("puzzleEvents", json_to_bson(puzzle_events));
                 }
                 out.insert("finalX", prosopo_types_database::number::js_number(*final_x));
@@ -179,12 +179,12 @@ impl Answer<'_> {
             }
             Answer::IconOrder { clicks, icon_order_events } => {
                 out.insert("clicks", json_to_bson(clicks));
-                if trail_in_batch(stored_input, challenge, icon_order_trail).is_none() {
+                if trail_in_batch(stored_input, challenge, icon_order_trail)?.is_none() {
                     out.insert("iconOrderEvents", json_to_bson(icon_order_events));
                 }
             }
         }
-        out
+        Ok(out)
     }
 }
 
@@ -324,20 +324,32 @@ impl InteractiveServices<'_> {
                 let mut updates: Document = Document::new();
                 match behaviour.get("input").filter(|input| prosopo_types::input_batch::is_input_batch(&input.to_json())) {
                     Some(batch) => {
-                        let trimmed = crate::tasks::decoded::trim_batch(batch);
-                        updates.insert("input", trimmed.to_bson());
-                        stored_input = Some(trimmed.to_json());
                         input = Some(batch.to_json());
+                        match crate::tasks::decoded::trim_batch(batch) {
+                            Ok(trimmed) => {
+                                updates.insert("input", trimmed.to_bson());
+                                stored_input = Some(trimmed.to_json());
+                            }
+                            Err(message) => {
+                                self.logger.error(|| {
+                                    LogRecord::msg("Failed to process behavioral data").with_err(prosopo_logger::ErrorObject::new("TypeError", message))
+                                });
+                                updates.clear();
+                            }
+                        }
                     }
                     None => {
                         updates.insert("behavioralDataPacked", unpacked.packed().to_bson());
                     }
                 }
-                updates.insert("deviceCapability", unpacked.device_capability.to_bson());
-                db.update_interactive_captcha_record(kind, submission.challenge, &updates).await?;
+                if stored_input.is_some() || input.is_none() {
+                    updates.insert("deviceCapability", unpacked.device_capability.to_bson());
+                    db.update_interactive_captcha_record(kind, submission.challenge, &updates).await?;
+                }
             }
         }
-        db.update_interactive_captcha_record(kind, submission.challenge, &submission.answer.interaction(&record, submission.challenge, stored_input.as_ref())).await?;
+        let interaction: Document = submission.answer.interaction(&record, submission.challenge, stored_input.as_ref()).map_err(PowSolutionError::TypeError)?;
+        db.update_interactive_captcha_record(kind, submission.challenge, &interaction).await?;
         let stored_meta: Option<ClientMetaData> = crate::client_meta_data::to_stored_client_meta_data(submission.client_meta_data);
         if let Some(meta) = &stored_meta {
             let mut updates: Document = Document::new();
@@ -350,7 +362,7 @@ impl InteractiveServices<'_> {
                 if let Some(coords) = &coords {
                     raw.insert("coords".to_string(), json!(coords));
                 }
-                raw.extend(submission.answer.routing_raw(&record, submission.challenge, input.as_ref()));
+                raw.extend(submission.answer.routing_raw(&record, submission.challenge, input.as_ref()).map_err(PowSolutionError::TypeError)?);
                 let subject: PostSolveSubject<'_> = PostSolveSubject {
                     challenge: submission.challenge,
                     session_id: record.session_id.as_deref(),

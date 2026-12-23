@@ -130,7 +130,7 @@ pub fn needs_origin(session: &Document) -> bool {
 /// `decisionMachineEventFields`: what each interactive type adds of its record.
 /// `record.<trail>?.length ? record.<trail> : trailInBatch(record.input, record.challenge,
 /// read) ?? record.<trail>`.
-fn stored_or_batch_trail(record: &Map<String, Value>, key: &str, read: fn(&Value, Option<&str>) -> Vec<TrailPoint>) -> Option<Value> {
+fn stored_or_batch_trail(record: &Map<String, Value>, key: &str, read: fn(&Value, Option<&str>) -> Result<Vec<TrailPoint>, String>) -> Result<Option<Value>, String> {
     let stored: Option<&Value> = record.get(key);
     let has_length: bool = match stored {
         Some(Value::Array(items)) => !items.is_empty(),
@@ -138,16 +138,16 @@ fn stored_or_batch_trail(record: &Map<String, Value>, key: &str, read: fn(&Value
         _ => false,
     };
     if has_length {
-        return stored.cloned();
+        return Ok(stored.cloned());
     }
     let challenge: &str = record.get("challenge").and_then(Value::as_str).unwrap_or_default();
-    match trail_in_batch(record.get("input").filter(|input| js_truthy(input)), challenge, read) {
+    Ok(match trail_in_batch(record.get("input").filter(|input| js_truthy(input)), challenge, read)? {
         Some(trail) => Some(trail_json(&trail)),
         None => stored.cloned(),
-    }
+    })
 }
 
-pub fn interactive_event_fields(kind: Interactive, record: &Map<String, Value>) -> Map<String, Value> {
+pub fn interactive_event_fields(kind: Interactive, record: &Map<String, Value>) -> Result<Map<String, Value>, String> {
     let mut out: Map<String, Value> = Map::new();
     let copy = |out: &mut Map<String, Value>, to: &str, from: &str| {
         if let Some(value) = record.get(from) {
@@ -156,7 +156,7 @@ pub fn interactive_event_fields(kind: Interactive, record: &Map<String, Value>) 
     };
     match kind {
         Interactive::Puzzle => {
-            if let Some(trail) = stored_or_batch_trail(record, "puzzleEvents", puzzle_trail) {
+            if let Some(trail) = stored_or_batch_trail(record, "puzzleEvents", puzzle_trail)? {
                 out.insert("puzzleEvents".to_string(), trail);
             }
             for (to, x, y) in [("puzzleOrigin", "originX", "originY"), ("puzzleTarget", "targetX", "targetY")] {
@@ -168,7 +168,7 @@ pub fn interactive_event_fields(kind: Interactive, record: &Map<String, Value>) 
             copy(&mut out, "puzzleTolerance", "tolerance");
         }
         Interactive::IconOrder => {
-            if let Some(trail) = stored_or_batch_trail(record, "iconOrderEvents", icon_order_trail) {
+            if let Some(trail) = stored_or_batch_trail(record, "iconOrderEvents", icon_order_trail)? {
                 out.insert("iconOrderEvents".to_string(), trail);
             }
             copy(&mut out, "iconOrderClicks", "clicks");
@@ -178,7 +178,7 @@ pub fn interactive_event_fields(kind: Interactive, record: &Map<String, Value>) 
             copy(&mut out, "audioReplays", "replays");
         }
     }
-    out
+    Ok(out)
 }
 
 /// What a verify path builds the machine's input from.

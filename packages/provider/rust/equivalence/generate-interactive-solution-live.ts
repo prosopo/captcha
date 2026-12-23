@@ -370,6 +370,11 @@ for (const [sessionId, siteKey, captchaType, extra] of [
 	["s-esc-puzzle-marks", ESC_IMAGE.address, CaptchaType.puzzle, {}],
 	["s-marks-puzzle", PUZZLE_FRICTIONLESS.address, CaptchaType.puzzle, {}],
 	["s-marks-icon", ICON.address, CaptchaType.iconOrder, {}],
+	["s-bad-null-mark", PUZZLE_FRICTIONLESS.address, CaptchaType.puzzle, {}],
+	["s-bad-grab", PUZZLE_FRICTIONLESS.address, CaptchaType.puzzle, {}],
+	["s-bad-marks", PUZZLE_FRICTIONLESS.address, CaptchaType.puzzle, {}],
+	["s-bad-marks-routed", ESC_IMAGE.address, CaptchaType.puzzle, {}],
+	["s-bad-icon-event", ICON.address, CaptchaType.iconOrder, {}],
 ] as const)
 	await seedSession(sessionId, { siteKey, captchaType, ...extra } as Partial<Session>);
 await seedSession("s-audio", {
@@ -466,6 +471,10 @@ const puzzles = {
 	farMiss: await issue("puzzle", PUZZLE.address),
 	marked: await issue("puzzle", PUZZLE_FRICTIONLESS.address, "s-marks-puzzle"),
 	escalateMarks: await issue("puzzle", ESC_IMAGE.address, "s-esc-puzzle-marks"),
+	badNullMark: await issue("puzzle", PUZZLE_FRICTIONLESS.address, "s-bad-null-mark"),
+	badGrab: await issue("puzzle", PUZZLE_FRICTIONLESS.address, "s-bad-grab"),
+	badMarks: await issue("puzzle", PUZZLE_FRICTIONLESS.address, "s-bad-marks"),
+	badMarksRouted: await issue("puzzle", ESC_IMAGE.address, "s-bad-marks-routed"),
 };
 const audios = {
 	right: await issue("audio", AUDIO.address, "s-audio"),
@@ -482,6 +491,7 @@ const icons = {
 	tooFew: await issue("icon-order", ICON.address),
 	badSalt: await issue("icon-order", ICON.address),
 	marked: await issue("icon-order", ICON.address, "s-marks-icon"),
+	badEvent: await issue("icon-order", ICON.address, "s-bad-icon-event"),
 };
 // The page's input batch with each challenge marked (#3998): a puzzle picked up, dragged and
 // let go, an icon-order board clicked across, both after an earlier submit (`from`), so the
@@ -515,9 +525,25 @@ const markedBatch = (challenge: string, kind: "puzzle" | "iconOrder") => ({
 	rid: "rec-marks",
 	from: 980,
 });
-const markedBehaviour = async (challenge: string, kind: "puzzle" | "iconOrder"): Promise<string> => {
+// Batches a client could send malformed, where the TS throws reading them: a null mark, a grab
+// without its rect, `marks` that is not an array (with a `from`, so trimming it throws too), and
+// an icon-order release without its name.
+type Malformation = "nullMark" | "grabNoRect" | "marksObject" | "eventNoName";
+const malformed = (batch: ReturnType<typeof markedBatch>, malformation?: Malformation): Record<string, unknown> => {
+	const out: Record<string, unknown> = JSON.parse(JSON.stringify(batch));
+	const marks = out.marks as Record<string, unknown>[];
+	if (malformation === "nullMark") {
+		marks.splice(1, 0, null as unknown as Record<string, unknown>);
+		delete out.from;
+	}
+	if (malformation === "grabNoRect") for (const mark of marks) if (mark.e === "grab") delete mark.rect;
+	if (malformation === "marksObject") out.marks = { 0: marks[0] };
+	if (malformation === "eventNoName") (out.events as Record<string, unknown>[]).push({ x: 150, y: 100, t: 1150 });
+	return out;
+};
+const markedBehaviour = async (challenge: string, kind: "puzzle" | "iconOrder", malformation?: Malformation): Promise<string> => {
 	const ciphertext = sealToBundle(
-		JSON.stringify({ collector1: [], collector2: [], collector3: [], deviceCapability: "mouse", input: markedBatch(challenge, kind), l: { wd: 0 } }),
+		JSON.stringify({ collector1: [], collector2: [], collector3: [], deviceCapability: "mouse", input: malformed(markedBatch(challenge, kind), malformation), l: { wd: 0 } }),
 	);
 	decoded.push({ ciphertext, readings: (await decodeBehavior(ciphertext, bundlePrivateKey, INNER_CONFIG)) as unknown as Json });
 	return ciphertext;
@@ -525,6 +551,11 @@ const markedBehaviour = async (challenge: string, kind: "puzzle" | "iconOrder"):
 const MARKED_PUZZLE = await markedBehaviour(puzzles.marked.challenge, "puzzle");
 const MARKED_ESCALATION = await markedBehaviour(puzzles.escalateMarks.challenge, "puzzle");
 const MARKED_ICONS = await markedBehaviour(icons.marked.challenge, "iconOrder");
+const BAD_NULL_MARK = await markedBehaviour(puzzles.badNullMark.challenge, "puzzle", "nullMark");
+const BAD_GRAB = await markedBehaviour(puzzles.badGrab.challenge, "puzzle", "grabNoRect");
+const BAD_MARKS = await markedBehaviour(puzzles.badMarks.challenge, "puzzle", "marksObject");
+const BAD_MARKS_ROUTED = await markedBehaviour(puzzles.badMarksRouted.challenge, "puzzle", "marksObject");
+const BAD_ICON_EVENT = await markedBehaviour(icons.badEvent.challenge, "iconOrder", "eventNoName");
 const providerPair = env.pair;
 if (!providerPair) throw new Error("no provider pair");
 const unknownChallenge = `${Date.now()}___${USER.address}___${PUZZLE.address}___42`;
@@ -658,6 +689,11 @@ const steps: Step[] = [
 	submit(puzzles.marked, { behavioralData: MARKED_PUZZLE }),
 	submit(puzzles.escalateMarks, { behavioralData: MARKED_ESCALATION }),
 	submit(icons.marked, { behavioralData: MARKED_ICONS }),
+	submit(puzzles.badNullMark, { behavioralData: BAD_NULL_MARK }),
+	submit(puzzles.badGrab, { behavioralData: BAD_GRAB }),
+	submit(puzzles.badMarks, { behavioralData: BAD_MARKS }),
+	submit(puzzles.badMarksRouted, { behavioralData: BAD_MARKS_ROUTED }),
+	submit(icons.badEvent, { behavioralData: BAD_ICON_EVENT }),
 	submit(puzzles.same),
 	submit(puzzles.deep),
 	submit(puzzles.farMiss, { answer: { finalX: Number(puzzles.farMiss.record.targetX) + 80, finalY: puzzles.farMiss.record.targetY, puzzleEvents: [] } }),

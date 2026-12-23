@@ -315,15 +315,32 @@ fn number_field(value: &DecodedValue, key: &str) -> f64 {
     value.get(key).map_or(f64::NAN, DecodedValue::to_js_number)
 }
 
-fn decode_path(path: &DecodedValue) -> Vec<Point> {
-    let deltas = |key: &str| path.get(key).and_then(DecodedValue::as_array).map(Vec::as_slice).unwrap_or_default();
-    let (dx, dy, dt) = (deltas("dx"), deltas("dy"), deltas("dt"));
-    let mut points: Vec<Point> = vec![Point { x: number_field(path, "x"), y: number_field(path, "y"), t: number_field(path, "t") }];
-    for i in 0..dx.len().min(dy.len()).min(dt.len()) {
-        let previous: Point = points[points.len() - 1];
-        points.push(Point { x: previous.x + dx[i].to_js_number(), y: previous.y + dy[i].to_js_number(), t: previous.t + dt[i].to_js_number() });
+/// `x.length`: an array's or a string's, NaN for anything else, and V8's `TypeError` for
+/// `undefined` or `null`.
+fn length(value: Option<&DecodedValue>) -> Result<f64, String> {
+    match value {
+        None => Err("Cannot read properties of undefined (reading 'length')".to_string()),
+        Some(DecodedValue::Null) => Err("Cannot read properties of null (reading 'length')".to_string()),
+        Some(DecodedValue::Array(items)) => Ok(items.len() as f64),
+        Some(DecodedValue::String(text)) => Ok(text.encode_utf16().count() as f64),
+        Some(_) => Ok(f64::NAN),
     }
-    points
+}
+
+/// `decodePath`: `dx.length`, `dy.length` and `dt.length` read in that order, so a missing one
+/// throws, then each step added to the point before.
+fn decode_path(path: &DecodedValue) -> Result<Vec<Point>, String> {
+    let lengths: [f64; 3] = [length(path.get("dx"))?, length(path.get("dy"))?, length(path.get("dt"))?];
+    let steps: f64 = if lengths.iter().any(|length| length.is_nan()) { f64::NAN } else { lengths.iter().copied().fold(f64::INFINITY, f64::min) };
+    let delta = |key: &str, i: usize| path.get(key).and_then(DecodedValue::as_array).and_then(|items| items.get(i)).map_or(f64::NAN, DecodedValue::to_js_number);
+    let mut points: Vec<Point> = vec![Point { x: number_field(path, "x"), y: number_field(path, "y"), t: number_field(path, "t") }];
+    let mut i: usize = 0;
+    while (i as f64) < steps {
+        let previous: Point = points[points.len() - 1];
+        points.push(Point { x: previous.x + delta("dx", i), y: previous.y + delta("dy", i), t: previous.t + delta("dt", i) });
+        i += 1;
+    }
+    Ok(points)
 }
 
 /// `repath`: the kept points as a path again, its fields replaced where it has them.
@@ -343,36 +360,54 @@ fn repath(points: &[Point], path: &DecodedObject) -> DecodedValue {
     DecodedValue::Object(out)
 }
 
+/// JS truthiness.
+fn truthy(value: &DecodedValue) -> bool {
+    match value {
+        DecodedValue::Null => false,
+        DecodedValue::Bool(flag) => *flag,
+        DecodedValue::Number(number) => *number != 0.0 && !number.is_nan(),
+        DecodedValue::String(text) => !text.is_empty(),
+        DecodedValue::Array(_) | DecodedValue::Object(_) => true,
+    }
+}
+
 /// challengeMarks.ts's `trimBatch`: the part of a batch an earlier submit from the same page
 /// did not already send, everything after `from`. A path that crosses `from` keeps its later
-/// points; every record kept is the one decoded, untouched.
-pub fn trim_batch(batch: &DecodedValue) -> DecodedValue {
+/// points; every record kept is the one decoded, untouched. Fails with V8's `TypeError`
+/// message where the TS throws: a path without its deltas, `marks` that is not an array, or a
+/// mark that is null.
+pub fn trim_batch(batch: &DecodedValue) -> Result<DecodedValue, String> {
     let (DecodedValue::Object(fields), Some(from)) = (batch, batch.get("from")) else {
-        return batch.clone();
+        return Ok(batch.clone());
     };
     let from: f64 = from.to_js_number();
     let records = |key: &str| batch.get(key).and_then(DecodedValue::as_array).cloned().unwrap_or_default();
-    let movements: Vec<DecodedValue> = records("movements")
-        .into_iter()
-        .flat_map(|path| {
-            let points: Vec<Point> = decode_path(&path);
-            let kept: Vec<Point> = points.iter().copied().filter(|point| point.t > from).collect();
-            if kept.len() == points.len() {
-                return vec![path];
+    let mut movements: Vec<DecodedValue> = Vec::new();
+    for path in records("movements") {
+        let points: Vec<Point> = decode_path(&path)?;
+        let kept: Vec<Point> = points.iter().copied().filter(|point| point.t > from).collect();
+        if kept.len() == points.len() {
+            movements.push(path);
+        } else if !kept.is_empty() {
+            match &path {
+                DecodedValue::Object(object) => movements.push(repath(&kept, object)),
+                _ => movements.push(path),
             }
-            match (&path, kept.is_empty()) {
-                (_, true) => Vec::new(),
-                (DecodedValue::Object(object), false) => vec![repath(&kept, object)],
-                (_, false) => vec![path],
-            }
-        })
-        .collect();
+        }
+    }
     let after = |record: &DecodedValue| number_field(record, "t") > from;
     let mut out: DecodedObject = fields.clone();
     out.insert("movements".to_string(), DecodedValue::Array(movements));
     out.insert("events".to_string(), DecodedValue::Array(records("events").into_iter().filter(after).collect()));
-    if let Some(DecodedValue::Array(marks)) = batch.get("marks") {
-        out.insert("marks".to_string(), DecodedValue::Array(marks.iter().filter(|mark| after(mark)).cloned().collect()));
+    match batch.get("marks") {
+        Some(DecodedValue::Array(marks)) => {
+            if marks.iter().any(|mark| matches!(mark, DecodedValue::Null)) {
+                return Err("Cannot read properties of null (reading 't')".to_string());
+            }
+            out.insert("marks".to_string(), DecodedValue::Array(marks.iter().filter(|mark| after(mark)).cloned().collect()));
+        }
+        Some(marks) if truthy(marks) => return Err("batch.marks.filter is not a function".to_string()),
+        _ => {}
     }
-    DecodedValue::Object(out)
+    Ok(DecodedValue::Object(out))
 }

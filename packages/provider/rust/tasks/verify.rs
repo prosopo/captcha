@@ -1007,38 +1007,45 @@ pub async fn server_verify_interactive_captcha_solution(
     let label: &str = log_label(kind);
     let session_stored: Option<&Map<String, Value>> = checked.session.as_ref().map(|session| &session.stored);
     let stored_record: Map<String, Value> = stored_json(&record_document);
-    let mut input: Map<String, Value> = decision_machine_input(&DecisionInputSources {
-        record: &stored_record,
-        session: session_stored,
-        captcha_type,
-        dns_event: checked.enriched.as_ref(),
-        score,
-        event_fields: interactive_event_fields(kind, &stored_record),
-        traffic_filter: request.stored_setting("trafficFilter"),
-        site_profile: request.stored_setting("siteProfile"),
-        detection_rule_actions: request.stored_setting("detectionRuleActions"),
-    });
     let mut shadow_rules: Option<Vec<Value>> = None;
-    match services.read_decision_machine_requirements(&record, captcha_type, &logger).await {
-        Some(requirements) => {
-            input.extend(requirements);
-            let decision: DecisionOutput = services.decisions.decide(input, &logger).await;
-            shadow_rules = merge_shadow_rules(session_stored.and_then(|session| session.get("shadowRules")), decision.shadow_rules.as_deref());
-            if decision.decision == DecisionMachineDecision::Deny {
-                logger.info(|| {
-                    let mut data: Map<String, Value> = decision_log_data(&decision);
-                    data.shift_insert(0, "userAccount".to_string(), json!(record.user_account));
-                    LogRecord::msg(format!("Decision machine denied {label} captcha in server verification")).with_data(Value::Object(data))
-                });
-                let refusal: Refusal = Refusal { reason: denied_reason(&decision), session: Some(None) };
-                services.disapprove_verification(kind, &record, refusal, &logger).await?;
-                return Ok(not_verified);
-            }
-            logger.debug(|| LogRecord::msg(format!("Decision machine allowed {label} captcha")).with_data(Value::Object(decision_log_data(&decision))));
-        }
-        None => logger.error(|| {
-            LogRecord::msg(format!("Failed to run decision machine in server {label} verification")).with_err("the record's IP address does not read as one")
+    match interactive_event_fields(kind, &stored_record) {
+        Err(message) => logger.error(|| {
+            LogRecord::msg(format!("Failed to run decision machine in server {label} verification")).with_err(prosopo_logger::ErrorObject::new("TypeError", message))
         }),
+        Ok(event_fields) => {
+            let mut input: Map<String, Value> = decision_machine_input(&DecisionInputSources {
+                record: &stored_record,
+                session: session_stored,
+                captcha_type,
+                dns_event: checked.enriched.as_ref(),
+                score,
+                event_fields,
+                traffic_filter: request.stored_setting("trafficFilter"),
+                site_profile: request.stored_setting("siteProfile"),
+                detection_rule_actions: request.stored_setting("detectionRuleActions"),
+            });
+            match services.read_decision_machine_requirements(&record, captcha_type, &logger).await {
+                Some(requirements) => {
+                    input.extend(requirements);
+                    let decision: DecisionOutput = services.decisions.decide(input, &logger).await;
+                    shadow_rules = merge_shadow_rules(session_stored.and_then(|session| session.get("shadowRules")), decision.shadow_rules.as_deref());
+                    if decision.decision == DecisionMachineDecision::Deny {
+                        logger.info(|| {
+                            let mut data: Map<String, Value> = decision_log_data(&decision);
+                            data.shift_insert(0, "userAccount".to_string(), json!(record.user_account));
+                            LogRecord::msg(format!("Decision machine denied {label} captcha in server verification")).with_data(Value::Object(data))
+                        });
+                        let refusal: Refusal = Refusal { reason: denied_reason(&decision), session: Some(None) };
+                        services.disapprove_verification(kind, &record, refusal, &logger).await?;
+                        return Ok(not_verified);
+                    }
+                    logger.debug(|| LogRecord::msg(format!("Decision machine allowed {label} captcha")).with_data(Value::Object(decision_log_data(&decision))));
+                }
+                None => logger.error(|| {
+                    LogRecord::msg(format!("Failed to run decision machine in server {label} verification")).with_err("the record's IP address does not read as one")
+                }),
+            }
+        }
     }
     if let Some(session_id) = record.session_id.as_deref().filter(|id| !id.is_empty()) {
         let approved: StoredResult = StoredResult::new(CaptchaStatus::Approved, None);

@@ -29,7 +29,6 @@ use crate::api::public::EnvReader;
 use crate::api::pipeline::{handle_errors, validate_addr, validate_site_key, RequestSignals};
 use crate::api::error_code_for_reason::error_code_for_reason;
 use prosopo_api_route::ValidationError;
-use crate::api::body_summary::summarise_request_body;
 use crate::api::image_dataset::{is_stored_dataset, resolve_site_dataset_id};
 use crate::tasks::captcha_type_selection::PUZZLE_REFRESHES_BEFORE_IMAGE;
 use prosopo_types::reasons::FrictionlessReason;
@@ -1021,12 +1020,7 @@ pub async fn challenge_route(state: &ChallengeState, route: ChallengeRoute, requ
             if let Some(metrics) = &state.metrics {
                 metrics.record_captcha_issue_error(captcha_type);
             }
-            let content_length: Option<String> = header(request.headers(), "content-length");
-            logger.error(|| {
-                LogRecord::msg(format!("Error in {label} captcha challenge request"))
-                    .with_err(error.clone())
-                    .with_data(json!({ "body": summarise_request_body(Some(&raw), content_length.as_deref()) }))
-            });
+            logger.error(|| LogRecord::msg(format!("Error in {label} captcha challenge request")).with_err(prosopo_logger::ErrorObject::new("Error", error.clone())));
             let context: ErrorRecord = ErrorRecord::new().with("siteKey", raw.get("dapp").cloned().unwrap_or(Value::Null)).with("user", raw.get("user").cloned().unwrap_or(Value::Null));
             let failed: CodedError =
                 CodedError::new(ErrorCode::Unexpected, ErrorSite::new(sites.unexpected)).with_message("BadRequest").with_cause(JsError::new(error)).with_context(context);

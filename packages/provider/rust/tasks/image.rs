@@ -182,6 +182,8 @@ pub struct ImageVerdict {
 pub enum ImageSolutionError {
     Coded(CodedError),
     Plain(String),
+    /// A `TypeError` the TS throws, by its message.
+    TypeError(String),
 }
 
 impl From<prosopo_common::coded::Thrown> for ImageSolutionError {
@@ -210,6 +212,7 @@ impl ImageSolutionError {
         match self {
             ImageSolutionError::Coded(error) => prosopo_common::coded::Thrown::from(error),
             ImageSolutionError::Plain(message) => prosopo_common::coded::Thrown::from(prosopo_common::coded::JsError::new(message)),
+            ImageSolutionError::TypeError(message) => prosopo_common::coded::Thrown::from(prosopo_common::coded::JsError::builtin("TypeError", message)),
         }
     }
 }
@@ -361,7 +364,7 @@ impl ImageSolutionServices<'_> {
         }
         let mut behavioral_data_packed: Option<Bson> = None;
         let mut routing_behaviour: Option<Value> = None;
-        let mut input: Option<Bson> = None;
+        let mut input: Option<Result<Bson, String>> = None;
         let mut routing_input: Option<Value> = None;
         let mut device_capability: Option<String> = None;
         if submission.behavioral_data.is_some_and(|data| !data.is_empty()) {
@@ -388,12 +391,13 @@ impl ImageSolutionServices<'_> {
                 }
                 routing_behaviour = Some(Value::Object(packed));
                 if let Some(batch) = behaviour.get("input").filter(|batch| prosopo_types::input_batch::is_input_batch(&batch.to_json())) {
-                    input = Some(crate::tasks::decoded::trim_batch(batch).to_bson());
+                    input = Some(crate::tasks::decoded::trim_batch(batch).map(|trimmed| trimmed.to_bson()));
                     routing_input = Some(batch.to_json());
                 }
                 device_capability = capability.as_str().filter(|capability| !capability.is_empty()).map(str::to_string);
             }
         }
+        let input: Option<Bson> = input.transpose().map_err(ImageSolutionError::TypeError)?;
         let ip_address = crate::composite_ip::get_composite_ip_address(submission.ip);
         let commit: UserCommitment = UserCommitment {
             user_account: submission.user.to_string(),
