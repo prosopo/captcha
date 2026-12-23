@@ -35,7 +35,9 @@ describe("renderPuzzleImages", () => {
 
 	it("returns both seeds as 128-bit hex", async () => {
 		const images = await renderPuzzleImages({
-			start: START, placement: PLACEMENT });
+			start: START,
+			placement: PLACEMENT,
+		});
 		expect(images.backgroundSeed).toMatch(/^[0-9a-f]{32}$/);
 		expect(images.renderSeed).toMatch(/^[0-9a-f]{32}$/);
 		expect(images.backgroundSeed).not.toBe(images.renderSeed);
@@ -86,9 +88,13 @@ describe("renderPuzzleImages", () => {
 
 	it("gives consecutive challenges different seeds", async () => {
 		const first = await renderPuzzleImages({
-			start: START, placement: PLACEMENT });
+			start: START,
+			placement: PLACEMENT,
+		});
 		const second = await renderPuzzleImages({
-			start: START, placement: PLACEMENT });
+			start: START,
+			placement: PLACEMENT,
+		});
 		// Single-use backgrounds are a security property of the buffer; two
 		// challenges sharing a seed would mean it handed the same image out
 		// twice.
