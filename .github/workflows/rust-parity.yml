@@ -247,7 +247,8 @@ jobs:
           CARGO: ${{ steps.cargo.outcome }}
           LIVE: ${{ steps.live.outcome }}
         run: |
-          set -uo pipefail
+          # Best effort: a missing log or an empty grep must not stop the summary.
+          set +e -u
           {
             if [ -z "$PACKAGES" ]; then
               echo "No ported package can be affected by this PR."

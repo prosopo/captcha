@@ -235,7 +235,8 @@ jobs:
           LIVE: ${{ steps.live.outcome }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          set -uo pipefail
+          # Best effort: a missing log or an empty grep must not stop the report.
+          set +e -u
           report="$RUNNER_TEMP/report.md"
           failing_tests() {
             [ -f "$1" ] || return 0
