@@ -17,6 +17,8 @@
 //! the process.
 
 use indexmap::IndexSet;
+use prosopo_logger::{LogRecord, Logger};
+use prosopo_types::client::TestSiteKeyMode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
@@ -63,4 +65,13 @@ impl MaintenanceMode {
 /// key, marked as one.
 pub fn test_site_key_verification_response(verified: bool) -> serde_json::Value {
     serde_json::json!({ "status": "ok", "verified": verified, "testKey": true })
+}
+
+/// testSiteKey.ts's `resolveTestSiteKeyVerifyVerdict` for a reserved CI site key.
+pub fn test_site_key_verify_verdict(mode: TestSiteKeyMode, presents_site_credential: bool, site_key: &str, logger: &Logger) -> bool {
+    if !presents_site_credential {
+        return mode == TestSiteKeyMode::Pass;
+    }
+    logger.warn(|| LogRecord::msg("Reserved TEST site key - credential presented, not verified").with_data(serde_json::json!({ "siteKey": site_key })));
+    false
 }

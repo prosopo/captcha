@@ -47,6 +47,10 @@ fn address(pair: &KeyringPair) -> Option<String> {
 
 /// `pairForSiteKey`: the secret's pair when its address is the site key, or, for a secret
 /// ending `//1`, the root's pair when that is.
+pub fn is_key_secret(secret: &str) -> bool {
+    pair_for_secret(secret).is_some()
+}
+
 pub fn pair_for_site_key(secret: &str, site_key: &str) -> Option<KeyringPair> {
     let pair: KeyringPair = pair_for_secret(secret)?;
     if address(&pair).as_deref() == Some(site_key) {
@@ -82,5 +86,11 @@ mod tests {
         let key: String = site_key("//Alice");
         assert!(pair_for_site_key("//Charlie", &key).is_none());
         assert!(pair_for_site_key("not a secret", &key).is_none());
+    }
+
+    #[test]
+    fn only_a_key_is_a_key_secret() {
+        assert!(is_key_secret("//Alice"));
+        assert!(!is_key_secret("test"));
     }
 }

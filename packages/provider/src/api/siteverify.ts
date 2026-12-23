@@ -39,9 +39,9 @@ import rateLimit from "express-rate-limit";
 import { number, object } from "zod";
 import { rateLimitHandler } from "./rateLimitHandler.js";
 import { summariseRequestBody } from "./requestBodySummary.js";
-import { pairForSiteKey } from "./siteSecret.js";
+import { isKeySecret, pairForSiteKey } from "./siteSecret.js";
 import {
-	resolveTestSiteKeyVerdict,
+	resolveTestSiteKeyVerifyVerdict,
 	testSiteKeyVerificationResponse,
 } from "./testSiteKey.js";
 import { isRecent } from "./tokenRecency.js";
@@ -174,7 +174,11 @@ const siteverifyHandler =
 			return res.json(answer(false));
 		}
 
-		const testVerdict = resolveTestSiteKeyVerdict(decoded.dapp, req.logger);
+		const testVerdict = resolveTestSiteKeyVerifyVerdict(
+			decoded.dapp,
+			secret !== undefined && isKeySecret(secret),
+			req.logger,
+		);
 		if (testVerdict !== null) {
 			return res.json(testSiteKeyVerificationResponse(testVerdict));
 		}
