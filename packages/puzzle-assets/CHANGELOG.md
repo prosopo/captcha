@@ -1,5 +1,10 @@
 # @prosopo/puzzle-assets
 
+## 0.4.0
+### Minor Changes
+
+- abda5b1: Escalated puzzles keep at least the site's own difficulty, and a decoy hole is drawn under the piece's start position.
+
 ## 0.3.2
 ### Patch Changes
 

@@ -1,5 +1,11 @@
 # @prosopo/detector
 
+## 3.5.100
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/types@5.42.0
+
 ## 3.5.99
 ### Patch Changes
 

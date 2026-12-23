@@ -1,5 +1,16 @@
 # @prosopo/procaptcha-pow
 
+## 2.14.42
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/types@5.42.0
+  - @prosopo/api@4.13.2
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.40
+  - @prosopo/procaptcha-common@2.25.1
+  - @prosopo/widget-skeleton@2.11.9
+
 ## 2.14.41
 ### Patch Changes
 

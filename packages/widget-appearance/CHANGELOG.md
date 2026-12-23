@@ -1,5 +1,13 @@
 # @prosopo/widget-appearance
 
+## 0.2.6
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/types@5.42.0
+  - @prosopo/procaptcha-common@2.25.1
+  - @prosopo/widget-skeleton@2.11.9
+
 ## 0.2.5
 ### Patch Changes
 

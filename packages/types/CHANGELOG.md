@@ -1,5 +1,10 @@
 # @prosopo/types
 
+## 5.42.0
+### Minor Changes
+
+- abda5b1: Escalated puzzles keep at least the site's own difficulty, and a decoy hole is drawn under the piece's start position.
+
 ## 5.41.0
 ### Minor Changes
 
