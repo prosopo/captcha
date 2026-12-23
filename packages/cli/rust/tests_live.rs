@@ -2748,3 +2748,72 @@ async fn verifies_with_decision_machines_as_the_express_app_does() {
     assert_eq!(compared, vectors["exchanges"].as_array().expect("exchanges").len(), "every answer compared");
     assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.join("\n"));
 }
+
+/// Runs operations on a real database, holding back each update that writes `providedIp`, as a
+/// loaded pool can: what follows it must not depend on it having landed unless it waits.
+struct SlowSideUpdates(prosopo_database::operation::DriverExecutor);
+
+impl prosopo_database::operation::Executor for SlowSideUpdates {
+    fn run(&self, operation: prosopo_database::operation::Operation) -> prosopo_database::operation::ReplyFuture<'_> {
+        let held: bool = operation.command().contains_key("update") && operation.command().to_string().contains("providedIp");
+        Box::pin(async move {
+            if held {
+                tokio::time::sleep(Duration::from_millis(40)).await;
+            }
+            self.0.run(operation).await
+        })
+    }
+}
+
+/// Image verifications, many at once, each writing its commitment's `providedIp` and then its
+/// verdict (half approved, half denied by a decision machine), with the `providedIp` updates
+/// slowed: every copy left on mongo1 carries `providedIp`, because the verdict's streamed copy is
+/// read only after the side update has landed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+#[ignore = "needs MongoDB and Redis Stack"]
+async fn image_verifications_stream_a_commitment_with_its_provided_ip() {
+    use prosopo_database::streamer::CentralDbStreamer;
+    use prosopo_provider::tasks::verify::{write_image_verdict, ImageVerdict};
+    let _live = LIVE.lock().await;
+    const ROUNDS: usize = 3;
+    const PER_ROUND: usize = 60;
+    let (local, central): (&str, &str) = ("equivalence_verdict_order", "equivalence_verdict_order_central");
+    let client: mongodb::Client = mongodb::Client::with_uri_str(mongo_url()).await.expect("connects");
+    let mut missing: Vec<String> = Vec::new();
+    for round in 0..ROUNDS {
+        client.database(local).drop().await.expect("drops");
+        client.database(central).drop().await.expect("drops");
+        let executor: Arc<SlowSideUpdates> = Arc::new(SlowSideUpdates(prosopo_database::operation::DriverExecutor::new(client.database(local))));
+        let db: Arc<ProviderDatabase> = Arc::new(ProviderDatabase::new(executor, Arc::new(SystemSource), prosopo_logger::get_logger(prosopo_logger::LogLevel::Error, "test")));
+        let central_url: String = format!("mongodb://root:root@127.0.0.1:{}/{central}?authSource=admin", mongo_port());
+        let streamer: Arc<CentralDbStreamer> = Arc::new(CentralDbStreamer::connect_to(&central_url, prosopo_logger::get_logger(prosopo_logger::LogLevel::Error, "test")).expect("a streamer"));
+        db.set_central_db_streamer(streamer.clone());
+        let now: bson::DateTime = bson::DateTime::now();
+        let ids: Vec<String> = (0..PER_ROUND).map(|index| format!("0x{round:02x}{index:062x}")).collect();
+        let documents: Vec<Document> = ids
+            .iter()
+            .map(|id| bson::doc! { "id": id, "dappAccount": "dapp", "userAccount": "user", "result": { "status": "Approved" }, "serverChecked": true, "requestedAtTimestamp": now, "lastUpdatedTimestamp": now })
+            .collect();
+        client.database(local).collection::<Document>("usercommitments").insert_many(documents).await.expect("seeds");
+        let mut writes: tokio::task::JoinSet<()> = tokio::task::JoinSet::new();
+        for (index, id) in ids.iter().enumerate() {
+            let db: Arc<ProviderDatabase> = db.clone();
+            let id: String = id.clone();
+            writes.spawn(async move {
+                let side: Document = bson::doc! { "providedIp": { "lower": bson::Decimal128::from_bytes([0; 16]), "type": "v4" } };
+                let verdict: ImageVerdict<'static> = if index % 2 == 0 { ImageVerdict::Approve } else { ImageVerdict::Disapprove(Some("CAPTCHA.DECISION_MACHINE_DENIED")) };
+                write_image_verdict(&db, &id, &id, &side, Some(verdict)).await.expect("writes");
+            });
+        }
+        while let Some(written) = writes.join_next().await {
+            written.expect("a write task");
+        }
+        streamer.idle().await;
+        let copies: Vec<Value> = dump(central, "usercommitments").await;
+        assert_eq!(copies.len(), PER_ROUND, "one copy of each commitment");
+        missing.extend(copies.iter().filter(|copy| copy.get("providedIp").is_none()).map(|copy| format!("round {round}: {} {}", copy["id"], copy["result"])));
+    }
+    client.database(local).drop().await.expect("drops");
+    client.database(central).drop().await.expect("drops");
+    assert!(missing.is_empty(), "{} of {} copies lack providedIp:\n{}", missing.len(), ROUNDS * PER_ROUND, missing.join("\n"));
+}

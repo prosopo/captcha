@@ -1345,21 +1345,6 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
     } else {
         result_update.clone().unwrap_or_else(|| StoredResult::new(CaptchaStatus::Disapproved, Some(&failure_status)))
     };
-    let side_write = async {
-        if side_updates.is_empty() {
-            return Ok(());
-        }
-        db.update_dapp_user_commitment(&solution.id, &side_updates).await
-    };
-    let result_write = async {
-        if is_approved {
-            db.approve_dapp_user_commitment(commitment_id, None).await
-        } else if let Some(result) = &result_update {
-            db.disapprove_dapp_user_commitment(commitment_id, result.reason.as_deref(), None).await
-        } else {
-            Ok(())
-        }
-    };
     let session_write = async {
         if let Some(session_id) = solution.session_id.as_deref().filter(|id| !id.is_empty()) {
             services
@@ -1367,9 +1352,10 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
                 .await;
         }
     };
-    let (side, result, ()) = futures_util::join!(side_write, result_write, session_write);
-    side?;
-    result?;
+    let verdict: Option<ImageVerdict<'_>> = if is_approved { Some(ImageVerdict::Approve) } else { result_update.as_ref().map(|result| ImageVerdict::Disapprove(result.reason.as_deref())) };
+    let commitment_writes = write_image_verdict(db, &solution.id, commitment_id, &side_updates, verdict);
+    let (commitment, ()) = futures_util::join!(commitment_writes, session_write);
+    commitment?;
 
     let hostname: Option<String> = if is_approved { solved_on_hostname(session_current_url(session.as_ref()), solution.headers.as_ref()) } else { None };
     Ok(ImageVerifyOutcome {
@@ -1383,6 +1369,27 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
         status: if is_approved { ResultReason::UserVerified.as_str().to_string() } else { failure_status },
         commitment_id: Some(solution.id.clone()),
     })
+}
+
+/// The verdict a server verification writes to an image commitment.
+#[derive(Debug, Clone, Copy)]
+pub enum ImageVerdict<'a> {
+    Approve,
+    Disapprove(Option<&'a str>),
+}
+
+/// serverVerifyImage's commitment writes: the side fields (`providedIp`, `metadata`), then the
+/// verdict. The side update lands before
+/// the verdict, whose write streams the record to mongo1 as it reads once applied, so that copy
+/// carries the side fields; the TS issues the side update first.
+pub async fn write_image_verdict(db: &ProviderDatabase, solution_id: &str, commitment_id: &str, side_updates: &Document, verdict: Option<ImageVerdict<'_>>) -> Result<(), Thrown> {
+    let side: Result<(), Thrown> = if side_updates.is_empty() { Ok(()) } else { db.update_dapp_user_commitment(solution_id, side_updates).await };
+    let result: Result<(), Thrown> = match verdict {
+        Some(ImageVerdict::Approve) => db.approve_dapp_user_commitment(commitment_id, None).await,
+        Some(ImageVerdict::Disapprove(reason)) => db.disapprove_dapp_user_commitment(commitment_id, reason, None).await,
+        None => Ok(()),
+    };
+    side.and(result)
 }
 
 /// What `verifyAuthenticatedSession` answers: the verdict, its status (a translation key, sent
