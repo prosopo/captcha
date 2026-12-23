@@ -30,6 +30,7 @@ import {
 	type InputBatch,
 	type InteractiveCaptchaStored,
 	POW_SEPARATOR,
+	type PathPoint,
 	type PoWChallengeId,
 	ResultReason,
 	type RoutingMachineRawSignals,
@@ -38,6 +39,7 @@ import {
 	isBlockingCaptchaResult,
 	isInputBatch,
 	resolveVerifiedTimeout,
+	trimBatch,
 } from "@prosopo/types";
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import { describeMatchedRule } from "@prosopo/user-access-policy";
@@ -101,6 +103,20 @@ export type InteractiveCaptchaRecordUpdate = Partial<
 	>
 >;
 
+/**
+ * A challenge's trail as read back from the input batch, or undefined when
+ * the batch does not carry it (a widget or detector from before challenges
+ * were marked in the batch).
+ */
+export const trailInBatch = (
+	input: InputBatch | undefined,
+	challenge: string,
+	read: (batch: InputBatch, cid: string) => PathPoint[],
+): PathPoint[] | undefined => {
+	const trail = input ? read(input, challenge) : [];
+	return trail.length > 0 ? trail : undefined;
+};
+
 export interface MintedChallenge {
 	challenge: PoWChallengeId;
 	providerSignature: string;
@@ -130,15 +146,24 @@ export interface InteractiveSubmission<TRecord>
 	 * cannot tell leave it out, and their misses are not counted.
 	 */
 	isFarMiss?: (record: TRecord) => boolean;
-	/** Persists the raw interaction trail, whatever the verdict. */
-	persistInteraction: (record: TRecord) => Promise<void>;
+	/**
+	 * Persists the raw interaction, whatever the verdict. `input` is the
+	 * submission's decrypted input batch, as stored on the record.
+	 */
+	persistInteraction: (
+		record: TRecord,
+		input: InputBatch | undefined,
+	) => Promise<void>;
 	/** Set for a type whose correct solves the routing machine judges again. */
 	postSolve?: InteractivePostSolve<TRecord>;
 }
 
 /** A post-solve pass whose solve signals may read the challenge record. */
 export type InteractivePostSolve<TRecord> = Omit<PostSolveRouting, "raw"> & {
-	rawFor: (record: TRecord) => Partial<RoutingMachineRawSignals>;
+	rawFor: (
+		record: TRecord,
+		input: InputBatch | undefined,
+	) => Partial<RoutingMachineRawSignals>;
 };
 
 /** `verified` is false on an escalation: the follow-up must be cleared first. */
@@ -339,10 +364,6 @@ export abstract class InteractiveCaptchaManager<
 			}
 		}
 
-		// Unconditional, so the trail survives when the behavioural payload is
-		// missing or fails to decrypt; the decision machine reads it either way.
-		await submission.persistInteraction(challengeRecord);
-
 		const decodedPayloads = await this.decodeSubmissionPayloads(
 			challengeRecord.sessionId,
 			{ behavioural: behavioralData, simd: simdReadings },
@@ -350,6 +371,7 @@ export abstract class InteractiveCaptchaManager<
 
 		let behavioralDataPacked: BehavioralDataPacked | undefined;
 		let input: InputBatch | undefined;
+		let storedInput: InputBatch | undefined;
 		if (behavioralData) {
 			try {
 				const decryptedData = decodedPayloads.behavioural;
@@ -378,10 +400,15 @@ export abstract class InteractiveCaptchaManager<
 						d: decryptedData.deviceCapability,
 					};
 
-					if (isInputBatch(decryptedData.input)) input = decryptedData.input;
+					if (isInputBatch(decryptedData.input)) {
+						input = decryptedData.input;
+						storedInput = trimBatch(input);
+					}
 
 					await this.updateRecord(challenge, {
-						...(input ? { input } : { behavioralDataPacked }),
+						...(storedInput
+							? { input: storedInput }
+							: { behavioralDataPacked }),
 						deviceCapability: decryptedData.deviceCapability,
 					});
 				}
@@ -393,6 +420,10 @@ export abstract class InteractiveCaptchaManager<
 				// Don't fail the captcha if behavioral analysis fails
 			}
 		}
+
+		// Unconditional, so the trail survives when the behavioural payload is
+		// missing or fails to decrypt; the decision machine reads it either way.
+		await submission.persistInteraction(challengeRecord, storedInput);
 
 		const storedClientMetaData = toStoredClientMetaData(
 			submission.clientMetaData,
@@ -418,7 +449,7 @@ export abstract class InteractiveCaptchaManager<
 							escalate: submission.postSolve.escalate,
 							raw: {
 								...(coords && { coords }),
-								...submission.postSolve.rawFor(challengeRecord),
+								...submission.postSolve.rawFor(challengeRecord, input),
 							},
 						},
 						subject: {

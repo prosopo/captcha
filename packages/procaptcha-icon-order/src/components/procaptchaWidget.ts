@@ -195,6 +195,8 @@ export const mountProcaptchaIconOrderWidget = (
 		background: challenge.background,
 		legend: challenge.legend,
 		legendIconSize: challenge.legendIconSize,
+		challengeId: challenge.challenge,
+		markChallenge: frictionlessState?.markChallenge,
 		onComplete: (clicks: IconClick[], events: IconOrderEvent[]) => {
 			void handleIconOrderComplete(clicks, events);
 		},

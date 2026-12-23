@@ -27,6 +27,7 @@ import type {
 	ScrollEventPoint,
 	TouchEventPoint,
 } from "./behavioral.js";
+import type { ChallengeMarkInput } from "./inputBatch.js";
 import type { Account, Callbacks } from "./manager.js";
 
 /**
@@ -96,6 +97,7 @@ export type FrictionlessState = {
 	// completed in time or SIMD isn't available — callers should treat
 	// either case as "skip this signal". Never throws.
 	getSimdReadings?: (timeoutMs?: number) => Promise<string | undefined>;
+	markChallenge?: (mark: ChallengeMarkInput) => void;
 	// Encoded honeypot question forwarded from the frictionless response.
 	// The widget renders this into an off-screen hidden text input. If a
 	// bot fills it, the value is sent back as `clientMetaData.hp` on

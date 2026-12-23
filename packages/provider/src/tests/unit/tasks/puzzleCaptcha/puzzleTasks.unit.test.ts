@@ -21,10 +21,12 @@ import {
 	type CounterSpec,
 	DecisionMachineDecision,
 	FrictionlessReason,
+	type InputBatch,
 	type KeyringPair,
 	POW_SEPARATOR,
 	type PoWChallengeId,
 	type PuzzleCaptchaStored,
+	type PuzzleEvent,
 	type RequestHeaders,
 	ResultReason,
 	type Session,
@@ -118,6 +120,47 @@ class InMemoryUsageCounters extends UsageCounters {
 		return out;
 	}
 }
+
+const BOARD = { x: 100, y: 50, w: 300, h: 200 };
+
+// A page that sent an earlier batch up to t=900, then dragged the piece of
+// `cid` from (30, 60), holding it 5px in from its corner.
+const batchWithPuzzle = (cid: string): InputBatch => ({
+	v: 2,
+	from: 900,
+	movements: [
+		{ x: 10, y: 10, t: 500, dx: [1], dy: [1], dt: [10], pk: 0, sr: 0 },
+		{
+			x: 135,
+			y: 115,
+			t: 1100,
+			dx: [10, 10],
+			dy: [0, 0],
+			dt: [50, 50],
+			pk: 0,
+			sr: 0,
+		},
+	],
+	events: [],
+	marks: [
+		{ t: 1000, cid, e: "open", ck: "puzzle", rect: BOARD, board: [300, 200] },
+		{ t: 1100, cid, e: "grab", rect: BOARD, piece: [30, 60], offset: [5, 5] },
+		{ t: 1250, cid, e: "release", piece: [50, 60] },
+		{ t: 1300, cid, e: "submit" },
+	],
+});
+
+const rounded = (events: PuzzleEvent[] | undefined): PuzzleEvent[] =>
+	(events ?? []).map(({ x, y, t }) => ({
+		x: Math.round(x),
+		y: Math.round(y),
+		t,
+	}));
+
+const PUZZLE_TRAIL_IN_BATCH: PuzzleEvent[] = [
+	{ x: 40, y: 60, t: 1150 },
+	{ x: 50, y: 60, t: 1200 },
+];
 
 // PuzzleCaptchaRecord = mongoose.Document & PuzzleCaptchaStored. The tests
 // only care about a small subset of the stored fields; this helper widens
@@ -601,8 +644,8 @@ describe("PuzzleCaptchaManager", () => {
 		// Happy path with a valid decrypt: both puzzleEvents AND
 		// behavioralDataPacked (+ deviceCapability) must land on the record.
 		// The current implementation writes these in two separate
-		// updatePuzzleCaptchaRecord calls (puzzleEvents up front, then the
-		// packed payload after decrypt succeeds); this test asserts on the
+		// updatePuzzleCaptchaRecord calls (the packed payload after decrypt
+		// succeeds, then puzzleEvents); this test asserts on the
 		// combined mock-call history so a regression that drops either write
 		// — or accidentally re-gates puzzleEvents behind the decrypt branch —
 		// surfaces immediately.
@@ -1003,6 +1046,89 @@ describe("PuzzleCaptchaManager", () => {
 				userSubmitted: true,
 				userSignature: a.userSignature,
 			});
+		});
+	});
+
+	describe("a trail carried in the input batch", () => {
+		const timestamp = 123456789;
+		const challenge: PoWChallengeId = `${timestamp}${POW_SEPARATOR}user${POW_SEPARATOR}dapp${POW_SEPARATOR}1`;
+		const ipAddress = getIPAddress("1.1.1.1");
+		const sentTrail: PuzzleEvent[] = [{ x: 7, y: 7, t: 7 }];
+
+		const submitWithBatch = async (input: InputBatch): Promise<void> => {
+			vi.mocked(db.getPuzzleCaptchaRecordByChallenge).mockResolvedValue(
+				asPuzzleRecord({
+					challenge,
+					dappAccount: "dapp",
+					userAccount: "user",
+					targetX: 100,
+					targetY: 100,
+					tolerance: 15,
+					ipAddress: getCompositeIpAddress(ipAddress),
+					result: { status: CaptchaStatus.pending },
+					sessionId: "session-1",
+				}),
+			);
+			vi.mocked(verifyRecency).mockImplementation(() => true);
+			vi.mocked(validatePuzzleSolution).mockReturnValue(true);
+			vi.spyOn(
+				puzzleCaptchaManager,
+				"resolveBundleBySessionId",
+			).mockResolvedValue({
+				key: "test-key",
+				innerConfig: {},
+			} as unknown as Awaited<
+				ReturnType<typeof puzzleCaptchaManager.resolveBundleBySessionId>
+			>);
+			vi.spyOn(puzzleCaptchaManager, "decryptBehavioralData").mockResolvedValue(
+				{ deviceCapability: "desktop", input } as unknown as Awaited<
+					ReturnType<typeof puzzleCaptchaManager.decryptBehavioralData>
+				>,
+			);
+			await puzzleCaptchaManager.verifyPuzzleCaptchaSolution({
+				challenge,
+				providerChallengeSignature: "0xprov",
+				finalX: 102,
+				finalY: 101,
+				puzzleEvents: sentTrail,
+				timeout: 1000,
+				userTimestampSignature: "0xuser",
+				ipAddress,
+				behavioralData: "encrypted-blob",
+			});
+		};
+
+		const patches = (): Parameters<
+			IProviderDatabase["updatePuzzleCaptchaRecord"]
+		>[1][] =>
+			vi
+				.mocked(db.updatePuzzleCaptchaRecord)
+				.mock.calls.filter(([id]) => id === challenge)
+				.map(([, patch]) => patch);
+
+		it("does not store the sent trail when the batch carries it", async () => {
+			await submitWithBatch(batchWithPuzzle(challenge));
+
+			expect(patches().some((patch) => "puzzleEvents" in patch)).toBe(false);
+			expect(patches().some((patch) => patch.finalX === 102)).toBe(true);
+		});
+
+		it("stores the sent trail when the batch marks a different challenge", async () => {
+			await submitWithBatch(batchWithPuzzle("another-challenge"));
+
+			expect(
+				patches().some(
+					(patch) => patch.puzzleEvents?.[0]?.x === sentTrail[0]?.x,
+				),
+			).toBe(true);
+		});
+
+		it("stores only the part of the batch an earlier submit did not send", async () => {
+			await submitWithBatch(batchWithPuzzle(challenge));
+
+			const stored = patches().find((patch) => patch.input)?.input;
+			expect(stored?.movements.map((path) => path.t)).toEqual([1100]);
+			expect(stored?.marks).toHaveLength(4);
 		});
 	});
 
@@ -1805,6 +1931,70 @@ describe("PuzzleCaptchaManager", () => {
 			expect(input.puzzleTarget).toEqual({ x: 207, y: 121 });
 			expect(input.puzzleTolerance).toBe(11);
 			expect(input.puzzleEvents).toEqual(puzzleEvents);
+		});
+
+		it.each([
+			["reads the trail from the batch when none was stored", undefined],
+			["reads the trail from the batch when the stored one is empty", []],
+		])("%s", async (_label: string, stored: PuzzleEvent[] | undefined) => {
+			vi.mocked(db.getPuzzleCaptchaRecordByChallenge).mockResolvedValue(
+				asPuzzleRecord({
+					challenge,
+					dappAccount,
+					userAccount: "user",
+					result: { status: CaptchaStatus.approved },
+					serverChecked: false,
+					headers: { a: "1" },
+					input: batchWithPuzzle(challenge),
+					...(stored && { puzzleEvents: stored }),
+				}),
+			);
+			vi.mocked(verifyRecency).mockImplementation(() => true);
+			const decideSpy = vi
+				.fn()
+				.mockResolvedValue({ decision: "allow" } as const);
+			mockDecisionMachine(decideSpy);
+
+			await puzzleCaptchaManager.serverVerifyInteractiveCaptchaSolution({
+				dappAccount,
+				challenge,
+				env: mockEnv,
+				settings: { verifiedTimeout: 1000 },
+			});
+
+			expect(rounded(decideSpy.mock.calls[0]?.[0].puzzleEvents)).toEqual(
+				PUZZLE_TRAIL_IN_BATCH,
+			);
+		});
+
+		it("prefers a stored trail over the batch", async () => {
+			const stored: PuzzleEvent[] = [{ x: 9, y: 9, t: 9 }];
+			vi.mocked(db.getPuzzleCaptchaRecordByChallenge).mockResolvedValue(
+				asPuzzleRecord({
+					challenge,
+					dappAccount,
+					userAccount: "user",
+					result: { status: CaptchaStatus.approved },
+					serverChecked: false,
+					headers: { a: "1" },
+					input: batchWithPuzzle(challenge),
+					puzzleEvents: stored,
+				}),
+			);
+			vi.mocked(verifyRecency).mockImplementation(() => true);
+			const decideSpy = vi
+				.fn()
+				.mockResolvedValue({ decision: "allow" } as const);
+			mockDecisionMachine(decideSpy);
+
+			await puzzleCaptchaManager.serverVerifyInteractiveCaptchaSolution({
+				dappAccount,
+				challenge,
+				env: mockEnv,
+				settings: { verifiedTimeout: 1000 },
+			});
+
+			expect(decideSpy.mock.calls[0]?.[0].puzzleEvents).toEqual(stored);
 		});
 	});
 

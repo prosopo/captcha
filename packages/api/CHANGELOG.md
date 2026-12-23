@@ -1,5 +1,11 @@
 # @prosopo/api
 
+## 4.13.1
+### Patch Changes
+
+- Updated dependencies [81c3d08]
+  - @prosopo/types@5.41.0
+
 ## 4.13.0
 ### Minor Changes
 

@@ -19,6 +19,7 @@ import {
 	type PoWChallengeId,
 	type PuzzleEvent,
 	puzzleToleranceDefault,
+	puzzleTrail,
 } from "@prosopo/types";
 import type { PuzzleCaptchaRecord } from "@prosopo/types-database";
 import {
@@ -27,6 +28,7 @@ import {
 	type InteractiveSolutionSubmission,
 	type InteractiveSubmissionOutcome,
 	type MintedChallenge,
+	trailInBatch,
 } from "../interactiveCaptcha/interactiveCaptchaManager.js";
 import type { PostSolveRequest } from "../postSolveRouting.js";
 import {
@@ -88,7 +90,10 @@ export class PuzzleCaptchaManager extends InteractiveCaptchaManager<PuzzleCaptch
 		record: PuzzleCaptchaRecord,
 	): Partial<DecisionMachineInput> {
 		return {
-			puzzleEvents: record.puzzleEvents,
+			puzzleEvents: record.puzzleEvents?.length
+				? record.puzzleEvents
+				: (trailInBatch(record.input, record.challenge, puzzleTrail) ??
+					record.puzzleEvents),
 			puzzleOrigin: { x: record.originX, y: record.originY },
 			puzzleTarget: { x: record.targetX, y: record.targetY },
 			puzzleTolerance: record.tolerance,
@@ -170,9 +175,11 @@ export class PuzzleCaptchaManager extends InteractiveCaptchaManager<PuzzleCaptch
 				}),
 			isFarMiss: (record) =>
 				isFarPuzzleMiss(finalX, finalY, record.targetX, record.targetY),
-			persistInteraction: (record) =>
+			persistInteraction: (record, input) =>
 				this.db.updatePuzzleCaptchaRecord(submission.challenge, {
-					puzzleEvents,
+					...(!trailInBatch(input, submission.challenge, puzzleTrail) && {
+						puzzleEvents,
+					}),
 					finalX,
 					finalY,
 					distanceFromTarget: puzzleDropDistance(
@@ -187,8 +194,10 @@ export class PuzzleCaptchaManager extends InteractiveCaptchaManager<PuzzleCaptch
 					...postSolve,
 					phase: "postPuzzle",
 					baselineFor: () => ({ captchaType: CaptchaType.puzzle }),
-					rawFor: (record) => ({
-						puzzleEvents,
+					rawFor: (record, input) => ({
+						puzzleEvents:
+							trailInBatch(input, submission.challenge, puzzleTrail) ??
+							puzzleEvents,
 						puzzleOrigin: { x: record.originX, y: record.originY },
 						puzzleTarget: { x: record.targetX, y: record.targetY },
 					}),

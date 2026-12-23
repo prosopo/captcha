@@ -1,5 +1,11 @@
 # @prosopo/better-auth-procaptcha-plugin
 
+## 0.1.17
+### Patch Changes
+
+- Updated dependencies [81c3d08]
+  - @prosopo/types@5.41.0
+
 ## 0.1.16
 ### Patch Changes
 

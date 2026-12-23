@@ -237,6 +237,8 @@ export const mountProcaptchaPuzzleWidget = (
 		background: challenge.background,
 		piece: challenge.piece,
 		pieceSize: challenge.pieceSize,
+		challengeId: challenge.challenge,
+		markChallenge: frictionlessState?.markChallenge,
 		onComplete: (finalX: number, finalY: number, events: PuzzleEvent[]) => {
 			void handlePuzzleComplete(finalX, finalY, events);
 		},

@@ -21,6 +21,7 @@ import type {
 	ScrollEventPoint,
 	TouchEventPoint,
 } from "../procaptcha/behavioral.js";
+import type { ChallengeMarkInput } from "../procaptcha/inputBatch.js";
 import type { Account } from "../procaptcha/manager.js";
 import type {
 	FrictionlessRestart,
@@ -65,6 +66,7 @@ export type BotDetectionFunctionResult = GetFrictionlessCaptchaResponse & {
 	encryptBehavioralData?: (data: string) => Promise<string>;
 	packBehavioralData?: (data: BehavioralData) => PackedBehavioralData;
 	getSimdReadings?: (timeoutMs?: number) => Promise<string | undefined>;
+	markChallenge?: (mark: ChallengeMarkInput) => void;
 };
 
 export type BotDetectionFunction = (

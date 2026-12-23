@@ -19,6 +19,7 @@ import {
 	BUNDLE_VERSION_HEADER,
 	type BehavioralData,
 	CaptchaType,
+	type ChallengeMarkInput,
 	type ClickEventPoint,
 	type ClientMetaData,
 	DEFAULT_POW_CAPTCHA_SOLUTION_TIMEOUT,
@@ -779,6 +780,29 @@ describe("start: behavioural data", () => {
 		expect(packBehavioralData).toHaveBeenCalledTimes(1);
 		expect(encryptBehavioralData).toHaveBeenCalledWith(
 			JSON.stringify({ c1: [], c2: [], c3: [], d: "packed" }),
+		);
+	});
+
+	test("marks the challenge open, then the answer sent before it is encrypted", async () => {
+		const encryptBehavioralData = vi.fn<(data: string) => Promise<string>>(
+			async () => "cipher",
+		);
+		const markChallenge = vi.fn<(mark: ChallengeMarkInput) => void>();
+		const harness = build({
+			frictionlessState: frictionless({
+				encryptBehavioralData,
+				behaviorCollector1: collector([[1, 2]]),
+				markChallenge,
+			}),
+		});
+		await harness.manager.start();
+		const cid = challengeResponse().challenge;
+		expect(markChallenge.mock.calls.map(([mark]) => mark)).toEqual([
+			{ e: "open", cid, ck: "pow" },
+			{ e: "submit", cid },
+		]);
+		expect(markChallenge.mock.invocationCallOrder.at(-1)).toBeLessThan(
+			encryptBehavioralData.mock.invocationCallOrder[0] ?? 0,
 		);
 	});
 

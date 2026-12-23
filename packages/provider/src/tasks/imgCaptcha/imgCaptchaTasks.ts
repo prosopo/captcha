@@ -45,6 +45,7 @@ import {
 	type UserCommitment,
 	isBlockingCaptchaResult,
 	isInputBatch,
+	trimBatch,
 } from "@prosopo/types";
 import { describeMatchedRule } from "@prosopo/user-access-policy";
 import { at, extractData } from "@prosopo/util";
@@ -500,7 +501,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 				threshold: pendingRecord.threshold,
 				deadlineTimestamp: pendingRecord.deadlineTimestamp,
 				...(input
-					? { input }
+					? { input: trimBatch(input) }
 					: behavioralDataPacked && { behavioralDataPacked }),
 				...(deviceCapability && { deviceCapability }),
 				...(storedClientMetaData && {

@@ -14,7 +14,11 @@
 
 import { type Translator, createUntranslatedI18n } from "@prosopo/locale";
 import type { Component } from "@prosopo/procaptcha-common";
-import type { IconClick, IconOrderEvent } from "@prosopo/types";
+import type {
+	ChallengeMarkInput,
+	IconClick,
+	IconOrderEvent,
+} from "@prosopo/types";
 import { lightTheme } from "@prosopo/widget-skeleton";
 import {
 	type Mock,
@@ -574,5 +578,60 @@ describe("after it goes away", () => {
 			),
 		).toHaveLength(0);
 		expect(onDismiss).not.toHaveBeenCalled();
+	});
+});
+
+describe("what it marks in the page's input batch", () => {
+	let markChallenge: Mock<(mark: ChallengeMarkInput) => void>;
+
+	beforeEach(() => {
+		markChallenge = vi.fn<(mark: ChallengeMarkInput) => void>();
+	});
+
+	const opens = (): ChallengeMarkInput[] =>
+		markChallenge.mock.calls
+			.map(([mark]) => mark)
+			.filter((mark) => "open" === mark.e);
+
+	test("marks the board open, with its size, as it appears", () => {
+		render(props({ challengeId: "c1", markChallenge }));
+		expect(opens()).toEqual([
+			{
+				e: "open",
+				cid: "c1",
+				ck: "iconOrder",
+				rect: { x: 0, y: 0, w: 0, h: 0 },
+				board: [CONTAINER_WIDTH, CONTAINER_HEIGHT],
+			},
+		]);
+	});
+
+	test("marks it open again on a reset, where the trail starts over", () => {
+		render(props({ challengeId: "c1", markChallenge }));
+		stubFrameRect(CONTAINER_WIDTH, CONTAINER_HEIGHT, 40, 30);
+		clickFrame(60, 50);
+		reset();
+		expect(opens()[1]).toMatchObject({
+			cid: "c1",
+			rect: { x: 40, y: 30, w: CONTAINER_WIDTH, h: CONTAINER_HEIGHT },
+		});
+	});
+
+	test("marks a new challenge open when its imagery arrives", () => {
+		render(props({ challengeId: "c1", markChallenge }));
+		render(
+			props({
+				challengeId: "c2",
+				markChallenge,
+				background: "data:image/webp;base64,TkVX",
+			}),
+		);
+		expect(opens().map((mark) => mark.cid)).toEqual(["c1", "c2"]);
+	});
+
+	test("marks nothing when it does not know the challenge", () => {
+		render(props({ markChallenge }));
+		reset();
+		expect(markChallenge).not.toHaveBeenCalled();
 	});
 });
