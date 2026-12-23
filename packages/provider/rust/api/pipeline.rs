@@ -31,13 +31,12 @@ use axum::response::Response;
 use axum::Router;
 use http::header::{HeaderValue, CONTENT_TYPE};
 use http::{HeaderMap, StatusCode};
-use prosopo_api_router::{auth_middleware, i18n_middleware, request_logger_middleware, AdminKey, AuthState, RequestBody, RequestI18n, RequestLog};
+use prosopo_api_router::{auth_middleware, i18n_middleware, request_logger_middleware, AdminKey, AuthState, RequestBody, RequestLog};
 use prosopo_common::coded::{self, describe_error, is_severe_error, to_api_error, to_public_error, ErrorCode, ErrorOrigin, ErrorRecord, ErrorSite, Thrown};
-use prosopo_common::{unwrap_error, ErrorClass, ErrorContext, ErrorOptions, ErrorSource, ProsopoError, ThrownError, UnwrappedError};
 use prosopo_database::provider::ProviderDatabase;
 use prosopo_util_crypto::js::JsonValue;
 use prosopo_types::ipapi::{AccountSighting, IpInfoResponse};
-use prosopo_locale::{I18n, I18nLookup};
+use prosopo_locale::I18n;
 use prosopo_logger::{LogObject, LogRecord, Logger};
 use prosopo_types::provider_api::{AdminApiPaths, ClientApiPaths, API_PREFIX};
 use serde_json::{json, Value};
@@ -389,37 +388,6 @@ pub fn handle_errors_with(requested: &Requested, err: impl Into<Thrown>, logger:
 pub fn handle_errors(request: &Request, err: impl Into<Thrown>) -> Response {
     let logger: Option<Logger> = request.extensions().get::<RequestLog>().map(|log| log.logger.clone());
     handle_errors_with(&Requested::of(request), err, logger.as_ref())
-}
-
-/// The answer the routes not yet brought to main's error codes still give: a translated
-/// `ProsopoApiError`, as the handler before #3554 wrote it.
-pub fn handle_legacy_errors(request: &Request, error: &ThrownError) -> Response {
-    let i18n: Option<&RequestI18n> = request.extensions().get::<RequestI18n>();
-    let lookup = i18n.map(RequestI18n::lookup);
-    let UnwrappedError { code, status_message, json_error } = unwrap_error(error, lookup.as_ref().map(|lookup| lookup as &dyn I18nLookup));
-    let status: StatusCode = StatusCode::from_u16(code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    let mut response: Response = send_json(&Requested::of(request), status, Vec::new(), &json!({ "error": json_error }));
-    if status.canonical_reason() != Some(status_message) {
-        if let Ok(phrase) = hyper::ext::ReasonPhrase::try_from(status_message.as_bytes().to_vec()) {
-            response.extensions_mut().insert(phrase);
-        }
-    }
-    response
-}
-
-/// The legacy `validateAddr` the routes not yet brought to main's error codes still use.
-pub fn validate_address(address: &str, key: &str) -> Result<(), ProsopoError> {
-    match prosopo_util_crypto::validate_address(Some(address), false, Some(42)) {
-        Ok(true) => Ok(()),
-        _ => Err(ProsopoError::new(
-            ErrorClass::Api,
-            ErrorSource::key(key),
-            ErrorOptions {
-                context: Some(ErrorContext::new().with("code", 400).with("siteKey", address)),
-                ..ErrorOptions::default()
-            },
-        )),
-    }
 }
 
 /// `validateAddr`: a polkadot address in prefix 42 form, else `code` at `PROV-35`.

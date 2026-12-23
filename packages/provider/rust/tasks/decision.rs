@@ -219,6 +219,8 @@ impl DecisionMachineRunner {
             }
             DecisionMachineRuntime::Node => MachineCode::Js(selected.source.clone()),
         };
+        #[cfg(test)]
+        tests::record_run(input, matches!(code, MachineCode::Wasm(_)));
         let run: Run = Run {
             code,
             export_names: names.iter().map(|name| name.to_string()).collect(),
@@ -514,10 +516,42 @@ mod tests {
         DecisionOutput { reason: Some("javascript".to_string()), ..DecisionOutput { decision: prosopo_types::decision_machine::DecisionMachineDecision::Deny, ..DecisionOutput::allow() } }
     }
 
-    /// routingHostReadings.unit.test.ts: a routing machine that names the readings it was given.
-    const READINGS: &str = r#"module.exports = { route: (input) => ({ captchaType: "image", reason: `${input.now}:${input.random}` }) };"#;
+    thread_local! {
+        /// The machine runs a test asked to see: each input and whether it was wasm.
+        static RUNS: std::cell::RefCell<Option<Vec<(Value, bool)>>> = const { std::cell::RefCell::new(None) };
+    }
 
-    struct PinnedSource(i64);
+    /// The TS test's `runDecisionMachine` spy.
+    pub(super) fn record_run(input: &Value, wasm: bool) {
+        RUNS.with(|runs| {
+            if let Some(runs) = runs.borrow_mut().as_mut() {
+                runs.push((input.clone(), wasm));
+            }
+        });
+    }
+
+    fn recording_runs() {
+        RUNS.with(|runs| *runs.borrow_mut() = Some(Vec::new()));
+    }
+
+    fn recorded_runs() -> Vec<(Value, bool)> {
+        RUNS.with(|runs| runs.borrow().clone().unwrap_or_default())
+    }
+
+    fn readings(input: &Value) -> (Value, Value) {
+        (input.get("now").cloned().unwrap_or(Value::Null), input.get("random").cloned().unwrap_or(Value::Null))
+    }
+
+    /// routingHostReadings.unit.test.ts: a routing machine that names the readings it was given.
+    const READINGS: &str = r#"module.exports.route = (input) => ({ captchaType: "image", reason: `${input.now}:${input.random}` });"#;
+
+    /// The test machine that routes to an image whatever it is given.
+    fn wasm_router() -> String {
+        let modules: Value = serde_json::from_str(include_str!("../equivalence/decision-machine-wasm-modules.json")).expect("the test machines");
+        modules["route-image"].as_str().expect("route-image").to_string()
+    }
+
+    struct PinnedSource(i64, Option<f64>);
 
     impl prosopo_database::source::Source for PinnedSource {
         fn now(&self) -> bson::DateTime {
@@ -525,7 +559,7 @@ mod tests {
         }
 
         fn random(&self) -> f64 {
-            SystemSource.random()
+            self.1.unwrap_or_else(|| SystemSource.random())
         }
 
         fn object_id(&self) -> bson::oid::ObjectId {
@@ -553,15 +587,55 @@ mod tests {
         runner.apply_router(None, &baseline, &routing_context(), "route", &logger()).await.reason.unwrap_or_default()
     }
 
+    fn store_router(artifacts: &Artifacts, runtime: &str, source: &str) {
+        let at: bson::DateTime = bson::DateTime::from_millis(0);
+        let mut stored = artifacts.stored.lock().expect("unpoisoned");
+        stored.clear();
+        stored.push(doc! { "scope": "global", "kind": "routing", "runtime": runtime, "source": source, "createdAt": at, "updatedAt": at });
+    }
+
     fn readings_runner(now: i64) -> DecisionMachineRunner {
         let artifacts: Arc<Artifacts> = Arc::new(Artifacts::default());
-        let at: bson::DateTime = bson::DateTime::from_millis(0);
-        artifacts.stored.lock().expect("unpoisoned").push(doc! { "scope": "global", "kind": "routing", "runtime": "node", "source": READINGS, "createdAt": at, "updatedAt": at });
-        let db: ProviderDatabase = ProviderDatabase::new(artifacts, Arc::new(PinnedSource(now)), get_logger(LogLevel::Error, "test"));
+        store_router(&artifacts, "node", READINGS);
+        readings_runner_over(artifacts, now, None)
+    }
+
+    fn readings_runner_over(artifacts: Arc<Artifacts>, now: i64, random: Option<f64>) -> DecisionMachineRunner {
+        let db: ProviderDatabase = ProviderDatabase::new(artifacts, Arc::new(PinnedSource(now, random)), get_logger(LogLevel::Error, "test"));
         let mut runner: DecisionMachineRunner =
             DecisionMachineRunner::new(Arc::new(db), None, RunnerLimits { exec_timeout: Duration::from_secs(2), load_timeout_ms: 1000, cache_ttl: Duration::from_secs(300), wasm_max_pages: 1024 });
         runner.generation = Box::leak(Box::new(AtomicU64::new(0)));
         runner
+    }
+
+    #[tokio::test]
+    async fn gives_required_counters_and_route_the_same_readings() {
+        let runner: DecisionMachineRunner = readings_runner(1_800_000_000_000);
+        recording_runs();
+        let reason: String = routed_reason(&runner).await;
+        let runs: Vec<(Value, bool)> = recorded_runs();
+        assert_eq!(runs.len(), 2);
+        let (counters, routed) = (readings(&runs[0].0), readings(&runs[1].0));
+        assert_eq!(counters, routed);
+        assert_eq!(reason, format!("{}:{}", routed.0, routed.1));
+    }
+
+    #[tokio::test]
+    async fn hands_a_wasm_machine_the_same_readings_as_a_js_one() {
+        let artifacts: Arc<Artifacts> = Arc::new(Artifacts::default());
+        store_router(&artifacts, "node", READINGS);
+        let runner: DecisionMachineRunner = readings_runner_over(artifacts.clone(), 1_800_000_000_000, Some(0.25));
+        recording_runs();
+        routed_reason(&runner).await;
+        runner.invalidate_artifact_cache();
+        store_router(&artifacts, "wasm", &wasm_router());
+        assert_eq!(routed_reason(&runner).await, "post solve image");
+        let runs: Vec<(Value, bool)> = recorded_runs();
+        assert_eq!(runs.iter().filter(|(_, wasm)| !wasm).count(), 2);
+        assert_eq!(runs.iter().filter(|(_, wasm)| *wasm).count(), 2);
+        for (input, _) in &runs {
+            assert_eq!(readings(input), (json!(1_800_000_000_000_i64), json!(0.25)));
+        }
     }
 
     #[tokio::test]
@@ -577,9 +651,12 @@ mod tests {
     #[tokio::test]
     async fn takes_fresh_readings_on_each_call() {
         let runner: DecisionMachineRunner = readings_runner(1_800_000_000_000);
-        let first: String = routed_reason(&runner).await;
-        let second: String = routed_reason(&runner).await;
-        assert_ne!(first.split_once(':').map(|(_, random)| random.to_string()), second.split_once(':').map(|(_, random)| random.to_string()));
+        recording_runs();
+        routed_reason(&runner).await;
+        routed_reason(&runner).await;
+        let routes: Vec<(Value, Value)> = recorded_runs().iter().skip(1).step_by(2).map(|(input, _)| readings(input)).collect();
+        assert!(routes[0].0.is_number());
+        assert_ne!(routes[0].1, routes[1].1);
     }
 
     #[tokio::test]

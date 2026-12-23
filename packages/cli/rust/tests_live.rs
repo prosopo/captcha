@@ -623,11 +623,7 @@ fn with_site_signature(mut body: Value, site_key: Option<&str>, known: &[String]
 
 /// The issuing provider a forwarded verify reaches: what it was sent, kept, and a fixed answer,
 /// late for the slow site.
-async fn other_provider(port: u16, received: Forwarded) {
-    other_provider_with(port, Issuer { received, known: Arc::new(Vec::new()), slow_site: None }).await;
-}
-
-async fn other_provider_with(port: u16, issuer: Issuer) {
+async fn other_provider(port: u16, issuer: Issuer) {
     async fn verify(State(issuer): State<Issuer>, request: axum::extract::Request) -> axum::response::Response {
         let (parts, body) = request.into_parts();
         let bytes = axum::body::to_bytes(body, usize::MAX).await.expect("a body");
@@ -673,7 +669,7 @@ async fn verifies_as_the_express_app_verifies() {
         .map(|step| String::from_utf8_lossy(&base64::engine::general_purpose::STANDARD.decode(step["request"].as_str().expect("base64")).expect("base64 decodes")).into_owned())
         .collect();
     let timed: String = get_pair(Some(Secret::Text("//TimedSite")), None, None, None).expect("a pair").address().expect("an address");
-    other_provider_with(28123, Issuer { received: received.clone(), known: Arc::new(known), slow_site: Some(timed) }).await;
+    other_provider(28123, Issuer { received: received.clone(), known: Arc::new(known), slow_site: Some(timed) }).await;
     let pair: KeyringPair = get_pair(Some(Secret::Text(MNEMONIC)), None, None, None).expect("the provider pair");
     let list: String = vectors["providerList"].as_str().expect("a provider list").replace("{{SELF}}", &pair.address().expect("an address"));
     std::env::set_var("PROSOPO_PROVIDER_LIST", list);
