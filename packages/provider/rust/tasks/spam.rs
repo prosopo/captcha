@@ -13,13 +13,14 @@
 // limitations under the License.
 
 //! tasks/spam/checkSpamEmail.ts: whether an email's domain is on the spam list, or points
-//! there through its website's redirect, its CNAME or its mail server.
+//! there through its website's redirect, its CNAME or its mail server. Its log lines carry
+//! only a message: the TS puts the domain, reason and error beside `msg` rather than in `data`,
+//! where its logger never reads them.
 
 use crate::dns::{run_dns_checks, DnsCheckResult};
 use prosopo_database::provider::ProviderDatabase;
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_util::{extract_domain_from_email, validate_domain_for_outbound_request};
-use serde_json::json;
 
 /// `extractDomain`: a URL's host, or the text as it is.
 fn extract_domain(url_or_domain: &str) -> String {
@@ -38,8 +39,8 @@ async fn listed(db: &ProviderDatabase, domain: &str, logger: &Logger, failure: &
     match db.get_spam_email_domain(domain).await {
         Ok(Some(_)) => Listed::Yes,
         Ok(None) => Listed::No,
-        Err(error) => {
-            logger.warn(|| LogRecord::msg(failure.to_string()).with_err(crate::legacy_bridge::message(&error)).with_data(json!({ "domain": domain })));
+        Err(_) => {
+            logger.warn(|| LogRecord::msg(failure.to_string()));
             Listed::Failed
         }
     }
@@ -57,35 +58,69 @@ pub async fn check_spam_email(email: &str, db: &ProviderDatabase, dns_servers: O
     }
     let validation = validate_domain_for_outbound_request(&domain);
     if !validation.is_valid {
-        logger.warn(|| {
-            LogRecord::msg("Email domain failed SSRF validation, rejecting").with_data(json!({ "domain": domain, "reason": validation.reason }))
-        });
+        logger.warn(|| LogRecord::msg("Email domain failed SSRF validation, rejecting"));
         return true;
     }
     let checks: DnsCheckResult = run_dns_checks(&domain, dns_servers).await;
     if checks.redirect.tls_error {
-        logger.info(|| LogRecord::msg("Email domain apex has TLS error — observed, not treated as spam").with_data(json!({ "domain": domain })));
+        logger.info(|| LogRecord::msg("Email domain apex has TLS error — observed, not treated as spam"));
     }
-    let (pointed, failure, message) = if let Some(redirect) = &checks.redirect.redirect_url {
+    let (pointed, failure, message, listed_warning) = if let Some(redirect) = &checks.redirect.redirect_url {
         let redirect_domain: String = extract_domain(redirect).to_lowercase().trim().to_string();
-        (redirect_domain, "Failed to check spam email domain for redirect", "Email domain has HTTP redirect")
+        (redirect_domain, "Failed to check spam email domain for redirect", "Email domain has HTTP redirect", None)
     } else if let Some(cnames) = checks.cname.as_ref().filter(|cnames| !cnames.is_empty()) {
         if cnames[0].is_empty() {
-            logger.warn(|| LogRecord::msg("CNAME result array has undefined element").with_data(json!({ "domain": domain })));
+            logger.warn(|| LogRecord::msg("CNAME result array has undefined element"));
             return false;
         }
         let cname: String = cnames[0].strip_suffix('.').unwrap_or(&cnames[0]).to_lowercase().trim().to_string();
-        (cname, "Failed to check spam email domain for CNAME", "Email domain has CNAME")
+        (cname, "Failed to check spam email domain for CNAME", "Email domain has CNAME", None)
     } else if let Some(records) = checks.mx.as_ref().filter(|records| !records.is_empty()) {
         if records[0].exchange.is_empty() {
-            logger.warn(|| LogRecord::msg("MX record result array has undefined element or exchange").with_data(json!({ "domain": domain })));
+            logger.warn(|| LogRecord::msg("MX record result array has undefined element or exchange"));
             return false;
         }
         let exchange: String = records[0].exchange.strip_suffix('.').unwrap_or(&records[0].exchange).to_lowercase().trim().to_string();
-        (exchange, "Failed to check spam email domain for MX record", "Email domain has MX record")
+        (exchange, "Failed to check spam email domain for MX record", "Email domain has MX record", Some("Email domain MX record points to spam domain"))
     } else {
         return false;
     };
-    logger.info(|| LogRecord::msg(message).with_data(json!({ "domain": domain, "pointsTo": pointed })));
-    matches!(listed(db, &pointed, logger, failure).await, Listed::Yes)
+    logger.info(|| LogRecord::msg(message));
+    let spam: bool = matches!(listed(db, &pointed, logger, failure).await, Listed::Yes);
+    if let (true, Some(warning)) = (spam, listed_warning) {
+        logger.warn(|| LogRecord::msg(warning));
+    }
+    spam
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_spam_email;
+    use crate::decision_machine_equivalence::{recording_logger, Lines, StoredArtifacts};
+    use prosopo_database::provider::ProviderDatabase;
+    use prosopo_database::source::SystemSource;
+    use prosopo_logger::{get_logger, LogLevel, Logger};
+    use serde_json::Value;
+    use std::sync::Arc;
+
+    fn database(down: bool) -> ProviderDatabase {
+        ProviderDatabase::new(Arc::new(StoredArtifacts { stored: Vec::new(), down }), Arc::new(SystemSource), get_logger(LogLevel::Error, "test"))
+    }
+
+    #[tokio::test]
+    async fn logs_only_the_message_where_the_ts_puts_its_fields_beside_it() {
+        let (logger, lines): (Logger, Arc<Lines>) = recording_logger();
+        assert!(check_spam_email("someone@127.0.0.1", &database(false), None, &logger).await);
+        assert!(!check_spam_email("someone@example.com", &database(true), None, &logger).await);
+        let logged: Vec<Value> = lines.records();
+        let warnings: Vec<&Value> = logged.iter().filter(|record| record["level"] == "warn").collect();
+        assert_eq!(
+            warnings.iter().map(|record| record["msg"].as_str().unwrap_or_default()).collect::<Vec<&str>>(),
+            ["Email domain failed SSRF validation, rejecting", "Failed to check spam email domain"]
+        );
+        for record in warnings {
+            assert_eq!(record.get("data"), None, "{record}");
+            assert_eq!(record.get("err"), None, "{record}");
+        }
+    }
 }

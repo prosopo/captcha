@@ -36,7 +36,7 @@ use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::provider_api::ClientApiPaths;
 use prosopo_types::sanitise::{bounded_string, safe_line, InputLimits};
 use prosopo_api_route::{PathSegment, ValidationError, ValidationIssue};
-use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, JsError, ProsopoError as CodedError, Thrown};
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, JsError, ProsopoError as CodedError};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -88,7 +88,7 @@ enum SpamOutcome {
     Checked { is_spam: bool, email_domain: Option<String> },
     Maintenance { email_domain: Option<String> },
     Refused(CodedError),
-    Failed(Thrown),
+    Failed,
 }
 
 async fn spam_outcome(state: &CaptchaState, check: &SpamCheck, path: &str, logger: &Logger) -> SpamOutcome {
@@ -99,11 +99,11 @@ async fn spam_outcome(state: &CaptchaState, check: &SpamCheck, path: &str, logge
         return SpamOutcome::Maintenance { email_domain };
     }
     let Some(db) = &state.db else {
-        return SpamOutcome::Failed(Thrown::from(JsError::new("db not setup! Please call isReady() first")));
+        return SpamOutcome::Failed;
     };
     let record = match db.get_client_record(&check.site_key).await {
         Ok(record) => record,
-        Err(error) => return SpamOutcome::Failed(error),
+        Err(_) => return SpamOutcome::Failed,
     };
     let site: ErrorRecord = ErrorRecord::new().with("siteKey", check.site_key.as_str());
     let Some(record) = record else {
@@ -155,8 +155,8 @@ async fn check_spam_email_route(state: &CaptchaState, request: Request) -> Respo
         SpamOutcome::Checked { is_spam, email_domain } => send_json(&requested, StatusCode::OK, Vec::new(), &spam_body(is_spam, email_domain)),
         SpamOutcome::Maintenance { email_domain } => send_json(&requested, StatusCode::OK, Vec::new(), &spam_body(false, email_domain)),
         SpamOutcome::Refused(error) => handle_errors_with(&requested, error, Some(&logger)),
-        SpamOutcome::Failed(error) => {
-            logger.error(|| LogRecord::msg("Error in check spam email handler").with_data(json!({ "error": error.to_json() })));
+        SpamOutcome::Failed => {
+            logger.error(|| LogRecord::msg("Error in check spam email handler"));
             let error: CodedError = CodedError::new(ErrorCode::Unexpected, ErrorSite::new("PROV-4")).with_message("Internal server error");
             handle_errors_with(&requested, error, Some(&logger))
         }

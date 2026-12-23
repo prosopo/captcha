@@ -139,6 +139,11 @@ impl Sink for Lines {
 }
 
 impl Lines {
+    /// Every line as the JSON record it is.
+    pub(crate) fn records(&self) -> Vec<Value> {
+        self.0.lock().expect("unpoisoned").iter().map(|line| serde_json::from_str(line).expect("a JSON log line")).collect()
+    }
+
     /// Each line's level and message, as the TS's recording logger keeps them.
     pub(crate) fn logged(&self) -> Value {
         Value::Array(
