@@ -250,8 +250,6 @@ export interface RenderedPuzzleBoardImages {
 	background: string;
 	/** The piece's alpha, one byte per pixel. */
 	mask: Buffer;
-	/** The board under the piece at its start, data URI. */
-	underlay: string;
 	pieceSize: number;
 	backgroundSeed: string;
 	renderSeed: string;
@@ -289,7 +287,6 @@ export const renderPuzzleBoardImages = async ({
 	return {
 		background: toDataUri(rendered.board),
 		mask: rendered.mask,
-		underlay: toDataUri(rendered.underlay),
 		pieceSize: rendered.pieceSize,
 		backgroundSeed: background.seed.toString("hex"),
 		renderSeed: rendered.seed.toString("hex"),

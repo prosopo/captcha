@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { renderPuzzleToRgba } from "../browser.js";
 import {
@@ -20,7 +19,6 @@ import {
 	DEFAULT_RENDER_SETTINGS,
 	createBackground,
 	regionUnderPiece,
-	renderPuzzleBoard,
 } from "../index.js";
 import type {
 	NotchPlacement,
@@ -77,20 +75,5 @@ describe("a decoy under the piece's start", () => {
 
 	it("redraws the same board from the same stored inputs", () => {
 		expect(board(3, START).data.equals(board(3, START).data)).toBe(true);
-	});
-
-	it("serves the board under the piece so the widget can uncover it", async () => {
-		const served = await renderPuzzleBoard({
-			background: createBackground({ seed: BACKGROUND_SEED }),
-			placement: PLACEMENT,
-			start: START,
-			settings: DEFAULT_RENDER_SETTINGS,
-			seed: RENDER_SEED,
-			rendererVersion: 3,
-		});
-		const { info } = await sharp(served.underlay)
-			.raw()
-			.toBuffer({ resolveWithObject: true });
-		expect([info.width, info.height]).toEqual([PIECE, PIECE]);
 	});
 });

@@ -222,10 +222,7 @@ export const issuePuzzleChallenge = async ({
 			});
 	let pieceDelivery: Pick<
 		GetPuzzleCaptchaResponse,
-		| ApiParams.piece
-		| ApiParams.pieceMask
-		| ApiParams.pieceMaskCheck
-		| ApiParams.pieceUnderlay
+		ApiParams.piece | ApiParams.pieceMask | ApiParams.pieceMaskCheck
 	>;
 	if ("mask" in images) {
 		const scrambled = scramblePieceMask(
@@ -239,7 +236,6 @@ export const issuePuzzleChallenge = async ({
 		pieceDelivery = {
 			[ApiParams.pieceMask]: scrambled.mask,
 			[ApiParams.pieceMaskCheck]: scrambled.check,
-			[ApiParams.pieceUnderlay]: images.underlay,
 		};
 	} else {
 		pieceDelivery = { [ApiParams.piece]: images.piece };

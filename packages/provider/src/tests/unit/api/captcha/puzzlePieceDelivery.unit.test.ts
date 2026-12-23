@@ -148,6 +148,18 @@ describe("puzzle piece delivery", () => {
 		expect(served[ApiParams.pieceMaskCheck]).toMatch(/^[0-9a-f]{16}$/);
 	});
 
+	it("sends no image of the board besides the one the piece is drawn on", async () => {
+		// Any second picture of the start position, beside the board with the
+		// piece on it, gives the piece away by difference without the key.
+		const { response: served } = await issuePuzzleChallenge(buildContext());
+		const images = Object.values(served).filter(
+			(value) =>
+				value === "board-with-piece" ||
+				(typeof value === "string" && value.startsWith("data:image")),
+		);
+		expect(images).toEqual(["board-with-piece"]);
+	});
+
 	it("sends a widget released before board delivery a separate piece", async () => {
 		const { response: served } = await issuePuzzleChallenge(
 			buildContext("3.10.10"),
