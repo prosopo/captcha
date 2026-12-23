@@ -25,7 +25,7 @@ use prosopo_logger::{get_logger, parse_log_level, LogLevel, LogRecord, Logger};
 use prosopo_types::config::ProsopoConfig;
 use prosopo_types::keyring::KeyringOptions;
 use prosopo_util_crypto::random::random_as_hex;
-use serde_json::json;
+use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -83,6 +83,16 @@ pub const DEFAULT_DATASET_ID_ENV: &str = "PROSOPO_DEFAULT_DATASET_ID";
 /// `resolveDefaultDatasetId`: the pinned dataset if it is stored, none if it is not (rather
 /// than whatever was uploaded last), else the most recent upload. Pinning keeps a dataset
 /// loaded for one site key from moving every other key onto it at the next restart.
+/// The TS logs `{ pinnedDatasetId: process.env.PROSOPO_DEFAULT_DATASET_ID }`, which
+/// serialises without the key when the variable is unset.
+pub(crate) fn no_default_dataset_record(pinned: Option<&str>) -> LogRecord {
+    let data: Value = match pinned {
+        Some(pinned) => json!({ "pinnedDatasetId": pinned }),
+        None => json!({}),
+    };
+    LogRecord::msg("No default dataset found in database. Image captchas will not work until it is uploaded.").with_data(data)
+}
+
 pub async fn resolve_default_dataset_id(db: &ProviderDatabase, pinned: Option<&str>) -> Result<Option<String>, Thrown> {
     let Some(pinned) = pinned.filter(|pinned| !pinned.is_empty()) else {
         return db.get_most_recent_dataset_id().await;
@@ -230,10 +240,7 @@ impl Environment {
                     self.logger.info(|| LogRecord::msg("Default dataset ID set").with_data(json!({ "datasetId": dataset_id })));
                     self.dataset_id = Some(dataset_id);
                 }
-                Ok(None) => self.logger.warn(|| {
-                    LogRecord::msg("No default dataset found in database. Image captchas will not work until it is uploaded.")
-                        .with_data(json!({ "pinnedDatasetId": pinned }))
-                }),
+                Ok(None) => self.logger.warn(|| no_default_dataset_record(pinned.as_deref())),
                 Err(error) => self.logger.warn(|| {
                     LogRecord::msg("Failed to get default dataset ID").with_data(json!({ "error": thrown_message(&error) }))
                 }),

@@ -355,6 +355,13 @@ mod is_ready {
         doc! { "datasetId": dataset_id, "datasetContentId": "0xcontent", "format": "SelectAll", "contentTree": [], "solutionTree": [] }
     }
 
+    #[test]
+    fn the_missing_dataset_warning_names_the_pinned_dataset_only_when_one_is_set() {
+        assert_eq!(crate::env::no_default_dataset_record(None).data, Some(serde_json::Map::new()));
+        let pinned: serde_json::Value = serde_json::Value::Object(crate::env::no_default_dataset_record(Some("0xabcdef")).data.expect("data"));
+        assert_eq!(pinned, serde_json::json!({ "pinnedDatasetId": "0xabcdef" }));
+    }
+
     #[tokio::test]
     async fn serves_the_pinned_dataset_rather_than_the_most_recent_upload() {
         let database: Arc<Database> = Database::with_dataset("0xdataset");
