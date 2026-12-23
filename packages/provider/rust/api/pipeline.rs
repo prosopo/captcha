@@ -73,8 +73,7 @@ pub fn server_verify_paths() -> Vec<&'static str> {
     ClientApiPaths::ALL.iter().map(|path| path.as_str()).filter(|path| path.ends_with("/verify")).collect()
 }
 
-/// siteverify.ts's `SITEVERIFY_PATH`, which the Rust provider does not serve yet.
-pub const SITEVERIFY_PATH: &str = "/siteverify";
+pub use crate::api::siteverify::SITEVERIFY_PATH;
 
 fn now_ms() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |elapsed| elapsed.as_millis() as f64)

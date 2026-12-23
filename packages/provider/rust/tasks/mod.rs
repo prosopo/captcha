@@ -16,6 +16,7 @@
 
 pub mod audio;
 pub mod audio_alternative;
+pub mod background_writes;
 pub mod captcha_type_selection;
 pub mod client;
 pub mod cron;

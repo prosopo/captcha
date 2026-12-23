@@ -591,27 +591,70 @@ fn cached_without_time(entries: &[Value]) -> Vec<Value> {
 
 type Forwarded = Arc<Mutex<Vec<Value>>>;
 
-/// The issuing provider a forwarded verify reaches: what it was sent, kept, and a fixed answer.
+/// What the stand-in issuer knows: what it was sent, and the signatures the recorded requests
+/// carried, so that one siteverify made (sr25519 signatures are randomised) is recorded as made
+/// by the site key rather than as its bytes.
+#[derive(Clone)]
+struct Issuer {
+    received: Forwarded,
+    known: Arc<Vec<String>>,
+    slow_site: Option<String>,
+}
+
+/// A forwarded body with a signature the site key made, and the requests did not carry, named
+/// as that.
+fn with_site_signature(mut body: Value, site_key: Option<&str>, known: &[String]) -> Value {
+    let (Some(signature), Some(token), Some(site_key)) = (body["dappSignature"].as_str(), body["token"].as_str(), site_key) else {
+        return body;
+    };
+    let Ok(decoded) = prosopo_types::decode_procaptcha_output(token) else {
+        return body;
+    };
+    let mut keyring = prosopo_keyring::Keyring::new(prosopo_types::keyring::KeyringOptions { ss58_format: Some(42), kind: None }).expect("a keyring");
+    let Ok(pair) = keyring.add_from_address(prosopo_util_crypto::u8a::U8aLike::Str(site_key), prosopo_keyring::FromAddress::default()) else {
+        return body;
+    };
+    if prosopo_api_router::verify_signature(signature, &decoded.timestamp, &pair).is_err() || known.iter().any(|request| request.contains(signature)) {
+        return body;
+    }
+    body["dappSignature"] = json!("<signed by the site key>");
+    body
+}
+
+/// The issuing provider a forwarded verify reaches: what it was sent, kept, and a fixed answer,
+/// late for the slow site.
 async fn other_provider(port: u16, received: Forwarded) {
-    async fn verify(State(received): State<Forwarded>, request: axum::extract::Request) -> axum::response::Response {
+    other_provider_with(port, Issuer { received, known: Arc::new(Vec::new()), slow_site: None }).await;
+}
+
+async fn other_provider_with(port: u16, issuer: Issuer) {
+    async fn verify(State(issuer): State<Issuer>, request: axum::extract::Request) -> axum::response::Response {
         let (parts, body) = request.into_parts();
         let bytes = axum::body::to_bytes(body, usize::MAX).await.expect("a body");
         let pick = |name: &str| parts.headers.get(name).and_then(|value| value.to_str().ok()).map(str::to_string);
-        received.lock().expect("lock").push(json!({
+        let site_key: Option<String> = pick("prosopo-site-key");
+        let body: Value = with_site_signature(serde_json::from_slice::<Value>(&bytes).expect("JSON"), site_key.as_deref(), &issuer.known);
+        issuer.received.lock().expect("lock").push(json!({
             "method": parts.method.as_str(),
             "path": parts.uri.to_string(),
-            "siteKey": pick("prosopo-site-key"),
+            "siteKey": site_key,
             "user": pick("prosopo-user"),
             "marker": pick("prosopo-verify-forwarded"),
-            "body": serde_json::from_slice::<Value>(&bytes).expect("JSON"),
+            "body": body,
         }));
+        if site_key.is_some() && site_key == issuer.slow_site {
+            tokio::time::sleep(Duration::from_millis(SLOW_ISSUER_MS)).await;
+        }
         let answer: Value = json!({ "status": "ok", "verified": true, "score": 0.25, "forwardedBy": "issuer" });
         axum::response::Response::builder().header("Content-Type", "application/json").body(axum::body::Body::from(answer.to_string())).expect("a response")
     }
     let listener: tokio::net::TcpListener = tokio::net::TcpListener::bind(("::", port)).await.expect("binds the issuer's port");
-    let router: Router = Router::new().route("/{*path}", post(verify)).with_state(received);
+    let router: Router = Router::new().route("/{*path}", post(verify)).with_state(issuer);
     tokio::spawn(async move { axum::serve(listener, router).await.expect("serves") });
 }
+
+/// generate-verify.ts's `SLOW_ISSUER_MS`: longer than the timed site's siteverify budget.
+const SLOW_ISSUER_MS: u64 = 3500;
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs MongoDB and Redis Stack"]
@@ -623,7 +666,14 @@ async fn verifies_as_the_express_app_verifies() {
     let ipapi: String = fake_ipapi(vectors["ipapi"].clone()).await;
     let dns: String = fake_dns(vectors["dns"].clone()).await;
     let received: Forwarded = Arc::new(Mutex::new(Vec::new()));
-    other_provider(28123, received.clone()).await;
+    let known: Vec<String> = vectors["exchanges"]
+        .as_array()
+        .expect("exchanges")
+        .iter()
+        .map(|step| String::from_utf8_lossy(&base64::engine::general_purpose::STANDARD.decode(step["request"].as_str().expect("base64")).expect("base64 decodes")).into_owned())
+        .collect();
+    let timed: String = get_pair(Some(Secret::Text("//TimedSite")), None, None, None).expect("a pair").address().expect("an address");
+    other_provider_with(28123, Issuer { received: received.clone(), known: Arc::new(known), slow_site: Some(timed) }).await;
     let pair: KeyringPair = get_pair(Some(Secret::Text(MNEMONIC)), None, None, None).expect("the provider pair");
     let list: String = vectors["providerList"].as_str().expect("a provider list").replace("{{SELF}}", &pair.address().expect("an address"));
     std::env::set_var("PROSOPO_PROVIDER_LIST", list);
@@ -2491,44 +2541,6 @@ async fn restore_counters(counters: &Value) {
     }
 }
 
-/// Deviations of the Rust from the TS merged in from main that are not about decision machines,
-/// left out of this comparison until the verify route catches up: the CORS layer does not yet
-/// expose the puzzle key header, verify answers lack `siteverifyPolicy` and `hostname`, and the
-/// Rust session schema predates `shadowRules`, so the merge it writes reaches the cached session
-/// (compared) but not the stored one.
-const NOT_YET_IN_THE_VERIFY_ANSWER: [&str; 2] = ["siteverifyPolicy", "hostname"];
-
-/// `replay_with`, comparing the answers as JSON without the deviations above: status line, the
-/// headers but the CORS exposure and those that follow the body (length, ETag), and the body.
-async fn replay_decisions(port: u16, exchanges: &Value, before: impl Fn(&Value)) -> (usize, Vec<String>) {
-    let decode = |text: &Value| base64::engine::general_purpose::STANDARD.decode(text.as_str().expect("base64")).expect("base64 decodes");
-    let comparable = |answer: &Answer| {
-        let (headers, body) = without_request_id(answer);
-        let headers: Vec<(String, String)> =
-            headers.into_iter().filter(|(name, _)| !["access-control-expose-headers", "content-length", "etag"].contains(&name.as_str())).collect();
-        let mut body: Value = serde_json::from_slice(&body).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&body).into_owned()));
-        if let Some(fields) = body.as_object_mut() {
-            for field in NOT_YET_IN_THE_VERIFY_ANSWER {
-                fields.shift_remove(field);
-            }
-        }
-        (answer.status_line.clone(), headers, body)
-    };
-    let mut failures: Vec<String> = Vec::new();
-    let mut compared: usize = 0;
-    for step in exchanges.as_array().expect("exchanges") {
-        before(step);
-        let request: Vec<u8> = decode(&step["request"]);
-        let actual = comparable(&answer(&exchange(port, &request).await));
-        let expected = comparable(&answer(&decode(&step["response"])));
-        compared += 1;
-        if actual != expected {
-            failures.push(format!("{}\n      rust {:?}\n      ts   {:?}", shown(&request).lines().next().unwrap_or_default(), actual, expected));
-        }
-    }
-    (compared, failures)
-}
-
 fn without_shadow_rules(records: Vec<Value>) -> Vec<Value> {
     records
         .into_iter()
@@ -2582,7 +2594,7 @@ async fn verifies_with_decision_machines_as_the_express_app_does() {
     restore_cached_sessions(&vectors["cache"]).await;
     restore_counters(&vectors["countersSeed"]).await;
     let port: u16 = serve(router).await;
-    let (compared, mut failures) = replay_decisions(port, &vectors["exchanges"], |step| clock.0.store(step["at"].as_i64().expect("a time"), Ordering::SeqCst)).await;
+    let (compared, mut failures) = replay_with(port, &vectors["exchanges"], |step| clock.0.store(step["at"].as_i64().expect("a time"), Ordering::SeqCst)).await;
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let fresh: [&str; 3] = ["lastUpdatedTimestamp", "verifiedAtTimestamp", "failedAtTimestamp"];
     for collection in ["powcaptchas", "puzzlecaptchas", "audiocaptchas", "iconordercaptchas"] {

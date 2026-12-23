@@ -246,8 +246,13 @@ fn parse(text: &str) -> Result<Value, Refusal> {
 }
 
 async fn read(request: Request, content_type: &str, limit: usize) -> Result<(http::request::Parts, Value), Refusal> {
+    let (parts, text) = read_text(request, content_type, limit, |charset| charset.starts_with("utf-")).await?;
+    Ok((parts, parse(&text)?))
+}
+
+async fn read_text(request: Request, content_type: &str, limit: usize, supported: fn(&str) -> bool) -> Result<(http::request::Parts, String), Refusal> {
     let charset: String = charset(content_type).unwrap_or_else(|| "utf-8".to_string());
-    if !charset.starts_with("utf-") {
+    if !supported(&charset) {
         return Err(Refusal::Status(StatusCode::UNSUPPORTED_MEDIA_TYPE));
     }
     let encoding: String = header(request.headers(), "content-encoding").unwrap_or_else(|| "identity".to_string()).to_lowercase();
@@ -273,7 +278,84 @@ async fn read(request: Request, content_type: &str, limit: usize) -> Result<(htt
     }
     let inflated: Vec<u8> = inflate(&raw, &encoding, limit)?;
     let text: String = decode(&inflated, &charset)?;
-    Ok((parts, parse(&text)?))
+    Ok((parts, text))
+}
+
+/// body-parser's urlencoded `parameterLimit`.
+const URLENCODED_PARAMETER_LIMIT: usize = 1000;
+
+/// `querystring.unescape`: `decodeURIComponent`, or, where that throws, each valid `%XX`
+/// decoded and the rest left as it is.
+fn unescape(text: &str) -> String {
+    let bytes: &[u8] = text.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut index: usize = 0;
+    while index < bytes.len() {
+        let hex = |at: usize| bytes.get(at).and_then(|byte| (*byte as char).to_digit(16));
+        match (bytes[index], hex(index + 1), hex(index + 2)) {
+            (b'%', Some(high), Some(low)) => {
+                out.push((high * 16 + low) as u8);
+                index += 3;
+            }
+            (byte, _, _) => {
+                out.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// `querystring.parse`, as `express.urlencoded({ extended: false })` reads a body: `+` is a
+/// space, a repeated key collects its values into an array, and an empty piece is skipped.
+pub fn parse_urlencoded(text: &str) -> Value {
+    let mut out: serde_json::Map<String, Value> = serde_json::Map::new();
+    for piece in text.split('&').filter(|piece| !piece.is_empty()).take(URLENCODED_PARAMETER_LIMIT) {
+        let (key, value) = piece.split_once('=').unwrap_or((piece, ""));
+        let key: String = unescape(&key.replace('+', " "));
+        let value: Value = Value::String(unescape(&value.replace('+', " ")));
+        match out.get_mut(&key) {
+            Some(Value::Array(values)) => values.push(value),
+            Some(existing) => *existing = Value::Array(vec![existing.take(), value]),
+            None => {
+                out.insert(key, value);
+            }
+        }
+    }
+    Value::Object(out)
+}
+
+/// type-is: whether the request's type is `application/x-www-form-urlencoded`.
+fn is_urlencoded(content_type: &str) -> bool {
+    let kind: &str = content_type.split(';').next().unwrap_or_default();
+    is_media_type(kind) && parameters(content_type, &MEDIA_TYPER).is_some() && kind.to_lowercase() == "application/x-www-form-urlencoded"
+}
+
+/// `express.urlencoded({ extended: false, limit })` after `express.json`: a form body replaces
+/// the `{}` the JSON parser left; any other request is as it came.
+pub async fn read_urlencoded_body(request: Request, limit: usize) -> Result<Request, Box<Response>> {
+    let content_type: Option<String> = header(request.headers(), "content-type");
+    if !(has_body(request.headers()) && content_type.as_deref().is_some_and(is_urlencoded)) {
+        return Ok(request);
+    }
+    let requested: Requested = Requested::of(&request);
+    let refused = |status: StatusCode| {
+        let error = prosopo_common::coded::JsError::new(status.canonical_reason().unwrap_or_default())
+            .with_prop("status", json!(status.as_u16()))
+            .with_prop("expose", json!(true));
+        Box::new(handle_errors_with(&requested, error, None))
+    };
+    match read_text(request, content_type.as_deref().unwrap_or_default(), limit, |charset| charset == "utf-8").await {
+        Ok((parts, text)) => {
+            if text.matches('&').count() + 1 > URLENCODED_PARAMETER_LIMIT {
+                return Err(refused(StatusCode::PAYLOAD_TOO_LARGE));
+            }
+            let mut request: Request = Request::from_parts(parts, Body::empty());
+            request.extensions_mut().insert(RequestBody(parse_urlencoded(&text)));
+            Ok(request)
+        }
+        Err(Refusal::Status(status)) => Err(refused(status)),
+    }
 }
 
 /// The middleware: `RequestBody` holds the parsed body, or `{}` when there was none to parse.
@@ -324,6 +406,12 @@ pub async fn json_body_within(request: Request, limit: usize) -> Result<Request,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_a_form_as_querystring_does() {
+        assert_eq!(parse_urlencoded("a=1&b=x+y%20z&&c&=e&a=2&d=%zz&f=%E2%82%AC"), json!({ "a": ["1", "2"], "b": "x y z", "c": "", "": "e", "d": "%zz", "f": "\u{20ac}" }));
+        assert_eq!(parse_urlencoded(""), json!({}));
+    }
 
     #[test]
     fn checks_the_type_as_type_is_does() {

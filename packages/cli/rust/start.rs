@@ -177,13 +177,14 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
         }),
     };
     let maintenance: Arc<MaintenanceMode> = Arc::new(MaintenanceMode::from_env(env("MAINTENANCE_MODE").as_deref()));
+    let siteverify_enabled: bool = prosopo_provider::api::siteverify::is_siteverify_enabled(&|name: &str| env(name));
     let pipeline_state: Arc<PipelineState> = Arc::new(PipelineState {
         limiters,
         logger: logger.clone(),
         node_env,
         ip_info: ip_info.clone(),
         admin_keys: gate.auth.auth_account.iter().chain(gate.auth.pair.iter()).cloned().collect(),
-        allowed_paths: std::collections::HashSet::new(),
+        allowed_paths: siteverify_enabled.then(|| prosopo_provider::api::siteverify::SITEVERIFY_PATH.to_string()).into_iter().collect(),
         db: db.clone(),
         maintenance: maintenance.clone(),
     });
@@ -213,6 +214,9 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
         providers: Arc::new(ProviderDirectory::default()),
         default_environment: config.default_environment.clone(),
         address: pair_address,
+        host: config.host.clone(),
+        siteverify_enabled,
+        siteverify_policies: std::sync::Mutex::new(prosopo_types::siteverify::SiteverifyPolicyCache::default()),
     });
     let block: Arc<BlockState> = Arc::new(BlockState {
         db: db.clone(),

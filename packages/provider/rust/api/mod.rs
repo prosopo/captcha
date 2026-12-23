@@ -39,6 +39,8 @@ pub mod verify;
 pub mod query;
 pub mod rules;
 pub mod signals;
+pub mod site_secret;
+pub mod siteverify;
 pub mod solution;
 
 use axum::middleware::from_fn;
