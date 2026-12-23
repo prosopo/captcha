@@ -23,7 +23,7 @@
 
 use crate::api::express::{header, Requested};
 use crate::api::pipeline::handle_errors_with;
-use axum::body::{to_bytes, Body};
+use axum::body::Body;
 use axum::extract::Request;
 use axum::middleware::Next;
 use axum::response::Response;
@@ -265,11 +265,12 @@ async fn read_text(request: Request, content_type: &str, limit: usize, supported
         .map(|length| prosopo_util::parse_int(&length, 10))
         .filter(|length| !length.is_nan());
     if declared.is_some_and(|length| length > limit as f64) {
+        drain(request.into_body()).await;
         return Err(Refusal::Status(StatusCode::PAYLOAD_TOO_LARGE));
     }
     let raw_limit: usize = if encoding == "identity" { limit + 1 } else { 2 * limit + 64 };
     let (parts, body) = request.into_parts();
-    let raw: Bytes = to_bytes(body, raw_limit).await.map_err(|_| Refusal::Status(StatusCode::PAYLOAD_TOO_LARGE))?;
+    let raw: Bytes = read_capped(body, raw_limit).await.ok_or(Refusal::Status(StatusCode::PAYLOAD_TOO_LARGE))?;
     if encoding == "identity" && raw.len() > limit {
         return Err(Refusal::Status(StatusCode::PAYLOAD_TOO_LARGE));
     }
@@ -279,6 +280,31 @@ async fn read_text(request: Request, content_type: &str, limit: usize, supported
     let inflated: Vec<u8> = inflate(&raw, &encoding, limit)?;
     let text: String = decode(&inflated, &charset)?;
     Ok((parts, text))
+}
+
+/// The body, unless it runs past `cap`, when the rest is read and thrown away: raw-body
+/// refusing a body still reads it to the end, so the answer reaches a client that is still
+/// sending rather than meeting a closed connection.
+async fn read_capped(body: Body, cap: usize) -> Option<Bytes> {
+    use futures_util::StreamExt;
+    let mut stream = body.into_data_stream();
+    let mut read: Vec<u8> = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk: Bytes = chunk.ok()?;
+        if read.len() + chunk.len() > cap {
+            while let Some(Ok(_)) = stream.next().await {}
+            return None;
+        }
+        read.extend_from_slice(&chunk);
+    }
+    Some(Bytes::from(read))
+}
+
+/// Every byte of a body a refusal did not need, read and dropped.
+async fn drain(body: Body) {
+    use futures_util::StreamExt;
+    let mut stream = body.into_data_stream();
+    while let Some(Ok(_)) = stream.next().await {}
 }
 
 /// body-parser's urlencoded `parameterLimit`.
@@ -412,6 +438,33 @@ pub async fn json_body_within(request: Request, limit: usize) -> Result<Request,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A body over the limit, sent in pieces as a client streams it, still gets its 413: the
+    /// refusal reads the body out rather than closing on a client that is still sending.
+    #[tokio::test]
+    async fn answers_a_streamed_body_over_the_limit_with_413() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let keys: PoolPushKeys = std::sync::Arc::new(Vec::new());
+        let app: axum::Router = axum::Router::new()
+            .fallback(|| async { "reached" })
+            .layer(axum::middleware::from_fn_with_state(keys, json_body));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("binds");
+        let port: u16 = listener.local_addr().expect("an address").port();
+        tokio::spawn(async move { axum::serve(listener, app).await.expect("serves") });
+        let body: Vec<u8> = [b"{\"x\":\"".as_slice(), &vec![b'a'; 2_000_000], b"\"}"].concat();
+        let mut socket = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.expect("connects");
+        let head: String = format!("POST /v1/prosopo/provider/admin/detector/pool/replace HTTP/1.1\r\nHost: h\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n", body.len());
+        socket.write_all(head.as_bytes()).await.expect("writes the head");
+        for chunk in body.chunks(65_536) {
+            socket.write_all(chunk).await.expect("the server reads what is sent");
+            tokio::task::yield_now().await;
+        }
+        let mut answer: Vec<u8> = vec![0; 4096];
+        let read: usize = socket.read(&mut answer).await.expect("reads the answer");
+        let answer: String = String::from_utf8_lossy(&answer[..read]).into_owned();
+        assert!(answer.starts_with("HTTP/1.1 413"), "{answer}");
+        assert!(answer.contains("application/json"), "{answer}");
+    }
 
     #[test]
     fn parses_a_form_as_querystring_does() {
