@@ -46,7 +46,7 @@ export const stripTrailingSlashes = (url: string): string => {
 	if (url.endsWith("://")) return url;
 	// A loop rather than /\/+$/, which backtracks quadratically on runs of `/`.
 	let end = url.length;
-	while (end > 0 && url[end - 1] === "/") end--;
+	if (end > 0 && url[end - 1] === "/") end--;
 	return url.slice(0, end);
 };
 
