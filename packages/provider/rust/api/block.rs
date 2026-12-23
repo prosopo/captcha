@@ -595,7 +595,7 @@ fn blocked_session(rule: &AccessRule, request: &InspectedRequest<'_>, client_id:
         record.insert("siteKey", client_id);
     }
     if let Some(ip_info) = request.ip_info {
-        record.insert("ipInfo", bson::serialize_to_bson(ip_info).map_err(|error| error.to_string())?);
+        record.insert("ipInfo", crate::api::challenge::ip_info_literal(ip_info)?);
     }
     if let Some(description) = &rule.policy.description {
         record.insert("ruleDescription", description.as_str());

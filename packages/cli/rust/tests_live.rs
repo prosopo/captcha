@@ -442,7 +442,9 @@ async fn access_policy_blocks_as_the_express_app_does() {
     let _live = LIVE.lock().await;
     let vectors: Value = serde_json::from_str(include_str!("../../provider/rust/equivalence/block-vectors.json")).expect("block-vectors.json parses");
     let database: &str = vectors["database"].as_str().expect("a database");
+    let central: &str = vectors["central"].as_str().expect("a central database");
     reset(database).await;
+    mongodb::Client::with_uri_str(mongo_url()).await.expect("connects").database(central).drop().await.expect("drops");
     let ipapi: String = fake_ipapi(vectors["ipapi"].clone()).await;
     let mut variables: HashMap<String, String> = serde_json::from_value(vectors["variables"].clone()).expect("variables");
     variables.insert("PROSOPO_IPAPI_URL".to_string(), ipapi);
@@ -453,8 +455,11 @@ async fn access_policy_blocks_as_the_express_app_does() {
     let port: u16 = serve(router).await;
     let (compared, mut failures) = replay(port, &vectors["exchanges"]).await;
     tokio::time::sleep(Duration::from_millis(1000)).await;
+    let fresh: [&str; 5] = ["_id", "sessionId", "createdAt", "storedAtTimestamp", "lastUpdatedTimestamp"];
     let sessions: Vec<Value> = dump(database, "sessions").await;
-    failures.extend(compare_records(&vectors["sessions"], &sessions, &["_id", "sessionId", "createdAt", "storedAtTimestamp", "lastUpdatedTimestamp"]));
+    failures.extend(compare_records(&vectors["sessions"], &sessions, &fresh));
+    let streamed: Vec<Value> = dump(central, "sessions").await;
+    failures.extend(compare_records(&vectors["centralSessions"], &streamed, &fresh).into_iter().map(|failure| format!("central sessions: {failure}")));
     assert!(compared > 25, "only {compared} compared");
     assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.join("\n"));
 }

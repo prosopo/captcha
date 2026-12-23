@@ -19,6 +19,7 @@
 import { writeFileSync } from "node:fs";
 import type { AddressInfo, Server } from "node:net";
 import { fileURLToPath } from "node:url";
+import mongoose from "mongoose";
 import { ALWAYS_PASS_SITE_KEY, type IUserDataSlim, Tier } from "@prosopo/types";
 import { type AccessRuleEntry, accessRuleInput } from "@prosopo/user-access-policy";
 import { getJA4 } from "../../src/api/ja4Middleware.js";
@@ -34,6 +35,8 @@ import {
 	dumpRedisHashes,
 	fakeIpapi,
 	liveEnvironment,
+	MONGO_URL,
+	RECORDED_MONGO_PORT,
 	liveVariables,
 	requestBytes,
 	resetStores,
@@ -48,6 +51,8 @@ if (!process.version.startsWith("v24.")) {
 process.env.NODE_ENV = "production";
 delete process.env.MAINTENANCE_MODE;
 const DATABASE = "equivalence_block";
+// The central database the blocked sessions are streamed to.
+const CENTRAL = "equivalence_block_central";
 const SITE_A = "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y";
 const SITE_B = "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy";
 const SITE_C = "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw";
@@ -191,8 +196,16 @@ const steps: Step[] = [
 ];
 
 await resetStores(DATABASE);
+{
+	const raw = new mongoose.mongo.MongoClient(MONGO_URL);
+	await raw.connect();
+	await raw.db(CENTRAL).dropDatabase();
+	await raw.close();
+}
 const ipapi = await fakeIpapi(IPAPI);
-const variables = liveVariables(DATABASE, ipapi.url);
+const variables = liveVariables(DATABASE, ipapi.url, {
+	PROSOPO_MONGO_CAPTCHA_URI: `mongodb://root:root@127.0.0.1:${RECORDED_MONGO_PORT}/${CENTRAL}?authSource=admin`,
+});
 const env = await liveEnvironment(variables);
 const entries: AccessRuleEntry[] = rules.map((rule) => ({ rule: accessRuleInput.parse(rule) }));
 await env.getDb().getUserAccessRulesStorage().insertRules(entries);
@@ -213,12 +226,13 @@ for (const step of steps) {
 }
 await new Promise<void>((resolve) => setTimeout(resolve, 1000));
 const sessions = await dumpCollection(DATABASE, "sessions");
+const centralSessions = await dumpCollection(CENTRAL, "sessions");
 await new Promise<void>((resolve) => server.close(() => resolve()));
 await ipapi.close();
 
 writeFileSync(
 	fileURLToPath(new URL("./block-vectors.json", import.meta.url)),
-	`${JSON.stringify({ database: DATABASE, variables: { ...variables, PROSOPO_IPAPI_URL: "{{IPAPI_URL}}" }, ipapi: IPAPI, redis, seed, exchanges, sessions })}\n`,
+	`${JSON.stringify({ database: DATABASE, variables: { ...variables, PROSOPO_IPAPI_URL: "{{IPAPI_URL}}" }, ipapi: IPAPI, redis, seed, exchanges, sessions, central: CENTRAL, centralSessions })}\n`,
 );
-console.log(`wrote block-vectors.json (${(redis as Json[]).length} Redis hashes, ${steps.length} requests, ${(sessions as Json[]).length} blocked sessions)`);
+console.log(`wrote block-vectors.json (${(redis as Json[]).length} Redis hashes, ${steps.length} requests, ${(sessions as Json[]).length} blocked sessions, ${(centralSessions as Json[]).length} streamed)`);
 process.exit(0);
