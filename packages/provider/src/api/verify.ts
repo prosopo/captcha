@@ -68,7 +68,7 @@ import {
 } from "./siteverify.js";
 import {
 	isReservedTestSiteKey,
-	resolveTestSiteKeyVerdict,
+	resolveTestSiteKeyVerifyVerdict,
 	testSiteKeyVerificationResponse,
 } from "./testSiteKey.js";
 
@@ -223,7 +223,11 @@ const interactiveVerifyHandler =
 			// Reserved CI test site keys force a deterministic verdict before
 			// the signature and registered-key checks, so the dapp server needs
 			// no real secret and the key works in every environment.
-			const testVerdict = resolveTestSiteKeyVerdict(dapp, req.logger);
+			const testVerdict = resolveTestSiteKeyVerifyVerdict(
+				dapp,
+				dappSignature !== "",
+				req.logger,
+			);
 			if (testVerdict !== null) {
 				return res.json(testSiteKeyVerificationResponse(testVerdict));
 			}
@@ -467,7 +471,11 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				// Reserved CI test site keys force a deterministic verdict before
 				// the signature and registered-key checks, so the dapp server needs
 				// no real secret and the key works in every environment.
-				const testVerdict = resolveTestSiteKeyVerdict(dapp, req.logger);
+				const testVerdict = resolveTestSiteKeyVerifyVerdict(
+					dapp,
+					dappSignature !== "",
+					req.logger,
+				);
 				if (testVerdict !== null) {
 					return res.json(testSiteKeyVerificationResponse(testVerdict));
 				}
@@ -645,7 +653,11 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				// Reserved CI test site keys force a deterministic verdict before
 				// the signature and registered-key checks, so the dapp server needs
 				// no real secret and the key works in every environment.
-				const testVerdict = resolveTestSiteKeyVerdict(dapp, req.logger);
+				const testVerdict = resolveTestSiteKeyVerifyVerdict(
+					dapp,
+					dappSignature !== "",
+					req.logger,
+				);
 				if (testVerdict !== null) {
 					return res.json(testSiteKeyVerificationResponse(testVerdict));
 				}
@@ -862,7 +874,11 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 					providerUrl,
 				} = decoded;
 
-				const testVerdict = resolveTestSiteKeyVerdict(dapp, req.logger);
+				const testVerdict = resolveTestSiteKeyVerifyVerdict(
+					dapp,
+					dappSignature !== "",
+					req.logger,
+				);
 				if (testVerdict !== null) {
 					return res.json(testSiteKeyVerificationResponse(testVerdict));
 				}
