@@ -15,6 +15,7 @@
 //! domainMiddleware.ts: a client route is served only to an origin the site key's settings
 //! allow, a Google Translate proxy of one included.
 
+use crate::api::metrics::answered_inside_mount;
 use crate::api::express::{header, hostname, Requested};
 use crate::api::maintenance::MaintenanceMode;
 use crate::api::metrics::ProviderMetrics;
@@ -145,11 +146,11 @@ pub async fn domain(State(state): State<Arc<DomainState>>, request: Request, nex
     }
     match outcome {
         Ok(_) => next.run(request).await,
-        Err(Refusal::Coded(error)) => handle_errors(&request, error),
+        Err(Refusal::Coded(error)) => answered_inside_mount(handle_errors(&request, error)),
         Err(Refusal::Other(error)) => {
             logger.error(|| LogRecord::msg("Domain middleware error").with_err(error.clone()));
             let error: ProsopoError = ProsopoError::new(ErrorCode::Unauthorized, ErrorSite::new("PROV-85")).with_cause(JsError::new(error));
-            send_prosopo_error(&Requested::of(&request), &error)
+            answered_inside_mount(send_prosopo_error(&Requested::of(&request), &error))
         }
     }
 }

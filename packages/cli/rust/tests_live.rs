@@ -449,17 +449,31 @@ async fn access_policy_blocks_as_the_express_app_does() {
     let mut variables: HashMap<String, String> = serde_json::from_value(vectors["variables"].clone()).expect("variables");
     variables.insert("PROSOPO_IPAPI_URL".to_string(), ipapi);
     variables.insert("NODE_ENV".to_string(), "production".to_string());
-    let (router, _env) = live_app(&variables).await;
+    let (router, env) = live_app(&variables).await;
     restore_hashes(&vectors["redis"]).await;
     restore_database(database, &vectors["seed"]).await;
     let port: u16 = serve(router).await;
     let (compared, mut failures) = replay(port, &vectors["exchanges"]).await;
     tokio::time::sleep(Duration::from_millis(1000)).await;
+    if let Some(streamer) = env.0.db.as_ref().and_then(|db| db.central_db_streamer()) {
+        streamer.idle().await;
+    }
     let fresh: [&str; 5] = ["_id", "sessionId", "createdAt", "storedAtTimestamp", "lastUpdatedTimestamp"];
     let sessions: Vec<Value> = dump(database, "sessions").await;
     failures.extend(compare_records(&vectors["sessions"], &sessions, &fresh));
     let streamed: Vec<Value> = dump(central, "sessions").await;
     failures.extend(compare_records(&vectors["centralSessions"], &streamed, &fresh).into_iter().map(|failure| format!("central sessions: {failure}")));
+    let scraped: Vec<u8> = exchange(port, b"GET /metrics HTTP/1.1\r\nHost: h.example\r\nConnection: close\r\n\r\n").await;
+    let total_or_count = regex::Regex::new(r"_(total|count)\{").expect("a pattern");
+    let mut series: Vec<String> = String::from_utf8_lossy(&scraped)
+        .lines()
+        .filter(|line| line.starts_with("prosopo_http_request"))
+        .map(|line| if total_or_count.is_match(line) { line.to_string() } else { line.rsplit_once(' ').map_or(line, |(series, _)| series).to_string() })
+        .collect();
+    series.sort();
+    if json!(series) != vectors["requestSeries"] {
+        failures.push(format!("request series differ\n  ts:   {}\n  rust: {}", vectors["requestSeries"], json!(series)));
+    }
     assert!(compared > 25, "only {compared} compared");
     assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.join("\n"));
 }

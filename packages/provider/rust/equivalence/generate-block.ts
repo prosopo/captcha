@@ -193,6 +193,14 @@ const steps: Step[] = [
 	{ method: "GET", path: "/v1/prosopo/provider/x?m=1", headers: [from("203.0.113.66")] },
 	{ method: "POST", path: "/v1/prosopo/provider/x", headers: [["Content-Type", "text/plain"], from("203.0.113.22")], body: "dapp" },
 	{ method: "OPTIONS", path: "/v1/prosopo/provider/x", headers: [from("203.0.113.66")] },
+	// Routes the request counter names `other`: refused by middleware mounted on a path, which
+	// answers with the mount stripped from the path, or not routed at all.
+	{ method: "GET", path: "/v1/prosopo/provider/client/status", headers: [from("203.0.113.7")] },
+	{ method: "POST", path: "/v1/prosopo/provider/client/events", headers: [json, from("203.0.113.7")], body: "{}" },
+	{ method: "POST", path: "/v1/prosopo/provider/client/events", headers: [json, from("203.0.113.7"), ["Prosopo-User", USER_OK], ["Prosopo-Site-Key", SITE_A]], body: "{}" },
+	{ method: "POST", path: "/v1/prosopo/provider/admin/sitekey/register", headers: [json, from("203.0.113.7")], body: "{}" },
+	{ method: "GET", path: "/v1/prosopo/provider/client/pow/verify", headers: [from("203.0.113.7")] },
+	{ method: "GET", path: "/v1/prosopo/provider/nowhere?q=1", headers: [from("203.0.113.7")] },
 ];
 
 await resetStores(DATABASE);
@@ -225,6 +233,13 @@ for (const step of steps) {
 	exchanges.push({ request: bytes.toString("base64"), response: response.toString("base64"), compare: step.compare !== false });
 }
 await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+// The request counter's series: every label set, with the counts; the times are left out.
+const scraped = (await send(port, requestBytes({ method: "GET", path: "/metrics", headers: [] }))).toString("utf8");
+const requestSeries: string[] = scraped
+	.split("\n")
+	.filter((line) => line.startsWith("prosopo_http_request"))
+	.map((line) => (/_(total|count)\{/.test(line) ? line : line.replace(/ [^ ]+$/, "")))
+	.sort();
 const sessions = await dumpCollection(DATABASE, "sessions");
 const centralSessions = await dumpCollection(CENTRAL, "sessions");
 await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -232,7 +247,7 @@ await ipapi.close();
 
 writeFileSync(
 	fileURLToPath(new URL("./block-vectors.json", import.meta.url)),
-	`${JSON.stringify({ database: DATABASE, variables: { ...variables, PROSOPO_IPAPI_URL: "{{IPAPI_URL}}" }, ipapi: IPAPI, redis, seed, exchanges, sessions, central: CENTRAL, centralSessions })}\n`,
+	`${JSON.stringify({ database: DATABASE, variables: { ...variables, PROSOPO_IPAPI_URL: "{{IPAPI_URL}}" }, ipapi: IPAPI, redis, seed, exchanges, sessions, central: CENTRAL, centralSessions, requestSeries })}\n`,
 );
 console.log(`wrote block-vectors.json (${(redis as Json[]).length} Redis hashes, ${steps.length} requests, ${(sessions as Json[]).length} blocked sessions, ${(centralSessions as Json[]).length} streamed)`);
 process.exit(0);

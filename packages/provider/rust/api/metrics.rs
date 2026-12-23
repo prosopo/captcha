@@ -474,6 +474,26 @@ impl ProviderMetrics {
     }
 }
 
+/// Marks an answer given by a middleware express mounts on a path (`app.use(path, mw)`), which
+/// strips the mount from `req.url` until it calls `next()`. One that answers itself leaves it
+/// stripped, so the counter reads a path relative to the mount and names it `other`.
+#[derive(Debug, Clone, Copy)]
+pub struct AnsweredInsideMount;
+
+pub fn answered_inside_mount(mut response: axum::response::Response) -> axum::response::Response {
+    response.extensions_mut().insert(AnsweredInsideMount);
+    response
+}
+
+/// The route label of a request to `path` answered by `response`.
+pub fn route_label<'a>(path: &'a str, response: &axum::response::Response) -> &'a str {
+    if response.extensions().get::<AnsweredInsideMount>().is_some() {
+        "other"
+    } else {
+        normalise_route(path)
+    }
+}
+
 /// The paths the request counter names; anything else is `other`.
 pub fn normalise_route(path: &str) -> &str {
     let known: bool = ClientApiPaths::ALL.iter().any(|route| route.as_str() == path)

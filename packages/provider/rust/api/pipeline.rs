@@ -19,6 +19,7 @@
 //! the access-policy block, and the client routes' domain check. Routes the Rust provider does
 //! not serve yet end in express's 404.
 
+use crate::api::metrics::answered_inside_mount;
 use crate::api::block::BlockState;
 use crate::api::captcha::CaptchaState;
 use crate::api::domain::DomainState;
@@ -269,7 +270,7 @@ async fn rate_limits(State(state): State<Arc<PipelineState>>, ConnectInfo(remote
                 }))
             });
             let error: coded::ProsopoError = coded::ProsopoError::new(ErrorCode::RateLimited, ErrorSite::new("PROV-93")).with_status(429);
-            let mut response: Response = send_prosopo_error(&Requested::of(&request), &error);
+            let mut response: Response = answered_inside_mount(send_prosopo_error(&Requested::of(&request), &error));
             apply_if_absent(response.headers_mut(), &headers);
             return response;
         }
@@ -420,14 +421,14 @@ async fn header_check(mut request: Request, next: Next) -> Response {
     let site_key: Option<String> = header(request.headers(), "prosopo-site-key").filter(|key| !key.is_empty());
     let Some(user) = user else {
         let error = coded::ProsopoError::new(ErrorCode::Unauthorized, ErrorSite::new("PROV-86")).with_message("Missing prosopo-user header");
-        return send_prosopo_error(&Requested::of(&request), &error);
+        return answered_inside_mount(send_prosopo_error(&Requested::of(&request), &error));
     };
     let Some(site_key) = site_key else {
         let error = coded::ProsopoError::new(ErrorCode::Unauthorized, ErrorSite::new("PROV-87")).with_message("Missing prosopo-site-key header");
-        return send_prosopo_error(&Requested::of(&request), &error);
+        return answered_inside_mount(send_prosopo_error(&Requested::of(&request), &error));
     };
     if let Err(error) = validate_site_key(&site_key).and_then(|()| validate_addr(&user, ErrorCode::InvalidRequest)) {
-        return handle_errors(&request, error);
+        return answered_inside_mount(handle_errors(&request, error));
     }
     rebind(&mut request, json!({ "user": user, "siteKey": site_key }), "header-check");
     request.extensions_mut().insert(RequestAccount { user, site_key });
@@ -488,7 +489,21 @@ async fn admin_auth(State(gate): State<AdminGate>, request: Request, next: Next)
     if !guarded {
         return next.run(request).await;
     }
-    auth_middleware(State(gate.auth), request, next).await
+    let mut response: Response = auth_middleware(State(gate.auth), request, next).await;
+    if response.extensions_mut().remove::<PassedAdminAuth>().is_none() {
+        response = answered_inside_mount(response);
+    }
+    response
+}
+
+/// Set on every answer from past the admin gate, so the gate can tell its own refusals apart.
+#[derive(Debug, Clone, Copy)]
+struct PassedAdminAuth;
+
+async fn past_admin_auth(request: Request, next: Next) -> Response {
+    let mut response: Response = next.run(request).await;
+    response.extensions_mut().insert(PassedAdminAuth);
+    response
 }
 
 /// What the final handler takes off a page, after the stages inside this one set it.
@@ -528,6 +543,7 @@ pub fn pipeline(
         .layer(from_fn_with_state(block, crate::api::block::block))
         .layer(from_fn_with_state(admin, crate::api::admin::admin_routes))
         .layer(from_fn_with_state(auth.rules.clone(), crate::api::rules::rule_routes))
+        .layer(from_fn(past_admin_auth))
         .layer(from_fn_with_state(auth, admin_auth))
         .layer(from_fn_with_state(captcha_for_spam, crate::api::captcha::spam_route))
         .layer(from_fn_with_state(verify, crate::api::verify::verify_routes))

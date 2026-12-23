@@ -18,7 +18,7 @@
 
 use crate::api::express::{client_ip, hostname, send, send_json, Requested};
 use crate::api::healthz_geo::{HealthzGeoDecision, HealthzGeoRouter};
-use crate::api::metrics::{metrics_response, normalise_route, ProviderMetrics};
+use crate::api::metrics::{metrics_response, route_label, ProviderMetrics};
 use crate::api::query::query_string;
 use axum::extract::{ConnectInfo, Request, State};
 use axum::response::Response;
@@ -308,7 +308,7 @@ pub async fn public_routes(State(state): State<Arc<PublicState>>, ConnectInfo(re
             return response;
         }
     }
-    let route: String = normalise_route(path).to_string();
+    let path: String = path.to_string();
     let method: String = request.method().as_str().to_string();
     let started: Instant = Instant::now();
     let response: Response = match tower::ServiceExt::oneshot(state.rest.clone(), request).await {
@@ -316,7 +316,7 @@ pub async fn public_routes(State(state): State<Arc<PublicState>>, ConnectInfo(re
         Err(never) => match never {},
     };
     if let Some(metrics) = &state.metrics {
-        metrics.record_request(&route, &method, response.status().as_u16(), started.elapsed().as_secs_f64());
+        metrics.record_request(route_label(&path, &response), &method, response.status().as_u16(), started.elapsed().as_secs_f64());
     }
     response
 }
