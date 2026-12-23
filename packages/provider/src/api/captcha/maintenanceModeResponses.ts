@@ -124,8 +124,10 @@ export const buildPuzzleMaintenanceResponse = async (
 	dapp: string,
 ): Promise<GetPuzzleCaptchaResponse> => {
 	const timestamp = Date.now();
+	const start = { x: 60, y: 100 };
 	const images = await renderPuzzleImages({
 		placement: { targetX: 200, targetY: 100 },
+		start,
 	});
 	return {
 		[ApiParams.status]: "ok",
@@ -133,8 +135,8 @@ export const buildPuzzleMaintenanceResponse = async (
 		[ApiParams.background]: images.background,
 		[ApiParams.piece]: images.piece,
 		[ApiParams.pieceSize]: images.pieceSize,
-		[ApiParams.originX]: 60,
-		[ApiParams.originY]: 100,
+		[ApiParams.originX]: start.x,
+		[ApiParams.originY]: start.y,
 		[ApiParams.timestamp]: timestamp.toString(),
 		[ApiParams.signature]: {
 			[ApiParams.provider]: { [ApiParams.challenge]: "" },

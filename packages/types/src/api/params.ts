@@ -88,6 +88,7 @@ export enum ApiParams {
 	pieceSize = "pieceSize",
 	pieceMask = "pieceMask",
 	pieceMaskCheck = "pieceMaskCheck",
+	pieceUnderlay = "pieceUnderlay",
 	puzzleKey = "puzzleKey",
 	legend = "legend",
 	legendIconSize = "legendIconSize",

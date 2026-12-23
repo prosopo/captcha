@@ -41,9 +41,10 @@ import {
 import {
 	renderPuzzleBoardImages,
 	renderPuzzleImages,
+	resolveEscalatedPuzzleRenderSettings,
 	resolvePuzzlePieceScaleRange,
-	resolvePuzzleRenderSettings,
 	samplePuzzlePieceSize,
+	tightestPuzzleTolerance,
 } from "../../tasks/puzzle/puzzleRenderer.js";
 import { deriveDevice } from "../../utils/devicePlatform.js";
 import { isPuzzleImageSwitchAvailable } from "./getFrictionlessCaptchaChallenge/constants.js";
@@ -106,11 +107,10 @@ export const issuePuzzleChallenge = async ({
 	// signal behind it. See `corroborated`.
 	const easeForTouch = mobileVerdict.isMobile && mobileVerdict.corroborated;
 
-	// Overrides a routing machine asked for, persisted on the session.
-	// The router runs only where the live trafficFilter verdict did
-	// NOT match (it evaluates after the request-time filter), so in
-	// practice these are mutually exclusive; the live verdict wins if
-	// both are somehow present.
+	// The site's settings, the live trafficFilter verdict and the session's
+	// escalation (a routing machine, an access rule or the score ladder) are
+	// combined so the hardest of them wins: an escalation adds difficulty and
+	// never takes away what the site or its traffic policy already serves.
 	const trafficPuzzleTolerance =
 		challengeVerdict?.puzzleTolerance === undefined
 			? undefined
@@ -121,10 +121,11 @@ export const issuePuzzleChallenge = async ({
 						mobileVerdict.isMobile,
 					),
 				);
-	const requestedTolerance =
-		trafficPuzzleTolerance ??
-		sessionRecord?.puzzleTolerance ??
-		clientSettings?.settings?.puzzleTolerance;
+	const requestedTolerance = tightestPuzzleTolerance(
+		trafficPuzzleTolerance,
+		sessionRecord?.puzzleTolerance,
+		clientSettings?.settings?.puzzleTolerance,
+	);
 	// The last point every source of difficulty is known, and so the only
 	// place a per-device floor can cover all of them. See
 	// TOUCH_MIN_TOLERANCE_PX.
@@ -133,25 +134,24 @@ export const issuePuzzleChallenge = async ({
 			? easeToleranceForTouch(requestedTolerance)
 			: requestedTolerance;
 
-	// Resolve per-render puzzle tunables the same way as tolerance:
-	// asset defaults <- clientSettings.puzzle <- trafficFilter category
-	// puzzle override. Missing sub-fields fall through to the layer
-	// beneath, so partial overrides work as expected.
-	const routedPuzzleSettings =
-		challengeVerdict?.puzzleSettings ?? sessionRecord?.puzzle;
-	const effectivePuzzleSettings = resolvePuzzleRenderSettings(
+	// Per-render tunables: asset defaults <- clientSettings.puzzle <- the
+	// session's escalation <- the trafficFilter category override, with the
+	// decoy counts taken as the largest any of them asked for. Missing
+	// sub-fields fall through to the layer beneath.
+	const puzzleLayers = [
 		clientSettings?.settings?.puzzle,
-		routedPuzzleSettings,
+		sessionRecord?.puzzle,
+		challengeVerdict?.puzzleSettings,
+	];
+	const effectivePuzzleSettings = resolveEscalatedPuzzleRenderSettings(
+		...puzzleLayers,
 	);
 	// Piece size is drawn per-challenge from the effective scale
 	// range so a solver can't hard-code the expected silhouette
 	// scale. Uses the same layered client / traffic-filter override
 	// order as the render settings above, then the same per-device
 	// floor as the tolerance.
-	const pieceScaleRange = resolvePuzzlePieceScaleRange(
-		clientSettings?.settings?.puzzle,
-		routedPuzzleSettings,
-	);
+	const pieceScaleRange = resolvePuzzlePieceScaleRange(...puzzleLayers);
 	const effectivePieceSize = samplePuzzlePieceSize(
 		easeForTouch ? easePieceScaleForTouch(pieceScaleRange) : pieceScaleRange,
 	);
@@ -216,12 +216,16 @@ export const issuePuzzleChallenge = async ({
 			})
 		: await renderPuzzleImages({
 				placement,
+				start: { x: challenge.originX, y: challenge.originY },
 				settings: renderedPuzzleSettings,
 				pieceSize: effectivePieceSize,
 			});
 	let pieceDelivery: Pick<
 		GetPuzzleCaptchaResponse,
-		ApiParams.piece | ApiParams.pieceMask | ApiParams.pieceMaskCheck
+		| ApiParams.piece
+		| ApiParams.pieceMask
+		| ApiParams.pieceMaskCheck
+		| ApiParams.pieceUnderlay
 	>;
 	if ("mask" in images) {
 		const scrambled = scramblePieceMask(
@@ -235,6 +239,7 @@ export const issuePuzzleChallenge = async ({
 		pieceDelivery = {
 			[ApiParams.pieceMask]: scrambled.mask,
 			[ApiParams.pieceMaskCheck]: scrambled.check,
+			[ApiParams.pieceUnderlay]: images.underlay,
 		};
 	} else {
 		pieceDelivery = { [ApiParams.piece]: images.piece };

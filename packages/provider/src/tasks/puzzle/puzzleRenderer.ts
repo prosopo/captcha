@@ -107,6 +107,41 @@ export const resolvePuzzleRenderSettings = (
 	return resolved;
 };
 
+const DECOY_COUNT_KEYS = ["decoyCount", "lookalikeDecoys"] as const;
+
+/**
+ * `resolvePuzzleRenderSettings`, except that the decoy counts are the largest
+ * any source asked for. An escalation must not serve fewer decoys than the
+ * site or its traffic policy already does, which plain precedence allows when
+ * a ladder level is lighter than the site's own settings.
+ */
+export const resolveEscalatedPuzzleRenderSettings = (
+	...overrides: (IPuzzleSettings | undefined)[]
+): PuzzleRenderSettings => {
+	const resolved = resolvePuzzleRenderSettings(...overrides);
+	const most = (key: (typeof DECOY_COUNT_KEYS)[number]): number | undefined => {
+		const asked = overrides
+			.map((override) => override?.[key])
+			.filter((value): value is number => value !== undefined);
+		return asked.length ? Math.max(...asked) : resolved[key];
+	};
+	return {
+		...resolved,
+		decoyCount: most("decoyCount") ?? resolved.decoyCount,
+		lookalikeDecoys: most("lookalikeDecoys") ?? resolved.lookalikeDecoys,
+	};
+};
+
+/** The tightest of the tolerances any source asked for, or undefined when none did. */
+export const tightestPuzzleTolerance = (
+	...tolerances: (number | undefined)[]
+): number | undefined => {
+	const asked = tolerances.filter(
+		(value): value is number => value !== undefined,
+	);
+	return asked.length ? Math.min(...asked) : undefined;
+};
+
 // Piece size gets its own sampler instance. See stratifiedSampler for why
 // each knob must hold a separate cursor rather than sharing one.
 const pieceSizeSampler = createStratifiedSampler();
@@ -172,10 +207,12 @@ export const isPuzzleRenderAvailable = (): boolean => {
 
 export const renderPuzzleImages = async ({
 	placement,
+	start,
 	settings = DEFAULT_RENDER_SETTINGS,
 	pieceSize,
 }: {
 	placement: NotchPlacement;
+	start: { x: number; y: number };
 	settings?: PuzzleRenderSettings;
 	pieceSize?: number;
 }): Promise<RenderedPuzzleImages> => {
@@ -188,6 +225,7 @@ export const renderPuzzleImages = async ({
 		renderPuzzle({
 			background: background.image,
 			placement,
+			start,
 			geometry:
 				pieceSize !== undefined
 					? { ...DEFAULT_GEOMETRY, pieceSize }
@@ -212,6 +250,8 @@ export interface RenderedPuzzleBoardImages {
 	background: string;
 	/** The piece's alpha, one byte per pixel. */
 	mask: Buffer;
+	/** The board under the piece at its start, data URI. */
+	underlay: string;
 	pieceSize: number;
 	backgroundSeed: string;
 	renderSeed: string;
@@ -249,6 +289,7 @@ export const renderPuzzleBoardImages = async ({
 	return {
 		background: toDataUri(rendered.board),
 		mask: rendered.mask,
+		underlay: toDataUri(rendered.underlay),
 		pieceSize: rendered.pieceSize,
 		backgroundSeed: background.seed.toString("hex"),
 		renderSeed: rendered.seed.toString("hex"),

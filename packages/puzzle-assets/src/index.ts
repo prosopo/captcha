@@ -15,7 +15,7 @@
 import { generateBackground } from "./background.js";
 import { PUZZLE_RENDERER_VERSION, drawPuzzle } from "./draw.js";
 import { encodeBackground, encodePiece } from "./encode.js";
-import { pieceMask, placePiece } from "./placement.js";
+import { pieceMask, placePiece, regionUnderPiece } from "./placement.js";
 import type { Regrain } from "./presentation.js";
 import { createPrng, createSeed } from "./prng.js";
 import type {
@@ -48,7 +48,7 @@ export {
 } from "./palette.js";
 export { paintDecoys, paintDecoyPiece } from "./decoys.js";
 export { PUZZLE_RENDERER_VERSION } from "./draw.js";
-export { pieceMask, placePiece } from "./placement.js";
+export { pieceMask, placePiece, regionUnderPiece } from "./placement.js";
 export { type Regrain, drawRegrainSeed, regrain } from "./presentation.js";
 export {
 	encodeBackground,
@@ -119,6 +119,7 @@ export const renderPuzzle = async ({
 	settings = DEFAULT_RENDER_SETTINGS,
 	seed = createSeed(),
 	rendererVersion = PUZZLE_RENDERER_VERSION,
+	start,
 	regrain,
 }: {
 	background: RgbaImage;
@@ -127,6 +128,8 @@ export const renderPuzzle = async ({
 	settings?: PuzzleRenderSettings;
 	seed?: Buffer;
 	rendererVersion?: PuzzleRendererVersion;
+	/** Where the widget will draw the piece; from version 3 a decoy sits under it. */
+	start?: { x: number; y: number };
 	/** Defaults to the JS `regrain`. */
 	regrain?: Regrain;
 }): Promise<RenderedPuzzle> => {
@@ -138,6 +141,7 @@ export const renderPuzzle = async ({
 		settings,
 		prng: createPrng(seed),
 		version: rendererVersion,
+		start,
 		...(regrain && { regrain }),
 	});
 
@@ -190,12 +194,15 @@ export const renderPuzzleBoard = async ({
 		settings,
 		prng: createPrng(seed),
 		version: rendererVersion,
+		start,
 		...(regrain && { regrain }),
 	});
+	const underlay = regionUnderPiece(board, pieceSize, start.x, start.y);
 	placePiece(board, piece, start.x, start.y);
 	return {
 		board: await encodeBackground(board),
 		mask: pieceMask(piece),
+		underlay: await encodeBackground(underlay),
 		pieceSize,
 		seed,
 		rendererVersion,
