@@ -67,11 +67,10 @@ pub fn ip_info_json(info: Option<&IpInfoResponse>) -> Option<Value> {
 pub fn connection_signals(signals: Option<&RequestSignals>) -> Map<String, Value> {
     let mut out: Map<String, Value> = Map::new();
     if let Some(signals) = signals {
-        for part in [serde_json::to_value(signals.timing), serde_json::to_value(&signals.raw_tls)].into_iter().flatten() {
-            if let Value::Object(fields) = part {
-                out.extend(fields);
-            }
+        if let Ok(Value::Object(fields)) = serde_json::to_value(signals.timing) {
+            out.extend(fields);
         }
+        out.extend(signals.raw_tls.record_entries());
     }
     out
 }

@@ -37,9 +37,13 @@ import { ALWAYS_PASS_SITE_KEY, type IUserDataSlim, Tier } from "@prosopo/types";
 import {
 	type AccessRuleEntry,
 	accessRuleInput,
+	hashBypassKey,
 } from "@prosopo/user-access-policy";
+import { buildFingerprintProofFromComponents } from "../../../fingerprint/src/proof.js";
 import { startProviderApi } from "../../src/api/startProviderApi.js";
+import { getCompositeIpAddress } from "../../src/compositeIpAddress.js";
 import { hashUserAgent } from "../../src/utils/hashUserAgent.js";
+import { hashUserIp } from "../../src/utils/hashUserIp.js";
 import {
 	type IpapiTable,
 	type Json,
@@ -52,6 +56,7 @@ import {
 	requestBytes,
 	resetStores,
 	send,
+	withMongo,
 } from "./live-harness.js";
 
 if (!process.version.startsWith("v24.")) {
@@ -67,6 +72,7 @@ register(
 export async function resolve(specifier, context, next) {
 	if (specifier.endsWith("/decodePayload.js")) return { url: ${JSON.stringify(STAND_IN("__PROSOPO_PAYLOADS"))}, shortCircuit: true };
 	if (specifier.endsWith("/decodeSimd.js")) return { url: ${JSON.stringify(STAND_IN("__PROSOPO_SIMD"))}, shortCircuit: true };
+	if (specifier.endsWith("/decodeBehavior.js")) return { url: ${JSON.stringify(STAND_IN("__PROSOPO_BEHAVIOUR"))}, shortCircuit: true };
 	return next(specifier, context);
 }`)}`,
 );
@@ -89,6 +95,21 @@ const NO_IMAGE = getPair("//NoImage");
 const HONEYPOT = getPair("//Honeypot");
 const AUDIO = getPair("//Audio");
 const UNREGISTERED = getPair("//Ferdie");
+const REFERER_BLOCK = getPair("//RefererBlock");
+const REFERER_CHALLENGE = getPair("//RefererChallenge");
+const REFERER_OFF = getPair("//RefererOff");
+const RISK = getPair("//Risk");
+const FREE_ICON = getPair("//FreeIcon");
+const TRAFFIC_ICON = getPair("//TrafficIcon");
+const SWITCH = getPair("//Switch");
+const PIN_PUZZLE_SWITCH = getPair("//PinPuzzleSwitch");
+const ICON_USER = getPair("//IconUser").address;
+const SEVERITY_USER = getPair("//SeverityUser").address;
+const BAN_PUZZLE_USER = getPair("//BanPuzzleUser").address;
+const SLOT_USER = getPair("//SlotUser").address;
+const RETRY_USER = getPair("//RetryUser").address;
+const NEW_USERS = Array.from({ length: 40 }, (_, i) => getPair(`//NewUser${i}`).address);
+const REFRESH_USERS = Array.from({ length: 6 }, (_, i) => getPair(`//RefreshUser${i}`).address);
 const USER = getPair("//User").address;
 const BLOCKED_USER = getPair("//Blocked").address;
 const IMAGE_USER = getPair("//ImageUser").address;
@@ -137,6 +158,8 @@ const IPAPI: IpapiTable = {
 	"203.0.113.7": answer("203.0.113.7"),
 	"198.51.100.30": answer("198.51.100.30", { is_vpn: true }),
 	"198.51.100.40": answer("198.51.100.40", { is_mobile: true }),
+	"198.51.100.50": { ...(answer("198.51.100.50") as Record<string, Json>), reputation: { detector_risk: 0.6 } },
+	"198.51.100.51": { ...(answer("198.51.100.51") as Record<string, Json>), reputation: { detector_risk: 1.5 } },
 };
 
 const poolDir = mkdtempSync(join(tmpdir(), "frictionless-pool-"));
@@ -217,16 +240,38 @@ const SIMD: Record<string, Record<string, unknown>> = {
 		timestamp: 5,
 	},
 };
+const BEHAVIOUR: Record<string, Record<string, unknown>> = {
+	"bd-packed": { c1: [1, 2, 3, 4], c2: [1, 2, 3, 4, 5, 6], c3: [], d: "mobile" },
+	"bd-named": { collector1: [], collector2: [{ x: 1 }, { x: 2 }], collector3: [], deviceCapability: "desktop" },
+	"bd-short": { c2: [1], d: 7 },
+};
 Object.assign(globalThis, {
 	__PROSOPO_PAYLOADS: PAYLOADS,
 	__PROSOPO_SIMD: SIMD,
+	__PROSOPO_BEHAVIOUR: BEHAVIOUR,
 });
+const FINGERPRINT_PROOF = JSON.stringify(
+	buildFingerprintProofFromComponents({
+		colorDepth: { value: 24, duration: 1 },
+		cookiesEnabled: { value: true, duration: 1 },
+		timezone: { value: "Europe/London", duration: 1 },
+		languages: { value: [["en-GB"]], duration: 1 },
+		deviceBucket: { value: "b-42", duration: 1 },
+		canvas: { value: "data", duration: 1 },
+	} as unknown as Parameters<typeof buildFingerprintProofFromComponents>[0]),
+);
 // A token is single use, so each request gets its own copy of the payload it names.
 let minted = 0;
 const tok = (template: string): string => {
 	const token = `${template}#${minted++}`;
 	const found = PAYLOADS[template];
 	if (found) PAYLOADS[token] = structuredClone(found);
+	return token;
+};
+const tokFor = (template: string, user: string): string => {
+	const token = tok(template);
+	const found = PAYLOADS[token];
+	if (found) found.userId = user;
 	return token;
 };
 
@@ -343,6 +388,56 @@ await db.updateClientRecords([
 		tier: Tier.Professional,
 	},
 	{
+		account: REFERER_BLOCK.address,
+		settings: { ...base, captchaType: "frictionless", detectionRuleActions: { protectChallengeReferer: "deny" } },
+		tier: Tier.Professional,
+	},
+	{
+		account: REFERER_CHALLENGE.address,
+		settings: { ...base, captchaType: "frictionless", detectionRuleActions: { protectChallengeReferer: "challenge" } },
+		tier: Tier.Professional,
+	},
+	{
+		account: REFERER_OFF.address,
+		settings: { ...base, captchaType: "frictionless", detectionRuleActions: { protectChallengeReferer: "off" } },
+		tier: Tier.Professional,
+	},
+	{
+		account: RISK.address,
+		settings: { ...base, captchaType: "frictionless", ipDetectorRiskWeight: 0.5 },
+		tier: Tier.Professional,
+	},
+	{
+		account: FREE_ICON.address,
+		settings: { ...base, captchaType: "frictionless", frictionlessTypes: { image: false, puzzle: false, iconOrder: true } },
+		tier: Tier.Free,
+	},
+	{
+		account: TRAFFIC_ICON.address,
+		settings: {
+			...base,
+			captchaType: "frictionless",
+			captchaTypeFeatureFlags: { iconOrder: true },
+			trafficFilter: { vpn: { action: "challenge", captchaType: "iconOrder" } },
+		},
+		tier: Tier.Enterprise,
+	},
+	{
+		account: SWITCH.address,
+		settings: {
+			...base,
+			captchaType: "frictionless",
+			frictionlessTypes: { image: true, puzzle: true },
+			widgetFeatureFlags: { puzzleImageSwitch: true },
+		},
+		tier: Tier.Professional,
+	},
+	{
+		account: PIN_PUZZLE_SWITCH.address,
+		settings: { ...base, captchaType: "puzzle", widgetFeatureFlags: { puzzleImageSwitch: true } },
+		tier: Tier.Professional,
+	},
+	{
 		account: AUDIO.address,
 		settings: {
 			...base,
@@ -370,6 +465,10 @@ const rules: unknown[] = [
 	},
 	{ type: "restrict", userId: SCORE_USER, frictionlessScore: 0.5 },
 	{ type: "allow", userId: ALLOWED_USER },
+	{ type: "restrict", userId: ICON_USER, captchaType: "iconOrder" },
+	{ type: "restrict", userId: SEVERITY_USER, captchaType: "puzzle", severity: 3, solvedImagesCount: 9 },
+	{ type: "restrict", userId: BAN_PUZZLE_USER, captchaType: "puzzle", frictionlessScore: 0.95 },
+	{ type: "allow", bypassKeyHash: hashBypassKey("bypass-key-1") },
 ];
 await db
 	.getUserAccessRulesStorage()
@@ -413,6 +512,64 @@ await db.storeSessionRecord({
 	siteKey: NO_IMAGE.address,
 	refreshCount: 1,
 } as never);
+for (const [index, [replacedType, reason, refreshCount, dapp]] of (
+	[
+		["puzzle", undefined, 0, SWITCH.address],
+		["image", "PUZZLE_USER_SWITCH", 1, SWITCH.address],
+		["image", "PUZZLE_USER_SWITCH", 1, SWITCH.address],
+		["puzzle", undefined, 2, PIN_PUZZLE.address],
+		["puzzle", undefined, 2, PIN_PUZZLE_SWITCH.address],
+		["puzzle", undefined, 0, FRICTIONLESS.address],
+	] as [string, string | undefined, number, string][]
+).entries()) {
+	const user = REFRESH_USERS[index] as string;
+	await db.storeSessionRecord({
+		sessionId: `s-refresh-${index}`,
+		createdAt: new Date(now - 30000),
+		token: `tok-refresh-seed-${index}`,
+		score: 0.1,
+		threshold: 0.5,
+		scoreComponents: { baseScore: 0.1 },
+		ipAddress: getCompositeIpAddress("203.0.113.7"),
+		captchaType: replacedType,
+		webView: false,
+		iFrame: false,
+		decryptedHeadHash: "",
+		siteKey: dapp,
+		userSitekeyIpHash: hashUserIp(user, "203.0.113.7", index === 5 ? SWITCH.address : dapp),
+		refreshCount,
+		deleted: true,
+		...(reason && { reason }),
+	} as never);
+}
+for (const [challenge, ja4, status] of [
+	["retry-ok", "ja4", "Disapproved"],
+	["retry-other-ja4", "t13d0000_000000000000_000000000000", "Disapproved"],
+	["retry-approved", "ja4", "Approved"],
+] as const) {
+	await db.storePuzzleCaptchaRecord({
+		challenge,
+		components: { userAccount: RETRY_USER, dappAccount: FRICTIONLESS.address, requestedAtTimestamp: now - 60000 },
+		providerSignature: "0x00",
+		ipAddress: getCompositeIpAddress("203.0.113.7"),
+		headers: { "user-agent": UA },
+		ja4,
+		targetX: 10,
+		targetY: 20,
+		originX: 0,
+		originY: 0,
+		tolerance: 12,
+	} as never);
+	await withMongo((mongo) =>
+		mongo
+			.db(DATABASE)
+			.collection("puzzlecaptchas")
+			.updateOne(
+				{ challenge },
+				{ $set: { userSubmitted: true, result: { status }, behavioralDataPacked: { c1: [], c2: [[1, 2, 3]], c3: [], c4: [], d: "mobile" } } },
+			),
+	);
+}
 
 const seedClient = await db.getRedisConnection().getClient();
 const seedStrings: Json[] = [];
@@ -435,6 +592,7 @@ type Ask = {
 	language?: string;
 	extra?: Record<string, unknown>;
 	userAgent?: string;
+	referer?: string;
 };
 const frictionless = (ask: Ask): Step => {
 	const user = ask.user ?? USER;
@@ -454,6 +612,7 @@ const frictionless = (ask: Ask): Step => {
 			...(ask.language
 				? ([["Accept-Language", ask.language]] as [string, string][])
 				: []),
+			...(ask.referer ? ([["Referer", ask.referer]] as [string, string][]) : []),
 		],
 		body: JSON.stringify({
 			dapp: ask.dapp,
@@ -721,6 +880,51 @@ const steps: Step[] = [
 		detector: "det-a",
 		ip: "192.0.2.22",
 	}),
+	frictionless({
+		dapp: FRICTIONLESS.address,
+		user: NEW_USERS[0],
+		token: tokFor("tok-clean", NEW_USERS[0] as string),
+		detector: "det-a",
+		ip: "192.0.2.30",
+		referer: "https://protect.example/api/protect/challenge?r=1",
+	}),
+	frictionless({ dapp: REFERER_BLOCK.address, user: NEW_USERS[1], token: tokFor("tok-clean", NEW_USERS[1] as string), detector: "det-a", referer: "https://protect.example/api/protect/challenge?r=1" }),
+	frictionless({ dapp: REFERER_CHALLENGE.address, user: NEW_USERS[2], token: tokFor("tok-clean", NEW_USERS[2] as string), detector: "det-a", referer: "https://protect.example/api/protect/challenge?r=1" }),
+	frictionless({ dapp: REFERER_OFF.address, user: NEW_USERS[3], token: tokFor("tok-clean", NEW_USERS[3] as string), detector: "det-a", referer: "https://protect.example/api/protect/challenge?r=1" }),
+	frictionless({ dapp: REFERER_BLOCK.address, user: NEW_USERS[4], token: tokFor("tok-clean", NEW_USERS[4] as string), detector: "det-a", referer: "https://protect.example/api/protect/challenge/step" }),
+	frictionless({ dapp: REFERER_BLOCK.address, user: NEW_USERS[5], token: tokFor("tok-clean", NEW_USERS[5] as string), detector: "det-a", referer: "https://protect.example/api/protect/challenged" }),
+	frictionless({ dapp: RISK.address, user: NEW_USERS[6], token: tokFor("tok-ladder-pow", NEW_USERS[6] as string), detector: "det-a", ip: "198.51.100.50" }),
+	frictionless({ dapp: RISK.address, user: NEW_USERS[7], token: tokFor("tok-band", NEW_USERS[7] as string), detector: "det-a", ip: "198.51.100.51" }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[8], token: tokFor("tok-ladder-pow", NEW_USERS[8] as string), detector: "det-a", ip: "198.51.100.50" }),
+	frictionless({ dapp: FREE_ICON.address, user: NEW_USERS[9], token: tokFor("tok-high", NEW_USERS[9] as string), detector: "det-a" }),
+	frictionless({ dapp: TRAFFIC_ICON.address, user: NEW_USERS[10], token: tokFor("tok-clean", NEW_USERS[10] as string), detector: "det-a", ip: "198.51.100.30" }),
+	frictionless({ dapp: FRICTIONLESS.address, user: ICON_USER, token: tokFor("tok-clean", ICON_USER as string), detector: "det-a" }),
+	frictionless({ dapp: FRICTIONLESS.address, user: SEVERITY_USER, token: tokFor("tok-clean", SEVERITY_USER as string), detector: "det-a" }),
+	frictionless({ dapp: AUTOBAN.address, user: BAN_PUZZLE_USER, token: tokFor("tok-clean", BAN_PUZZLE_USER as string), detector: "det-a" }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[11], token: tokFor("tok-clean", NEW_USERS[11] as string), detector: "det-a", extra: { bypassKey: "bypass-key-1" } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[12], token: tokFor("tok-clean", NEW_USERS[12] as string), detector: "det-a", extra: { bypassKey: "not-the-key" } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: SLOT_USER, token: "tok-slot-1", extra: { widgetSlot: 1 } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: SLOT_USER, token: "tok-slot-2", extra: { widgetSlot: 2 } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: SLOT_USER, token: "tok-slot-3", extra: { widgetSlot: 1 } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[13], token: tokFor("tok-clean", NEW_USERS[13] as string), detector: "det-a", extra: { fingerprintProof: FINGERPRINT_PROOF } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[14], token: tokFor("tok-clean", NEW_USERS[14] as string), detector: "det-a", extra: { fingerprintProof: "{not json" } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[15], token: tokFor("tok-clean", NEW_USERS[15] as string), detector: "det-a", extra: { fingerprintProof: '{"v":1,"root":"r","disclosures":[null]}' } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[16], token: tokFor("tok-high", NEW_USERS[16] as string), detector: "det-a", extra: { behavioralData: "bd-packed" } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[17], token: tokFor("tok-high", NEW_USERS[17] as string), detector: "det-a", extra: { behavioralData: "bd-named" } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[18], token: tokFor("tok-high", NEW_USERS[18] as string), detector: "det-a", extra: { behavioralData: "bd-short" } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[19], token: tokFor("tok-high", NEW_USERS[19] as string), detector: "det-gone", extra: { behavioralData: "bd-packed" } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[20], token: tokFor("tok-clean", NEW_USERS[20] as string), detector: "det-a", extra: { webrtc: { status: "gathered", gatherMs: 80, candidates: ["candidate:1 1 udp 1 82.45.237.60 49637 typ srflx"] } } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[21], token: tokFor("tok-clean", NEW_USERS[21] as string), detector: "det-a", extra: { webrtc: { status: "unsupported", gatherMs: 0, candidates: [] } } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: RETRY_USER, token: tokFor("tok-high", RETRY_USER as string), detector: "det-a", extra: { retryOf: "retry-ok", behavioralData: "bd-named" } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: RETRY_USER, token: tokFor("tok-high", RETRY_USER as string), detector: "det-a", ip: "192.0.2.40", extra: { retryOf: "retry-ok" } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: RETRY_USER, token: tokFor("tok-high", RETRY_USER as string), detector: "det-a", ip: "192.0.2.41", extra: { retryOf: "retry-other-ja4" } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: RETRY_USER, token: tokFor("tok-high", RETRY_USER as string), detector: "det-a", ip: "192.0.2.42", extra: { retryOf: "retry-approved" } }),
+	frictionless({ dapp: SWITCH.address, user: REFRESH_USERS[0], token: tokFor("tok-high", REFRESH_USERS[0] as string), detector: "det-a", extra: { refreshOf: "s-refresh-0", switchToImage: true } }),
+	frictionless({ dapp: SWITCH.address, user: REFRESH_USERS[1], token: tokFor("tok-band", REFRESH_USERS[1] as string), detector: "det-a", extra: { refreshOf: "s-refresh-1" } }),
+	frictionless({ dapp: SWITCH.address, user: REFRESH_USERS[2], token: tokFor("tok-band", REFRESH_USERS[2] as string), detector: "det-a", extra: { refreshOf: "s-refresh-2", switchToPuzzle: true } }),
+	frictionless({ dapp: PIN_PUZZLE.address, user: REFRESH_USERS[3], extra: { refreshOf: "s-refresh-3" } }),
+	frictionless({ dapp: PIN_PUZZLE_SWITCH.address, user: REFRESH_USERS[4], extra: { refreshOf: "s-refresh-4" } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: REFRESH_USERS[5], token: tokFor("tok-band", REFRESH_USERS[5] as string), detector: "det-a", extra: { refreshOf: "s-refresh-5" } }),
 ];
 const exchanges: Json[] = [];
 for (const step of steps) {
@@ -763,6 +967,7 @@ writeFileSync(
 		seedStrings,
 		payloads: PAYLOADS,
 		simd: SIMD,
+		behaviour: BEHAVIOUR,
 		now,
 		exchanges,
 		after: { sessions: after.sessions },

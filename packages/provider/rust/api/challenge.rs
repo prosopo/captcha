@@ -357,6 +357,7 @@ async fn gate(
         country_code: country_code.as_deref(),
         asn,
         web_bot_auth_agent: None,
+        bypass_key_hash: None,
     });
     let storage = services.db.get_user_access_rules_storage().map_err(|error| crate::legacy_bridge::message(&error))?;
     let rules: Vec<AccessRule> = get_prioritised_access_rule(
@@ -908,7 +909,7 @@ const INTERACTIVE_SITES: RouteSites = RouteSites { parse: "PROV-17", not_registe
 const IMAGE_SITES: RouteSites = RouteSites { parse: "PROV-9", not_registered: "PROV-11", invalid: "PROV-81", no_origin: "PROV-12", unexpected: "PROV-12" };
 
 /// A body the schema refused, as the cause the parse error carries.
-fn zod_cause(issues: &ValidationError) -> JsError {
+pub(crate) fn zod_cause(issues: &ValidationError) -> JsError {
     JsError::new(issues.message())
         .with_name("ZodError")
         .with_prop("issues", Value::Array(issues.issues.iter().filter_map(|issue| serde_json::to_value(issue).ok()).collect()))

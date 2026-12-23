@@ -39,3 +39,29 @@ pub async fn check_if_task_is_running(task: ScheduledTaskNames, db: &ProviderDat
         _ => Ok(false),
     }
 }
+
+/// `Math.min(a, b)`: NaN if either is, and -0 below +0.
+pub fn js_min(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else if a == 0.0 && b == 0.0 {
+        if a.is_sign_negative() { a } else { b }
+    } else if a < b {
+        a
+    } else {
+        b
+    }
+}
+
+/// `Math.max(a, b)`: NaN if either is, and +0 above -0.
+pub fn js_max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else if a == 0.0 && b == 0.0 {
+        if a.is_sign_positive() { a } else { b }
+    } else if a > b {
+        a
+    } else {
+        b
+    }
+}

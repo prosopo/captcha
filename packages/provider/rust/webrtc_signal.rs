@@ -17,7 +17,7 @@
 //! against what the stun-probe sidecar saw arrive over UDP.
 
 use crate::honeypot::is_js_whitespace;
-use crate::ip_comparison::IpInfoLookup;
+use crate::api::pipeline::IpInfoLookup;
 use prosopo_api_route::schema::string_to_number;
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::ipapi::IpInfoResponse;
@@ -158,7 +158,7 @@ async fn lookup_all(_socket_path: &str, _request_ip: &str, _srflx: &[Candidate])
 /// `leakedNetwork`.
 async fn leaked_network(ip: &str, ip_info: Option<&dyn IpInfoLookup>) -> Map<String, Value> {
     let mut out: Map<String, Value> = Map::new();
-    let Some(ip_info) = ip_info else {
+    let Some(ip_info) = ip_info.filter(|ip_info| ip_info.is_available()) else {
         return out;
     };
     let IpInfoResponse::Valid(info) = ip_info.lookup(ip).await else {
@@ -258,7 +258,9 @@ pub async fn evaluate_web_rtc(report: Option<&Value>, raw_request_ip: &str, sock
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use crate::ip_comparison::LookupFuture;
+    use prosopo_types::ipapi::AccountSighting;
+    use std::future::Future;
+    use std::pin::Pin;
     use std::sync::{Arc, Mutex};
 
     fn vectors() -> Value {
@@ -279,7 +281,15 @@ mod tests {
     struct Table(Value);
 
     impl IpInfoLookup for Table {
-        fn lookup<'a>(&'a self, ip: &'a str) -> LookupFuture<'a> {
+        fn is_available(&self) -> bool {
+            true
+        }
+
+        fn account_sighting<'a>(&'a self, _site_key: &'a str, _account: &'a str) -> Pin<Box<dyn Future<Output = Option<AccountSighting>> + Send + 'a>> {
+            Box::pin(async { None })
+        }
+
+        fn lookup<'a>(&'a self, ip: &'a str) -> Pin<Box<dyn Future<Output = IpInfoResponse> + Send + 'a>> {
             let found: Value = self.0.get(ip).cloned().unwrap_or_else(|| json!({ "isValid": false, "error": "unknown" }));
             Box::pin(async move {
                 if found["isValid"].as_bool() == Some(true) {

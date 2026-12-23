@@ -1044,7 +1044,7 @@ impl RecordedDecoder {
             .0
             .iter()
             .find(|(ciphertext, _)| ciphertext == encrypted)
-            .map_or_else(|| Err("not a payload the generator sent".to_string()), |(_, decoded)| decoded.clone());
+            .map_or_else(|| Err(format!("not a payload the generator sent: {encrypted}")), |(_, decoded)| decoded.clone());
         Box::pin(async move { found })
     }
 }
@@ -1748,6 +1748,14 @@ fn masked_draws(session: &mut Map<String, Value>, side: &str, failures: &mut Vec
     if !banded {
         failures.push(format!("{side} puzzle escalation drew outside every band: {tolerance} {puzzle}"));
     }
+    if let Some(Value::Object(params)) = session.get_mut("challengeParams") {
+        if params.get("type") == Some(&json!("puzzle")) {
+            if params.get("tolerance").and_then(extended_number) != Some(tolerance) {
+                failures.push(format!("{side} session's challengeParams do not carry its drawn tolerance {tolerance}: {}", Value::Object(params.clone())));
+            }
+            params.insert("tolerance".to_string(), json!("<drawn>"));
+        }
+    }
     session.insert("puzzleTolerance".to_string(), json!("<drawn>"));
     session.insert("puzzle".to_string(), json!("<drawn>"));
 }
@@ -2120,7 +2128,7 @@ async fn frictionless_sessions_are_issued_as_the_express_app_issues_them() {
     variables.insert("PROSOPO_DETECTOR_POOL_DIR".to_string(), pool.path().to_string_lossy().into_owned());
     variables.insert("NODE_ENV".to_string(), "production".to_string());
     let mut decoded: DecodedPayloads = Vec::new();
-    for section in ["payloads", "simd"] {
+    for section in ["payloads", "simd", "behaviour"] {
         for (ciphertext, result) in vectors[section].as_object().expect("a table") {
             decoded.push((ciphertext.clone(), Ok(recorded_object(result.as_object().expect("an object")))));
         }
@@ -2153,6 +2161,7 @@ async fn frictionless_sessions_are_issued_as_the_express_app_issues_them() {
             let (headers, body) = without_request_id(answer);
             let body: String = sessions_named(&String::from_utf8_lossy(&body), ids);
             let body: String = regex::Regex::new(r#""dns_url":"https://<session-(\d+)>\.dns\.example/[0-9a-f]{16}\.(gif|png|webp)\?sid=<session-\d+>""#).expect("a pattern").replace_all(&body, r#""dns_url":"<dns $1>""#).into_owned();
+            let body: String = regex::Regex::new(r#""dns_asset_url":"https://<session-(\d+)>\.dns\.example/[0-9a-f]{16}\.(gif|png|webp)\?sid=<session-\d+>""#).expect("a pattern").replace_all(&body, r#""dns_asset_url":"<asset $1>""#).into_owned();
             let body: String = regex::Regex::new(r#""sessionId":"pronode1-[0-9a-f-]{36}""#).expect("a pattern").replace_all(&body, r#""sessionId":"<unrecorded>""#).into_owned();
             (answer.status_line.clone(), headers.into_iter().filter(|(name, _)| name != "etag" && name != "content-length").collect(), body)
         };
@@ -2329,6 +2338,7 @@ async fn routing_machines_route_as_the_express_app_routes() {
             let (_, body) = without_request_id(answer);
             let body: String = sessions_named(&String::from_utf8_lossy(&body), ids);
             let body: String = regex::Regex::new(r#""dns_url":"https://<session-(\d+)>\.dns\.example/[0-9a-f]{16}\.(gif|png|webp)\?sid=<session-\d+>""#).expect("a pattern").replace_all(&body, r#""dns_url":"<dns $1>""#).into_owned();
+            let body: String = regex::Regex::new(r#""dns_asset_url":"https://<session-(\d+)>\.dns\.example/[0-9a-f]{16}\.(gif|png|webp)\?sid=<session-\d+>""#).expect("a pattern").replace_all(&body, r#""dns_asset_url":"<asset $1>""#).into_owned();
             let body: String = regex::Regex::new(r#","dns_asset_url":"[^"]*""#).expect("a pattern").replace_all(&body, "").into_owned();
             (answer.status_line.clone(), body)
         };

@@ -321,6 +321,7 @@ impl VerifyServices {
             country_code: country_code.as_deref(),
             asn,
             web_bot_auth_agent: None,
+            bypass_key_hash: None,
         });
         let options: PrioritisedRuleOptions = PrioritisedRuleOptions { block_only: true, include_deferred: true, ..PrioritisedRuleOptions::default() };
         let rules: Vec<AccessRule> =

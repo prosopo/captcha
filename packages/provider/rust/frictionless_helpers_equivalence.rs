@@ -71,7 +71,8 @@ fn equivalence_type_switches_and_allowed_types() {
         assert_eq!(json!(actual.as_str()), case["result"], "{case}");
     }
     for case in cases("allowedTypes") {
-        assert_eq!(allowed_types_json(resolve_site_allowed_captcha_types(Some(&case["settings"]))), case["result"], "{case}");
+        let tier: Option<prosopo_types::client::Tier> = serde_json::from_value(case["tier"].clone()).expect("a tier");
+        assert_eq!(allowed_types_json(resolve_site_allowed_captcha_types(Some(&case["settings"]), tier)), case["result"], "{case}");
     }
     for case in cases("rounds") {
         let triggered: Option<Vec<f64>> = serde_json::from_value(case["triggered"].clone()).expect("triggered");
@@ -83,7 +84,15 @@ fn equivalence_type_switches_and_allowed_types() {
 fn equivalence_image_switch_request() {
     for case in cases("imageSwitch") {
         let replaced: Option<CaptchaType> = serde_json::from_value(case["replaced"].clone()).expect("a type");
-        let actual: bool = crate::tasks::frictionless::is_image_switch_request_valid(case["asked"].as_bool() == Some(true), replaced, case["enabled"].as_bool() == Some(true));
+        let actual: bool = crate::api::frictionless::user_image_choice_active(
+            case["switchToImage"].as_bool() == Some(true),
+            case["switchToPuzzle"].as_bool() == Some(true),
+            replaced.map(|replaced| (replaced, case["reason"].as_str())),
+            case["enabled"].as_bool() == Some(true),
+        );
         assert_eq!(json!(actual), case["result"], "{case}");
+    }
+    for case in cases("refreshLimitSwitch") {
+        assert_eq!(json!(crate::api::frictionless::refresh_limit_switch_enabled(Some(&case["settings"]))), case["result"], "{case}");
     }
 }

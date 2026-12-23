@@ -219,6 +219,7 @@ pub struct ScopeSignals<'a> {
     pub country_code: Option<&'a str>,
     pub asn: Option<f64>,
     pub web_bot_auth_agent: Option<&'a str>,
+    pub bypass_key_hash: Option<&'a str>,
 }
 
 /// `getRequestUserScope`, in record form: what `userScopeInput` reads.
@@ -241,6 +242,7 @@ pub fn get_request_user_scope(signals: ScopeSignals<'_>) -> Value {
         record.insert("asn".to_string(), json!(asn));
     }
     put(&mut record, "webBotAuthAgent", signals.web_bot_auth_agent);
+    put(&mut record, "bypassKeyHash", signals.bypass_key_hash);
     record.insert("os".to_string(), json!(classify_os(user_agent).as_str()));
     record.insert("browser".to_string(), json!(classify_browser(user_agent).as_str()));
     record.insert("headerMatch".to_string(), json!(HEADER_RULE_MARKER));
@@ -277,7 +279,7 @@ pub fn normalize_stored_headers(headers: &Map<String, Value>) -> HashMap<String,
 }
 
 /// The scalar user-scope fields, each one point of specificity when a rule sets it.
-fn scalar_fields(scope: &UserScope) -> [Option<String>; 12] {
+fn scalar_fields(scope: &UserScope) -> [Option<String>; 13] {
     [
         scope.user_id.clone(),
         scope.ja4_hash.clone(),
@@ -291,6 +293,7 @@ fn scalar_fields(scope: &UserScope) -> [Option<String>; 12] {
         scope.browser.clone(),
         scope.header_match.clone(),
         scope.web_bot_auth_agent.clone(),
+        scope.bypass_key_hash.clone(),
     ]
 }
 
@@ -321,8 +324,8 @@ fn rule_applies(rule: &AccessRule, request: &UserScope, client_id: Option<&str>,
             return false;
         }
     }
-    let wanted: [Option<String>; 12] = scalar_fields(&rule.scope);
-    let have: [Option<String>; 12] = scalar_fields(request);
+    let wanted: [Option<String>; 13] = scalar_fields(&rule.scope);
+    let have: [Option<String>; 13] = scalar_fields(request);
     if wanted.iter().zip(&have).any(|(wanted, have)| wanted.is_some() && wanted != have) {
         return false;
     }
@@ -551,8 +554,8 @@ impl BlacklistRequestInspector {
 
 /// `deriveRuleType`: the scope fields a rule sets, as the Traffic page groups them.
 fn derive_rule_type(rule: &AccessRule) -> Vec<String> {
-    const NAMES: [&str; 12] =
-        ["userId", "ja4Hash", "headersHash", "userAgentHash", "headHash", "coords", "countryCode", "asn", "os", "browser", "headerMatch", "webBotAuthAgent"];
+    const NAMES: [&str; 13] =
+        ["userId", "ja4Hash", "headersHash", "userAgentHash", "headHash", "coords", "countryCode", "asn", "os", "browser", "headerMatch", "webBotAuthAgent", "bypassKeyHash"];
     let mut fields: Vec<String> = scalar_fields(&rule.scope).iter().zip(NAMES).filter(|(field, _)| field.is_some()).map(|(_, name)| name.to_string()).collect();
     if rule.scope.numeric_ip.is_some() {
         fields.push("ip".to_string());

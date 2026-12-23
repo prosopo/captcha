@@ -167,255 +167,6 @@
 			"result": "4oaZ4oaTIOKGkOKGkyDihpbihpMg4oaR4oaTIOKGk+KGmCDihpPihpI="
 		}
 	],
-	"lang": [
-		{
-			"rules": {
-				"en": 0.1,
-				"en-GB": 0.2,
-				"de": -0.05,
-				"zero": 0
-			},
-			"header": "",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": null,
-			"header": "",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": {
-				"en": 0.1,
-				"en-GB": 0.2,
-				"de": -0.05,
-				"zero": 0
-			},
-			"header": "en",
-			"result": {
-				"ok": 0.1
-			}
-		},
-		{
-			"rules": null,
-			"header": "en",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": {
-				"en": 0.1,
-				"en-GB": 0.2,
-				"de": -0.05,
-				"zero": 0
-			},
-			"header": "en-GB,en;q=0.9",
-			"result": {
-				"ok": 0.30000000000000004
-			}
-		},
-		{
-			"rules": null,
-			"header": "en-GB,en;q=0.9",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": {
-				"en": 0.1,
-				"en-GB": 0.2,
-				"de": -0.05,
-				"zero": 0
-			},
-			"header": " de , fr;q=0.5,en",
-			"result": {
-				"ok": 0.05
-			}
-		},
-		{
-			"rules": null,
-			"header": " de , fr;q=0.5,en",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": {
-				"en": 0.1,
-				"en-GB": 0.2,
-				"de": -0.05,
-				"zero": 0
-			},
-			"header": "xx",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": null,
-			"header": "xx",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": {
-				"en": 0.1,
-				"en-GB": 0.2,
-				"de": -0.05,
-				"zero": 0
-			},
-			"header": "en,en,en",
-			"result": {
-				"ok": 0.30000000000000004
-			}
-		},
-		{
-			"rules": null,
-			"header": "en,en,en",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": {
-				"en": 0.1,
-				"en-GB": 0.2,
-				"de": -0.05,
-				"zero": 0
-			},
-			"header": ";q=1",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": null,
-			"header": ";q=1",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": {
-				"en": 0.1,
-				"en-GB": 0.2,
-				"de": -0.05,
-				"zero": 0
-			},
-			"header": ",,,",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": null,
-			"header": ",,,",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": {
-				"en": 0.1,
-				"en-GB": 0.2,
-				"de": -0.05,
-				"zero": 0
-			},
-			"header": "zero,en",
-			"result": {
-				"ok": 0.1
-			}
-		},
-		{
-			"rules": null,
-			"header": "zero,en",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": {
-				"en": 0.1,
-				"en-GB": 0.2,
-				"de": -0.05,
-				"zero": 0
-			},
-			"header": "constructor",
-			"result": {
-				"ok": "0function Object() { [native code] }"
-			}
-		},
-		{
-			"rules": null,
-			"header": "constructor",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": {
-				"en": 0.1,
-				"en-GB": 0.2,
-				"de": -0.05,
-				"zero": 0
-			},
-			"header": "toString,en",
-			"result": {
-				"ok": "0function toString() { [native code] }0.1"
-			}
-		},
-		{
-			"rules": null,
-			"header": "toString,en",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": {
-				"en": 0.1,
-				"en-GB": 0.2,
-				"de": -0.05,
-				"zero": 0
-			},
-			"header": "__proto__",
-			"result": {
-				"ok": "0[object Object]"
-			}
-		},
-		{
-			"rules": null,
-			"header": "__proto__",
-			"result": {
-				"ok": 0
-			}
-		},
-		{
-			"rules": {
-				"en": 0.1,
-				"en-GB": 0.2,
-				"de": -0.05,
-				"zero": 0
-			},
-			"header": "hasOwnProperty",
-			"result": {
-				"ok": "0function hasOwnProperty() { [native code] }"
-			}
-		},
-		{
-			"rules": null,
-			"header": "hasOwnProperty",
-			"result": {
-				"ok": 0
-			}
-		}
-	],
 	"decay": [
 		{
 			"timestamp": 1800000000000,
@@ -2002,110 +1753,1730 @@
 	],
 	"imageSwitch": [
 		{
-			"asked": null,
+			"switchToImage": null,
+			"switchToPuzzle": null,
 			"replaced": null,
+			"reason": null,
 			"enabled": false,
 			"result": false
 		},
 		{
-			"asked": null,
+			"switchToImage": null,
+			"switchToPuzzle": null,
 			"replaced": null,
+			"reason": null,
 			"enabled": true,
 			"result": false
 		},
 		{
-			"asked": null,
-			"replaced": "puzzle",
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
 			"enabled": false,
 			"result": false
 		},
 		{
-			"asked": null,
-			"replaced": "puzzle",
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
 			"enabled": true,
 			"result": false
 		},
 		{
-			"asked": null,
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": null,
 			"replaced": "image",
+			"reason": null,
 			"enabled": false,
 			"result": false
 		},
 		{
-			"asked": null,
+			"switchToImage": null,
+			"switchToPuzzle": null,
 			"replaced": "image",
+			"reason": null,
 			"enabled": true,
 			"result": false
 		},
 		{
-			"asked": false,
-			"replaced": null,
-			"enabled": false,
-			"result": false
-		},
-		{
-			"asked": false,
-			"replaced": null,
-			"enabled": true,
-			"result": false
-		},
-		{
-			"asked": false,
-			"replaced": "puzzle",
-			"enabled": false,
-			"result": false
-		},
-		{
-			"asked": false,
-			"replaced": "puzzle",
-			"enabled": true,
-			"result": false
-		},
-		{
-			"asked": false,
+			"switchToImage": null,
+			"switchToPuzzle": null,
 			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
 			"enabled": false,
 			"result": false
 		},
 		{
-			"asked": false,
+			"switchToImage": null,
+			"switchToPuzzle": null,
 			"replaced": "image",
-			"enabled": true,
-			"result": false
-		},
-		{
-			"asked": true,
-			"replaced": null,
-			"enabled": false,
-			"result": false
-		},
-		{
-			"asked": true,
-			"replaced": null,
-			"enabled": true,
-			"result": false
-		},
-		{
-			"asked": true,
-			"replaced": "puzzle",
-			"enabled": false,
-			"result": false
-		},
-		{
-			"asked": true,
-			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
 			"enabled": true,
 			"result": true
 		},
 		{
-			"asked": true,
+			"switchToImage": null,
+			"switchToPuzzle": null,
 			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
 			"enabled": false,
 			"result": false
 		},
 		{
-			"asked": true,
+			"switchToImage": null,
+			"switchToPuzzle": null,
 			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": true
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": null,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "image",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "image",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": true
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": true
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": false,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": true,
+			"result": true
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": true
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": true
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "image",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "image",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": true
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": null,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": true,
+			"result": true
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": true
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": true
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": true
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": false,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": null,
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": null,
+			"enabled": true,
+			"result": true
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": true
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "puzzle",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": true
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "image",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": null,
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": "PUZZLE_USER_SWITCH",
+			"enabled": true,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
+			"enabled": false,
+			"result": false
+		},
+		{
+			"switchToImage": true,
+			"switchToPuzzle": true,
+			"replaced": "pow",
+			"reason": "PUZZLE_REFRESH_LIMIT",
 			"enabled": true,
 			"result": false
 		}
@@ -2113,6 +3484,34 @@
 	"allowedTypes": [
 		{
 			"settings": {},
+			"tier": null,
+			"result": {
+				"image": true,
+				"puzzle": true,
+				"iconOrder": false
+			}
+		},
+		{
+			"settings": {},
+			"tier": "free",
+			"result": {
+				"image": true,
+				"puzzle": true,
+				"iconOrder": true
+			}
+		},
+		{
+			"settings": {},
+			"tier": "professional",
+			"result": {
+				"image": true,
+				"puzzle": true,
+				"iconOrder": false
+			}
+		},
+		{
+			"settings": {},
+			"tier": "enterprise",
 			"result": {
 				"image": true,
 				"puzzle": true,
@@ -2126,6 +3525,49 @@
 					"image": false
 				}
 			},
+			"tier": null,
+			"result": {
+				"image": false,
+				"puzzle": true,
+				"iconOrder": false
+			}
+		},
+		{
+			"settings": {
+				"captchaType": "frictionless",
+				"frictionlessTypes": {
+					"image": false
+				}
+			},
+			"tier": "free",
+			"result": {
+				"image": false,
+				"puzzle": true,
+				"iconOrder": true
+			}
+		},
+		{
+			"settings": {
+				"captchaType": "frictionless",
+				"frictionlessTypes": {
+					"image": false
+				}
+			},
+			"tier": "professional",
+			"result": {
+				"image": false,
+				"puzzle": true,
+				"iconOrder": false
+			}
+		},
+		{
+			"settings": {
+				"captchaType": "frictionless",
+				"frictionlessTypes": {
+					"image": false
+				}
+			},
+			"tier": "enterprise",
 			"result": {
 				"image": false,
 				"puzzle": true,
@@ -2139,6 +3581,49 @@
 					"image": false
 				}
 			},
+			"tier": null,
+			"result": {
+				"image": true,
+				"puzzle": true,
+				"iconOrder": false
+			}
+		},
+		{
+			"settings": {
+				"captchaType": "pow",
+				"frictionlessTypes": {
+					"image": false
+				}
+			},
+			"tier": "free",
+			"result": {
+				"image": true,
+				"puzzle": true,
+				"iconOrder": true
+			}
+		},
+		{
+			"settings": {
+				"captchaType": "pow",
+				"frictionlessTypes": {
+					"image": false
+				}
+			},
+			"tier": "professional",
+			"result": {
+				"image": true,
+				"puzzle": true,
+				"iconOrder": false
+			}
+		},
+		{
+			"settings": {
+				"captchaType": "pow",
+				"frictionlessTypes": {
+					"image": false
+				}
+			},
+			"tier": "enterprise",
 			"result": {
 				"image": true,
 				"puzzle": true,
@@ -2152,6 +3637,49 @@
 					"puzzle": false
 				}
 			},
+			"tier": null,
+			"result": {
+				"image": true,
+				"puzzle": false,
+				"iconOrder": false
+			}
+		},
+		{
+			"settings": {
+				"captchaType": "",
+				"frictionlessTypes": {
+					"puzzle": false
+				}
+			},
+			"tier": "free",
+			"result": {
+				"image": true,
+				"puzzle": false,
+				"iconOrder": true
+			}
+		},
+		{
+			"settings": {
+				"captchaType": "",
+				"frictionlessTypes": {
+					"puzzle": false
+				}
+			},
+			"tier": "professional",
+			"result": {
+				"image": true,
+				"puzzle": false,
+				"iconOrder": false
+			}
+		},
+		{
+			"settings": {
+				"captchaType": "",
+				"frictionlessTypes": {
+					"puzzle": false
+				}
+			},
+			"tier": "enterprise",
 			"result": {
 				"image": true,
 				"puzzle": false,
@@ -2167,6 +3695,55 @@
 					"iconOrder": true
 				}
 			},
+			"tier": null,
+			"result": {
+				"image": true,
+				"puzzle": true,
+				"iconOrder": true
+			}
+		},
+		{
+			"settings": {
+				"frictionlessTypes": {
+					"iconOrder": true
+				},
+				"captchaTypeFeatureFlags": {
+					"iconOrder": true
+				}
+			},
+			"tier": "free",
+			"result": {
+				"image": true,
+				"puzzle": true,
+				"iconOrder": true
+			}
+		},
+		{
+			"settings": {
+				"frictionlessTypes": {
+					"iconOrder": true
+				},
+				"captchaTypeFeatureFlags": {
+					"iconOrder": true
+				}
+			},
+			"tier": "professional",
+			"result": {
+				"image": true,
+				"puzzle": true,
+				"iconOrder": true
+			}
+		},
+		{
+			"settings": {
+				"frictionlessTypes": {
+					"iconOrder": true
+				},
+				"captchaTypeFeatureFlags": {
+					"iconOrder": true
+				}
+			},
+			"tier": "enterprise",
 			"result": {
 				"image": true,
 				"puzzle": true,
@@ -2181,6 +3758,52 @@
 					"iconOrder": true
 				}
 			},
+			"tier": null,
+			"result": {
+				"image": true,
+				"puzzle": false,
+				"iconOrder": true
+			}
+		},
+		{
+			"settings": {
+				"captchaType": "image",
+				"captchaTypeFeatureFlags": {
+					"puzzle": false,
+					"iconOrder": true
+				}
+			},
+			"tier": "free",
+			"result": {
+				"image": true,
+				"puzzle": false,
+				"iconOrder": true
+			}
+		},
+		{
+			"settings": {
+				"captchaType": "image",
+				"captchaTypeFeatureFlags": {
+					"puzzle": false,
+					"iconOrder": true
+				}
+			},
+			"tier": "professional",
+			"result": {
+				"image": true,
+				"puzzle": false,
+				"iconOrder": true
+			}
+		},
+		{
+			"settings": {
+				"captchaType": "image",
+				"captchaTypeFeatureFlags": {
+					"puzzle": false,
+					"iconOrder": true
+				}
+			},
+			"tier": "enterprise",
 			"result": {
 				"image": true,
 				"puzzle": false,
@@ -2193,11 +3816,149 @@
 					"puzzle": false
 				}
 			},
+			"tier": null,
 			"result": {
 				"image": true,
 				"puzzle": false,
 				"iconOrder": false
 			}
+		},
+		{
+			"settings": {
+				"captchaTypeFeatureFlags": {
+					"puzzle": false
+				}
+			},
+			"tier": "free",
+			"result": {
+				"image": true,
+				"puzzle": false,
+				"iconOrder": true
+			}
+		},
+		{
+			"settings": {
+				"captchaTypeFeatureFlags": {
+					"puzzle": false
+				}
+			},
+			"tier": "professional",
+			"result": {
+				"image": true,
+				"puzzle": false,
+				"iconOrder": false
+			}
+		},
+		{
+			"settings": {
+				"captchaTypeFeatureFlags": {
+					"puzzle": false
+				}
+			},
+			"tier": "enterprise",
+			"result": {
+				"image": true,
+				"puzzle": false,
+				"iconOrder": false
+			}
+		}
+	],
+	"refreshLimitSwitch": [
+		{
+			"settings": {},
+			"result": true
+		},
+		{
+			"settings": {
+				"captchaType": "frictionless",
+				"frictionlessTypes": {
+					"image": false
+				}
+			},
+			"result": true
+		},
+		{
+			"settings": {
+				"captchaType": "pow",
+				"frictionlessTypes": {
+					"image": false
+				}
+			},
+			"result": true
+		},
+		{
+			"settings": {
+				"captchaType": "",
+				"frictionlessTypes": {
+					"puzzle": false
+				}
+			},
+			"result": true
+		},
+		{
+			"settings": {
+				"frictionlessTypes": {
+					"iconOrder": true
+				},
+				"captchaTypeFeatureFlags": {
+					"iconOrder": true
+				}
+			},
+			"result": true
+		},
+		{
+			"settings": {
+				"captchaType": "image",
+				"captchaTypeFeatureFlags": {
+					"puzzle": false,
+					"iconOrder": true
+				}
+			},
+			"result": true
+		},
+		{
+			"settings": {
+				"captchaTypeFeatureFlags": {
+					"puzzle": false
+				}
+			},
+			"result": true
+		},
+		{
+			"settings": {
+				"captchaType": "puzzle"
+			},
+			"result": false
+		},
+		{
+			"settings": {
+				"captchaType": "puzzle",
+				"widgetFeatureFlags": {
+					"puzzleImageSwitch": true
+				}
+			},
+			"result": true
+		},
+		{
+			"settings": {
+				"captchaType": "puzzle",
+				"widgetFeatureFlags": {
+					"puzzleImageSwitch": true
+				},
+				"frictionlessTypes": {
+					"image": false
+				}
+			},
+			"result": true
+		},
+		{
+			"settings": {
+				"captchaType": "frictionless",
+				"widgetFeatureFlags": {
+					"puzzleImageSwitch": false
+				}
+			},
+			"result": true
 		}
 	],
 	"rounds": [

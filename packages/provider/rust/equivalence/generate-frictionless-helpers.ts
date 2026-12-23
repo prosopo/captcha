@@ -16,16 +16,17 @@
 // on Node 24. `encodeHoneypotQuestion` in both encodings over mixed text (JS whitespace, case
 // mapping that grows a string, characters with no code); `checkLangRules` over header shapes
 // and keys an object's prototype answers; `timestampDecayFunction` with the clock pinned;
-// `derivePath` and `buildDnsEventUrl`; the puzzle-to-image switches; `isImageSwitchRequestValid`;
+// `derivePath` and `buildDnsEventUrl`; the puzzle-to-image switches; `isUserImageChoiceActive` and `isRefreshLimitSwitchEnabled`;
 // `resolveSiteAllowedCaptchaTypes`; and `getRoundsFromTriggeredDetectors`.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { CaptchaType, EncodingType } from "@prosopo/types";
+import { CaptchaType, EncodingType, Tier } from "@prosopo/types";
 import {
 	getRoundsFromTriggeredDetectors,
+	isRefreshLimitSwitchEnabled,
 	resolveSiteAllowedCaptchaTypes,
 } from "../../src/api/captcha/getFrictionlessCaptchaChallenge/constants.js";
-import { isImageSwitchRequestValid } from "../../src/api/captcha/getFrictionlessCaptchaChallenge/refreshLineage.js";
+import { isUserImageChoiceActive } from "../../src/api/captcha/getFrictionlessCaptchaChallenge/refreshLineage.js";
 import { buildDnsEventUrl, derivePath } from "../../src/api/dnsEventUrl.js";
 import {
 	switchTypeAfterRefreshes,
@@ -178,28 +179,28 @@ for (const resolved of types)
 	}
 
 const imageSwitch: Json[] = [];
-for (const asked of [undefined, false, true])
-	for (const replaced of [undefined, CaptchaType.puzzle, CaptchaType.image])
-		for (const enabled of [false, true])
-			imageSwitch.push({
-				asked: asked ?? null,
-				replaced: replaced ?? null,
-				enabled,
-				result: isImageSwitchRequestValid(
-					asked,
-					replaced
-						? {
-								lineage: {
-									refreshOf: "x",
-									refreshCount: 1,
-									refreshedAfterMs: 0,
-								},
-								replacedCaptchaType: replaced,
-							}
-						: undefined,
-					enabled,
-				),
-			});
+for (const switchToImage of [undefined, false, true])
+	for (const switchToPuzzle of [undefined, false, true])
+		for (const replaced of [undefined, CaptchaType.puzzle, CaptchaType.image, CaptchaType.pow])
+			for (const reason of [undefined, "PUZZLE_USER_SWITCH", "PUZZLE_REFRESH_LIMIT"])
+				for (const enabled of [false, true])
+					imageSwitch.push({
+						switchToImage: switchToImage ?? null,
+						switchToPuzzle: switchToPuzzle ?? null,
+						replaced: replaced ?? null,
+						reason: reason ?? null,
+						enabled,
+						result: isUserImageChoiceActive(
+							{ switchToImage, switchToPuzzle },
+							replaced
+								? {
+										lineage: { refreshOf: "x", refreshCount: 1, refreshedAfterMs: 0 },
+										replaced: { captchaType: replaced, reason: reason as never },
+									}
+								: undefined,
+							enabled,
+						),
+					});
 
 const settingsCases = [
 	{},
@@ -216,10 +217,20 @@ const settingsCases = [
 	},
 	{ captchaTypeFeatureFlags: { puzzle: false } },
 ];
-const allowedTypes: Json[] = settingsCases.map((settings) => ({
-	settings,
-	result: resolveSiteAllowedCaptchaTypes(settings as never) as unknown as Json,
-}));
+const allowedTypes: Json[] = settingsCases.flatMap((settings) =>
+	[undefined, Tier.Free, Tier.Professional, Tier.Enterprise].map((tier) => ({
+		settings,
+		tier: tier ?? null,
+		result: resolveSiteAllowedCaptchaTypes(settings as never, tier) as unknown as Json,
+	})),
+);
+const refreshLimitSwitch: Json[] = [
+	...settingsCases,
+	{ captchaType: "puzzle" },
+	{ captchaType: "puzzle", widgetFeatureFlags: { puzzleImageSwitch: true } },
+	{ captchaType: "puzzle", widgetFeatureFlags: { puzzleImageSwitch: true }, frictionlessTypes: { image: false } },
+	{ captchaType: "frictionless", widgetFeatureFlags: { puzzleImageSwitch: false } },
+].map((settings) => ({ settings, result: isRefreshLimitSwitchEnabled(settings as never) }));
 
 const rounds: Json[] = [];
 for (const base of [0, 2, 5])
@@ -241,6 +252,6 @@ const out = fileURLToPath(
 );
 writeFileSync(
 	out,
-	`${JSON.stringify({ node: process.version, honeypot, decay, dns, switches, imageSwitch, allowedTypes, rounds }, null, "\t")}\n`,
+	`${JSON.stringify({ node: process.version, honeypot, decay, dns, switches, imageSwitch, allowedTypes, refreshLimitSwitch, rounds }, null, "\t")}\n`,
 );
 console.log(`wrote ${out}`);
