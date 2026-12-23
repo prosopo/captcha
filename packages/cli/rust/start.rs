@@ -142,6 +142,7 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
         Arc::new(HealthzGeoRouter::with_probe(read_healthz_geo_config(env.as_ref(), Some(&logger)), countries, probe, Some(logger.clone())));
     let metrics: Option<Arc<ProviderMetrics>> =
         metrics_enabled(env.as_ref()).then(|| Arc::new(ProviderMetrics::new(env("MAINTENANCE_MODE").as_deref(), ProcessSource::current())));
+    attach_central_db_streamer(db.as_deref(), config.mongo_captcha_uri.as_deref(), &logger);
     let node_env: Option<String> = env("NODE_ENV");
     let unlimited: bool = node_env.as_deref() == Some("test") || config.default_environment == "development";
     let limiters = if unlimited {
@@ -277,6 +278,24 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
         external_store,
     };
     (provider_app(Arc::new(state)), geo)
+}
+
+/// tasks.ts's constructor: with `config.mongoCaptchaUri` set, every captcha record and session
+/// is sent to the central database as it is written, and marked stored when it lands.
+fn attach_central_db_streamer(db: Option<&ProviderDatabase>, uri: Option<&str>, logger: &Logger) {
+    let (Some(db), Some(uri)) = (db, uri.filter(|uri| !uri.is_empty())) else {
+        return;
+    };
+    if db.has_central_db_streamer() {
+        return;
+    }
+    match prosopo_database::streamer::CentralDbStreamer::connect_to(uri, logger.clone()) {
+        Ok(streamer) => {
+            db.set_central_db_streamer(Arc::new(streamer));
+            logger.info(|| LogRecord::msg("Central DB streamer initialized for real-time captcha data streaming"));
+        }
+        Err(error) => logger.error(|| LogRecord::msg("Central DB streamer could not be created").with_err(error.to_string())),
+    }
 }
 
 /// `localesDirectory` beside the executable, else the source tree's.

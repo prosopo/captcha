@@ -24,6 +24,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo, Server } from "node:net";
 import { fileURLToPath } from "node:url";
 import { RedisWriteQueue } from "@prosopo/database";
+import mongoose from "mongoose";
 import { Keyring, getPair } from "@prosopo/keyring";
 import {
 	ALWAYS_FAIL_SITE_KEY,
@@ -46,6 +47,8 @@ import { startProviderApi } from "../../src/api/startProviderApi.js";
 import { getCompositeIpAddress } from "../../src/compositeIpAddress.js";
 import {
 	MNEMONIC,
+	MONGO_URL,
+	RECORDED_MONGO_PORT,
 	type DnsTable,
 	type IpapiTable,
 	type Json,
@@ -68,6 +71,8 @@ if (!process.version.startsWith("v24.")) {
 process.env.NODE_ENV = "production";
 delete process.env.MAINTENANCE_MODE;
 const DATABASE = "equivalence_verify";
+// Where the streamer sends each record as it is written (config.mongoCaptchaUri).
+const CENTRAL = "equivalence_verify_central";
 // The issuing provider a forwarded verify goes to; a fixed port, since tokens carry the URL.
 const OTHER_PORT = 28123;
 const OTHER_URL = `http://localhost:${OTHER_PORT}`;
@@ -123,6 +128,12 @@ const SPAM_LIST = ["spam-direct.zz"];
 const recordHeaders = { "user-agent": "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0", "accept-language": "en" };
 
 await resetStores(DATABASE);
+{
+	const raw = new mongoose.mongo.MongoClient(MONGO_URL);
+	await raw.connect();
+	await raw.db(CENTRAL).dropDatabase();
+	await raw.close();
+}
 const ipapi = await fakeIpapi(IPAPI);
 const dns = await fakeDns(DNS);
 const providerList = JSON.stringify({
@@ -131,7 +142,10 @@ const providerList = JSON.stringify({
 });
 const selfAddress = getPair(MNEMONIC).address;
 process.env.PROSOPO_PROVIDER_LIST = providerList.replace("{{SELF}}", selfAddress);
-const variables = liveVariables(DATABASE, ipapi.url, { PROSOPO_DNS_SERVERS: JSON.stringify([dns.server]), PROSOPO_SITEVERIFY_ENABLED: "1" });
+const variables = liveVariables(DATABASE, ipapi.url, { PROSOPO_DNS_SERVERS: JSON.stringify([dns.server]),
+	PROSOPO_SITEVERIFY_ENABLED: "1",
+	PROSOPO_MONGO_CAPTCHA_URI: `mongodb://root:root@127.0.0.1:${RECORDED_MONGO_PORT}/${CENTRAL}?authSource=admin`,
+});
 const env = await liveEnvironment(variables);
 if (env.pair?.address !== selfAddress) throw new Error("the provider pair is not the mnemonic's");
 const db = env.getDb();
@@ -766,6 +780,7 @@ const metrics = (await send(port, requestBytes({ method: "GET", path: "/metrics"
 	.sort();
 await new Promise<void>((resolve) => setTimeout(resolve, 1500));
 const after = await dumpDatabase(DATABASE);
+const centralAfter = await dumpDatabase(CENTRAL);
 const counters: Json[] = [];
 for (const key of (await client.keys("cnt:*")).sort()) counters.push({ key, value: await client.get(key) });
 const cacheAfter: Json[] = [];
@@ -800,6 +815,8 @@ writeFileSync(
 		},
 		counters,
 		cacheAfter,
+		central: CENTRAL,
+		centralAfter,
 	})}\n`,
 );
 console.log(`wrote verify-vectors.json (${Object.keys(database).join(", ")} seeded, ${steps.length} requests, ${forwarded.length} forwarded)`);

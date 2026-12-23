@@ -504,6 +504,10 @@ async fn spam_emails_are_checked_as_the_express_app_checks_them() {
 /// and with it the order these fields are added in, varies from one request to the next.
 const COMMITMENT_RACE: [&str; 3] = ["blocked", "metadata", "providedIp"];
 
+/// The streamer marks a record stored when its central write lands, which races the verify's
+/// own later writes on both sides, so where `storedAtTimestamp` falls among them varies.
+const STORED_RACE: [&str; 1] = ["storedAtTimestamp"];
+
 /// The record with `fields` moved to the end, in that order.
 fn with_fields_last(record: &Value, fields: &[&str]) -> Value {
     let mut ordered: Map<String, Value> = record.as_object().expect("a record").clone();
@@ -658,7 +662,9 @@ async fn verifies_as_the_express_app_verifies() {
     let _live = LIVE.lock().await;
     let vectors: Value = serde_json::from_str(include_str!("../../provider/rust/equivalence/verify-vectors.json")).expect("verify-vectors.json parses");
     let database: &str = vectors["database"].as_str().expect("a database");
+    let central: &str = vectors["central"].as_str().expect("a central database");
     reset(database).await;
+    mongodb::Client::with_uri_str(mongo_url()).await.expect("connects").database(central).drop().await.expect("drops");
     let ipapi: String = fake_ipapi(vectors["ipapi"].clone()).await;
     let dns: String = fake_dns(vectors["dns"].clone()).await;
     let received: Forwarded = Arc::new(Mutex::new(Vec::new()));
@@ -693,14 +699,21 @@ async fn verifies_as_the_express_app_verifies() {
         failures.push(format!("verify metrics differ\n  ts:   {}\n  rust: {}", vectors["metrics"], json!(metrics)));
     }
     tokio::time::sleep(Duration::from_millis(1500)).await;
-    let fresh: [&str; 3] = ["lastUpdatedTimestamp", "verifiedAtTimestamp", "failedAtTimestamp"];
-    failures.extend(compare_records(&vectors["after"]["powcaptchas"], &dump(database, "powcaptchas").await, &fresh));
-    for collection in ["sessions", "puzzlecaptchas", "audiocaptchas", "iconordercaptchas"] {
-        failures.extend(compare_records(&vectors["after"][collection], &dump(database, collection).await, &fresh));
+    let fresh: [&str; 4] = ["lastUpdatedTimestamp", "verifiedAtTimestamp", "failedAtTimestamp", "storedAtTimestamp"];
+    let stored_last = |records: &[Value]| Value::Array(records.iter().map(|record| with_fields_last(record, &STORED_RACE)).collect());
+    for collection in ["powcaptchas", "sessions", "puzzlecaptchas", "audiocaptchas", "iconordercaptchas"] {
+        let expected: Value = stored_last(vectors["after"][collection].as_array().expect("records"));
+        let stored: Value = stored_last(&dump(database, collection).await);
+        failures.extend(compare_records(&expected, stored.as_array().expect("records"), &fresh));
     }
-    let racing = |records: Vec<Value>| records.iter().map(|record| with_fields_last(record, &COMMITMENT_RACE)).collect::<Vec<Value>>();
+    let racing = |records: Vec<Value>| records.iter().map(|record| with_fields_last(&with_fields_last(record, &COMMITMENT_RACE), &STORED_RACE)).collect::<Vec<Value>>();
     let expected_commitments: Value = Value::Array(racing(vectors["after"]["usercommitments"].as_array().expect("commitments").clone()));
     failures.extend(compare_records(&expected_commitments, &racing(dump(database, "usercommitments").await), &fresh));
+    let central_fresh: [&str; 5] = ["_id", "lastUpdatedTimestamp", "verifiedAtTimestamp", "failedAtTimestamp", "storedAtTimestamp"];
+    for (collection, expected) in vectors["centralAfter"].as_object().expect("central records") {
+        let expected: Value = once_each_but_for_id(expected);
+        failures.extend(compare_records(&expected, &dump(central, collection).await, &central_fresh).into_iter().map(|failure| format!("central {collection}: {failure}")));
+    }
     let counters: Vec<Value> = usage_counters().await;
     if json!(counters) != vectors["counters"] {
         failures.push(format!("usage counters differ\n  ts:   {}\n  rust: {}", vectors["counters"], json!(counters)));
@@ -928,6 +941,28 @@ async fn scheduled_jobs_run_as_the_node_ones_do() {
         failures.extend(compare_records(expected, &dump(central, collection).await, &fresh_records).into_iter().map(|failure| format!("central {collection}: {failure}")));
     }
     assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.join("\n"));
+}
+
+/// The central records with a copy that differs only in `_id` dropped: two stream writes of
+/// one record that race in Node can each insert it, there being no unique index on the test
+/// database, which the Rust's writes, being in order, do not.
+fn once_each_but_for_id(records: &Value) -> Value {
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    Value::Array(
+        records
+            .as_array()
+            .expect("records")
+            .iter()
+            .filter(|record| {
+                let mut key: Value = (*record).clone();
+                if let Some(fields) = key.as_object_mut() {
+                    fields.shift_remove("_id");
+                }
+                seen.insert(key.to_string())
+            })
+            .cloned()
+            .collect(),
+    )
 }
 
 /// Every collection of `database` that holds documents, as `dumpDatabase` writes them.
