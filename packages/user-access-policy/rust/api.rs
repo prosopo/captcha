@@ -127,6 +127,7 @@ fn group_entries(group: &InsertRulesGroup) -> Vec<AccessRuleEntry> {
             entries.push(AccessRuleEntry {
                 rule,
                 expires_unix_timestamp: group.expires_unix_timestamp,
+                from_insert_endpoint: true,
             })
         };
         if scopes.is_empty() {

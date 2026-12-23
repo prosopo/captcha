@@ -360,4 +360,15 @@ impl AccessRule {
         }
         entries
     }
+
+    /// The fields as `insertRules.ts` builds a rule, `{ ...policy, ...userScope, groupId,
+    /// ...policyScope }` or, for a global rule, with its exclusions last: the client after
+    /// the user scope and group rather than in the schema's place.
+    pub fn insert_entries(&self) -> Vec<(&'static str, RuleValue<'_>)> {
+        let (scope_fields, rest): (Vec<_>, Vec<_>) = self.entries().into_iter().partition(|(key, _)| matches!(*key, "clientId" | "excludedClientIds"));
+        let (group, mut ordered): (Vec<_>, Vec<_>) = rest.into_iter().partition(|(key, _)| *key == "groupId");
+        ordered.extend(group);
+        ordered.extend(scope_fields);
+        ordered
+    }
 }

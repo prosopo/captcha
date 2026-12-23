@@ -31,8 +31,16 @@ const MILLISECOND_THRESHOLD: f64 = 10_000_000_000.0;
 /// `getRedisRuleValue`: the hash a rule is stored as. Lists are joined on `,` (the TAG
 /// separator) and dropped when empty; a global rule gets the `global` sentinel as its client.
 pub fn get_redis_rule_value(rule: &AccessRule) -> Vec<(String, String)> {
-    let mut fields: Vec<(String, String)> = rule
-        .entries()
+    rule_value(rule.entries())
+}
+
+/// [`get_redis_rule_value`] for a rule the insert endpoint built.
+pub fn get_inserted_redis_rule_value(rule: &AccessRule) -> Vec<(String, String)> {
+    rule_value(rule.insert_entries())
+}
+
+fn rule_value(entries: Vec<(&'static str, RuleValue<'_>)>) -> Vec<(String, String)> {
+    let mut fields: Vec<(String, String)> = entries
         .into_iter()
         .filter(|(_, value)| !matches!(value, RuleValue::List(items) if items.is_empty()))
         .map(|(key, value)| (key.to_string(), js_string(&value)))
@@ -71,7 +79,8 @@ impl RedisRulesWriter {
             pipe.atomic();
             for entry in batch {
                 let key: String = access_rule_redis_key(&entry.rule);
-                let value: Vec<(String, String)> = get_redis_rule_value(&entry.rule);
+                let value: Vec<(String, String)> =
+                    if entry.from_insert_endpoint { get_inserted_redis_rule_value(&entry.rule) } else { get_redis_rule_value(&entry.rule) };
                 pipe.hset_multiple(&key, &value).ignore();
                 // hSet merges into an existing hash and exclusions are not part of the key, so a
                 // rule pushed again without them would keep its previous list.

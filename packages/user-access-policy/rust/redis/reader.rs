@@ -277,6 +277,7 @@ impl RedisRulesReader {
                 entries.push(AccessRuleEntry {
                     rule,
                     expires_unix_timestamp: expirations.get(index).copied().flatten(),
+                    from_insert_endpoint: false,
                 });
             }
         }

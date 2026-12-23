@@ -201,6 +201,7 @@ async fn inserts_rule() {
         .insert_rules(&[AccessRuleEntry {
             rule: rule.clone(),
             expires_unix_timestamp: None,
+            from_insert_endpoint: false,
         }])
         .await
         .expect("inserts");
@@ -231,6 +232,7 @@ async fn inserts_time_limited_rule() {
     let entry: AccessRuleEntry = AccessRuleEntry {
         rule: rule.clone(),
         expires_unix_timestamp: Some(prosopo_types::JsNumber(expires as f64)),
+        from_insert_endpoint: false,
     };
     fixture
         .writer
@@ -261,6 +263,7 @@ async fn expired_rule_is_no_longer_returned_by_the_reader_after_its_ttl_fires() 
     let entry: AccessRuleEntry = AccessRuleEntry {
         rule: rule.clone(),
         expires_unix_timestamp: Some(prosopo_types::JsNumber((now_seconds() + 2) as f64)),
+        from_insert_endpoint: false,
     };
     fixture
         .writer
@@ -340,6 +343,7 @@ async fn re_pushing_a_rule_without_exclusions_clears_the_previous_list() {
         .insert_rules(&[AccessRuleEntry {
             rule: excluded,
             expires_unix_timestamp: None,
+            from_insert_endpoint: false,
         }])
         .await
         .expect("inserts");
@@ -355,6 +359,7 @@ async fn re_pushing_a_rule_without_exclusions_clears_the_previous_list() {
         .insert_rules(&[AccessRuleEntry {
             rule,
             expires_unix_timestamp: None,
+            from_insert_endpoint: false,
         }])
         .await
         .expect("inserts");
@@ -1403,7 +1408,7 @@ fn id_of(rule: &AccessRule) -> String {
 async fn returns_the_id_of_every_inserted_rule() {
     let fixture: Fixture = Fixture::new().await;
     let rules: Vec<AccessRule> = (0..6).map(|index| r(json!({ "type": "block", "clientId": format!("client{index}") }))).collect();
-    let entries: Vec<AccessRuleEntry> = rules.iter().map(|rule| AccessRuleEntry { rule: rule.clone(), expires_unix_timestamp: None }).collect();
+    let entries: Vec<AccessRuleEntry> = rules.iter().map(|rule| AccessRuleEntry { rule: rule.clone(), expires_unix_timestamp: None, from_insert_endpoint: false }).collect();
     let inserted: Vec<String> = fixture.writer.insert_rules(&entries).await.expect("inserts");
     assert_eq!(inserted, rules.iter().map(id_of).collect::<Vec<String>>());
     fixture.finish().await;

@@ -71,6 +71,10 @@ pub struct AccessRuleEntry {
     /// Unix seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_unix_timestamp: Option<prosopo_types::JsNumber>,
+    /// Built by the insert endpoint, whose rule objects are spread in their own order; a rule
+    /// read back and written again (rehash) has the schema's order.
+    #[serde(skip)]
+    pub from_insert_endpoint: bool,
 }
 
 #[derive(Debug)]

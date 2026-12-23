@@ -85,6 +85,12 @@ const steps: Step[] = [
 	rules("delete-all", {}),
 	rules("find-ids", []),
 	rules("insert-many", [{ accessPolicy: { type: "block", captchaType: "pow" }, userScopes: [{ ip: "203.0.113.81" }] }]),
+	rules("insert-many", [{ accessPolicy: { type: "block", description: "scoped user" }, policyScopes: [{ clientId: SITE }], userScopes: [{ userId: "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY" }, { ip: "203.0.113.82" }] }]),
+	rules("rehash-all", {}),
+	rules("insert-many", [
+		{ accessPolicy: { type: "restrict", captchaType: "image", description: "global", solvedImagesCount: 3 }, excludedClientIds: [OTHER_SITE], groupId: "geo-1", userScopes: [{ ip: "198.51.100.0/24" }, { countryCode: "RU" }] },
+		{ accessPolicy: { type: "block", description: "header" }, policyScopes: [{ clientId: OTHER_SITE }], groupId: "hdr", userScopes: [{ headerMatch: { name: "x-bot", value: "1", operator: "equals" } }] },
+	]),
 	rules("insert-many", [{ accessPolicy: { type: "nonsense" }, userScopes: [] }]),
 	rules("insert-many", "not an array"),
 	rules("find-ids", [], [json]),
