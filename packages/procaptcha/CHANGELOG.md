@@ -1,5 +1,16 @@
 # @prosopo/procaptcha
 
+## 2.12.34
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/types@5.42.0
+  - @prosopo/api@4.13.2
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.48
+  - @prosopo/load-balancer@2.13.4
+  - @prosopo/procaptcha-common@2.25.1
+
 ## 2.12.33
 ### Patch Changes
 

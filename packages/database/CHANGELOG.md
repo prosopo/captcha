@@ -1,5 +1,14 @@
 # @prosopo/database
 
+## 4.8.4
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/types@5.42.0
+  - @prosopo/common@3.3.2
+  - @prosopo/types-database@5.26.3
+  - @prosopo/user-access-policy@3.17.21
+
 ## 4.8.3
 ### Patch Changes
 

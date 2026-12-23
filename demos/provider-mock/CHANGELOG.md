@@ -1,5 +1,16 @@
 # @prosopo/provider-mock
 
+## 2.8.252
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/provider@5.41.0
+  - @prosopo/types@5.42.0
+  - @prosopo/api-express-router@3.3.41
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.8.4
+  - @prosopo/types-database@5.26.3
+
 ## 2.8.251
 ### Patch Changes
 

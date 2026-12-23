@@ -1,6 +1,6 @@
 {
 	"name": "@prosopo/load-balancer",
-	"version": "2.13.3",
+	"version": "2.13.4",
 	"description": "Provider load balancer",
 	"main": "dist/esm/index.js",
 	"types": "dist/types/index.d.ts",
