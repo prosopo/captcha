@@ -535,3 +535,164 @@ fn truthy(value: &Value) -> bool {
         Value::Array(_) | Value::Object(_) => true,
     }
 }
+
+/// forwardVerify.unit.test.ts.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use prosopo_load_balancer::{HardcodedProvider, IpMode, LoadBalancerError, LoadFuture, LoadProviders};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// `getProviders`, counting its calls: the list, or a failure to load it.
+    struct Providers {
+        list: Option<Vec<HardcodedProvider>>,
+        loads: AtomicUsize,
+    }
+
+    impl LoadProviders for Providers {
+        fn load(&self, _environment: EnvironmentTypes, _ip_mode: Option<IpMode>, _timeout_ms: Option<u64>) -> LoadFuture {
+            self.loads.fetch_add(1, Ordering::SeqCst);
+            let list: Option<Vec<HardcodedProvider>> = self.list.clone();
+            Box::pin(async move { list.ok_or_else(|| LoadBalancerError::Message("list endpoint down".to_string())) })
+        }
+    }
+
+    fn provider(address: &str, url: &str) -> HardcodedProvider {
+        HardcodedProvider { address: address.to_string(), url: url.to_string(), dataset_id: "0x01".to_string(), weight: 1, region: None }
+    }
+
+    const SELF_URL: &str = "https://self.provider";
+
+    fn state(host: &str, providers: &Arc<Providers>, address: Option<&str>) -> VerifyState {
+        VerifyState {
+            services: None,
+            maintenance: Arc::new(MaintenanceMode::from_env(None)),
+            metrics: None,
+            providers: Arc::new(ProviderDirectory::new(providers.clone())),
+            default_environment: "development".to_string(),
+            address: address.map(str::to_string),
+            host: host.to_string(),
+            siteverify_enabled: false,
+            siteverify_policies: Mutex::new(SiteverifyPolicyCache::default()),
+        }
+    }
+
+    fn listed(other_url: &str) -> Arc<Providers> {
+        Arc::new(Providers { list: Some(vec![provider("self", SELF_URL), provider("other", other_url)]), loads: AtomicUsize::new(0) })
+    }
+
+    fn failing() -> Arc<Providers> {
+        Arc::new(Providers { list: None, loads: AtomicUsize::new(0) })
+    }
+
+    fn token(provider_url: Option<&str>) -> ProcaptchaOutput {
+        serde_json::from_value(json!({ "dapp": "dapp", "user": "user", "timestamp": "1", "signature": { "provider": {}, "user": {} }, "providerUrl": provider_url })).expect("a token")
+    }
+
+    fn logger() -> Logger {
+        prosopo_logger::get_logger(prosopo_logger::LogLevel::Fatal, "forwardVerify.test")
+    }
+
+    async fn forward(state: &VerifyState, provider_url: Option<&str>, already_forwarded: bool) -> Option<Value> {
+        forward_verify_if_not_issuer(state, &logger(), ClientApiPaths::VerifyPowCaptchaSolution, &token(provider_url), &json!({ "token": "0xabc", "dappSignature": "0xsig" }), already_forwarded)
+            .await
+            .expect("forwards or not")
+    }
+
+    /// The issuing provider: what it was sent, and a fixed answer.
+    async fn issuer() -> (String, Arc<Mutex<Vec<Value>>>) {
+        let received: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+        let kept = received.clone();
+        let app = axum::Router::new().fallback(move |request: Request| {
+            let kept = kept.clone();
+            async move {
+                let path: String = request.uri().path().to_string();
+                let user: Option<String> = request.headers().get("prosopo-user").and_then(|value| value.to_str().ok()).map(str::to_string);
+                let bytes = axum::body::to_bytes(request.into_body(), usize::MAX).await.expect("a body");
+                kept.lock().expect("received").push(json!({ "path": path, "user": user, "body": serde_json::from_slice::<Value>(&bytes).expect("JSON") }));
+                axum::Json(json!({ "status": "ok", "verified": true }))
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("binds");
+        let url: String = format!("http://127.0.0.1:{}", listener.local_addr().expect("an address").port());
+        tokio::spawn(async move { axum::serve(listener, app).await.expect("serves") });
+        (url, received)
+    }
+
+    #[tokio::test]
+    async fn returns_none_when_the_token_has_no_provider_url() {
+        let providers: Arc<Providers> = listed("https://other.provider");
+        assert_eq!(forward(&state("", &providers, Some("self")), None, false).await, None);
+        assert_eq!(providers.loads.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn returns_none_when_this_node_is_the_issuing_provider() {
+        let providers: Arc<Providers> = listed("https://other.provider");
+        assert_eq!(forward(&state("", &providers, Some("self")), Some(SELF_URL), false).await, None);
+    }
+
+    #[tokio::test]
+    async fn verifies_a_token_this_node_minted_without_loading_the_provider_list() {
+        let providers: Arc<Providers> = failing();
+        for provider_url in [SELF_URL, "https://ipv4.self.provider", "https://SELF.provider/"] {
+            assert_eq!(forward(&state("self.provider", &providers, Some("self")), Some(provider_url), false).await, None, "{provider_url}");
+        }
+        assert_eq!(providers.loads.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn still_forwards_another_providers_token_when_this_nodes_host_is_known() {
+        let (other_url, _) = issuer().await;
+        let providers: Arc<Providers> = listed(&other_url);
+        assert_eq!(forward(&state("self.provider", &providers, Some("self")), Some(&other_url), false).await, Some(json!({ "status": "ok", "verified": true })));
+        assert_eq!(providers.loads.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn returns_none_when_the_provider_url_is_not_a_known_provider() {
+        let providers: Arc<Providers> = listed("https://other.provider");
+        assert_eq!(forward(&state("", &providers, Some("self")), Some("https://evil.example"), false).await, None);
+    }
+
+    #[tokio::test]
+    async fn returns_none_when_the_provider_list_fails_to_load() {
+        let providers: Arc<Providers> = failing();
+        assert_eq!(forward(&state("", &providers, Some("self")), Some("https://other.provider"), false).await, None);
+        assert_eq!(providers.loads.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn forwards_to_the_issuing_provider_and_returns_its_response() {
+        let (other_url, received) = issuer().await;
+        let providers: Arc<Providers> = listed(&other_url);
+        assert_eq!(forward(&state("", &providers, Some("self")), Some(&other_url), false).await, Some(json!({ "status": "ok", "verified": true })));
+        assert_eq!(
+            *received.lock().expect("received"),
+            vec![json!({ "path": ClientApiPaths::VerifyPowCaptchaSolution.as_str(), "user": "user", "body": { "token": "0xabc", "dappSignature": "0xsig" } })]
+        );
+    }
+
+    #[tokio::test]
+    async fn matches_a_single_stack_issuer_url_to_its_dual_stack_provider_entry() {
+        let (other_url, received) = issuer().await;
+        let other_url: String = other_url.replace("127.0.0.1", "localhost");
+        let providers: Arc<Providers> = listed(&other_url);
+        let single_stack: String = other_url.replace("http://", "http://ipv4.");
+        assert_eq!(forward(&state("", &providers, Some("self")), Some(&single_stack), false).await, Some(json!({ "status": "ok", "verified": true })));
+        assert_eq!(received.lock().expect("received").len(), 1);
+    }
+
+    #[tokio::test]
+    async fn treats_a_single_stack_url_for_this_node_as_self() {
+        let providers: Arc<Providers> = listed("https://other.provider");
+        assert_eq!(forward(&state("", &providers, Some("self")), Some("https://ipv6.self.provider"), false).await, None);
+    }
+
+    #[tokio::test]
+    async fn does_not_forward_an_already_forwarded_request() {
+        let providers: Arc<Providers> = listed("https://other.provider");
+        assert_eq!(forward(&state("", &providers, None), Some("https://other.provider"), true).await, None);
+        assert_eq!(providers.loads.load(Ordering::SeqCst), 0);
+    }
+}
