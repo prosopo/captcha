@@ -1899,7 +1899,9 @@ async fn pow_solutions_are_judged_as_the_express_app_judges_them() {
     if json!(expected_counters) != json!(usage_counters().await) {
         failures.push(format!("counters differ\n  ts:   {}\n  rust: {}", json!(expected_counters), json!(usage_counters().await)));
     }
-    assert_eq!(minted_ts.len(), minted_rust.len(), "escalations minted");
+    if minted_ts.len() != minted_rust.len() {
+        failures.push(format!("escalations minted: rust {}, ts {}", minted_rust.len(), minted_ts.len()));
+    }
     assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.join("\n"));
 }
 
@@ -1908,6 +1910,7 @@ async fn pow_solutions_are_judged_as_the_express_app_judges_them() {
 /// background writes race on compared regardless of their order), the cache and the counters.
 /// The port, to send more on, and the differences.
 async fn replay_solutions(vectors: &Value, collections: &[&str], extra_fresh: &[&str]) -> (u16, Vec<String>) {
+    let _caches = DecisionMachineCaches::fresh();
     let database: &str = vectors["database"].as_str().expect("a database");
     reset(database).await;
     let ipapi: String = fake_ipapi(vectors["ipapi"].clone()).await;
@@ -1943,18 +1946,80 @@ async fn replay_solutions(vectors: &Value, collections: &[&str], extra_fresh: &[
         let _: () = redis::cmd("SET").arg(entry["key"].as_str().expect("a key")).arg(entry["value"].as_str().expect("a value")).arg("EX").arg(86400).query_async(&mut connection).await.expect("counts");
     }
     let port: u16 = serve(router).await;
-    let (compared, mut failures) = replay_with(port, &vectors["exchanges"], |step| clock.0.store(step["at"].as_i64().expect("a time"), Ordering::SeqCst)).await;
+    let decode = |text: &Value| base64::engine::general_purpose::STANDARD.decode(text.as_str().expect("base64")).expect("base64 decodes");
+    let mut failures: Vec<String> = Vec::new();
+    let (mut minted_ts, mut minted_rust): (Vec<(String, String)>, Vec<(String, String)>) = (Vec::new(), Vec::new());
+    let mut compared: usize = 0;
+    for (index, step) in vectors["exchanges"].as_array().expect("exchanges").iter().enumerate() {
+        clock.0.store(step["at"].as_i64().expect("a time"), Ordering::SeqCst);
+        let request: Vec<u8> = decode(&step["request"]);
+        let actual: Answer = answer(&exchange(port, &with_admin_jwt(&request)).await);
+        let expected: Answer = answer(&decode(&step["response"]));
+        compared += 1;
+        let name: String = format!("<escalation-{index}>");
+        minted_ts.extend(escalation_id(&expected).map(|id| (id, name.clone())));
+        minted_rust.extend(escalation_id(&actual).map(|id| (id, name.clone())));
+        let (expected_headers, expected_body) = without_request_id(&expected);
+        let (actual_headers, actual_body) = without_request_id(&actual);
+        let expected_body: String = with_escalations_named(&String::from_utf8_lossy(&expected_body), &minted_ts);
+        let actual_body: String = with_escalations_named(&String::from_utf8_lossy(&actual_body), &minted_rust);
+        let headers = |headers: Vec<(String, String)>| -> Vec<(String, String)> { headers.into_iter().filter(|(name, _)| name != "etag" && name != "content-length").collect() };
+        if expected.status_line != actual.status_line || headers(expected_headers.clone()) != headers(actual_headers.clone()) || expected_body != actual_body {
+            failures.push(format!(
+                "{}\n      rust {:?} {:?} {}\n      ts   {:?} {:?} {}",
+                shown(&request).lines().next().unwrap_or_default(),
+                actual.status_line,
+                actual_headers,
+                actual_body,
+                expected.status_line,
+                expected_headers,
+                expected_body
+            ));
+        }
+    }
+    if minted_ts.len() != minted_rust.len() {
+        failures.push(format!("escalations minted: rust {}, ts {}", minted_rust.len(), minted_ts.len()));
+    }
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let mut fresh: Vec<&str> = vec!["lastUpdatedTimestamp", "submittedAtTimestamp", "failedAtTimestamp", "behavioralDataPacked._id"];
     fresh.extend_from_slice(extra_fresh);
+    let escalated = |record: &Value, minted: &[(String, String)], side: &str, failures: &mut Vec<String>| -> Value {
+        let mut record: Value = serde_json::from_str(&with_escalations_named(&record.to_string(), minted)).expect("JSON");
+        if let Some(session) = record.as_object_mut().filter(|session| session.get("isEscalation") == Some(&json!(true))) {
+            if session.contains_key("_id") {
+                session.insert("_id".to_string(), json!("<fresh>"));
+            }
+            session.insert("createdAt".to_string(), json!("<fresh>"));
+            masked_draws(session, side, failures);
+        }
+        record
+    };
     for collection in collections {
-        let raced = |records: &[Value]| -> Vec<Value> { records.iter().map(|record| with_fields_last(record, &SUBMIT_RACE)).collect() };
-        let expected: Value = Value::Array(raced(vectors["after"][collection].as_array().expect("records")));
-        let actual: Vec<Value> = raced(&dump(database, collection).await);
+        let named = |records: &[Value], minted: &[(String, String)], side: &str, failures: &mut Vec<String>| -> Vec<Value> {
+            records.iter().map(|record| with_fields_last(&escalated(record, minted, side, failures), &SUBMIT_RACE)).collect()
+        };
+        let expected: Value = Value::Array(named(vectors["after"][collection].as_array().expect("records"), &minted_ts, "ts", &mut failures));
+        let actual: Vec<Value> = named(&dump(database, collection).await, &minted_rust, "rust", &mut failures);
         failures.extend(compare_records(&expected, &actual, &fresh).into_iter().map(|failure| format!("{collection}: {failure}")));
     }
-    let expected_cache: Vec<Value> = vectors["cacheAfter"].as_array().expect("cache").iter().map(cache_entry_without_time).collect();
-    let actual_cache: Vec<Value> = cache_entries().await.iter().map(cache_entry_without_time).collect();
+    let cached = |entries: &[Value], minted: &[(String, String)], side: &str, failures: &mut Vec<String>| -> Vec<Value> {
+        let mut out: Vec<Value> = entries
+            .iter()
+            .map(|entry| {
+                let key: String = with_escalations_named(entry["key"].as_str().unwrap_or_default(), minted);
+                let raw: String = with_escalations_named(entry["raw"].as_str().unwrap_or_default(), minted);
+                let raw: String = match serde_json::from_str::<Value>(&raw) {
+                    Ok(session @ Value::Object(_)) => escalated(&session, &[], side, failures).to_string(),
+                    _ => raw,
+                };
+                cache_entry_without_time(&json!({ "key": key, "raw": raw }))
+            })
+            .collect();
+        out.sort_by_key(|entry| entry["key"].to_string());
+        out
+    };
+    let expected_cache: Vec<Value> = cached(vectors["cacheAfter"].as_array().expect("cache"), &minted_ts, "ts", &mut failures);
+    let actual_cache: Vec<Value> = cached(&cache_entries().await, &minted_rust, "rust", &mut failures);
     if json!(expected_cache) != json!(actual_cache) {
         failures.push(format!("cache differs\n  ts:   {}\n  rust: {}", json!(expected_cache), json!(actual_cache)));
     }

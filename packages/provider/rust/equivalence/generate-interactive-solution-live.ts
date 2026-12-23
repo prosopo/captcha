@@ -41,11 +41,16 @@ import {
 	ALWAYS_FAIL_SITE_KEY,
 	ALWAYS_PASS_SITE_KEY,
 	CaptchaType,
+	type DecisionMachineArtifact,
+	DecisionMachineKind,
+	DecisionMachineRuntime,
+	DecisionMachineScope,
 	type IUserDataSlim,
 	type Session,
 	Tier,
 } from "@prosopo/types";
 import { embedData, u8aToHex } from "@prosopo/util";
+import { generateInnerConfig, sealPayload } from "@prosopo/native-bundle-payload";
 import { startProviderApi } from "../../src/api/startProviderApi.js";
 import { getCompositeIpAddress } from "../../src/compositeIpAddress.js";
 import decodeBehavior from "../../src/tasks/detection/decodeBehavior.js";
@@ -80,6 +85,9 @@ const AUDIO = getPair("//Charlie");
 const PUZZLE_FRICTIONLESS = getPair("//Dave");
 const SHORT = getPair("//Eve");
 const UNREGISTERED = getPair("//Ferdie");
+const ALWAYS = getPair("//AlwaysPass");
+const ESC_IMAGE = getPair("//EscalateImage");
+const ESC_PUZZLE = getPair("//EscalatePuzzle");
 const USER = getPair("//User");
 const OTHER_USER = getPair("//Other");
 
@@ -121,6 +129,7 @@ const IPAPI: IpapiTable = {
 	"198.51.100.9": answer("198.51.100.9"),
 };
 
+const INNER_CONFIG = generateInnerConfig();
 const poolDir = mkdtempSync(join(tmpdir(), "interactive-solution-pool-"));
 const bundleKeys = generateKeyPairSync("rsa", {
 	modulusLength: 2048,
@@ -133,13 +142,16 @@ const bundlePrivateKey = Buffer.from(bundleKeys.privateKey, "ascii").toString(
 writeFileSync(join(poolDir, "bundle-a.js"), "/* detector */");
 writeFileSync(
 	join(poolDir, "bundle-a.json"),
-	JSON.stringify({ privateKey: bundlePrivateKey, innerConfig: "" }),
+	JSON.stringify({ privateKey: bundlePrivateKey, innerConfig: INNER_CONFIG }),
 );
 const poolFiles: Record<string, string> = {};
 for (const name of readdirSync(poolDir))
 	poolFiles[name] = readFileSync(join(poolDir, name), "utf8");
 
-const sealToBundle = (plaintext: string): string => {
+// Main's pool refuses a sealed bundle without an inner layer, so every payload is sealed
+// with the bundle's inner config first, for its domain (1 behavioural data, 2 SIMD readings).
+const sealToBundle = (plaintext: string, domain = 1): string => {
+	plaintext = sealPayload(plaintext, INNER_CONFIG, domain);
 	const aesKey = randomBytes(32);
 	const iv = randomBytes(12);
 	const cipher = createCipheriv("aes-256-gcm", aesKey, iv);
@@ -162,6 +174,20 @@ const sealToBundle = (plaintext: string): string => {
 		iv: iv.toString("base64"),
 	});
 };
+const BEHAVIOUR_INPUT = sealToBundle(
+	JSON.stringify({
+		collector1: [{ x: 1, y: 1, t: 1 }],
+		collector2: [{ x: 2, y: 2, t: 2 }],
+		collector3: [],
+		deviceCapability: "touch",
+		input: {
+			v: 2,
+			movements: [{ x: 10, y: 20, t: 100, dx: [1, 2], dy: [0, 1], dt: [16, 16], pk: 1, sr: 60 }],
+			events: [{ x: 12, y: 22, t: 150, e: "pd", pid: 1, pt: 1 }],
+		},
+		l: { wd: 1, plugins: { count: 4 } },
+	}),
+);
 const BEHAVIOUR = sealToBundle(
 	JSON.stringify({
 		collector1: [
@@ -191,12 +217,14 @@ const READINGS = sealToBundle(
 		runsPerOp: 3,
 		ops: [{ name: "f32x4_div", bestNs: 2.01 }],
 	}),
+	2,
 );
 const GARBAGE = "not a payload";
 const decoded: Json[] = [];
 for (const [ciphertext, decode] of [
 	[BEHAVIOUR, decodeBehavior],
 	[BEHAVIOUR_NO_FOURTH, decodeBehavior],
+	[BEHAVIOUR_INPUT, decodeBehavior],
 	[READINGS, decodeSimd],
 	[GARBAGE, decodeSimd],
 ] as const) {
@@ -206,7 +234,7 @@ for (const [ciphertext, decode] of [
 			readings: (await decode(
 				ciphertext,
 				bundlePrivateKey,
-				"",
+				INNER_CONFIG,
 			)) as unknown as Json,
 		});
 	} catch (err) {
@@ -267,6 +295,22 @@ await db.updateClientRecords([
 		tier: Tier.Professional,
 	},
 	{
+		account: ALWAYS.address,
+		settings: { ...base, captchaType: "puzzle", alwaysPass: true },
+		tier: Tier.Free,
+	},
+	...[ESC_IMAGE, ESC_PUZZLE].map((site) => ({
+		account: site.address,
+		settings: {
+			...base,
+			captchaType: "frictionless",
+			frictionlessTypes: { image: true, puzzle: true, iconOrder: true },
+			audioAccessibilityEnabled: true,
+			captchaTypeFeatureFlags: { audio: true, iconOrder: true },
+		},
+		tier: Tier.Professional,
+	})),
+	{
 		account: SHORT.address,
 		settings: { ...base, captchaType: "puzzle", solutionTimeout: 1 },
 		tier: Tier.Free,
@@ -301,6 +345,30 @@ const seedSession = async (
 	);
 };
 await seedSession("s-puzzle", {});
+const MODULES = JSON.parse(readFileSync(fileURLToPath(new URL("./decision-machine-wasm-modules.json", import.meta.url)), "utf8")) as Record<string, string>;
+for (const [machine, site] of [
+	["route-image", ESC_IMAGE],
+	["route-puzzle", ESC_PUZZLE],
+] as const)
+	await db.upsertDecisionMachineArtifact({
+		scope: DecisionMachineScope.Dapp,
+		dappAccount: site.address,
+		kind: DecisionMachineKind.Routing,
+		runtime: DecisionMachineRuntime.Wasm,
+		source: MODULES[machine],
+		name: machine,
+		version: "1.0.0",
+	} as DecisionMachineArtifact);
+for (const [sessionId, siteKey, captchaType, extra] of [
+	["s-esc-puzzle", ESC_IMAGE.address, CaptchaType.puzzle, {}],
+	["s-esc-puzzle-input", ESC_IMAGE.address, CaptchaType.puzzle, {}],
+	["s-esc-icon", ESC_IMAGE.address, CaptchaType.iconOrder, {}],
+	["s-esc-audio", ESC_PUZZLE.address, CaptchaType.image, {}],
+	["s-esc-icon-puzzle", ESC_PUZZLE.address, CaptchaType.iconOrder, {}],
+	["s-esc-same", ESC_PUZZLE.address, CaptchaType.puzzle, {}],
+	["s-esc-deep", ESC_IMAGE.address, CaptchaType.puzzle, { isEscalation: true, escalationDepth: 2, originSessionId: "s-puzzle" }],
+] as const)
+	await seedSession(sessionId, { siteKey, captchaType, ...extra } as Partial<Session>);
 await seedSession("s-audio", {
 	captchaType: CaptchaType.image,
 	siteKey: AUDIO.address,
@@ -387,14 +455,23 @@ const puzzles = {
 	otherUser: await issue("puzzle", PUZZLE.address),
 	session: await issue("puzzle", PUZZLE_FRICTIONLESS.address, "s-puzzle"),
 	race: await issue("puzzle", PUZZLE.address),
+	always: await issue("puzzle", ALWAYS.address),
+	escalate: await issue("puzzle", ESC_IMAGE.address, "s-esc-puzzle"),
+	escalateInput: await issue("puzzle", ESC_IMAGE.address, "s-esc-puzzle-input"),
+	same: await issue("puzzle", ESC_PUZZLE.address, "s-esc-same"),
+	deep: await issue("puzzle", ESC_IMAGE.address, "s-esc-deep"),
+	farMiss: await issue("puzzle", PUZZLE.address),
 };
 const audios = {
 	right: await issue("audio", AUDIO.address, "s-audio"),
+	escalate: await issue("audio", ESC_PUZZLE.address, "s-esc-audio"),
 	wrong: await issue("audio", AUDIO.address, "s-audio-wrong"),
 	resubmitted: await issue("audio", AUDIO.address, "s-audio-resubmitted"),
 };
 const icons = {
 	right: await issue("icon-order", ICON.address),
+	escalate: await issue("icon-order", ESC_IMAGE.address, "s-esc-icon"),
+	escalatePuzzle: await issue("icon-order", ESC_PUZZLE.address, "s-esc-icon-puzzle"),
 	wrong: await issue("icon-order", ICON.address),
 	resubmitted: await issue("icon-order", ICON.address),
 	tooFew: await issue("icon-order", ICON.address),
@@ -527,6 +604,15 @@ const wrongPuzzle = {
 const iconTargets = icons.wrong.record.targets as { x: number; y: number }[];
 
 const steps: Step[] = [
+	submit(puzzles.always, { answer: { finalX: -500, finalY: -500, puzzleEvents: [] } }),
+	submit(puzzles.escalate),
+	submit(puzzles.escalateInput, { behavioralData: BEHAVIOUR_INPUT }),
+	submit(puzzles.same),
+	submit(puzzles.deep),
+	submit(puzzles.farMiss, { answer: { finalX: Number(puzzles.farMiss.record.targetX) + 80, finalY: puzzles.farMiss.record.targetY, puzzleEvents: [] } }),
+	submit(audios.escalate),
+	submit(icons.escalate),
+	submit(icons.escalatePuzzle),
 	raw("puzzle", PUZZLE.address, { dapp: PUZZLE.address }),
 	raw("puzzle", PUZZLE.address, { ...rightPuzzle, finalX: "1" }),
 	raw("audio", AUDIO.address, { ...rightPuzzle, answer: 7 }),
