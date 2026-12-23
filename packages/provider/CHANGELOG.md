@@ -1,5 +1,33 @@
 # @prosopo/provider
 
+## 5.41.1
+### Patch Changes
+
+- de615ad: Stop sending the board under the puzzle piece, and serve renderer 2 boards again.
+- 625d70d: Puzzles with lookalike decoys place one of them so the piece overlaps it at its start (renderer 4).
+- 4d89269: Share the puzzle board geometry between the widget and the provider, and animate the board for arrow-key moves as well as drags.
+- 96eaea4: Tidy the provider's verify route helpers.
+- Updated dependencies [de615ad]
+- Updated dependencies [625d70d]
+- Updated dependencies [4d89269]
+  - @prosopo/puzzle-assets@0.5.0
+  - @prosopo/types@5.42.1
+  - @prosopo/audio-assets@0.2.11
+  - @prosopo/icon-order-assets@0.2.11
+  - @prosopo/api@4.13.3
+  - @prosopo/api-express-router@3.3.42
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.8.5
+  - @prosopo/datasets@3.2.49
+  - @prosopo/env@3.7.19
+  - @prosopo/fingerprint@2.8.41
+  - @prosopo/ipinfo@0.7.27
+  - @prosopo/keyring@2.10.49
+  - @prosopo/load-balancer@2.13.5
+  - @prosopo/types-database@5.26.4
+  - @prosopo/types-env@2.12.28
+  - @prosopo/user-access-policy@3.17.22
+
 ## 5.41.0
 ### Minor Changes
 

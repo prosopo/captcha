@@ -1,5 +1,21 @@
 # @prosopo/scripts
 
+## 3.1.263
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [625d70d]
+- Updated dependencies [4d89269]
+- Updated dependencies [96eaea4]
+  - @prosopo/provider@5.41.1
+  - @prosopo/types@5.42.1
+  - @prosopo/cli@3.12.13
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.49
+  - @prosopo/env@3.7.19
+  - @prosopo/keyring@2.10.49
+  - @prosopo/types-env@2.12.28
+
 ## 3.1.262
 ### Patch Changes
 

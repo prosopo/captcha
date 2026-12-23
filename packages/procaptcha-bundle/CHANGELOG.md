@@ -1,5 +1,15 @@
 # @prosopo/procaptcha-bundle
 
+## 4.9.6
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [4d89269]
+  - @prosopo/types@5.42.1
+  - @prosopo/procaptcha-frictionless@2.26.26
+  - @prosopo/procaptcha-common@2.25.2
+  - @prosopo/widget-skeleton@2.11.10
+
 ## 4.9.5
 ### Patch Changes
 

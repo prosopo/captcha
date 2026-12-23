@@ -1,6 +1,6 @@
 {
 	"name": "@prosopo/user-access-policy",
-	"version": "3.17.21",
+	"version": "3.17.22",
 	"type": "module",
 	"engines": {
 		"node": "^24"
