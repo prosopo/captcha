@@ -375,6 +375,30 @@ describe("POST /siteverify", () => {
 		expect(powVerify).not.toHaveBeenCalled();
 	});
 
+	it("reserved site key with a site secret", async () => {
+		const { status, body } = await postJson(enabled.baseUrl, {
+			token: makeToken({
+				dapp: ALWAYS_PASS_SITE_KEY,
+				captchaType: CaptchaType.pow,
+			}),
+			secret: SITE_SECRET,
+		});
+		expect(status).toBe(200);
+		expect(body).toEqual({ status: "ok", verified: false, testKey: true });
+		expect(powVerify).not.toHaveBeenCalled();
+	});
+
+	it("reserved site key with a non-key secret", async () => {
+		const { body } = await postJson(enabled.baseUrl, {
+			token: makeToken({
+				dapp: ALWAYS_PASS_SITE_KEY,
+				captchaType: CaptchaType.pow,
+			}),
+			secret: "test",
+		});
+		expect(body).toEqual({ status: "ok", verified: true, testKey: true });
+	});
+
 	it("dispatches a puzzle token to the puzzle verify route", async () => {
 		puzzleVerify.mockResolvedValue({ verified: true });
 		const { body } = await postJson(enabled.baseUrl, {
