@@ -64,7 +64,7 @@ const userAttributesSchema = z.object({
 	// header value.
 	webBotAuthAgent: z.coerce
 		.string()
-		.url()
+		.pipe(z.url())
 		.transform(normaliseSignatureAgentUrl)
 		.optional(),
 	bypassKeyHash: z.string().regex(BYPASS_KEY_HASH_PATTERN).optional(),

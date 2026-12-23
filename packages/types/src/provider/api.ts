@@ -15,8 +15,8 @@
 import type { Language, TargetKey } from "@prosopo/locale";
 import type { Address4, Address6 } from "ip-address";
 import {
+	type ZodCoercedNumber,
 	type ZodDefault,
-	type ZodNumber,
 	type ZodObject,
 	type ZodOptional,
 	array,
@@ -327,8 +327,8 @@ export type ProviderSelectRetryContext = {
 };
 
 type RateLimitSchemaType = ZodObject<{
-	windowMs: ZodDefault<ZodOptional<ZodNumber>>;
-	limit: ZodDefault<ZodOptional<ZodNumber>>;
+	windowMs: ZodDefault<ZodOptional<ZodCoercedNumber>>;
+	limit: ZodDefault<ZodOptional<ZodCoercedNumber>>;
 }>;
 
 // Utility function to create Zod schemas with defaults
@@ -1419,14 +1419,10 @@ export type RemoveSitekeysBodyTypeOutput = output<typeof RemoveSitekeysBody>;
 export const ProsopoCaptchaCountConfigSchema = object({
 	solved: object({
 		count: number().positive(),
-	})
-		.optional()
-		.default({ count: DEFAULT_SOLVED_COUNT }),
+	}).prefault({ count: DEFAULT_SOLVED_COUNT }),
 	unsolved: object({
 		count: number().nonnegative(),
-	})
-		.optional()
-		.default({ count: DEFAULT_UNSOLVED_COUNT }),
+	}).prefault({ count: DEFAULT_UNSOLVED_COUNT }),
 });
 
 export type ProsopoCaptchaCountConfigSchemaInput = input<

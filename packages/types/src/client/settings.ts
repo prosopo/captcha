@@ -567,7 +567,7 @@ const IPValidationSchema = object({
 		abuseScoreExceedAction: IPValidationActionSchema.optional(),
 	})
 		.partial() // all optional, so you can just override what you need
-		.default({}),
+		.prefault({}),
 
 	distanceThresholdKm: number().positive().optional(),
 	/** @deprecated No longer read for decisions; see `reputationScoreThreshold`. */
@@ -594,7 +594,7 @@ export const IPValidationRulesSchema = object({
 		abuseScoreExceedAction: IPValidationActionSchema.optional().default(
 			abuseScoreThresholdExceedActionDefault,
 		),
-	}).default({}),
+	}).prefault({}),
 	distanceThresholdKm: number()
 		.positive()
 		.optional()
@@ -1040,15 +1040,13 @@ export const ClientSettingsSchema = object({
 	// The score ladder. Was a bare number meaning "above this, image captcha";
 	// now an object carrying both rungs so the flow can put the middle band on
 	// a puzzle. A legacy number is lifted into the puzzle rung on parse.
-	frictionlessThreshold: FrictionlessThresholdSchema.optional().default(
+	frictionlessThreshold: FrictionlessThresholdSchema.prefault(
 		frictionlessThresholdDefault,
 	),
 	// Which challenge types the ladder may actually serve. Independent of the
 	// rungs above: the rungs say where the score boundaries sit, this says
 	// which outcomes are permitted at all.
-	frictionlessTypes: FrictionlessTypesSchema.optional().default(
-		frictionlessTypesDefault,
-	),
+	frictionlessTypes: FrictionlessTypesSchema.prefault(frictionlessTypesDefault),
 	captchaTypeFeatureFlags: CaptchaTypeFeatureFlagsSchema.optional(),
 	widgetFeatureFlags: WidgetFeatureFlagsSchema.optional(),
 	appearance: SiteAppearanceSchema.optional(),

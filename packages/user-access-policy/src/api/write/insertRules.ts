@@ -19,7 +19,7 @@ import {
 } from "@prosopo/api-route";
 import type { AllKeys } from "@prosopo/common";
 import { LogLevel, type Logger } from "@prosopo/logger";
-import { type ZodType, type ZodTypeDef, z } from "zod";
+import { type ZodType, z } from "zod";
 import type {
 	AccessPolicy,
 	AccessRule,
@@ -58,9 +58,7 @@ type ParsedInsertRulesGroup = InsertRulesGroup & {
 
 type ParsedInsertRuleGroups = ParsedInsertRulesGroup[];
 
-// Input position widened to `unknown` because `accessPolicyInput` uses
-// `z.preprocess` on `deferToVerify` for Redis string round-tripping.
-type InsertRulesSchema = ZodType<InsertRulesGroup[], ZodTypeDef, unknown>;
+type InsertRulesSchema = ZodType<InsertRulesGroup[]>;
 
 export class InsertRulesEndpoint implements ApiEndpoint<InsertRulesSchema> {
 	public constructor(
