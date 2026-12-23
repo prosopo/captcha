@@ -1,5 +1,5 @@
 {
-	"umask": 2,
+	"umask": 18,
 	"loads": [
 		{
 			"name": "paired, orphaned and malformed",
@@ -2730,7 +2730,7 @@
 			"after": [
 				{
 					"name": "b.js",
-					"mode": 436,
+					"mode": 420,
 					"hex": "4a53"
 				},
 				{
@@ -2801,12 +2801,12 @@
 			"after": [
 				{
 					"name": ".dotjs",
-					"mode": 436,
+					"mode": 420,
 					"hex": "6b657074"
 				},
 				{
 					"name": "empties.js",
-					"mode": 436,
+					"mode": 420,
 					"hex": ""
 				},
 				{
@@ -2816,7 +2816,7 @@
 				},
 				{
 					"name": "full.js",
-					"mode": 436,
+					"mode": 420,
 					"hex": "c3a9e282acf09f9880"
 				},
 				{
@@ -2826,12 +2826,12 @@
 				},
 				{
 					"name": "keep.txt",
-					"mode": 436,
+					"mode": 420,
 					"hex": "6b657074"
 				},
 				{
 					"name": "new.js",
-					"mode": 436,
+					"mode": 420,
 					"hex": "4e4a53"
 				},
 				{
