@@ -166,9 +166,20 @@ const fillAcross = (
 	return fill;
 };
 
+const pixelsOf = async (
+	src: string,
+	size: number,
+): Promise<Uint8ClampedArray> => {
+	const image = await loadImage(src);
+	const [, context] = context2d(size, size);
+	context.drawImage(image, 0, 0);
+	return context.getImageData(0, 0, size, size).data;
+};
+
 /**
  * Cut the piece out of a board it was drawn onto, centred on the origin, and
- * fill the spot it leaves with the colour around it.
+ * fill the spot it leaves: with `underlay`, the board the provider drew under
+ * the piece, or otherwise the colour around it.
  */
 export const liftPiece = async (
 	board: string,
@@ -176,6 +187,7 @@ export const liftPiece = async (
 	pieceSize: number,
 	originX: number,
 	originY: number,
+	underlay?: string,
 ): Promise<LiftedPiece> => {
 	const image = await loadImage(board);
 	const [boardCanvas, boardContext] = context2d(
@@ -189,7 +201,8 @@ export const liftPiece = async (
 	const region = boardContext.getImageData(left, top, pieceSize, pieceSize);
 	const pixels = region.data;
 
-	const fill = fillAcross(pixels, mask, pieceSize);
+	const under = underlay ? await pixelsOf(underlay, pieceSize) : undefined;
+	const fill = under ? undefined : fillAcross(pixels, mask, pieceSize);
 
 	const [pieceCanvas, pieceContext] = context2d(pieceSize, pieceSize);
 	const piece = pieceContext.createImageData(pieceSize, pieceSize);
@@ -202,9 +215,11 @@ export const liftPiece = async (
 		piece.data[i * 4 + 3] = Math.min(coverage, onBoard);
 		const t = coverage / 255;
 		for (let c = 0; c < 3; c++) {
-			const under = pixels[i * 4 + c] ?? 0;
-			const over = fill[i * 3 + c] ?? under;
-			pixels[i * 4 + c] = Math.round(under + (over - under) * t);
+			const shown = pixels[i * 4 + c] ?? 0;
+			const revealed = under
+				? (under[i * 4 + c] ?? shown)
+				: (fill?.[i * 3 + c] ?? shown);
+			pixels[i * 4 + c] = Math.round(shown + (revealed - shown) * t);
 		}
 	}
 	pieceContext.putImageData(piece, 0, 0);
@@ -249,6 +264,7 @@ export const liftChallengePiece = async (
 		challenge[ApiParams.pieceSize],
 		challenge[ApiParams.originX],
 		challenge[ApiParams.originY],
+		challenge[ApiParams.pieceUnderlay],
 	);
 	return {
 		...challenge,

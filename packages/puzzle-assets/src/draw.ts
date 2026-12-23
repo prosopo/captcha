@@ -34,7 +34,7 @@ import type {
 	RgbaImage,
 } from "./types.js";
 
-export const PUZZLE_RENDERER_VERSION: PuzzleRendererVersion = 2;
+export const PUZZLE_RENDERER_VERSION: PuzzleRendererVersion = 3;
 
 export interface DrawnPuzzle {
 	background: RgbaImage;
@@ -54,6 +54,7 @@ export const drawPuzzle = ({
 	settings,
 	prng,
 	version,
+	start,
 	regrain = regrainInJs,
 }: {
 	background: RgbaImage;
@@ -62,6 +63,8 @@ export const drawPuzzle = ({
 	settings: PuzzleRenderSettings;
 	prng: Prng;
 	version: PuzzleRendererVersion;
+	/** The piece's start position. From version 3 a decoy is drawn under it. */
+	start?: { x: number; y: number };
 	regrain?: Regrain;
 }): DrawnPuzzle => {
 	const presentation =
@@ -83,6 +86,7 @@ export const drawPuzzle = ({
 		bodyBrightness: settings.decoyBodyBrightness,
 		holeDarken: settings.decoyHoleDarken,
 		style: presentation?.recess,
+		...(version >= 3 && start && { start: { cx: start.x, cy: start.y } }),
 		...(version >= 2 && {
 			layout: {
 				lookalikes: settings.lookalikeDecoys ?? 0,

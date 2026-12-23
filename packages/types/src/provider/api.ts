@@ -618,6 +618,8 @@ export interface GetPuzzleCaptchaResponse extends ApiResponse {
 	[ApiParams.pieceMask]?: string;
 	/** First 8 bytes of the SHA-256 of the unscrambled mask, hex. */
 	[ApiParams.pieceMaskCheck]?: string;
+	/** The board under the piece at the origin, `pieceSize` square, as a data URI. Sent with `pieceMask`. */
+	[ApiParams.pieceUnderlay]?: string;
 	/** Piece bounding-box size in px. */
 	[ApiParams.pieceSize]: number;
 	[ApiParams.originX]: number;

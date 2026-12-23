@@ -195,6 +195,7 @@ export const paintDecoys = ({
 	holeDarken,
 	style,
 	layout,
+	start,
 }: {
 	background: RgbaImage;
 	prng: Prng;
@@ -202,6 +203,11 @@ export const paintDecoys = ({
 	shape?: NotchShape;
 	notchSize: number;
 	notch: NotchPlacement;
+	/**
+	 * Where the piece starts. One decoy goes under it, unless that would sit
+	 * on the real hole, so lifting the piece uncovers a hole like any other.
+	 */
+	start?: { cx: number; cy: number };
 	edgeDarkness: number;
 	bodyBrightness: number;
 	holeDarken: number;
@@ -255,9 +261,28 @@ export const paintDecoys = ({
 
 	const target = { cx: notch.targetX, cy: notch.targetY };
 
+	const underPiece =
+		start &&
+		distanceSquared(start.cx, start.cy, target) >=
+			(notchSize * (layout?.clearance ?? NOTCH_CLEARANCE)) ** 2
+			? start
+			: undefined;
+	const lookalikeUnderPiece =
+		underPiece !== undefined &&
+		shape !== undefined &&
+		(layout?.lookalikes ?? 0) > 0;
+	if (underPiece) {
+		paint(
+			lookalikeUnderPiece ? shape : createNotchShape(prng, notchSize),
+			underPiece.cx,
+			underPiece.cy,
+		);
+	}
+	const remaining = underPiece ? count - 1 : count;
+
 	if (!layout || !shape) {
 		const notchClearanceSq = (notchSize * NOTCH_CLEARANCE) ** 2;
-		for (let i = 0; i < count; i++) {
+		for (let i = 0; i < remaining; i++) {
 			const at = place({
 				attempts: PLACEMENT_ATTEMPTS,
 				clearOf: [target],
@@ -269,10 +294,13 @@ export const paintDecoys = ({
 	}
 
 	const clearanceSq = (notchSize * layout.clearance) ** 2;
-	const lookalikes = Math.min(count, layout.lookalikes);
+	const lookalikes = Math.min(
+		remaining,
+		layout.lookalikes - (lookalikeUnderPiece ? 1 : 0),
+	);
 	// Look-alikes go on last so the outlines a human compares stay intact
 	// where the freely placed decoys overlap them.
-	for (let i = lookalikes; i < count; i++) {
+	for (let i = lookalikes; i < remaining; i++) {
 		const at = place({
 			attempts: layout.attempts,
 			clearOf: [target],
@@ -280,7 +308,7 @@ export const paintDecoys = ({
 		});
 		if (at) paint(createNotchShape(prng, notchSize), at.cx, at.cy);
 	}
-	const spaced = [target];
+	const spaced = underPiece ? [target, underPiece] : [target];
 	for (let i = 0; i < lookalikes; i++) {
 		const at = place({
 			attempts: layout.attempts,

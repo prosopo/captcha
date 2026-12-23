@@ -53,3 +53,29 @@ export const pieceMask = (piece: RgbaImage): Buffer => {
 	}
 	return mask;
 };
+
+/**
+ * The `size` square of `board` that `placePiece` would cover when centred on
+ * `centreX`, `centreY`, transparent where it falls off the board.
+ */
+export const regionUnderPiece = (
+	board: RgbaImage,
+	size: number,
+	centreX: number,
+	centreY: number,
+): RgbaImage => {
+	const left = Math.round(centreX - size / 2);
+	const top = Math.round(centreY - size / 2);
+	const data = Buffer.alloc(size * size * 4);
+	for (let py = 0; py < size; py++) {
+		const y = top + py;
+		if (y < 0 || y >= board.height) continue;
+		for (let px = 0; px < size; px++) {
+			const x = left + px;
+			if (x < 0 || x >= board.width) continue;
+			const from = (y * board.width + x) * 4;
+			data.set(board.data.subarray(from, from + 4), (py * size + px) * 4);
+		}
+	}
+	return { width: size, height: size, data };
+};

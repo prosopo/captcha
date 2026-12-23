@@ -29,7 +29,7 @@ export interface NotchPlacement {
  * Which drawing pipeline produced a puzzle. Stored with each challenge so a
  * replay redraws it the way it was served.
  */
-export type PuzzleRendererVersion = 1 | 2;
+export type PuzzleRendererVersion = 1 | 2 | 3;
 
 export interface RenderedPuzzle {
 	/** Background with the notch cut into it, WebP. */
@@ -52,6 +52,8 @@ export interface RenderedPuzzleBoard {
 	board: Buffer;
 	/** The piece's alpha, one byte per pixel, row-major, `pieceSize` square. */
 	mask: Buffer;
+	/** The board under the piece at its start position, `pieceSize` square, WebP. */
+	underlay: Buffer;
 	pieceSize: number;
 	/** See `RenderedPuzzle.seed`. */
 	seed: Buffer;
