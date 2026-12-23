@@ -42,6 +42,7 @@ import {
 	resetStores,
 	send,
 	sni,
+	settleStores,
 } from "./live-harness.js";
 
 if (!process.version.startsWith("v24.")) {
@@ -232,7 +233,7 @@ for (const step of steps) {
 	const response = await send(port, bytes);
 	exchanges.push({ request: bytes.toString("base64"), response: response.toString("base64"), compare: step.compare !== false });
 }
-await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+await settleStores();
 // The request counter's series: every label set, with the counts; the times are left out.
 const scraped = (await send(port, requestBytes({ method: "GET", path: "/metrics", headers: [] }))).toString("utf8");
 const requestSeries: string[] = scraped

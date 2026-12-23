@@ -142,6 +142,63 @@ export const dumpRedisHashes = async (): Promise<Json> => {
 	return out;
 };
 
+const storesFingerprint = async (mongo: InstanceType<typeof MongoClient>): Promise<string> => {
+	const databases = (await mongo.db().admin().listDatabases()).databases
+		.map(({ name }) => name)
+		.filter((name) => !["admin", "config", "local"].includes(name))
+		.sort();
+	const parts: unknown[] = [];
+	for (const name of databases) {
+		const db = mongo.db(name);
+		for (const { name: collection } of (await db.listCollections({}, { nameOnly: true }).toArray()).sort((a, b) => a.name.localeCompare(b.name))) {
+			const documents = await db.collection(collection).find({}).sort({ _id: 1 }).toArray();
+			const indexes = await db.collection(collection).listIndexes().toArray();
+			parts.push([name, collection, indexes.length, BSON.EJSON.stringify(documents, { relaxed: false })]);
+		}
+	}
+	const client = await redis().getClient();
+	for (const key of (await client.keys("*")).sort()) {
+		const type = await client.type(key);
+		const value =
+			type === "string"
+				? await client.get(key)
+				: type === "hash"
+					? await client.hGetAll(key)
+					: type === "set"
+						? (await client.sMembers(key)).sort()
+						: type === "zset"
+							? await client.zRangeWithScores(key, 0, -1)
+							: type === "list"
+								? await client.lRange(key, 0, -1)
+								: type;
+		parts.push([key, value]);
+	}
+	await client.quit();
+	return JSON.stringify(parts);
+};
+
+/**
+ * Waits for the provider's fire-and-forget writes to land: the central copies it streams, the
+ * marks they leave on the local records and the indexes the models build. A fixed sleep misses
+ * some on a slow machine, so this waits until no store has changed for `quietMs`.
+ */
+export const settleStores = async ({ quietMs = 3000, timeoutMs = 60_000 }: { quietMs?: number; timeoutMs?: number } = {}): Promise<void> => {
+	await withMongo(async (mongo) => {
+		const deadline = Date.now() + timeoutMs;
+		let last = await storesFingerprint(mongo);
+		let quietSince = Date.now();
+		while (Date.now() - quietSince < quietMs) {
+			if (Date.now() > deadline) throw new Error(`the stores were still changing after ${timeoutMs} ms`);
+			await new Promise<void>((resolve) => setTimeout(resolve, 250));
+			const next = await storesFingerprint(mongo);
+			if (next !== last) {
+				last = next;
+				quietSince = Date.now();
+			}
+		}
+	});
+};
+
 /** A collection's documents in insertion order, as canonical extended JSON. */
 export const dumpCollection = async (database: string, collection: string): Promise<Json> => {
 	const mongo = new MongoClient(MONGO_URL);

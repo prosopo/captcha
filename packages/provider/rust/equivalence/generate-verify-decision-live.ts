@@ -54,6 +54,7 @@ import {
 	resetStores,
 	send,
 	withMongo,
+	settleStores,
 } from "./live-harness.js";
 
 if (!process.version.startsWith("v24.")) {
@@ -503,7 +504,7 @@ for (const step of steps) {
 	const response = await send(port, bytes);
 	exchanges.push({ request: bytes.toString("base64"), response: response.toString("base64"), compare: step.compare !== false, at });
 }
-await new Promise<void>((resolve) => setTimeout(resolve, 1500));
+await settleStores();
 const after = await dumpDatabase(DATABASE);
 const counters: Json[] = [];
 for (const key of (await client.keys("cnt:*")).sort()) counters.push({ key, value: await client.get(key) });

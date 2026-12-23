@@ -62,6 +62,7 @@ import {
 	requestBytes,
 	resetStores,
 	send,
+	settleStores,
 } from "./live-harness.js";
 
 if (!process.version.startsWith("v24.")) {
@@ -778,7 +779,7 @@ const metrics = (await send(port, requestBytes({ method: "GET", path: "/metrics"
 	.split("\n")
 	.filter((line) => line.startsWith("prosopo_captcha_verify"))
 	.sort();
-await new Promise<void>((resolve) => setTimeout(resolve, 1500));
+await settleStores();
 const after = await dumpDatabase(DATABASE);
 const centralAfter = await dumpDatabase(CENTRAL);
 const counters: Json[] = [];

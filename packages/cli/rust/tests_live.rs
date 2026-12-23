@@ -753,8 +753,20 @@ async fn verifies_as_the_express_app_verifies() {
     failures.extend(compare_records(&expected_commitments, &racing(dump(database, "usercommitments").await), &fresh));
     let central_fresh: [&str; 5] = ["_id", "lastUpdatedTimestamp", "verifiedAtTimestamp", "failedAtTimestamp", "storedAtTimestamp"];
     for (collection, expected) in vectors["centralAfter"].as_object().expect("central records") {
-        let expected: Value = once_each_but_for_id(expected);
-        failures.extend(compare_records(&expected, &dump(central, collection).await, &central_fresh).into_iter().map(|failure| format!("central {collection}: {failure}")));
+        let key: &str = match collection.as_str() {
+            "sessions" => "sessionId",
+            "usercommitments" => "id",
+            _ => "challenge",
+        };
+        let order = |records: Vec<Value>| -> Vec<Value> {
+            if collection == "usercommitments" {
+                racing(records)
+            } else {
+                records.iter().map(|record| with_fields_last(record, &STORED_RACE)).collect()
+            }
+        };
+        let expected: Value = Value::Array(order(expected.as_array().expect("records").clone()));
+        failures.extend(compare_central_copies(&expected, &order(dump(central, collection).await), &central_fresh, key).into_iter().map(|failure| format!("central {collection}: {failure}")));
     }
     let counters: Vec<Value> = usage_counters().await;
     if json!(counters) != vectors["counters"] {
@@ -1011,28 +1023,6 @@ fn compare_central_copies(expected: &Value, actual: &[Value], fresh: &[&str], ke
         }
     }
     failures
-}
-
-/// The central records with a copy that differs only in `_id` dropped: two stream writes of
-/// one record that race in Node can each insert it, there being no unique index on the test
-/// database, which the Rust's writes, being in order, do not.
-fn once_each_but_for_id(records: &Value) -> Value {
-    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-    Value::Array(
-        records
-            .as_array()
-            .expect("records")
-            .iter()
-            .filter(|record| {
-                let mut key: Value = (*record).clone();
-                if let Some(fields) = key.as_object_mut() {
-                    fields.shift_remove("_id");
-                }
-                seen.insert(key.to_string())
-            })
-            .cloned()
-            .collect(),
-    )
 }
 
 /// Every collection of `database` that holds documents, as `dumpDatabase` writes them.
@@ -1926,6 +1916,10 @@ fn masked_draws(session: &mut Map<String, Value>, side: &str, failures: &mut Vec
 /// the same command, so the user solutions' `commitmentId` and `captchaId` are compared the same way.
 const SUBMIT_RACE: [&str; 8] = ["result", "userSubmitted", "blocked", "clientMetaData", "simdReadings", "simdReadingsStage", "commitmentId", "captchaId"];
 
+/// A central copy also takes `pendingStage` from whichever of Node's racing stream writes lands
+/// last, so where it falls among the submit's fields varies from one run to the next.
+const CENTRAL_SUBMIT_RACE: [&str; 9] = ["result", "userSubmitted", "blocked", "clientMetaData", "simdReadings", "simdReadingsStage", "commitmentId", "captchaId", "pendingStage"];
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs MongoDB and Redis Stack"]
 async fn pow_solutions_are_judged_as_the_express_app_judges_them() {
@@ -2150,7 +2144,7 @@ async fn replay_solutions(vectors: &Value, collections: &[&str], extra_fresh: &[
     };
     for collection in collections {
         let commitments: bool = *collection == "usercommitments";
-        let race: &[&str] = if commitments { &[] } else { &SUBMIT_RACE };
+        let race: &[&str] = if commitments { &STORED_RACE } else { &SUBMIT_RACE };
         let named = |records: &[Value], minted: &[(String, String)], side: &str, failures: &mut Vec<String>| -> Vec<Value> {
             records
                 .iter()
@@ -2165,7 +2159,7 @@ async fn replay_solutions(vectors: &Value, collections: &[&str], extra_fresh: &[
     if let (Some(central), Some(copies)) = (vectors["central"].as_str(), vectors["centralAfter"].as_object()) {
         for (collection, expected) in copies {
             let named = |records: &[Value], minted: &[(String, String)], side: &str, failures: &mut Vec<String>| -> Vec<Value> {
-                records.iter().map(|record| with_fields_last(&escalated(record, minted, side, failures), &SUBMIT_RACE)).collect()
+                records.iter().map(|record| with_fields_last(&escalated(record, minted, side, failures), &CENTRAL_SUBMIT_RACE)).collect()
             };
             let expected: Value = Value::Array(named(expected.as_array().expect("records"), &minted_ts, "ts", &mut failures));
             let actual: Vec<Value> = named(&dump(central, collection).await, &minted_rust, "rust", &mut failures);

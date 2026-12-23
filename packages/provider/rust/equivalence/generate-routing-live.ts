@@ -64,6 +64,7 @@ import {
 	resetStores,
 	send,
 	sni,
+	settleStores,
 } from "./live-harness.js";
 
 if (!process.version.startsWith("v24.")) {
@@ -543,7 +544,7 @@ const challenges = {
 };
 
 // Let every fire-and-forget write of the issuance settle before the stores are dumped.
-await new Promise<void>((resolve) => setTimeout(resolve, 1500));
+await settleStores();
 const client = await db.getRedisConnection().getClient();
 const dumpStrings = async (): Promise<Json[]> => {
 	const out: Json[] = [];
@@ -796,7 +797,7 @@ for (const step of steps) {
 		...(before && { before }),
 	});
 }
-await new Promise<void>((resolve) => setTimeout(resolve, 1500));
+await settleStores();
 const after = await dumpDatabase(DATABASE);
 const stringsAfter = await dumpStrings();
 await client.quit();

@@ -66,6 +66,7 @@ import {
 	requestBytes,
 	resetStores,
 	send,
+	settleStores,
 } from "./live-harness.js";
 
 if (!process.version.startsWith("v24.")) {
@@ -1211,7 +1212,7 @@ const metrics = (
 			line.startsWith("prosopo_captcha_issue_errors"),
 	)
 	.sort();
-await new Promise<void>((resolve) => setTimeout(resolve, 1500));
+await settleStores();
 const after = await dumpDatabase(DATABASE);
 const cacheAfter = await dumpCache();
 await client.quit();

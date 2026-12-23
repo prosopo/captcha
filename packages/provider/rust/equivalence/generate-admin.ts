@@ -40,6 +40,7 @@ import {
 	requestBytes,
 	resetStores,
 	send,
+	settleStores,
 } from "./live-harness.js";
 
 if (!process.version.startsWith("v24.")) {
@@ -224,7 +225,7 @@ for (const step of steps) {
 	const response = await send(port, Buffer.from(bytes.toString("latin1").replace("{{ADMIN_JWT}}", pair.jwtIssue({ expiresIn: 300 })), "latin1"));
 	exchanges.push({ request: bytes.toString("base64"), response: response.toString("base64"), compare: step.compare !== false, at });
 }
-await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+await settleStores();
 const metrics = (await send(port, requestBytes({ method: "GET", path: "/metrics" })))
 	.toString("utf8")
 	.split("\n")

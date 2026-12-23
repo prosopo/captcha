@@ -57,6 +57,7 @@ import {
 	resetStores,
 	send,
 	withMongo,
+	settleStores,
 } from "./live-harness.js";
 
 if (!process.version.startsWith("v24.")) {
@@ -936,7 +937,7 @@ for (const step of steps) {
 		at: sentAt,
 	});
 }
-await new Promise<void>((resolve) => setTimeout(resolve, 1500));
+await settleStores();
 const client = await db.getRedisConnection().getClient();
 const dumpStrings = async (): Promise<Json[]> => {
 	const out: Json[] = [];

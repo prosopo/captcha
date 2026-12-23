@@ -34,6 +34,7 @@ import {
 	requestBytes,
 	resetStores,
 	send,
+	settleStores,
 } from "./live-harness.js";
 
 if (!process.version.startsWith("v24.")) {
@@ -122,7 +123,7 @@ for (const step of steps) {
 	const ids = text.match(/"ruleIds":\["([^"]+)"/);
 	if (!blockId && step.path.endsWith("find-ids") && ids?.[1]) blockId = ids[1];
 }
-await new Promise<void>((resolve) => setTimeout(resolve, 500));
+await settleStores();
 const after = await dumpRedisHashes();
 await new Promise<void>((resolve) => server.close(() => resolve()));
 await ipapi.close();

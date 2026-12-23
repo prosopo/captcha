@@ -66,6 +66,7 @@ import {
 	requestBytes,
 	resetStores,
 	send,
+	settleStores,
 } from "./live-harness.js";
 
 if (!process.version.startsWith("v24.")) {
@@ -502,7 +503,7 @@ const badTimeChallenge = `1e3___${USER.address}___${POW.address}___42`;
 const badTimeSignature = u8aToHex(providerPair.sign(badTimeChallenge));
 
 // Let every fire-and-forget write of the issuance settle before the stores are dumped.
-await new Promise<void>((resolve) => setTimeout(resolve, 1500));
+await settleStores();
 const database = await dumpDatabase(DATABASE);
 const redis = await dumpRedisHashes();
 const client = await db.getRedisConnection().getClient();
@@ -737,7 +738,7 @@ for (const step of steps) {
 		at: sentAt,
 	});
 }
-await new Promise<void>((resolve) => setTimeout(resolve, 1500));
+await settleStores();
 const after = await dumpDatabase(DATABASE);
 const cacheAfter = await dumpCache();
 const countersAfter = await dumpCounters();

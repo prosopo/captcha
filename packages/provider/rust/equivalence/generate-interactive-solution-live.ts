@@ -67,6 +67,7 @@ import {
 	requestBytes,
 	resetStores,
 	send,
+	settleStores,
 } from "./live-harness.js";
 
 if (!process.version.startsWith("v24.")) {
@@ -568,7 +569,7 @@ const unknown: Issued = {
 	record: { targetX: 0, targetY: 0 },
 };
 
-await new Promise<void>((resolve) => setTimeout(resolve, 1500));
+await settleStores();
 const database = await dumpDatabase(DATABASE);
 const redis = await dumpRedisHashes();
 const client = await db.getRedisConnection().getClient();
@@ -768,7 +769,7 @@ for (const step of steps) {
 		at: sentAt,
 	});
 }
-await new Promise<void>((resolve) => setTimeout(resolve, 1500));
+await settleStores();
 const after = await dumpDatabase(DATABASE);
 const cacheAfter = await dumpCache();
 const countersAfter = await dumpCounters();
