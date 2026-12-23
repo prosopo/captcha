@@ -34,10 +34,36 @@ import type {
 	RgbaImage,
 } from "./types.js";
 
-// Version 3 boards (a decoy under the piece's start) were served for a short
-// while and are still redrawn for replay, but are no longer served: without
-// the pixels under the piece the widget cannot show that decoy.
-export const PUZZLE_RENDERER_VERSION: PuzzleRendererVersion = 2;
+// Version 3 boards (a decoy centred under the piece's start) were served for a
+// short while and are still redrawn for replay, but are no longer served: the
+// piece covers that decoy completely, so the widget cannot show it.
+export const PUZZLE_RENDERER_VERSION: PuzzleRendererVersion = 4;
+
+/**
+ * From version 4, on a board with lookalike decoys one of them is placed where
+ * the piece overlaps it at its start: offset from the start by this share of the
+ * piece's size, so part of it shows around the piece on the board and the rest
+ * once the piece is lifted.
+ */
+const START_DECOY_OFFSET = { min: 0.5, max: 0.75 };
+
+const overlappingStart = (
+	prng: Prng,
+	start: { x: number; y: number },
+	pieceSize: number,
+	width: number,
+	height: number,
+): { cx: number; cy: number } => {
+	const angle = prng.range(0, 2 * Math.PI);
+	const distance =
+		pieceSize * prng.range(START_DECOY_OFFSET.min, START_DECOY_OFFSET.max);
+	const clamp = (value: number, max: number): number =>
+		Math.min(Math.max(value, 0), max);
+	return {
+		cx: clamp(start.x + Math.cos(angle) * distance, width),
+		cy: clamp(start.y + Math.sin(angle) * distance, height),
+	};
+};
 
 export interface DrawnPuzzle {
 	background: RgbaImage;
@@ -66,7 +92,7 @@ export const drawPuzzle = ({
 	settings: PuzzleRenderSettings;
 	prng: Prng;
 	version: PuzzleRendererVersion;
-	/** The piece's start position. From version 3 a decoy is drawn under it. */
+	/** The piece's start position. Version 3 drew a decoy under it; version 4 overlaps one with it. */
 	start?: { x: number; y: number };
 	regrain?: Regrain;
 }): DrawnPuzzle => {
@@ -76,6 +102,20 @@ export const drawPuzzle = ({
 			: undefined;
 	const sharedShape =
 		version >= 2 ? createNotchShape(prng, pieceSize) : undefined;
+	const startDecoy =
+		!start || version < 3
+			? undefined
+			: version === 3
+				? { cx: start.x, cy: start.y }
+				: (settings.lookalikeDecoys ?? 0) > 0
+					? overlappingStart(
+							prng,
+							start,
+							pieceSize,
+							background.width,
+							background.height,
+						)
+					: undefined;
 	// Decoys go on first so the real cut sits on top of any overlap and
 	// always reads as the deepest, darkest region on the board.
 	paintDecoys({
@@ -89,7 +129,7 @@ export const drawPuzzle = ({
 		bodyBrightness: settings.decoyBodyBrightness,
 		holeDarken: settings.decoyHoleDarken,
 		style: presentation?.recess,
-		...(version >= 3 && start && { start: { cx: start.x, cy: start.y } }),
+		...(startDecoy && { start: startDecoy }),
 		...(version >= 2 && {
 			layout: {
 				lookalikes: settings.lookalikeDecoys ?? 0,

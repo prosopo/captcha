@@ -22,9 +22,19 @@ import {
 } from "../index.js";
 import type {
 	NotchPlacement,
+	PuzzleRenderSettings,
 	PuzzleRendererVersion,
 	RgbaImage,
 } from "../types.js";
+
+const LOOKALIKES: PuzzleRenderSettings = {
+	...DEFAULT_RENDER_SETTINGS,
+	lookalikeDecoys: 3,
+};
+
+/** The board around the start, a piece and a half wide, so an overlapping decoy falls inside. */
+const aroundStart = (image: RgbaImage): RgbaImage =>
+	regionUnderPiece(image, Math.round(PIECE * 2.5), START.x, START.y);
 
 const BACKGROUND_SEED = Buffer.from("00112233445566778899aabbccddeeff", "hex");
 const RENDER_SEED = Buffer.from("ffeeddccbbaa99887766554433221100", "hex");
@@ -35,6 +45,7 @@ const PIECE = DEFAULT_GEOMETRY.notchSize;
 const board = (
 	rendererVersion: PuzzleRendererVersion,
 	start?: { x: number; y: number },
+	settings: PuzzleRenderSettings = DEFAULT_RENDER_SETTINGS,
 ): RgbaImage =>
 	renderPuzzleToRgba({
 		background: createBackground({
@@ -42,7 +53,7 @@ const board = (
 			seed: BACKGROUND_SEED,
 		}),
 		placement: PLACEMENT,
-		settings: DEFAULT_RENDER_SETTINGS,
+		settings,
 		seed: RENDER_SEED,
 		rendererVersion,
 		...(start && { start }),
@@ -56,7 +67,7 @@ const brightness = (image: RgbaImage): number => {
 	return sum / (image.width * image.height);
 };
 
-describe("a decoy under the piece's start", () => {
+describe("renderer 3: a decoy under the piece's start", () => {
 	it("darkens the board under the start from renderer 3", () => {
 		const under = (image: RgbaImage): number =>
 			brightness(regionUnderPiece(image, PIECE, START.x, START.y));
@@ -75,5 +86,29 @@ describe("a decoy under the piece's start", () => {
 
 	it("redraws the same board from the same stored inputs", () => {
 		expect(board(3, START).data.equals(board(3, START).data)).toBe(true);
+	});
+});
+
+describe("renderer 4: a lookalike overlapping the piece's start", () => {
+	it("darkens the board around the start on puzzles with lookalikes", () => {
+		expect(brightness(aroundStart(board(4, START, LOOKALIKES)))).toBeLessThan(
+			brightness(aroundStart(board(4, undefined, LOOKALIKES))),
+		);
+	});
+
+	it("leaves puzzles without lookalikes alone", () => {
+		expect(board(4, START).data.equals(board(4).data)).toBe(true);
+	});
+
+	it("redraws the same board from the same stored inputs", () => {
+		expect(
+			board(4, START, LOOKALIKES).data.equals(board(4, START, LOOKALIKES).data),
+		).toBe(true);
+	});
+
+	it("draws something other than renderer 3 from the same inputs", () => {
+		expect(
+			board(4, START, LOOKALIKES).data.equals(board(3, START, LOOKALIKES).data),
+		).toBe(false);
 	});
 });

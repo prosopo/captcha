@@ -29,7 +29,7 @@ export interface NotchPlacement {
  * Which drawing pipeline produced a puzzle. Stored with each challenge so a
  * replay redraws it the way it was served.
  */
-export type PuzzleRendererVersion = 1 | 2 | 3;
+export type PuzzleRendererVersion = 1 | 2 | 3 | 4;
 
 export interface RenderedPuzzle {
 	/** Background with the notch cut into it, WebP. */
