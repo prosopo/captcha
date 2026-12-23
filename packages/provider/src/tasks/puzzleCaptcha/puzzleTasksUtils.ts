@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { displayedPuzzlePoint } from "@prosopo/types";
+
 /** Euclidean distance from where the piece was dropped to the target. */
 export const puzzleDropDistance = (
 	finalX: number,
@@ -26,15 +28,28 @@ export const validatePuzzleSolution = ({
 	finalY,
 	targetX,
 	targetY,
+	originX,
+	originY,
 	tolerance,
 }: {
 	finalX: number;
 	finalY: number;
 	targetX: number;
 	targetY: number;
+	originX: number;
+	originY: number;
 	tolerance: number;
-}): boolean =>
-	puzzleDropDistance(finalX, finalY, targetX, targetY) <= tolerance;
+}): boolean => {
+	const displayedTarget = displayedPuzzlePoint({
+		point: { x: targetX, y: targetY },
+		piece: { x: finalX, y: finalY },
+		origin: { x: originX, y: originY },
+	});
+	return (
+		puzzleDropDistance(finalX, finalY, displayedTarget.x, displayedTarget.y) <=
+		tolerance
+	);
+};
 
 /** A wrong answer at least this far from the target is not a near miss. */
 export const FAR_PUZZLE_MISS_DISTANCE = 50;
