@@ -8,7 +8,7 @@ name: rust-sync
 
 on:
   push:
-    branches: [main]
+    branches: [main, ci/rust-sync-test]
   schedule:
     - cron: "23 2 * * *"
   workflow_dispatch:
@@ -33,7 +33,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  RUST_BRANCH: rust-migration/provider
+  RUST_BRANCH: rust-migration/provider-synctest
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
