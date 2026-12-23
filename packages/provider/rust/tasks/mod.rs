@@ -27,6 +27,7 @@ pub mod detection;
 pub mod dns_event;
 pub mod dns_sidecar_health;
 pub mod email;
+pub mod escalation;
 pub mod frictionless;
 pub mod image;
 pub mod interactive;

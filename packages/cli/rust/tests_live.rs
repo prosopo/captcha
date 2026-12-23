@@ -1977,10 +1977,10 @@ async fn interactive_solutions_are_graded_as_the_express_app_grades_them() {
     let (port, failures) = replay_solutions(&vectors, &["puzzlecaptchas", "audiocaptchas", "iconordercaptchas", "sessions"], &[]).await;
     assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.join("\n"));
 
-    // DEVIATION: the TS graded both of two concurrent right answers to one puzzle (its claim
-    // reads `userSubmitted` off the record it fetched); the Rust claims atomically, as the TS
-    // does for audio and icon-order, so exactly one is graded.
-    assert_eq!(vectors["race"]["verdicts"], json!([true, true]), "the TS run graded both");
+    // Two concurrent right answers to one puzzle: each implementation claims it atomically, so
+    // exactly one is graded.
+    let ts_graded: usize = vectors["race"]["verdicts"].as_array().expect("verdicts").iter().filter(|verdict| **verdict == json!(true)).count();
+    assert_eq!(ts_graded, 1, "the TS run graded exactly one: {}", vectors["race"]["verdicts"]);
     let race: Vec<u8> = base64::engine::general_purpose::STANDARD.decode(vectors["race"]["request"].as_str().expect("base64")).expect("base64 decodes");
     let (first, second) = tokio::join!(exchange(port, &race), exchange(port, &race));
     let verdicts: Vec<bool> = [first, second]
@@ -2265,9 +2265,6 @@ fn masked_routed_draws(session: &mut Map<String, Value>, side: &str, failures: &
         return;
     }
     if let Some(Value::Object(puzzle)) = session.get_mut("puzzle") {
-        for field in ROUTING_TS_AHEAD_IN_DRAWS {
-            puzzle.shift_remove(field);
-        }
         for (key, value) in puzzle.iter_mut() {
             if key != "decoyCount" && key != "holeDarken" {
                 *value = json!("<drawn>");
@@ -2276,15 +2273,6 @@ fn masked_routed_draws(session: &mut Map<String, Value>, side: &str, failures: &
     }
 }
 
-/// What the TS provider writes on the sessions the routing replay mints that the Rust port does
-/// not yet, none of it routing's: on every session, and on escalations. The TS's session writes
-/// have also moved on (a version key, `challengeParams` mid-record), so the replay compares a
-/// session's fields regardless of their order; the routing input each echoes is compared byte
-/// for byte all the same, as a string.
-const ROUTING_TS_AHEAD: [&str; 2] = ["challengeParams", "__v"];
-const ROUTING_TS_AHEAD_ON_ESCALATIONS: [&str; 3] = ["escalationDepth", "solveDevice", "puzzleLevel"];
-/// A puzzle draw's settings the TS has and the port does not.
-const ROUTING_TS_AHEAD_IN_DRAWS: [&str; 1] = ["lookalikeDecoys"];
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs MongoDB and Redis Stack"]
@@ -2363,19 +2351,10 @@ async fn routing_machines_route_as_the_express_app_routes() {
             .map(|record| {
                 let mut record: Value = serde_json::from_str(&sessions_named(&record.to_string(), ids)).expect("JSON");
                 if let Some(session) = record.as_object_mut() {
-                    for field in ROUTING_TS_AHEAD {
-                        session.remove(field);
-                    }
-                    if session.get("isEscalation") == Some(&json!(true)) {
-                        for field in ROUTING_TS_AHEAD_ON_ESCALATIONS {
-                            session.remove(field);
-                        }
-                    }
                     if let Some(reason) = session.get("reason").and_then(Value::as_str).map(echoed_input_masked) {
                         session.insert("reason".to_string(), json!(reason));
                     }
                     masked_routed_draws(session, side, failures);
-                    session.sort_keys();
                 }
                 record
             })

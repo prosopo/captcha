@@ -15,10 +15,8 @@
 //! The PoW solution checks against pow-solution-vectors.json, which
 //! equivalence/generate-pow-solution.ts writes from the TS on Node 24.
 
-use crate::device_platform::derive_platform;
-use crate::mobile_signals::MobileSignals;
 use crate::tasks::captcha_type_selection::coerce_to_enabled_captcha_type;
-use crate::tasks::pow::{check_pow_signature, is_coords_all_zero, validate_solution, PowSignatureError};
+use crate::tasks::pow::{check_pow_signature, is_coords_all_zero, validate_solution};
 use crate::tasks::puzzle::PuzzleDifficultySamplers;
 use crate::tasks::puzzle::OsSamplerRandom;
 use bson::Document;
@@ -50,11 +48,12 @@ fn equivalence_check_pow_signature() {
         let text = |key: &str| case[key].as_str().expect("a string");
         let actual: Value = match check_pow_signature(text("message"), text("signature"), text("address"), case["signatureType"].as_str()) {
             Ok(()) => json!({}),
-            Err(PowSignatureError::Invalid(error)) => json!({
-                "key": error.translation_key(),
-                "context": error.context().map(|context| context.to_json()),
+            Err(error) => json!({
+                "errorId": error.error_id(),
+                "status": error.status(),
+                "message": error.message(),
+                "context": error.context().to_json(),
             }),
-            Err(PowSignatureError::Unreadable(message)) => json!({ "thrown": message }),
         };
         assert_eq!(actual, case["result"], "{case}");
     }
@@ -73,18 +72,18 @@ fn equivalence_derive_platform() {
     for case in cases("platforms") {
         let signals: &Value = &case["signals"];
         let headers: Option<Document> = signals.get("headers").map(|headers| bson::serialize_to_document(headers).expect("headers"));
-        let platform = derive_platform(
-            case["userAgent"].as_str().expect("user agent"),
-            case["webView"].as_bool().expect("web view"),
-            MobileSignals {
-                headers: headers.as_ref(),
-                carrier_network: signals.get("carrierNetwork").and_then(Value::as_bool),
-                tcp_mss: signals.get("tcpMss").and_then(Value::as_f64),
-                device_capability: signals.get("deviceCapability").and_then(Value::as_str),
+        let platform = crate::device_platform::derive_device(&crate::device_platform::DeviceInputs {
+            user_agent: case["userAgent"].as_str().expect("user agent"),
+            headers: headers.as_ref(),
+            ip_info: signals.get("carrierNetwork").and_then(Value::as_bool).map(|mobile| (true, Some(mobile))),
+            tcp_mss: signals.get("tcpMss").and_then(Value::as_f64),
+            web_view: case["webView"].as_bool().expect("web view"),
+            solve: signals.get("deviceCapability").map(|_| crate::device_platform::SolveDeviceSignals {
+                device_capability: signals.get("deviceCapability").and_then(Value::as_str).map(str::to_string),
                 touch_event_count: signals.get("touchEventCount").and_then(Value::as_f64),
-                ..MobileSignals::default()
-            },
-        );
+            }),
+        })
+        .platform;
         let actual: Value = json!({ "isApple": platform.is_apple, "isWebView": platform.is_web_view, "isMobile": platform.is_mobile });
         assert_eq!(actual, case["result"], "{case}");
     }

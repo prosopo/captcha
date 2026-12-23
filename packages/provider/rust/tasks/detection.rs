@@ -650,7 +650,26 @@ impl DetectionServices<'_> {
             }
         };
         let (behavioural, simd) = futures_util::join!(decode_behavioural, decode_simd);
+        self.record_submit_detector_data(session_id, behavioural.as_ref().and_then(|decoded| decoded.get("l"))).await;
         DecodedSubmission { behavioural, simd }
+    }
+
+    /// `recordSubmitDetectorData`: the detector data a submission carried (`l`), sanitised as
+    /// the frictionless payload's is, merged into the session's `dSubmit`.
+    async fn record_submit_detector_data(&self, session_id: Option<&str>, submitted: Option<&DecodedValue>) {
+        let (Some(session_id), Some(submitted)) = (session_id.filter(|id| !id.is_empty()), submitted) else {
+            return;
+        };
+        let Some(data) = sanitise_decoded_detector_data(submitted).filter(|data| !data.is_empty()) else {
+            return;
+        };
+        let document: bson::Document = match prosopo_types_database::number::json_to_bson(&Value::Object(data)) {
+            Bson::Document(document) => document,
+            _ => return,
+        };
+        if let Err(error) = self.db.merge_session_submit_detector_data(session_id, &document).await {
+            self.logger.warn(|| LogRecord::msg("Failed to store detector data from a submission").with_data(json!({ "sessionId": session_id })).with_err(error.to_json()));
+        }
     }
 
     /// `decryptSimdReadingsForAttach`: the readings without the decoder's `timestamp`.

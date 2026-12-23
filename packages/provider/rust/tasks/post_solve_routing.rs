@@ -21,7 +21,7 @@ use crate::device_platform::{derive_platform, Platform};
 use crate::mobile_signals::MobileSignals;
 use crate::tasks::frictionless::{js_truthy, lean_json, stringified_json};
 use crate::tasks::traffic::derive_traffic_policies_json;
-use bson::Document;
+use bson::{Bson, Document};
 use prosopo_database::session::Session;
 use prosopo_types::ipapi::IpInfoResponse;
 use serde_json::{json, Map, Value};
@@ -76,7 +76,7 @@ pub fn connection_signals(signals: Option<&RequestSignals>) -> Map<String, Value
 }
 
 /// `buildPostSolveRoutingContext`. `ip` is `req.ip`; `settings` the site's stored settings.
-pub fn build_post_solve_routing_context(signals: Option<&RequestSignals>, headers: &Document, ip: &str, tier: Option<&str>, settings: Option<&Document>) -> PostSolveRoutingContext {
+pub fn build_post_solve_routing_context(signals: Option<&RequestSignals>, headers: &Document, ip: &str, tier: Option<&str>, settings: Option<&Document>, proof: &FingerprintProofSignals<'_>) -> PostSolveRoutingContext {
     let ip_info: Option<Value> = ip_info_json(signals.and_then(|signals| signals.ip_info.as_ref()));
     let setting = |key: &str| settings.and_then(|settings| settings.get(key)).map(stringified_json).filter(js_truthy);
     let user_agent: String = headers.get_str("user-agent").unwrap_or_default().to_string();
@@ -85,6 +85,12 @@ pub fn build_post_solve_routing_context(signals: Option<&RequestSignals>, header
     raw.insert("userAgent".to_string(), json!(user_agent));
     if let Some(ja4) = signals.map(|signals| signals.ja4.as_str()).filter(|ja4| !ja4.is_empty()) {
         raw.insert("ja4".to_string(), json!(ja4));
+    }
+    if let Some(encoded) = proof.encoded.filter(|encoded| !encoded.is_empty()) {
+        raw.insert("fingerprintProof".to_string(), json!(encoded));
+    }
+    if let Some(summary) = proof.summary {
+        raw.insert("fingerprintSummary".to_string(), Value::Object(summary.clone()));
     }
     raw.extend(connection_signals(signals));
     if let Some(ip_info) = &ip_info {
@@ -108,6 +114,24 @@ pub fn build_post_solve_routing_context(signals: Option<&RequestSignals>, header
     }
 }
 
+/// A PoW submission's fingerprint proof and its summary, which the post-PoW context carries.
+#[derive(Default)]
+pub struct FingerprintProofSignals<'a> {
+    pub encoded: Option<&'a str>,
+    pub summary: Option<&'a Map<String, Value>>,
+}
+
+/// The session's detector data as routing reads it: what came with a submission (`dSubmit`)
+/// merged over the frictionless payload's (`d`).
+pub fn detector_data(session: &Session) -> Option<Value> {
+    match session.d_submit.as_ref() {
+        Some(Bson::Document(submitted)) => {
+            Some(stringified_json(&Bson::Document(prosopo_database::submit_detector_data::merge_submit_detector_data(session.d.as_ref(), submitted))))
+        }
+        _ => session.d.as_ref().map(stringified_json),
+    }
+}
+
 /// `sessionRoutingSignals`.
 pub fn session_routing_signals(session: &Session) -> Map<String, Value> {
     let mut out: Map<String, Value> = Map::new();
@@ -124,6 +148,9 @@ pub fn session_routing_signals(session: &Session) -> Map<String, Value> {
         out.insert("iframeUrl".to_string(), json!(url));
     }
     out.insert("iFrame".to_string(), json!(session.i_frame));
+    if let Some(webrtc) = session.webrtc.as_ref().map(stringified_json).filter(js_truthy) {
+        out.insert("webrtc".to_string(), webrtc);
+    }
     if let Some(triggered) = session.score_components.triggered_detectors.as_ref().filter(|triggered| !triggered.is_empty()) {
         out.insert("triggeredDetectors".to_string(), json!(triggered));
     }

@@ -653,76 +653,79 @@
 	"signatures": [
 		{
 			"message": "1700000000000___5Grwva___5FHne___123456",
-			"signature": "0x20b5d9d9a970e81ef5f85677bfe0f9aad56ecd4d071f549849d6fda1263add53e7c4df6fa5a03c4414180f95f28d9796fcafae7af5d4df05175185626f8c508a",
+			"signature": "0xd0d4876e41749993bb6df053ce435420f88c3ba2e14e7c912409e3f668dd340130b7bb7d3e0258a8db9a2656bafc1d9946189318c5a7bc261b35e3f5848a1f81",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {}
 		},
 		{
 			"message": "1700000000000___5Grwva___5FHne___123456",
-			"signature": "0x20b5d9d9a970e81ef5f85677bfe0f9aad56ecd4d071f549849d6fda1263add53e7c4df6fa5a03c4414180f95f28d9796fcafae7af5d4df05175185626f8c508a",
+			"signature": "0xd0d4876e41749993bb6df053ce435420f88c3ba2e14e7c912409e3f668dd340130b7bb7d3e0258a8db9a2656bafc1d9946189318c5a7bc261b35e3f5848a1f81",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": null,
 			"result": {}
 		},
 		{
 			"message": "1700000000000___5Grwva___5FHne___123456",
-			"signature": "0x20b5d9d9a970e81ef5f85677bfe0f9aad56ecd4d071f549849d6fda1263add53e7c4df6fa5a03c4414180f95f28d9796fcafae7af5d4df05175185626f8c508a",
+			"signature": "0xd0d4876e41749993bb6df053ce435420f88c3ba2e14e7c912409e3f668dd340130b7bb7d3e0258a8db9a2656bafc1d9946189318c5a7bc261b35e3f5848a1f81",
 			"address": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
 			"signatureType": "timestamp",
 			"result": {}
 		},
 		{
 			"message": "1700000000000___5Grwva___5FHne___123456",
-			"signature": "0x20b5d9d9a970e81ef5f85677bfe0f9aad56ecd4d071f549849d6fda1263add53e7c4df6fa5a03c4414180f95f28d9796fcafae7af5d4df05175185626f8c5000",
+			"signature": "0xd0d4876e41749993bb6df053ce435420f88c3ba2e14e7c912409e3f668dd340130b7bb7d3e0258a8db9a2656bafc1d9946189318c5a7bc261b35e3f5848a1f00",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: challenge",
 					"failedFuncName": "checkPowSignature",
 					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 					"message": "1700000000000___5Grwva___5FHne___123456",
-					"signature": "0x20b5d9d9a970e81ef5f85677bfe0f9aad56ecd4d071f549849d6fda1263add53e7c4df6fa5a03c4414180f95f28d9796fcafae7af5d4df05175185626f8c5000",
-					"signatureType": "challenge",
-					"code": 500
+					"signature": "0xd0d4876e41749993bb6df053ce435420f88c3ba2e14e7c912409e3f668dd340130b7bb7d3e0258a8db9a2656bafc1d9946189318c5a7bc261b35e3f5848a1f00",
+					"signatureType": "challenge"
 				}
 			}
 		},
 		{
 			"message": "1700000000000___5Grwva___5FHne___123456",
-			"signature": "0x20b5d9d9a970e81ef5f85677bfe0f9aad56ecd4d071f549849d6fda1263add53e7c4df6fa5a03c4414180f95f28d9796fcafae7af5d4df05175185626f8c508a",
+			"signature": "0xd0d4876e41749993bb6df053ce435420f88c3ba2e14e7c912409e3f668dd340130b7bb7d3e0258a8db9a2656bafc1d9946189318c5a7bc261b35e3f5848a1f81",
 			"address": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 			"signatureType": "timestamp",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: timestamp",
 					"failedFuncName": "checkPowSignature",
 					"address": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 					"message": "1700000000000___5Grwva___5FHne___123456",
-					"signature": "0x20b5d9d9a970e81ef5f85677bfe0f9aad56ecd4d071f549849d6fda1263add53e7c4df6fa5a03c4414180f95f28d9796fcafae7af5d4df05175185626f8c508a",
-					"signatureType": "timestamp",
-					"code": 500
+					"signature": "0xd0d4876e41749993bb6df053ce435420f88c3ba2e14e7c912409e3f668dd340130b7bb7d3e0258a8db9a2656bafc1d9946189318c5a7bc261b35e3f5848a1f81",
+					"signatureType": "timestamp"
 				}
 			}
 		},
 		{
 			"message": "1700000000000___5Grwva___5FHne___123456",
-			"signature": "0x4070ab033af477369c963e769bc51b715173008184f923c4d7afb5f5caff13633c078fb725f7fc0d8a59a8c4daea1c9ebf801f98f69e2cc6f56cdf58bf7df883",
+			"signature": "0x385c7ec44bf77f865558b4e09eccc6d8a3207ea7c9451cee4c4b074645de1621b78761088152a70d0c4d51433a3f4d29bd950c4b51a6d1fc0cccdbe1f4031283",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: challenge",
 					"failedFuncName": "checkPowSignature",
 					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 					"message": "1700000000000___5Grwva___5FHne___123456",
-					"signature": "0x4070ab033af477369c963e769bc51b715173008184f923c4d7afb5f5caff13633c078fb725f7fc0d8a59a8c4daea1c9ebf801f98f69e2cc6f56cdf58bf7df883",
-					"signatureType": "challenge",
-					"code": 500
+					"signature": "0x385c7ec44bf77f865558b4e09eccc6d8a3207ea7c9451cee4c4b074645de1621b78761088152a70d0c4d51433a3f4d29bd950c4b51a6d1fc0cccdbe1f4031283",
+					"signatureType": "challenge"
 				}
 			}
 		},
@@ -732,7 +735,17 @@
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid signature length, expected [64..66] bytes, found 2"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+					"message": "1700000000000___5Grwva___5FHne___123456",
+					"signature": "0x1234",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
@@ -741,99 +754,132 @@
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid signature length, expected [64..66] bytes, found 7"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+					"message": "1700000000000___5Grwva___5FHne___123456",
+					"signature": "not hex",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "1700000000000___5Grwva___5FHne___123456",
-			"signature": "0x20b5d9d9a970e81ef5f85677bfe0f9aad56ecd4d071f549849d6fda1263add53e7c4df6fa5a03c4414180f95f28d9796fcafae7af5d4df05175185626f8c508a",
+			"signature": "0xd0d4876e41749993bb6df053ce435420f88c3ba2e14e7c912409e3f668dd340130b7bb7d3e0258a8db9a2656bafc1d9946189318c5a7bc261b35e3f5848a1f81",
 			"address": "not an address",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Decoding not an address: Invalid base58 character \" \" (0x20) at index 3"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "not an address",
+					"message": "1700000000000___5Grwva___5FHne___123456",
+					"signature": "0xd0d4876e41749993bb6df053ce435420f88c3ba2e14e7c912409e3f668dd340130b7bb7d3e0258a8db9a2656bafc1d9946189318c5a7bc261b35e3f5848a1f81",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "1700000000000___5Grwva___5FHne___123456",
-			"signature": "0x20b5d9d9a970e81ef5f85677bfe0f9aad56ecd4d071f549849d6fda1263add53e7c4df6fa5a03c4414180f95f28d9796fcafae7af5d4df05175185626f8c508a",
+			"signature": "0xd0d4876e41749993bb6df053ce435420f88c3ba2e14e7c912409e3f668dd340130b7bb7d3e0258a8db9a2656bafc1d9946189318c5a7bc261b35e3f5848a1f81",
 			"address": "",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid empty address passed"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "",
+					"message": "1700000000000___5Grwva___5FHne___123456",
+					"signature": "0xd0d4876e41749993bb6df053ce435420f88c3ba2e14e7c912409e3f668dd340130b7bb7d3e0258a8db9a2656bafc1d9946189318c5a7bc261b35e3f5848a1f81",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "1700000000000",
-			"signature": "0x10c79267a06cb3ec0cbeba332fbee2bfb69331809e10853848e743aa65358d25f85f1e4dfda52b49a90e69d605bfbc1d236223153043d95bb371aa8ae36dc28c",
+			"signature": "0xf6699ab42236454074e64ebdc0a9924ff9febed87f74205059ce6cc3b779bc126fa97965d9be89824799ca88264ab4d18ecc902b36043fde8ca1da6aaf2bfb8e",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {}
 		},
 		{
 			"message": "1700000000000",
-			"signature": "0x10c79267a06cb3ec0cbeba332fbee2bfb69331809e10853848e743aa65358d25f85f1e4dfda52b49a90e69d605bfbc1d236223153043d95bb371aa8ae36dc28c",
+			"signature": "0xf6699ab42236454074e64ebdc0a9924ff9febed87f74205059ce6cc3b779bc126fa97965d9be89824799ca88264ab4d18ecc902b36043fde8ca1da6aaf2bfb8e",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": null,
 			"result": {}
 		},
 		{
 			"message": "1700000000000",
-			"signature": "0x10c79267a06cb3ec0cbeba332fbee2bfb69331809e10853848e743aa65358d25f85f1e4dfda52b49a90e69d605bfbc1d236223153043d95bb371aa8ae36dc28c",
+			"signature": "0xf6699ab42236454074e64ebdc0a9924ff9febed87f74205059ce6cc3b779bc126fa97965d9be89824799ca88264ab4d18ecc902b36043fde8ca1da6aaf2bfb8e",
 			"address": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
 			"signatureType": "timestamp",
 			"result": {}
 		},
 		{
 			"message": "1700000000000",
-			"signature": "0x10c79267a06cb3ec0cbeba332fbee2bfb69331809e10853848e743aa65358d25f85f1e4dfda52b49a90e69d605bfbc1d236223153043d95bb371aa8ae36dc200",
+			"signature": "0xf6699ab42236454074e64ebdc0a9924ff9febed87f74205059ce6cc3b779bc126fa97965d9be89824799ca88264ab4d18ecc902b36043fde8ca1da6aaf2bfb00",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: challenge",
 					"failedFuncName": "checkPowSignature",
 					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 					"message": "1700000000000",
-					"signature": "0x10c79267a06cb3ec0cbeba332fbee2bfb69331809e10853848e743aa65358d25f85f1e4dfda52b49a90e69d605bfbc1d236223153043d95bb371aa8ae36dc200",
-					"signatureType": "challenge",
-					"code": 500
+					"signature": "0xf6699ab42236454074e64ebdc0a9924ff9febed87f74205059ce6cc3b779bc126fa97965d9be89824799ca88264ab4d18ecc902b36043fde8ca1da6aaf2bfb00",
+					"signatureType": "challenge"
 				}
 			}
 		},
 		{
 			"message": "1700000000000",
-			"signature": "0x10c79267a06cb3ec0cbeba332fbee2bfb69331809e10853848e743aa65358d25f85f1e4dfda52b49a90e69d605bfbc1d236223153043d95bb371aa8ae36dc28c",
+			"signature": "0xf6699ab42236454074e64ebdc0a9924ff9febed87f74205059ce6cc3b779bc126fa97965d9be89824799ca88264ab4d18ecc902b36043fde8ca1da6aaf2bfb8e",
 			"address": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 			"signatureType": "timestamp",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: timestamp",
 					"failedFuncName": "checkPowSignature",
 					"address": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 					"message": "1700000000000",
-					"signature": "0x10c79267a06cb3ec0cbeba332fbee2bfb69331809e10853848e743aa65358d25f85f1e4dfda52b49a90e69d605bfbc1d236223153043d95bb371aa8ae36dc28c",
-					"signatureType": "timestamp",
-					"code": 500
+					"signature": "0xf6699ab42236454074e64ebdc0a9924ff9febed87f74205059ce6cc3b779bc126fa97965d9be89824799ca88264ab4d18ecc902b36043fde8ca1da6aaf2bfb8e",
+					"signatureType": "timestamp"
 				}
 			}
 		},
 		{
 			"message": "1700000000000",
-			"signature": "0x86caed9d99e3178deac0e2127696c0acf90a6953ead8f3c60fd75522490a4e38877bffa89a1bb967f1c6564034c2fc7736b063f40af912dcdff694484e39b187",
+			"signature": "0x3e9d77e839715f1f5e180bfc07449252f8341df8af9d4cc464437f954f06652e09b0bc3bda5f6beeb0bb3ee0fb105755a3064807c7f7b41fe2acc30699a2bf84",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: challenge",
 					"failedFuncName": "checkPowSignature",
 					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 					"message": "1700000000000",
-					"signature": "0x86caed9d99e3178deac0e2127696c0acf90a6953ead8f3c60fd75522490a4e38877bffa89a1bb967f1c6564034c2fc7736b063f40af912dcdff694484e39b187",
-					"signatureType": "challenge",
-					"code": 500
+					"signature": "0x3e9d77e839715f1f5e180bfc07449252f8341df8af9d4cc464437f954f06652e09b0bc3bda5f6beeb0bb3ee0fb105755a3064807c7f7b41fe2acc30699a2bf84",
+					"signatureType": "challenge"
 				}
 			}
 		},
@@ -843,7 +889,17 @@
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid signature length, expected [64..66] bytes, found 2"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+					"message": "1700000000000",
+					"signature": "0x1234",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
@@ -852,99 +908,132 @@
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid signature length, expected [64..66] bytes, found 7"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+					"message": "1700000000000",
+					"signature": "not hex",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "1700000000000",
-			"signature": "0x10c79267a06cb3ec0cbeba332fbee2bfb69331809e10853848e743aa65358d25f85f1e4dfda52b49a90e69d605bfbc1d236223153043d95bb371aa8ae36dc28c",
+			"signature": "0xf6699ab42236454074e64ebdc0a9924ff9febed87f74205059ce6cc3b779bc126fa97965d9be89824799ca88264ab4d18ecc902b36043fde8ca1da6aaf2bfb8e",
 			"address": "not an address",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Decoding not an address: Invalid base58 character \" \" (0x20) at index 3"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "not an address",
+					"message": "1700000000000",
+					"signature": "0xf6699ab42236454074e64ebdc0a9924ff9febed87f74205059ce6cc3b779bc126fa97965d9be89824799ca88264ab4d18ecc902b36043fde8ca1da6aaf2bfb8e",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "1700000000000",
-			"signature": "0x10c79267a06cb3ec0cbeba332fbee2bfb69331809e10853848e743aa65358d25f85f1e4dfda52b49a90e69d605bfbc1d236223153043d95bb371aa8ae36dc28c",
+			"signature": "0xf6699ab42236454074e64ebdc0a9924ff9febed87f74205059ce6cc3b779bc126fa97965d9be89824799ca88264ab4d18ecc902b36043fde8ca1da6aaf2bfb8e",
 			"address": "",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid empty address passed"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "",
+					"message": "1700000000000",
+					"signature": "0xf6699ab42236454074e64ebdc0a9924ff9febed87f74205059ce6cc3b779bc126fa97965d9be89824799ca88264ab4d18ecc902b36043fde8ca1da6aaf2bfb8e",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "",
-			"signature": "0xeca2d3f8ddb3f3fb456a5bb986310cbb6075796643f9439d57e7f4059ff63013d9ac579b25c688bd6d956bf50b2986ebf440987fcc92719ea1edf1d92958de8f",
+			"signature": "0x3e669b8001f8f1d646d64ce5b0022b46747c8db26e00f6e8c6d7ccc09b7a5f1f4370a141d29dc4f569bd4f36efdd40102978a4ee39872d7b4b2cc8a0031fc38b",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {}
 		},
 		{
 			"message": "",
-			"signature": "0xeca2d3f8ddb3f3fb456a5bb986310cbb6075796643f9439d57e7f4059ff63013d9ac579b25c688bd6d956bf50b2986ebf440987fcc92719ea1edf1d92958de8f",
+			"signature": "0x3e669b8001f8f1d646d64ce5b0022b46747c8db26e00f6e8c6d7ccc09b7a5f1f4370a141d29dc4f569bd4f36efdd40102978a4ee39872d7b4b2cc8a0031fc38b",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": null,
 			"result": {}
 		},
 		{
 			"message": "",
-			"signature": "0xeca2d3f8ddb3f3fb456a5bb986310cbb6075796643f9439d57e7f4059ff63013d9ac579b25c688bd6d956bf50b2986ebf440987fcc92719ea1edf1d92958de8f",
+			"signature": "0x3e669b8001f8f1d646d64ce5b0022b46747c8db26e00f6e8c6d7ccc09b7a5f1f4370a141d29dc4f569bd4f36efdd40102978a4ee39872d7b4b2cc8a0031fc38b",
 			"address": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
 			"signatureType": "timestamp",
 			"result": {}
 		},
 		{
 			"message": "",
-			"signature": "0xeca2d3f8ddb3f3fb456a5bb986310cbb6075796643f9439d57e7f4059ff63013d9ac579b25c688bd6d956bf50b2986ebf440987fcc92719ea1edf1d92958de00",
+			"signature": "0x3e669b8001f8f1d646d64ce5b0022b46747c8db26e00f6e8c6d7ccc09b7a5f1f4370a141d29dc4f569bd4f36efdd40102978a4ee39872d7b4b2cc8a0031fc300",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: challenge",
 					"failedFuncName": "checkPowSignature",
 					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 					"message": "",
-					"signature": "0xeca2d3f8ddb3f3fb456a5bb986310cbb6075796643f9439d57e7f4059ff63013d9ac579b25c688bd6d956bf50b2986ebf440987fcc92719ea1edf1d92958de00",
-					"signatureType": "challenge",
-					"code": 500
+					"signature": "0x3e669b8001f8f1d646d64ce5b0022b46747c8db26e00f6e8c6d7ccc09b7a5f1f4370a141d29dc4f569bd4f36efdd40102978a4ee39872d7b4b2cc8a0031fc300",
+					"signatureType": "challenge"
 				}
 			}
 		},
 		{
 			"message": "",
-			"signature": "0xeca2d3f8ddb3f3fb456a5bb986310cbb6075796643f9439d57e7f4059ff63013d9ac579b25c688bd6d956bf50b2986ebf440987fcc92719ea1edf1d92958de8f",
+			"signature": "0x3e669b8001f8f1d646d64ce5b0022b46747c8db26e00f6e8c6d7ccc09b7a5f1f4370a141d29dc4f569bd4f36efdd40102978a4ee39872d7b4b2cc8a0031fc38b",
 			"address": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 			"signatureType": "timestamp",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: timestamp",
 					"failedFuncName": "checkPowSignature",
 					"address": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 					"message": "",
-					"signature": "0xeca2d3f8ddb3f3fb456a5bb986310cbb6075796643f9439d57e7f4059ff63013d9ac579b25c688bd6d956bf50b2986ebf440987fcc92719ea1edf1d92958de8f",
-					"signatureType": "timestamp",
-					"code": 500
+					"signature": "0x3e669b8001f8f1d646d64ce5b0022b46747c8db26e00f6e8c6d7ccc09b7a5f1f4370a141d29dc4f569bd4f36efdd40102978a4ee39872d7b4b2cc8a0031fc38b",
+					"signatureType": "timestamp"
 				}
 			}
 		},
 		{
 			"message": "",
-			"signature": "0x9421188694866f6ffd5a0bc74dd51cc65bad39eb5e5de748a39fdd83bae11540da26d68c5e5155faf8b4b58a00eb7a30d8ff8713d740c1da7d24999c1b7bab87",
+			"signature": "0xcc5248504b590696b34ce9c9ce4f84b2a313d536ca707e23f8b3229b949c67286ccb67d396bd9dfa122b988f18f4f4e255d5f1d45b4ae8f1a623416e5441ea83",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: challenge",
 					"failedFuncName": "checkPowSignature",
 					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 					"message": "",
-					"signature": "0x9421188694866f6ffd5a0bc74dd51cc65bad39eb5e5de748a39fdd83bae11540da26d68c5e5155faf8b4b58a00eb7a30d8ff8713d740c1da7d24999c1b7bab87",
-					"signatureType": "challenge",
-					"code": 500
+					"signature": "0xcc5248504b590696b34ce9c9ce4f84b2a313d536ca707e23f8b3229b949c67286ccb67d396bd9dfa122b988f18f4f4e255d5f1d45b4ae8f1a623416e5441ea83",
+					"signatureType": "challenge"
 				}
 			}
 		},
@@ -954,7 +1043,17 @@
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid signature length, expected [64..66] bytes, found 2"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+					"message": "",
+					"signature": "0x1234",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
@@ -963,99 +1062,132 @@
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid signature length, expected [64..66] bytes, found 7"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+					"message": "",
+					"signature": "not hex",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "",
-			"signature": "0xeca2d3f8ddb3f3fb456a5bb986310cbb6075796643f9439d57e7f4059ff63013d9ac579b25c688bd6d956bf50b2986ebf440987fcc92719ea1edf1d92958de8f",
+			"signature": "0x3e669b8001f8f1d646d64ce5b0022b46747c8db26e00f6e8c6d7ccc09b7a5f1f4370a141d29dc4f569bd4f36efdd40102978a4ee39872d7b4b2cc8a0031fc38b",
 			"address": "not an address",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Decoding not an address: Invalid base58 character \" \" (0x20) at index 3"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "not an address",
+					"message": "",
+					"signature": "0x3e669b8001f8f1d646d64ce5b0022b46747c8db26e00f6e8c6d7ccc09b7a5f1f4370a141d29dc4f569bd4f36efdd40102978a4ee39872d7b4b2cc8a0031fc38b",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "",
-			"signature": "0xeca2d3f8ddb3f3fb456a5bb986310cbb6075796643f9439d57e7f4059ff63013d9ac579b25c688bd6d956bf50b2986ebf440987fcc92719ea1edf1d92958de8f",
+			"signature": "0x3e669b8001f8f1d646d64ce5b0022b46747c8db26e00f6e8c6d7ccc09b7a5f1f4370a141d29dc4f569bd4f36efdd40102978a4ee39872d7b4b2cc8a0031fc38b",
 			"address": "",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid empty address passed"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "",
+					"message": "",
+					"signature": "0x3e669b8001f8f1d646d64ce5b0022b46747c8db26e00f6e8c6d7ccc09b7a5f1f4370a141d29dc4f569bd4f36efdd40102978a4ee39872d7b4b2cc8a0031fc38b",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "ü😀",
-			"signature": "0x845ed90f805bde4ef3ad1e67c07fc8e27cec4e85f79efb9b933e9ec07abc6b4c3aaa2833cc5c68424e5f5bd40f8639aa04ef5d3b81ba8063f0c9f6ba91546d8b",
+			"signature": "0x16404c1e9bde6ac80e3bf9be1727c203531a9662621102aa3ef866a6ddce245c3784e9a05d39d6832eb13a066308f1ab31effee21189dbd4f88100a215075b8d",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {}
 		},
 		{
 			"message": "ü😀",
-			"signature": "0x845ed90f805bde4ef3ad1e67c07fc8e27cec4e85f79efb9b933e9ec07abc6b4c3aaa2833cc5c68424e5f5bd40f8639aa04ef5d3b81ba8063f0c9f6ba91546d8b",
+			"signature": "0x16404c1e9bde6ac80e3bf9be1727c203531a9662621102aa3ef866a6ddce245c3784e9a05d39d6832eb13a066308f1ab31effee21189dbd4f88100a215075b8d",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": null,
 			"result": {}
 		},
 		{
 			"message": "ü😀",
-			"signature": "0x845ed90f805bde4ef3ad1e67c07fc8e27cec4e85f79efb9b933e9ec07abc6b4c3aaa2833cc5c68424e5f5bd40f8639aa04ef5d3b81ba8063f0c9f6ba91546d8b",
+			"signature": "0x16404c1e9bde6ac80e3bf9be1727c203531a9662621102aa3ef866a6ddce245c3784e9a05d39d6832eb13a066308f1ab31effee21189dbd4f88100a215075b8d",
 			"address": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
 			"signatureType": "timestamp",
 			"result": {}
 		},
 		{
 			"message": "ü😀",
-			"signature": "0x845ed90f805bde4ef3ad1e67c07fc8e27cec4e85f79efb9b933e9ec07abc6b4c3aaa2833cc5c68424e5f5bd40f8639aa04ef5d3b81ba8063f0c9f6ba91546d00",
+			"signature": "0x16404c1e9bde6ac80e3bf9be1727c203531a9662621102aa3ef866a6ddce245c3784e9a05d39d6832eb13a066308f1ab31effee21189dbd4f88100a215075b00",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: challenge",
 					"failedFuncName": "checkPowSignature",
 					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 					"message": "ü😀",
-					"signature": "0x845ed90f805bde4ef3ad1e67c07fc8e27cec4e85f79efb9b933e9ec07abc6b4c3aaa2833cc5c68424e5f5bd40f8639aa04ef5d3b81ba8063f0c9f6ba91546d00",
-					"signatureType": "challenge",
-					"code": 500
+					"signature": "0x16404c1e9bde6ac80e3bf9be1727c203531a9662621102aa3ef866a6ddce245c3784e9a05d39d6832eb13a066308f1ab31effee21189dbd4f88100a215075b00",
+					"signatureType": "challenge"
 				}
 			}
 		},
 		{
 			"message": "ü😀",
-			"signature": "0x845ed90f805bde4ef3ad1e67c07fc8e27cec4e85f79efb9b933e9ec07abc6b4c3aaa2833cc5c68424e5f5bd40f8639aa04ef5d3b81ba8063f0c9f6ba91546d8b",
+			"signature": "0x16404c1e9bde6ac80e3bf9be1727c203531a9662621102aa3ef866a6ddce245c3784e9a05d39d6832eb13a066308f1ab31effee21189dbd4f88100a215075b8d",
 			"address": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 			"signatureType": "timestamp",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: timestamp",
 					"failedFuncName": "checkPowSignature",
 					"address": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 					"message": "ü😀",
-					"signature": "0x845ed90f805bde4ef3ad1e67c07fc8e27cec4e85f79efb9b933e9ec07abc6b4c3aaa2833cc5c68424e5f5bd40f8639aa04ef5d3b81ba8063f0c9f6ba91546d8b",
-					"signatureType": "timestamp",
-					"code": 500
+					"signature": "0x16404c1e9bde6ac80e3bf9be1727c203531a9662621102aa3ef866a6ddce245c3784e9a05d39d6832eb13a066308f1ab31effee21189dbd4f88100a215075b8d",
+					"signatureType": "timestamp"
 				}
 			}
 		},
 		{
 			"message": "ü😀",
-			"signature": "0xbc7b27629168e0657f7456b209e722a2678719fc3b549b39a43080443f742561a2a3c95a7ed009125db1a35a19d33791790d2cb2fb007b96e90cb8db3a81ce89",
+			"signature": "0x2e49a7cfd4ec790bef5c678dbb0a474be549197abdb923e4eab4bdb36a70a8150999fcb0517fee4f99d41b884b9454e65bc78bae95e9a2d437aeeb99b83b3b8f",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: challenge",
 					"failedFuncName": "checkPowSignature",
 					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 					"message": "ü😀",
-					"signature": "0xbc7b27629168e0657f7456b209e722a2678719fc3b549b39a43080443f742561a2a3c95a7ed009125db1a35a19d33791790d2cb2fb007b96e90cb8db3a81ce89",
-					"signatureType": "challenge",
-					"code": 500
+					"signature": "0x2e49a7cfd4ec790bef5c678dbb0a474be549197abdb923e4eab4bdb36a70a8150999fcb0517fee4f99d41b884b9454e65bc78bae95e9a2d437aeeb99b83b3b8f",
+					"signatureType": "challenge"
 				}
 			}
 		},
@@ -1065,7 +1197,17 @@
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid signature length, expected [64..66] bytes, found 2"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+					"message": "ü😀",
+					"signature": "0x1234",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
@@ -1074,131 +1216,167 @@
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid signature length, expected [64..66] bytes, found 7"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+					"message": "ü😀",
+					"signature": "not hex",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "ü😀",
-			"signature": "0x845ed90f805bde4ef3ad1e67c07fc8e27cec4e85f79efb9b933e9ec07abc6b4c3aaa2833cc5c68424e5f5bd40f8639aa04ef5d3b81ba8063f0c9f6ba91546d8b",
+			"signature": "0x16404c1e9bde6ac80e3bf9be1727c203531a9662621102aa3ef866a6ddce245c3784e9a05d39d6832eb13a066308f1ab31effee21189dbd4f88100a215075b8d",
 			"address": "not an address",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Decoding not an address: Invalid base58 character \" \" (0x20) at index 3"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "not an address",
+					"message": "ü😀",
+					"signature": "0x16404c1e9bde6ac80e3bf9be1727c203531a9662621102aa3ef866a6ddce245c3784e9a05d39d6832eb13a066308f1ab31effee21189dbd4f88100a215075b8d",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "ü😀",
-			"signature": "0x845ed90f805bde4ef3ad1e67c07fc8e27cec4e85f79efb9b933e9ec07abc6b4c3aaa2833cc5c68424e5f5bd40f8639aa04ef5d3b81ba8063f0c9f6ba91546d8b",
+			"signature": "0x16404c1e9bde6ac80e3bf9be1727c203531a9662621102aa3ef866a6ddce245c3784e9a05d39d6832eb13a066308f1ab31effee21189dbd4f88100a215075b8d",
 			"address": "",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid empty address passed"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "",
+					"message": "ü😀",
+					"signature": "0x16404c1e9bde6ac80e3bf9be1727c203531a9662621102aa3ef866a6ddce245c3784e9a05d39d6832eb13a066308f1ab31effee21189dbd4f88100a215075b8d",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "0x1234",
-			"signature": "0x6291838ccd672d17e1b1aac94c37662ff4c9d8dc3cea57185ce868dbf762a26a599f5f70356b53948eba4a5dde4028e6731f775ea071c3fb47e7fd2052464a8c",
+			"signature": "0x104c4bd211fc8cae222b9e013cc5e5279ceca6a8f8f4af09eadf2a9b6f2fc27430c71e4fdb2407823e54700cf52b292d5bcf592d7837c85b5ee10e749b3c1983",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: challenge",
 					"failedFuncName": "checkPowSignature",
 					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 					"message": "0x1234",
-					"signature": "0x6291838ccd672d17e1b1aac94c37662ff4c9d8dc3cea57185ce868dbf762a26a599f5f70356b53948eba4a5dde4028e6731f775ea071c3fb47e7fd2052464a8c",
-					"signatureType": "challenge",
-					"code": 500
+					"signature": "0x104c4bd211fc8cae222b9e013cc5e5279ceca6a8f8f4af09eadf2a9b6f2fc27430c71e4fdb2407823e54700cf52b292d5bcf592d7837c85b5ee10e749b3c1983",
+					"signatureType": "challenge"
 				}
 			}
 		},
 		{
 			"message": "0x1234",
-			"signature": "0x6291838ccd672d17e1b1aac94c37662ff4c9d8dc3cea57185ce868dbf762a26a599f5f70356b53948eba4a5dde4028e6731f775ea071c3fb47e7fd2052464a8c",
+			"signature": "0x104c4bd211fc8cae222b9e013cc5e5279ceca6a8f8f4af09eadf2a9b6f2fc27430c71e4fdb2407823e54700cf52b292d5bcf592d7837c85b5ee10e749b3c1983",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": null,
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: undefined",
 					"failedFuncName": "checkPowSignature",
 					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 					"message": "0x1234",
-					"signature": "0x6291838ccd672d17e1b1aac94c37662ff4c9d8dc3cea57185ce868dbf762a26a599f5f70356b53948eba4a5dde4028e6731f775ea071c3fb47e7fd2052464a8c",
-					"code": 500
+					"signature": "0x104c4bd211fc8cae222b9e013cc5e5279ceca6a8f8f4af09eadf2a9b6f2fc27430c71e4fdb2407823e54700cf52b292d5bcf592d7837c85b5ee10e749b3c1983"
 				}
 			}
 		},
 		{
 			"message": "0x1234",
-			"signature": "0x6291838ccd672d17e1b1aac94c37662ff4c9d8dc3cea57185ce868dbf762a26a599f5f70356b53948eba4a5dde4028e6731f775ea071c3fb47e7fd2052464a8c",
+			"signature": "0x104c4bd211fc8cae222b9e013cc5e5279ceca6a8f8f4af09eadf2a9b6f2fc27430c71e4fdb2407823e54700cf52b292d5bcf592d7837c85b5ee10e749b3c1983",
 			"address": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
 			"signatureType": "timestamp",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: timestamp",
 					"failedFuncName": "checkPowSignature",
 					"address": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
 					"message": "0x1234",
-					"signature": "0x6291838ccd672d17e1b1aac94c37662ff4c9d8dc3cea57185ce868dbf762a26a599f5f70356b53948eba4a5dde4028e6731f775ea071c3fb47e7fd2052464a8c",
-					"signatureType": "timestamp",
-					"code": 500
+					"signature": "0x104c4bd211fc8cae222b9e013cc5e5279ceca6a8f8f4af09eadf2a9b6f2fc27430c71e4fdb2407823e54700cf52b292d5bcf592d7837c85b5ee10e749b3c1983",
+					"signatureType": "timestamp"
 				}
 			}
 		},
 		{
 			"message": "0x1234",
-			"signature": "0x6291838ccd672d17e1b1aac94c37662ff4c9d8dc3cea57185ce868dbf762a26a599f5f70356b53948eba4a5dde4028e6731f775ea071c3fb47e7fd2052464a00",
+			"signature": "0x104c4bd211fc8cae222b9e013cc5e5279ceca6a8f8f4af09eadf2a9b6f2fc27430c71e4fdb2407823e54700cf52b292d5bcf592d7837c85b5ee10e749b3c1900",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: challenge",
 					"failedFuncName": "checkPowSignature",
 					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 					"message": "0x1234",
-					"signature": "0x6291838ccd672d17e1b1aac94c37662ff4c9d8dc3cea57185ce868dbf762a26a599f5f70356b53948eba4a5dde4028e6731f775ea071c3fb47e7fd2052464a00",
-					"signatureType": "challenge",
-					"code": 500
+					"signature": "0x104c4bd211fc8cae222b9e013cc5e5279ceca6a8f8f4af09eadf2a9b6f2fc27430c71e4fdb2407823e54700cf52b292d5bcf592d7837c85b5ee10e749b3c1900",
+					"signatureType": "challenge"
 				}
 			}
 		},
 		{
 			"message": "0x1234",
-			"signature": "0x6291838ccd672d17e1b1aac94c37662ff4c9d8dc3cea57185ce868dbf762a26a599f5f70356b53948eba4a5dde4028e6731f775ea071c3fb47e7fd2052464a8c",
+			"signature": "0x104c4bd211fc8cae222b9e013cc5e5279ceca6a8f8f4af09eadf2a9b6f2fc27430c71e4fdb2407823e54700cf52b292d5bcf592d7837c85b5ee10e749b3c1983",
 			"address": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 			"signatureType": "timestamp",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: timestamp",
 					"failedFuncName": "checkPowSignature",
 					"address": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 					"message": "0x1234",
-					"signature": "0x6291838ccd672d17e1b1aac94c37662ff4c9d8dc3cea57185ce868dbf762a26a599f5f70356b53948eba4a5dde4028e6731f775ea071c3fb47e7fd2052464a8c",
-					"signatureType": "timestamp",
-					"code": 500
+					"signature": "0x104c4bd211fc8cae222b9e013cc5e5279ceca6a8f8f4af09eadf2a9b6f2fc27430c71e4fdb2407823e54700cf52b292d5bcf592d7837c85b5ee10e749b3c1983",
+					"signatureType": "timestamp"
 				}
 			}
 		},
 		{
 			"message": "0x1234",
-			"signature": "0xbcff5f4545810357a1aa873c8ff87a6a29703c1c12f4b41aee4c26114422bc23244529b13f9236a942af78fe8d78fbc7fa2a7bdc027a969ebce1e159b9128389",
+			"signature": "0x566619e403bb6418ac468130b8d9215a122089b76283555b3afe9917d46e664b6fbd168b5d6619c6fbe44508f9af08d61b4969e3176c1f7744a430b696f17f8e",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: challenge",
 					"failedFuncName": "checkPowSignature",
 					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 					"message": "0x1234",
-					"signature": "0xbcff5f4545810357a1aa873c8ff87a6a29703c1c12f4b41aee4c26114422bc23244529b13f9236a942af78fe8d78fbc7fa2a7bdc027a969ebce1e159b9128389",
-					"signatureType": "challenge",
-					"code": 500
+					"signature": "0x566619e403bb6418ac468130b8d9215a122089b76283555b3afe9917d46e664b6fbd168b5d6619c6fbe44508f9af08d61b4969e3176c1f7744a430b696f17f8e",
+					"signatureType": "challenge"
 				}
 			}
 		},
@@ -1208,7 +1386,17 @@
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid signature length, expected [64..66] bytes, found 2"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+					"message": "0x1234",
+					"signature": "0x1234",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
@@ -1217,99 +1405,132 @@
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid signature length, expected [64..66] bytes, found 7"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+					"message": "0x1234",
+					"signature": "not hex",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "0x1234",
-			"signature": "0x6291838ccd672d17e1b1aac94c37662ff4c9d8dc3cea57185ce868dbf762a26a599f5f70356b53948eba4a5dde4028e6731f775ea071c3fb47e7fd2052464a8c",
+			"signature": "0x104c4bd211fc8cae222b9e013cc5e5279ceca6a8f8f4af09eadf2a9b6f2fc27430c71e4fdb2407823e54700cf52b292d5bcf592d7837c85b5ee10e749b3c1983",
 			"address": "not an address",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Decoding not an address: Invalid base58 character \" \" (0x20) at index 3"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "not an address",
+					"message": "0x1234",
+					"signature": "0x104c4bd211fc8cae222b9e013cc5e5279ceca6a8f8f4af09eadf2a9b6f2fc27430c71e4fdb2407823e54700cf52b292d5bcf592d7837c85b5ee10e749b3c1983",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "0x1234",
-			"signature": "0x6291838ccd672d17e1b1aac94c37662ff4c9d8dc3cea57185ce868dbf762a26a599f5f70356b53948eba4a5dde4028e6731f775ea071c3fb47e7fd2052464a8c",
+			"signature": "0x104c4bd211fc8cae222b9e013cc5e5279ceca6a8f8f4af09eadf2a9b6f2fc27430c71e4fdb2407823e54700cf52b292d5bcf592d7837c85b5ee10e749b3c1983",
 			"address": "",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid empty address passed"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "",
+					"message": "0x1234",
+					"signature": "0x104c4bd211fc8cae222b9e013cc5e5279ceca6a8f8f4af09eadf2a9b6f2fc27430c71e4fdb2407823e54700cf52b292d5bcf592d7837c85b5ee10e749b3c1983",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-			"signature": "0x98a12b4a49c50fde7a33d555829ca2bcee280fcbc8e4954e24d6f162edfc10207eb776a972c5ac1c0fec4934c3d68888d8b29b9f33cc947a28b072eeef25a18a",
+			"signature": "0xb68a494f75031d722503618d6e75c7c19fdbe1218eb3d381fecd012120d7f30d49a3911254309013c0230189ac1010392b1499da4499fe09031943e90f140f8f",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {}
 		},
 		{
 			"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-			"signature": "0x98a12b4a49c50fde7a33d555829ca2bcee280fcbc8e4954e24d6f162edfc10207eb776a972c5ac1c0fec4934c3d68888d8b29b9f33cc947a28b072eeef25a18a",
+			"signature": "0xb68a494f75031d722503618d6e75c7c19fdbe1218eb3d381fecd012120d7f30d49a3911254309013c0230189ac1010392b1499da4499fe09031943e90f140f8f",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": null,
 			"result": {}
 		},
 		{
 			"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-			"signature": "0x98a12b4a49c50fde7a33d555829ca2bcee280fcbc8e4954e24d6f162edfc10207eb776a972c5ac1c0fec4934c3d68888d8b29b9f33cc947a28b072eeef25a18a",
+			"signature": "0xb68a494f75031d722503618d6e75c7c19fdbe1218eb3d381fecd012120d7f30d49a3911254309013c0230189ac1010392b1499da4499fe09031943e90f140f8f",
 			"address": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
 			"signatureType": "timestamp",
 			"result": {}
 		},
 		{
 			"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-			"signature": "0x98a12b4a49c50fde7a33d555829ca2bcee280fcbc8e4954e24d6f162edfc10207eb776a972c5ac1c0fec4934c3d68888d8b29b9f33cc947a28b072eeef25a100",
+			"signature": "0xb68a494f75031d722503618d6e75c7c19fdbe1218eb3d381fecd012120d7f30d49a3911254309013c0230189ac1010392b1499da4499fe09031943e90f140f00",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: challenge",
 					"failedFuncName": "checkPowSignature",
 					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 					"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-					"signature": "0x98a12b4a49c50fde7a33d555829ca2bcee280fcbc8e4954e24d6f162edfc10207eb776a972c5ac1c0fec4934c3d68888d8b29b9f33cc947a28b072eeef25a100",
-					"signatureType": "challenge",
-					"code": 500
+					"signature": "0xb68a494f75031d722503618d6e75c7c19fdbe1218eb3d381fecd012120d7f30d49a3911254309013c0230189ac1010392b1499da4499fe09031943e90f140f00",
+					"signatureType": "challenge"
 				}
 			}
 		},
 		{
 			"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-			"signature": "0x98a12b4a49c50fde7a33d555829ca2bcee280fcbc8e4954e24d6f162edfc10207eb776a972c5ac1c0fec4934c3d68888d8b29b9f33cc947a28b072eeef25a18a",
+			"signature": "0xb68a494f75031d722503618d6e75c7c19fdbe1218eb3d381fecd012120d7f30d49a3911254309013c0230189ac1010392b1499da4499fe09031943e90f140f8f",
 			"address": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 			"signatureType": "timestamp",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: timestamp",
 					"failedFuncName": "checkPowSignature",
 					"address": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 					"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-					"signature": "0x98a12b4a49c50fde7a33d555829ca2bcee280fcbc8e4954e24d6f162edfc10207eb776a972c5ac1c0fec4934c3d68888d8b29b9f33cc947a28b072eeef25a18a",
-					"signatureType": "timestamp",
-					"code": 500
+					"signature": "0xb68a494f75031d722503618d6e75c7c19fdbe1218eb3d381fecd012120d7f30d49a3911254309013c0230189ac1010392b1499da4499fe09031943e90f140f8f",
+					"signatureType": "timestamp"
 				}
 			}
 		},
 		{
 			"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-			"signature": "0x9efd92b2a0a62c9fd88f73e8235e3a608c88987298d732f11b43ca7289f5fc0798f58c2e44edc045619475124a4eb064e1bd68c7a861827037112500560d248a",
+			"signature": "0x2021a6293c289d048fa32a5423a3e5050b960dd4ccf5bc1934468c438099f25446cf444b60e27e495c2baf3055158029020e751cf1f5d420fc0ac9269a3d5182",
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"key": "GENERAL.INVALID_SIGNATURE",
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
 				"context": {
 					"ERROR": "Signature is invalid for this message: challenge",
 					"failedFuncName": "checkPowSignature",
 					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 					"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-					"signature": "0x9efd92b2a0a62c9fd88f73e8235e3a608c88987298d732f11b43ca7289f5fc0798f58c2e44edc045619475124a4eb064e1bd68c7a861827037112500560d248a",
-					"signatureType": "challenge",
-					"code": 500
+					"signature": "0x2021a6293c289d048fa32a5423a3e5050b960dd4ccf5bc1934468c438099f25446cf444b60e27e495c2baf3055158029020e751cf1f5d420fc0ac9269a3d5182",
+					"signatureType": "challenge"
 				}
 			}
 		},
@@ -1319,7 +1540,17 @@
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid signature length, expected [64..66] bytes, found 2"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+					"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+					"signature": "0x1234",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
@@ -1328,25 +1559,55 @@
 			"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid signature length, expected [64..66] bytes, found 7"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+					"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+					"signature": "not hex",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-			"signature": "0x98a12b4a49c50fde7a33d555829ca2bcee280fcbc8e4954e24d6f162edfc10207eb776a972c5ac1c0fec4934c3d68888d8b29b9f33cc947a28b072eeef25a18a",
+			"signature": "0xb68a494f75031d722503618d6e75c7c19fdbe1218eb3d381fecd012120d7f30d49a3911254309013c0230189ac1010392b1499da4499fe09031943e90f140f8f",
 			"address": "not an address",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Decoding not an address: Invalid base58 character \" \" (0x20) at index 3"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "not an address",
+					"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+					"signature": "0xb68a494f75031d722503618d6e75c7c19fdbe1218eb3d381fecd012120d7f30d49a3911254309013c0230189ac1010392b1499da4499fe09031943e90f140f8f",
+					"signatureType": "challenge"
+				}
 			}
 		},
 		{
 			"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-			"signature": "0x98a12b4a49c50fde7a33d555829ca2bcee280fcbc8e4954e24d6f162edfc10207eb776a972c5ac1c0fec4934c3d68888d8b29b9f33cc947a28b072eeef25a18a",
+			"signature": "0xb68a494f75031d722503618d6e75c7c19fdbe1218eb3d381fecd012120d7f30d49a3911254309013c0230189ac1010392b1499da4499fe09031943e90f140f8f",
 			"address": "",
 			"signatureType": "challenge",
 			"result": {
-				"thrown": "Invalid empty address passed"
+				"errorId": "UNAUTHORIZED:PROV-75",
+				"status": 401,
+				"message": "Invalid signature",
+				"context": {
+					"ERROR": "Signature is invalid for this message: challenge",
+					"failedFuncName": "checkPowSignature",
+					"address": "",
+					"message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+					"signature": "0xb68a494f75031d722503618d6e75c7c19fdbe1218eb3d381fecd012120d7f30d49a3911254309013c0230189ac1010392b1499da4499fe09031943e90f140f8f",
+					"signatureType": "challenge"
+				}
 			}
 		}
 	],

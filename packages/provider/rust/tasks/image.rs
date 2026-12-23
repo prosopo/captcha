@@ -16,6 +16,7 @@
 //! challenge's captchas and stores the pending request they are answered against.
 
 use bson::{Bson, DateTime, Document};
+use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, ProsopoError as CodedError};
 use prosopo_common::{ErrorClass, ErrorOptions, ErrorSource, ProsopoError};
 use prosopo_database::image::StorePendingImageCommitment;
 use prosopo_database::provider::ProviderDatabase;
@@ -176,27 +177,55 @@ pub struct ImageVerdict {
     pub verified: bool,
 }
 
-/// Why an image solution could not be judged.
+/// Why an image solution could not be judged: a coded refusal, or a fault.
 #[derive(Debug)]
 pub enum ImageSolutionError {
-    Prosopo(ProsopoError),
+    Coded(CodedError),
     Plain(String),
 }
 
 impl From<prosopo_common::coded::Thrown> for ImageSolutionError {
     fn from(error: prosopo_common::coded::Thrown) -> ImageSolutionError {
-        ImageSolutionError::Prosopo(crate::legacy_bridge::legacy(error))
+        match error {
+            prosopo_common::coded::Thrown::Prosopo(error) => ImageSolutionError::Coded(*error),
+            other => ImageSolutionError::Plain(crate::legacy_bridge::message(&other)),
+        }
     }
 }
 
 impl From<ProsopoError> for ImageSolutionError {
     fn from(error: ProsopoError) -> ImageSolutionError {
-        ImageSolutionError::Prosopo(error)
+        ImageSolutionError::Plain(error.message().to_string())
     }
 }
 
-fn env_error(key: &str, context: prosopo_common::ErrorContext) -> ProsopoError {
-    ProsopoError::new(ErrorClass::Env, ErrorSource::key(key), ErrorOptions { context: Some(context), ..ErrorOptions::default() })
+impl From<CodedError> for ImageSolutionError {
+    fn from(error: CodedError) -> ImageSolutionError {
+        ImageSolutionError::Coded(error)
+    }
+}
+
+impl ImageSolutionError {
+    pub fn thrown(self) -> prosopo_common::coded::Thrown {
+        match self {
+            ImageSolutionError::Coded(error) => prosopo_common::coded::Thrown::from(error),
+            ImageSolutionError::Plain(message) => prosopo_common::coded::Thrown::from(prosopo_common::coded::JsError::new(message)),
+        }
+    }
+}
+
+fn coded(code: ErrorCode, site: &'static str, message: Option<&str>, context: ErrorRecord) -> CodedError {
+    let error: CodedError = CodedError::new(code, ErrorSite::new(site)).with_context(context);
+    match message {
+        Some(message) => error.with_message(message),
+        None => error,
+    }
+}
+
+/// `DappUserSolutionResult`'s escalation as well as its verdict.
+pub struct ImageOutcome {
+    pub verdict: ImageVerdict,
+    pub escalation: Option<crate::tasks::escalation::Escalation>,
 }
 
 /// What `dappUserSolution` needs of the provider.
@@ -213,9 +242,8 @@ pub struct ImageSolutionServices<'a> {
 impl ImageSolutionServices<'_> {
     /// `dappUserSolution`: the user's answers to a pending image request, graded against the
     /// dataset's solutions and committed.
-    pub async fn dapp_user_solution(&self, submission: &ImageSubmission<'_>) -> Result<ImageVerdict, ImageSolutionError> {
+    pub async fn dapp_user_solution(&self, submission: &ImageSubmission<'_>, post_solve: Option<&crate::tasks::escalation::PostSolve<'_>>) -> Result<ImageOutcome, ImageSolutionError> {
         use crate::pairs::{construct_pair_list, peel_checkbox_input_method, peel_checkbox_prefix, resolve_input_methods, selections_look_scripted};
-        use prosopo_common::ErrorContext;
         use prosopo_database::records::{StoredResult, UserCommitment};
         use prosopo_logger::LogRecord;
         use prosopo_types::api_types::{CaptchaSolution, SolutionRecord};
@@ -227,58 +255,76 @@ impl ImageSolutionServices<'_> {
         use serde_json::{json, Value};
 
         let timestamp_text: String = prosopo_util::number_to_string(submission.timestamp);
-        let user_valid: bool = signature_verify(U8aLike::Bytes(timestamp_text.as_bytes()), U8aLike::Str(submission.user_signature), U8aLike::Str(submission.user))
-            .map_err(|error| ImageSolutionError::Plain(error.to_string()))?
-            .is_valid;
+        let user_valid: bool = signature_verify(U8aLike::Bytes(timestamp_text.as_bytes()), U8aLike::Str(submission.user_signature), U8aLike::Str(submission.user)).is_ok_and(|checked| checked.is_valid);
         if !user_valid {
-            let error = env_error("GENERAL.INVALID_SIGNATURE", ErrorContext::new().with("failedFuncName", "dappUserSolution").with("userAccount", submission.user));
-            self.logger.info(|| LogRecord::msg("Invalid user timestamp signature").with_err(error.to_json()));
+            let error = coded(ErrorCode::Unauthorized, "PROV-62", Some("Invalid signature"), ErrorRecord::new().with("failedFuncName", "dappUserSolution").with("userAccount", submission.user));
+            self.logger.info(|| LogRecord::msg("Invalid user timestamp signature").with_err(prosopo_common::coded::Thrown::from(error.clone()).to_json()));
             return Err(error.into());
         }
         let provider_valid: bool =
-            signature_verify(U8aLike::Bytes(submission.request_hash.as_bytes()), U8aLike::Str(submission.provider_signature), U8aLike::Str(self.provider_address))
-                .map_err(|error| ImageSolutionError::Plain(error.to_string()))?
-                .is_valid;
+            signature_verify(U8aLike::Bytes(submission.request_hash.as_bytes()), U8aLike::Str(submission.provider_signature), U8aLike::Str(self.provider_address)).is_ok_and(|checked| checked.is_valid);
         if !provider_valid {
-            let error = env_error(
-                "GENERAL.INVALID_SIGNATURE",
-                ErrorContext::new().with("failedFuncName", "dappUserSolution").with("userAccount", submission.user).with("error", "requestHash signature is invalid"),
+            let error = coded(
+                ErrorCode::Unauthorized,
+                "PROV-63",
+                Some("Invalid signature"),
+                ErrorRecord::new().with("failedFuncName", "dappUserSolution").with("userAccount", submission.user).with("error", "requestHash signature is invalid"),
             );
-            self.logger.info(|| LogRecord::msg("Invalid provider requestHash signature").with_err(error.to_json()));
+            self.logger.info(|| LogRecord::msg("Invalid provider requestHash signature").with_err(prosopo_common::coded::Thrown::from(error.clone()).to_json()));
             return Err(error.into());
         }
         let mut response: ImageVerdict = ImageVerdict { captchas: Vec::new(), verified: false };
         let stored_meta = crate::client_meta_data::to_stored_client_meta_data(submission.client_meta_data);
         let db = &self.services.db;
         let pending = db.get_pending_image_commitment(submission.request_hash).await?;
-        let decoded = self.detection.decode_submission_payloads(pending.as_ref().and_then(|pending| pending.session_id.as_deref()), submission.behavioral_data, submission.simd_readings).await;
+        let pending_session: Option<&str> = pending.as_ref().and_then(|pending| pending.session_id.as_deref()).filter(|id| !id.is_empty());
+        let session_read = async {
+            match pending_session {
+                Some(session_id) => db.get_session_record_by_session_id(session_id).await.map(|session| session.and_then(|session| session.fingerprint_summary)),
+                None => Ok(None),
+            }
+        };
+        let (decoded, session_fingerprint) = futures_util::join!(self.detection.decode_submission_payloads(pending_session, submission.behavioral_data, submission.simd_readings), session_read);
+        let session_fingerprint: Option<Bson> = session_fingerprint?.filter(|summary| !matches!(summary, Bson::Null));
         let received_values: &[Value] = submission.captchas.as_array().map(Vec::as_slice).unwrap_or_default();
         let unverified_ids: Vec<String> = received_values.iter().map(|captcha| captcha.get("captchaId").and_then(Value::as_str).unwrap_or_default().to_string()).collect();
         let Some(pending) = pending else {
             self.logger.info(|| LogRecord::msg("No pending record found"));
             self.logger.info(|| LogRecord::msg("Request hash not found"));
-            return Ok(response);
+            return Ok(ImageOutcome { verdict: response, escalation: None });
         };
         if pending.deadline_timestamp < self.now {
             self.logger.info(|| LogRecord::msg("Deadline for responding to captcha has expired"));
             self.logger.info(|| LogRecord::msg("Request hash not found"));
-            return Ok(response);
+            return Ok(ImageOutcome { verdict: response, escalation: None });
         }
         let mut sorted_ids: Vec<String> = unverified_ids.clone();
         let pending_hash: String = compute_pending_request_hash(&mut sorted_ids, JoinValue::from(submission.user), &pending.salt);
         if pending_hash != submission.request_hash {
             self.logger.info(|| LogRecord::msg("Request hash not found"));
-            return Ok(response);
+            return Ok(ImageOutcome { verdict: response, escalation: None });
         }
         let received: Vec<CaptchaSolution> = prosopo_datasets::parse_and_sort_captcha_solutions(submission.captchas).map_err(|error| ImageSolutionError::Plain(error.to_string()))?;
         let captcha_ids: Vec<String> = received.iter().map(|captcha| captcha.captcha_id.clone()).collect();
         let stored = db.get_captcha_by_id(&captcha_ids).await?;
         if received.len() != stored.len() {
-            return Err(env_error("CAPTCHA.INVALID_CAPTCHA_ID", ErrorContext::new().with("failedFuncName", "validateReceivedCaptchasAgainstStoredCaptchas").with("captchas", submission.captchas.clone())).into());
+            return Err(coded(
+                ErrorCode::InvalidData,
+                "PROV-66",
+                Some("Invalid captcha id"),
+                ErrorRecord::new().with("failedFuncName", "validateReceivedCaptchasAgainstStoredCaptchas").with("captchas", submission.captchas.clone()),
+            )
+            .into());
         }
         let first_dataset: &str = stored.first().map_or("", |captcha| captcha.dataset_id.as_str());
         if !stored.iter().all(|captcha| captcha.dataset_id == first_dataset) {
-            return Err(env_error("CAPTCHA.DIFFERENT_DATASET_IDS", ErrorContext::new().with("failedFuncName", "validateReceivedCaptchasAgainstStoredCaptchas").with("captchas", submission.captchas.clone())).into());
+            return Err(coded(
+                ErrorCode::InvalidData,
+                "PROV-67",
+                Some("Dataset ids do not match"),
+                ErrorRecord::new().with("failedFuncName", "validateReceivedCaptchasAgainstStoredCaptchas").with("captchas", submission.captchas.clone()),
+            )
+            .into());
         }
         let raw_flat: Vec<Vec<f64>> = received.iter().map(|captcha| prosopo_util::extract_data(&captcha.salt)).collect::<Result<_, _>>().map_err(|error| ImageSolutionError::Plain(error.to_string()))?;
         let peeled = peel_checkbox_prefix(&raw_flat, &received.iter().map(|captcha| captcha.solution.len()).collect::<Vec<usize>>());
@@ -298,20 +344,25 @@ impl ImageSolutionServices<'_> {
         let leaves: Vec<String> = received.iter().map(prosopo_datasets::compute_captcha_solution_hash).collect();
         let mut tree = prosopo_datasets::CaptchaMerkleTree::new();
         tree.build(&leaves).map_err(|_| {
-            ImageSolutionError::Prosopo(env_error(
-                "CONTRACT.CAPTCHA_SOLUTION_COMMITMENT_DOES_NOT_EXIST",
-                ErrorContext::new().with("failedFuncName", "buildTreeAndGetCommitmentId").with("commitmentId", Value::Null),
+            ImageSolutionError::Coded(coded(
+                ErrorCode::RecordNotFound,
+                "PROV-69",
+                Some("Captcha solution commitment does not exist"),
+                ErrorRecord::new().with("failedFuncName", "buildTreeAndGetCommitmentId").with("commitmentId", Value::Null),
             ))
         })?;
         let commitment_id: String = tree.get_root().map_err(|error| ImageSolutionError::Plain(error.to_string()))?.hash.clone();
         if first_dataset.is_empty() {
-            return Err(env_error("CAPTCHA.ID_MISMATCH", ErrorContext::new().with("failedFuncName", "dappUserSolution")).into());
+            return Err(coded(ErrorCode::InvalidData, "PROV-64", Some("captcha id mismatch"), ErrorRecord::new().with("failedFuncName", "dappUserSolution")).into());
         }
         if !db.update_pending_image_commitment_status(submission.request_hash).await? {
             self.logger.info(|| LogRecord::msg("Request hash already consumed by a concurrent submission"));
-            return Ok(response);
+            return Ok(ImageOutcome { verdict: response, escalation: None });
         }
         let mut behavioral_data_packed: Option<Bson> = None;
+        let mut routing_behaviour: Option<Value> = None;
+        let mut input: Option<Bson> = None;
+        let mut routing_input: Option<Value> = None;
         let mut device_capability: Option<String> = None;
         if submission.behavioral_data.is_some_and(|data| !data.is_empty()) {
             if let Some(behaviour) = &decoded.behavioural {
@@ -331,6 +382,15 @@ impl ImageSolutionServices<'_> {
                     }))
                 });
                 behavioral_data_packed = Some(unpacked.packed().to_bson());
+                let mut packed: serde_json::Map<String, Value> = ["c1", "c2", "c3", "c4"].iter().zip(unpacked.collectors.iter()).map(|(key, collector)| (key.to_string(), collector.to_json())).collect();
+                if let Some(capability) = behaviour.get("deviceCapability") {
+                    packed.insert("d".to_string(), capability.to_json());
+                }
+                routing_behaviour = Some(Value::Object(packed));
+                if let Some(batch) = behaviour.get("input").filter(|batch| prosopo_types::input_batch::is_input_batch(&batch.to_json())) {
+                    input = Some(batch.to_bson());
+                    routing_input = Some(batch.to_json());
+                }
                 device_capability = capability.as_str().filter(|capability| !capability.is_empty()).map(str::to_string);
             }
         }
@@ -369,19 +429,19 @@ impl ImageSolutionServices<'_> {
             deadline_timestamp: pending.deadline_timestamp,
             threshold: pending.threshold,
             device_capability,
-            behavioral_data_packed,
+            behavioral_data_packed: if input.is_some() { None } else { behavioral_data_packed },
             label: None,
             label_reason: None,
             labelled_by: None,
             labelled_at: None,
-            input: None,
-            fingerprint_summary: None,
+            input,
+            fingerprint_summary: session_fingerprint,
         };
         db.store_user_image_captcha_solution(&received, &commit).await?;
         let mut solutions: Vec<SolutionRecord> = Vec::new();
         for captcha in &stored {
             let Some(found) = db.get_solution_by_captcha_id(&captcha.captcha_id).await? else {
-                return Err(env_error("CAPTCHA.SOLUTION_NOT_FOUND", ErrorContext::new().with("failedFuncName", "dappUserSolution")).into());
+                return Err(coded(ErrorCode::SolutionNotFound, "PROV-65", None, ErrorRecord::new().with("failedFuncName", "dappUserSolution")).into());
             };
             solutions.push(SolutionRecord {
                 solution: CaptchaSolution { captcha_id: found.captcha_id, captcha_content_id: found.captcha_content_id, solution: found.solution, salt: found.salt, input_methods: None },
@@ -392,9 +452,35 @@ impl ImageSolutionServices<'_> {
         let total_images: f64 = stored.first().map_or(0.0, |captcha| captcha.items.len() as f64);
         let coords: Vec<Vec<Vec<f64>>> = pairs.iter().map(|list| list.iter().map(|pair| pair.to_vec()).collect()).collect();
         let scripted: bool = !self.node_env_test && selections_look_scripted(&pairs, input_methods.as_deref());
-        let verified: bool = !scripted && prosopo_datasets::compare_captcha_solutions(&mut received.clone(), &mut solutions, total_images, pending.threshold);
-        let result: StoredResult =
-            if verified { StoredResult::new(CaptchaStatus::Approved, None) } else { StoredResult::new(CaptchaStatus::Disapproved, Some(ResultReason::CaptchaInvalidSolution.as_str())) };
+        let correct: bool = !scripted && prosopo_datasets::compare_captcha_solutions(&mut received.clone(), &mut solutions, total_images, pending.threshold);
+        let escalation: Option<crate::tasks::escalation::Escalation> = match post_solve.filter(|_| correct) {
+            Some(post_solve) => {
+                let mut raw: serde_json::Map<String, Value> = serde_json::Map::new();
+                raw.insert("coords".to_string(), json!(coords));
+                let subject = crate::tasks::escalation::PostSolveSubject {
+                    challenge: submission.request_hash,
+                    session_id: pending.session_id.as_deref(),
+                    dapp_account: submission.dapp,
+                    user_account: submission.user,
+                    solved_type: prosopo_types::captcha_type::CaptchaType::Image,
+                    behaviour: routing_behaviour,
+                    input: routing_input,
+                };
+                let baseline_for = |session: &prosopo_database::session::Session| {
+                    Some(crate::tasks::decision::RoutingBaseline { captcha_type: prosopo_types::captcha_type::CaptchaType::Image, solved_images_count: session.solved_images_count, pow_difficulty: None })
+                };
+                post_solve.run("postImage", "image", baseline_for, raw, subject).await
+            }
+            None => None,
+        };
+        let verified: bool = correct && escalation.is_none();
+        let result: StoredResult = if escalation.is_some() {
+            StoredResult::new(CaptchaStatus::Disapproved, Some(ResultReason::CaptchaDecisionMachineDenied.as_str()))
+        } else if verified {
+            StoredResult::new(CaptchaStatus::Approved, None)
+        } else {
+            StoredResult::new(CaptchaStatus::Disapproved, Some(ResultReason::CaptchaInvalidSolution.as_str()))
+        };
         let commitment_write = async {
             if verified {
                 db.approve_dapp_user_commitment(&commitment_id, Some(&coords)).await
@@ -427,6 +513,6 @@ impl ImageSolutionServices<'_> {
         } else {
             captcha_ids.iter().map(|id| (id.clone(), vec![Vec::new()])).collect()
         };
-        Ok(response)
+        Ok(ImageOutcome { verdict: response, escalation })
     }
 }
