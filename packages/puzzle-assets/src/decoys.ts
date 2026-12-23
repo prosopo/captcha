@@ -204,8 +204,8 @@ export const paintDecoys = ({
 	notchSize: number;
 	notch: NotchPlacement;
 	/**
-	 * Where the piece starts. One decoy goes under it, unless that would sit
-	 * on the real hole, so lifting the piece uncovers a hole like any other.
+	 * A decoy pinned at or beside the piece's start, unless it would sit on
+	 * the real hole. A lookalike when the layout has lookalikes.
 	 */
 	start?: { cx: number; cy: number };
 	edgeDarkness: number;
