@@ -1,5 +1,12 @@
 # @prosopo/ipinfo
 
+## 0.7.27
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [4d89269]
+  - @prosopo/types@5.42.1
+
 ## 0.7.26
 ### Patch Changes
 

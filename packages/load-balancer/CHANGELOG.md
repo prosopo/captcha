@@ -1,5 +1,13 @@
 # @prosopo/load-balancer
 
+## 2.13.5
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [4d89269]
+  - @prosopo/types@5.42.1
+  - @prosopo/common@3.3.2
+
 ## 2.13.4
 ### Patch Changes
 

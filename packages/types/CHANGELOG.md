@@ -1,5 +1,11 @@
 # @prosopo/types
 
+## 5.42.1
+### Patch Changes
+
+- de615ad: Stop sending the board under the puzzle piece, and serve renderer 2 boards again.
+- 4d89269: Share the puzzle board geometry between the widget and the provider, and animate the board for arrow-key moves as well as drags.
+
 ## 5.42.0
 ### Minor Changes
 

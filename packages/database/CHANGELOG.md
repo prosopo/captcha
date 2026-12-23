@@ -1,5 +1,15 @@
 # @prosopo/database
 
+## 4.8.5
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [4d89269]
+  - @prosopo/types@5.42.1
+  - @prosopo/common@3.3.2
+  - @prosopo/types-database@5.26.4
+  - @prosopo/user-access-policy@3.17.22
+
 ## 4.8.4
 ### Patch Changes
 
