@@ -2026,7 +2026,7 @@ mod updated_clients {
             mongo.database().await.expect("open").drop().await.expect("drops");
             Portal {
                 mongo,
-                clients: ClientDatabase::new(open(), Arc::new(SystemSource), get_logger(LogLevel::Error, "test")),
+                clients: ClientDatabase::new(open(), Arc::new(SystemSource)),
             }
         }
 

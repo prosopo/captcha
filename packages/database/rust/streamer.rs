@@ -156,11 +156,13 @@ impl CentralDbStreamer {
         });
     }
 
-    /// Waits for every record sent so far to have been handled.
+    /// Waits for every record sent so far to have been handled, and the central indexes the
+    /// connection started.
     pub async fn idle(&self) {
         loop {
             let pending: Vec<JoinHandle<()>> = std::mem::take(&mut *self.in_flight.lock().expect("lock"));
             if pending.is_empty() {
+                self.central.indexed().await;
                 return;
             }
             for handle in pending {

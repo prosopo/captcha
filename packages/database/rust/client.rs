@@ -22,7 +22,6 @@ use crate::operation::{Executor, Operation};
 use crate::source::{Source, SourceIds};
 use bson::{doc, Bson, Document};
 use crate::errors::{MongooseMessage, Thrown};
-use prosopo_logger::Logger;
 use prosopo_types::client::Tier;
 use prosopo_types_database::client::ACCOUNT;
 use prosopo_types_database::number::{as_js_number, js_number};
@@ -34,23 +33,21 @@ pub const ACCOUNTS: &str = "accounts";
 pub struct ClientDatabase {
     connection: ManagedConnection,
     source: Arc<dyn Source>,
-    logger: Logger,
 }
 
 impl ClientDatabase {
-    pub fn new(mongo: MongoDatabase, source: Arc<dyn Source>, logger: Logger) -> ClientDatabase {
-        ClientDatabase::with_target(Target::Mongo(mongo), source, logger)
+    pub fn new(mongo: MongoDatabase, source: Arc<dyn Source>) -> ClientDatabase {
+        ClientDatabase::with_target(Target::Mongo(mongo), source)
     }
 
-    pub fn with_executor(executor: Arc<dyn Executor>, source: Arc<dyn Source>, logger: Logger) -> ClientDatabase {
-        ClientDatabase::with_target(Target::Fixed(executor), source, logger)
+    pub fn with_executor(executor: Arc<dyn Executor>, source: Arc<dyn Source>) -> ClientDatabase {
+        ClientDatabase::with_target(Target::Fixed(executor), source)
     }
 
-    fn with_target(target: Target, source: Arc<dyn Source>, logger: Logger) -> ClientDatabase {
+    fn with_target(target: Target, source: Arc<dyn Source>) -> ClientDatabase {
         ClientDatabase {
             connection: ManagedConnection::new(target, vec![(ACCOUNTS, &ACCOUNT)]),
             source,
-            logger,
         }
     }
 
@@ -90,8 +87,13 @@ impl ClientDatabase {
         Ok(accounts.iter().flat_map(revoked_site_keys).collect())
     }
 
+    /// Waits for the indexes the last fresh connection started building.
+    pub async fn indexed(&self) {
+        self.connection.indexed().await;
+    }
+
     async fn read_accounts(&self, filter: Document, projection: Document) -> Result<Vec<Document>, Thrown> {
-        self.connection.connect(&self.logger).await?;
+        self.connection.connect().await?;
         let read: Result<Vec<Document>, Thrown> = self.find_accounts(filter, projection).await;
         self.connection.close().await;
         read

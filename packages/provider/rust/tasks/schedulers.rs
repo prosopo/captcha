@@ -284,7 +284,7 @@ pub async fn get_client_list(db: &ProviderDatabase, client_uri: Option<&str>, lo
     let pull = async {
         let mongo: MongoDatabase =
             MongoDatabase::new(uri, None, None, Some(logger.clone()), MongoConnectionTimeouts::default()).map_err(|error| plain_error(error.to_string()))?;
-        let client_db: ClientDatabase = ClientDatabase::new(mongo, db.shared_source(), logger.clone());
+        let client_db: ClientDatabase = ClientDatabase::new(mongo, db.shared_source());
         let since: i64 = last.as_ref().and_then(|task| task.updated).map_or(0, |updated| (updated.timestamp_millis() - CLIENT_LIST_WINDOW_MS).max(0));
         logger.info(|| LogRecord::msg(format!("Getting updated client records since {}", date_string(since))));
         let records = client_db.get_updated_clients(since as f64).await.map_err(crate::legacy_bridge::legacy)?;

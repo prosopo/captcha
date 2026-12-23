@@ -805,6 +805,26 @@ await setup("central", "a commitment whose provided IP a pipeline wrote as a Lon
 );
 const poisoned = await tables.commitment.find({ id: hex(0xc000 + 31) }).lean();
 const every = { sessionEvents: leanSessions, imageCaptchaEvents: leanCommitments, powCaptchaEvents: leanPow, puzzleCaptchaEvents: leanPuzzle, iconOrderCaptchaEvents: leanIconOrder, audioCaptchaEvents: leanAudio };
+// Central sessions written twice before the unique index existed, as on the live central
+// database: the unique `sessionId` index cannot be built, and autoIndex goes on to the rest.
+const centralSetup: mongoose.Connection = await mongoose.createConnection(MONGO_URL, { dbName: CENTRAL_DB_NAME }).asPromise();
+await setup("central", "a session stored twice", () =>
+	centralSetup.collection("sessions").insertMany([
+		{ sessionId: "duplicated", createdAt: new Date(NOW_MS) },
+		{ sessionId: "duplicated", createdAt: new Date(NOW_MS) },
+	]),
+);
+await centralSetup.close();
+// Every index of every central collection once autoIndex has finished with each model.
+(central as unknown as { indexSpecs: () => Promise<Record<string, unknown>> }).indexSpecs = async (): Promise<Record<string, unknown>> => {
+	await central.connect();
+	const models: mongoose.Model<unknown>[] = Object.values(central.getTables()) as mongoose.Model<unknown>[];
+	await Promise.allSettled(models.map((model) => model.init()));
+	const specs: Record<string, unknown> = {};
+	for (const model of models) specs[model.collection.name] = await model.collection.indexes();
+	await central.close();
+	return specs;
+};
 await recordCentral("save every kind of record", "saveCaptchas", [every]);
 await recordCentral("save them again", "saveCaptchas", [every]);
 const olderPuzzle = leanPuzzle.map((record) => ({ ...record, lastUpdatedTimestamp: new Date(1_000) }));
@@ -813,6 +833,7 @@ await recordCentral("save an older puzzle snapshot", "saveCaptchas", [{ puzzleCa
 await recordCentral("save a puzzle snapshot with no update time", "saveCaptchas", [{ puzzleCaptchaEvents: unstampedPuzzle }]);
 await recordCentral("save a commitment with a Long provided IP", "saveCaptchas", [{ imageCaptchaEvents: poisoned }]);
 await recordCentral("save nothing", "saveCaptchas", [{}]);
+await recordCentral("the indexes autoIndex built", "indexSpecs", []);
 await recordCentral("ensure the central indexes", "ensureIndexes", []);
 await recordCentral("read the records", "getCaptchas", []);
 await recordCentral("read the records of a dapp, a page", "getCaptchas", [{ dappAccount: "dapp" }, 2]);

@@ -319,8 +319,9 @@ impl ProviderDatabase {
 
     /// mongoose's autoCreate then autoIndex: each collection created (one that exists is left as
     /// it is, so a collection with no declared index still exists), then every declared index
-    /// created. A collection whose creation fails is not indexed, as `Model.init` stops there; one
-    /// whose indexes fail is logged and the rest carry on.
+    /// created. A collection whose creation fails is not indexed, as `Model.init` stops there. An
+    /// index that fails does not stop the ones after it, and is not logged: mongoose's autoIndex
+    /// goes on to the next and only emits the error on a model nobody listens to.
     pub async fn auto_index(&self) {
         for (collection, schema) in provider_tables() {
             if let Err(error) = self.executor.run(Operation::Command(doc! { "create": collection })).await {
@@ -329,10 +330,7 @@ impl ProviderDatabase {
                 }
             }
             for index in schema.indexes() {
-                if let Err(error) = self.executor.run(Operation::Command(create_index_command(collection, &index))).await {
-                    self.logger.error(|| LogRecord::msg(format!("Error creating index on {collection}")).with_err(error.to_string()));
-                    break;
-                }
+                let _ = self.executor.run(Operation::Command(create_index_command(collection, &index))).await;
             }
         }
     }

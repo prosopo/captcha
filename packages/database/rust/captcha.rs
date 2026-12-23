@@ -157,17 +157,22 @@ impl CaptchaDatabase {
         self.connection.connected()
     }
 
-    /// Opens the connection unless it is open, and on a new one indexes the collections as
-    /// mongoose's autoIndex does when the TS loads its models on it.
+    /// Opens the connection unless it is open, and on a new one starts indexing the collections
+    /// as mongoose's autoIndex does when the TS loads its models on it.
     pub async fn connect(&self) -> Result<(), Thrown> {
-        self.connection.connect(&self.logger).await
+        self.connection.connect().await
+    }
+
+    /// Waits for the indexes the last fresh connection started building.
+    pub async fn indexed(&self) {
+        self.connection.indexed().await;
     }
 
     pub async fn close(&self) {
         self.connection.close().await;
     }
 
-    async fn executor(&self) -> Result<Arc<dyn Executor>, Thrown> {
+    pub(crate) async fn executor(&self) -> Result<Arc<dyn Executor>, Thrown> {
         self.connection.executor().await
     }
 

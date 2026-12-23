@@ -28,7 +28,7 @@ use crate::mongo::MongoError;
 use crate::operation::{Executor, Operation, Reply, ReplyFuture};
 use crate::provider::ProviderDatabase;
 use crate::records::{CompositeIpAddress, IpHalf, StoredResult, UserCommitment};
-use crate::captcha::{CaptchaBatch, CaptchaDatabase, CaptchaRecords};
+use crate::captcha::{CaptchaBatch, CaptchaDatabase, CaptchaRecords, StoredKind};
 use crate::client::ClientDatabase;
 use crate::client_record_cache::ClientRecordCache;
 use crate::clients::{
@@ -1046,6 +1046,23 @@ fn documents(value: Option<&Bson>) -> Vec<Document> {
         .unwrap_or_default()
 }
 
+/// Every index of every central collection, as `listIndexes` reports them.
+async fn central_index_specs(central: &CaptchaDatabase) -> Result<Document, Thrown> {
+    central.connect().await?;
+    central.indexed().await;
+    let executor: Arc<dyn Executor> = central.executor().await?;
+    let mut specs: Document = Document::new();
+    for kind in StoredKind::ALL {
+        let indexes: Bson = match executor.run(Operation::Raw(bson::doc! { "listIndexes": kind.collection() })).await.map_err(crate::errors::raw)? {
+            Reply::Raw(reply) => reply.get_document("cursor").ok().and_then(|cursor| cursor.get("firstBatch").cloned()).unwrap_or(Bson::Array(Vec::new())),
+            _ => Bson::Array(Vec::new()),
+        };
+        specs.insert(kind.collection(), indexes);
+    }
+    central.close().await;
+    Ok(specs)
+}
+
 async fn run_central_scenario(central: &CaptchaDatabase, scenario: &Value, live: bool) -> Option<String> {
     let b: Vec<Bson> = bson_args(scenario);
     match scenario["method"].as_str().expect("method") {
@@ -1092,6 +1109,7 @@ async fn run_central_scenario(central: &CaptchaDatabase, scenario: &Value, live:
             central.ensure_indexes().await;
             check_unit(scenario, Ok(()))
         }
+        "indexSpecs" => check(scenario, central_index_specs(central).await),
         other => Some(format!("no central method {other}")),
     }
 }
@@ -1172,18 +1190,26 @@ impl Databases {
             provider,
             central: Arc::new(central_db()),
             streamer,
-            client: ClientDatabase::with_executor(client, source.clone(), get_logger(LogLevel::Error, "test")),
+            client: ClientDatabase::with_executor(client, source.clone()),
         }
     }
 
     /// The scenario's call, on the database its group names, with every record it streams sent.
     async fn run(&self, scenario: &Value, live: bool) -> Option<String> {
         match scenario["group"].as_str() {
-            Some("central") => run_central_scenario(&self.central, scenario, live).await,
-            Some("client") => match scenario["method"].as_str() {
-                Some("getRevokedSiteKeys") => check(scenario, self.client.get_revoked_site_keys().await),
-                _ => check(scenario, self.client.get_updated_clients(bson_f64(&bson_args(scenario)[0])).await),
-            },
+            Some("central") => {
+                let outcome: Option<String> = run_central_scenario(&self.central, scenario, live).await;
+                self.central.indexed().await;
+                outcome
+            }
+            Some("client") => {
+                let outcome: Option<String> = match scenario["method"].as_str() {
+                    Some("getRevokedSiteKeys") => check(scenario, self.client.get_revoked_site_keys().await),
+                    _ => check(scenario, self.client.get_updated_clients(bson_f64(&bson_args(scenario)[0])).await),
+                };
+                self.client.indexed().await;
+                outcome
+            }
             Some("streaming") => {
                 self.provider.set_central_db_streamer(self.streamer.clone());
                 let outcome: Option<String> = run_scenario(&self.provider, scenario, live).await;
