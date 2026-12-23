@@ -325,6 +325,10 @@ pub fn parse_urlencoded(text: &str) -> Value {
     Value::Object(out)
 }
 
+/// body-parser's `req._body`: the form was read, so a later parser leaves it.
+#[derive(Clone, Copy)]
+struct UrlencodedRead;
+
 /// type-is: whether the request's type is `application/x-www-form-urlencoded`.
 fn is_urlencoded(content_type: &str) -> bool {
     let kind: &str = content_type.split(';').next().unwrap_or_default();
@@ -335,7 +339,8 @@ fn is_urlencoded(content_type: &str) -> bool {
 /// the `{}` the JSON parser left; any other request is as it came.
 pub async fn read_urlencoded_body(request: Request, limit: usize) -> Result<Request, Box<Response>> {
     let content_type: Option<String> = header(request.headers(), "content-type");
-    if !(has_body(request.headers()) && content_type.as_deref().is_some_and(is_urlencoded)) {
+    let read_already: bool = request.extensions().get::<UrlencodedRead>().is_some();
+    if read_already || !(has_body(request.headers()) && content_type.as_deref().is_some_and(is_urlencoded)) {
         return Ok(request);
     }
     let requested: Requested = Requested::of(&request);
@@ -352,6 +357,7 @@ pub async fn read_urlencoded_body(request: Request, limit: usize) -> Result<Requ
             }
             let mut request: Request = Request::from_parts(parts, Body::empty());
             request.extensions_mut().insert(RequestBody(parse_urlencoded(&text)));
+            request.extensions_mut().insert(UrlencodedRead);
             Ok(request)
         }
         Err(Refusal::Status(status)) => Err(refused(status)),

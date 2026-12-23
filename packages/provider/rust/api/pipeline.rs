@@ -41,11 +41,12 @@ use prosopo_locale::{I18n, I18nLookup};
 use prosopo_logger::{LogObject, LogRecord, Logger};
 use prosopo_types::provider_api::{AdminApiPaths, ClientApiPaths, API_PREFIX};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use crate::api::rate_limit_store::{RateLimitInfo, RedisRateLimitStore, RedisSource};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const ADMIN_PREFIX: &str = "/v1/prosopo/provider/admin";
@@ -90,43 +91,30 @@ pub enum RateLimitKey {
     /// `verifyRateLimitKey`: the site whose dapp signature over the token checks out, else the
     /// IP, so naming another site's key cannot use up its allowance.
     Verify,
+    /// siteverify.ts's key: the token's site once the secret proves the caller holds it, else
+    /// the IP.
+    Siteverify,
 }
 
-/// One `rateLimit({ windowMs, limit, handler, keyGenerator })` with its memory store: each key
-/// counted in a window that starts at its first hit.
+/// One `rateLimit({ windowMs, limit, handler, keyGenerator, store })`.
 pub struct RateLimiter {
     pub path: String,
     pub window_ms: f64,
     pub limit: f64,
     pub key: RateLimitKey,
-    clients: Mutex<HashMap<String, (f64, f64)>>,
+    store: RedisRateLimitStore,
 }
 
 impl RateLimiter {
-    pub fn new(path: String, window_ms: f64, limit: f64, key: RateLimitKey) -> RateLimiter {
-        RateLimiter {
-            path,
-            window_ms,
-            limit,
-            key,
-            clients: Mutex::new(HashMap::new()),
-        }
+    pub fn new(path: String, window_ms: f64, limit: f64, key: RateLimitKey, redis: RedisSource, logger: Logger) -> RateLimiter {
+        let store: RedisRateLimitStore = RedisRateLimitStore::new(redis, logger, &path, window_ms);
+        RateLimiter { path, window_ms, limit, key, store }
     }
 
     /// The hit counted: the hits in this window and when it resets, in epoch milliseconds.
-    fn increment(&self, key: &str, now: f64) -> (f64, f64) {
-        let Ok(mut clients) = self.clients.lock() else {
-            return (1.0, now + self.window_ms);
-        };
-        if clients.len() > 100_000 {
-            clients.retain(|_, (_, reset)| *reset > now);
-        }
-        let client: &mut (f64, f64) = clients.entry(key.to_string()).or_insert((0.0, now + self.window_ms));
-        if client.1 <= now {
-            *client = (0.0, now + self.window_ms);
-        }
-        client.0 += 1.0;
-        *client
+    async fn increment(&self, key: &str, now: f64) -> (f64, f64) {
+        let info: RateLimitInfo = self.store.increment(key, now).await;
+        (info.total_hits, info.reset_time)
     }
 }
 
@@ -186,7 +174,12 @@ pub fn verify_rate_limit_key(body: &Value, ip: &str) -> String {
         let output = prosopo_types::token::decode_procaptcha_output(token).ok()?;
         is_signature_valid(&output.timestamp, signature, &output.dapp).then_some(output.dapp)
     })();
-    match site.filter(|site| !site.is_empty()) {
+    site_or_ip_rate_limit_key(site.as_deref(), ip)
+}
+
+/// `siteOrIpRateLimitKey`.
+pub fn site_or_ip_rate_limit_key(authenticated_site_key: Option<&str>, ip: &str) -> String {
+    match authenticated_site_key.filter(|site| !site.is_empty()) {
         Some(site) => format!("site:{site}"),
         None => format!("ip:{}", if ip.is_empty() { "unknown" } else { ip }),
     }
@@ -235,6 +228,15 @@ pub struct PipelineState {
 /// The rate limits applying to the request, in mount order; the first exceeded answers 429.
 async fn rate_limits(State(state): State<Arc<PipelineState>>, ConnectInfo(remote): ConnectInfo<SocketAddr>, request: Request, next: Next) -> Response {
     let path: String = request.uri().path().to_string();
+    let siteverify_limited: bool = state.limiters.iter().any(|limiter| limiter.key == RateLimitKey::Siteverify && mounted(&path, &limiter.path));
+    let request: Request = if siteverify_limited {
+        match crate::api::body::read_urlencoded_body(request, crate::api::body::JSON_LIMIT).await {
+            Ok(request) => request,
+            Err(page) => return *page,
+        }
+    } else {
+        request
+    };
     let ip: String = client_ip(&remote, request.headers());
     let mut headers: Vec<(&'static str, String)> = Vec::new();
     for limiter in state.limiters.iter().filter(|limiter| mounted(&path, &limiter.path)) {
@@ -245,9 +247,13 @@ async fn rate_limits(State(state): State<Arc<PipelineState>>, ConnectInfo(remote
                 let body: Value = request.extensions().get::<RequestBody>().map_or(Value::Null, |body| body.0.clone());
                 verify_rate_limit_key(&body, &ip)
             }
+            RateLimitKey::Siteverify => {
+                let body: Value = request.extensions().get::<RequestBody>().map_or(Value::Null, |body| body.0.clone());
+                site_or_ip_rate_limit_key(crate::api::siteverify::authenticated_site_key(&body).as_deref(), &ip)
+            }
         };
         let now: f64 = now_ms();
-        let (hits, reset) = limiter.increment(&key, now);
+        let (hits, reset) = limiter.increment(&key, now).await;
         let number = prosopo_util::number_to_string;
         headers.retain(|(name, _)| !name.starts_with("x-ratelimit-"));
         headers.push(("x-ratelimit-limit", number(limiter.limit)));
@@ -570,8 +576,8 @@ pub fn pipeline(
 
 /// The limiters startProviderApi mounts: each configured route's, then each access-rule
 /// route's, keyed by the verified admin on admin routes and by the signing site on verify
-/// routes.
-pub fn rate_limiters(routes: impl IntoIterator<Item = (String, f64, f64)>) -> Vec<RateLimiter> {
+/// routes, all counted in the node's shared Redis.
+pub fn rate_limiters(routes: impl IntoIterator<Item = (String, f64, f64)>, redis: RedisSource, logger: &Logger) -> Vec<RateLimiter> {
     routes
         .into_iter()
         .map(|(path, window_ms, limit)| {
@@ -582,9 +588,32 @@ pub fn rate_limiters(routes: impl IntoIterator<Item = (String, f64, f64)>) -> Ve
             } else {
                 RateLimitKey::Ip
             };
-            RateLimiter::new(path, window_ms, limit, key)
+            RateLimiter::new(path, window_ms, limit, key, redis.clone(), logger.clone())
         })
         .collect()
+}
+
+const SITEVERIFY_DEFAULT_WINDOW_MS: f64 = 60_000.0;
+const SITEVERIFY_DEFAULT_LIMIT: f64 = 15_000.0;
+
+/// `positiveIntegerFromEnv`.
+fn positive_integer_from_env(env: &dyn Fn(&str) -> Option<String>, name: &str, fallback: f64) -> f64 {
+    let value: Option<String> = env(name);
+    let input: prosopo_util::NumericInput<'_> = value.as_deref().map_or(prosopo_util::NumericInput::Undefined, prosopo_util::NumericInput::Str);
+    prosopo_util::parse_integer(input, prosopo_util::ParseIntegerOptions::min(1.0)).unwrap_or(fallback)
+}
+
+/// `siteverifyRateLimit`: per authenticated site key, else per caller IP, in this process's
+/// memory.
+pub fn siteverify_rate_limiter(env: &dyn Fn(&str) -> Option<String>, logger: &Logger) -> RateLimiter {
+    RateLimiter::new(
+        SITEVERIFY_PATH.to_string(),
+        positive_integer_from_env(env, "PROSOPO_SITE_VERIFY_WINDOW", SITEVERIFY_DEFAULT_WINDOW_MS),
+        positive_integer_from_env(env, "PROSOPO_SITE_VERIFY_LIMIT", SITEVERIFY_DEFAULT_LIMIT),
+        RateLimitKey::Siteverify,
+        crate::api::rate_limit_store::no_redis(),
+        logger.clone(),
+    )
 }
 
 #[cfg(test)]
@@ -623,6 +652,38 @@ mod tests {
         assert_eq!(verify_rate_limit_key(&json!({ "token": "0x00", "dappSignature": "0x00" }), ""), "ip:unknown");
     }
 
+    // verifyRateLimitKey.unit.test.ts: the site key counts once its signature proves it
+    #[test]
+    fn keys_a_correctly_signed_request_on_its_site_key_and_anything_else_on_the_ip() {
+        use prosopo_keyring::{get_pair, KeyringPair, Secret};
+        let pair = |uri: &str| -> KeyringPair { get_pair(Some(Secret::Text(uri)), None, None, None).expect("a pair") };
+        let (site, attacker, user) = (pair("//Alice"), pair("//Charlie"), pair("//Bob"));
+        let sign = |pair: &KeyringPair| prosopo_util::u8a_to_hex(&pair.sign(prosopo_util_crypto::u8a::U8aLike::Str("1700000000000"), false).expect("signs"));
+        let site_key: String = site.address().expect("an address");
+        let token: String = prosopo_types::token::encode_procaptcha_output(
+            &serde_json::from_value(json!({
+                "dapp": site_key,
+                "user": user.address().expect("an address"),
+                "timestamp": "1700000000000",
+                "commitmentId": "0x01",
+                "challenge": "challenge",
+                "signature": { "provider": {}, "user": {} },
+            }))
+            .expect("an output"),
+        );
+        assert_eq!(verify_rate_limit_key(&json!({ "token": token, "dappSignature": sign(&site) }), "203.0.113.7"), format!("site:{site_key}"));
+        for body in [
+            Value::Null,
+            json!({ "token": token }),
+            json!({ "token": token, "dappSignature": sign(&attacker) }),
+            json!({ "token": "0xzz", "dappSignature": sign(&site) }),
+            json!({ "token": token, "dappSignature": "zz" }),
+            json!({ "token": 1, "dappSignature": 2 }),
+        ] {
+            assert_eq!(verify_rate_limit_key(&body, "203.0.113.7"), "ip:203.0.113.7", "{body}");
+        }
+    }
+
     // adminRateLimitKey.unit.test.ts: a token no admin key signed counts against the IP
     #[test]
     fn an_unverified_admin_token_is_keyed_on_the_ip() {
@@ -631,12 +692,37 @@ mod tests {
         assert_eq!(admin_rate_limit_key(&headers, &[], "203.0.113.9"), "ip:203.0.113.9");
     }
 
+    #[tokio::test]
+    async fn counts_hits_in_a_window_from_the_first() {
+        let logger: Logger = prosopo_logger::get_logger(prosopo_logger::LogLevel::Fatal, "pipeline.test");
+        let limiter: RateLimiter = RateLimiter::new("/x".to_string(), 1000.0, 2.0, RateLimitKey::Ip, crate::api::rate_limit_store::no_redis(), logger);
+        assert_eq!(limiter.increment("a", 0.0).await, (1.0, 1000.0));
+        assert_eq!(limiter.increment("a", 500.0).await, (2.0, 1000.0));
+        assert_eq!(limiter.increment("b", 600.0).await, (1.0, 1600.0));
+        assert_eq!(limiter.increment("a", 1000.0).await, (1.0, 2000.0));
+    }
+
     #[test]
-    fn counts_hits_in_a_window_from_the_first() {
-        let limiter: RateLimiter = RateLimiter::new("/x".to_string(), 1000.0, 2.0, RateLimitKey::Ip);
-        assert_eq!(limiter.increment("a", 0.0), (1.0, 1000.0));
-        assert_eq!(limiter.increment("a", 500.0), (2.0, 1000.0));
-        assert_eq!(limiter.increment("b", 600.0), (1.0, 1600.0));
-        assert_eq!(limiter.increment("a", 1000.0), (1.0, 2000.0));
+    fn keys_siteverify_by_its_authenticated_site_or_else_the_ip() {
+        let site: String = prosopo_keyring::get_pair(Some(prosopo_keyring::Secret::Text("//Alice")), None, None, None).expect("a pair").address().expect("an address");
+        let token: String = prosopo_types::token::encode_procaptcha_output(&serde_json::from_value(json!({
+            "dapp": site,
+            "user": site,
+            "timestamp": "1",
+            "signature": { "provider": {}, "user": {} },
+        })).expect("an output"));
+        let key = |body: Value| site_or_ip_rate_limit_key(crate::api::siteverify::authenticated_site_key(&body).as_deref(), "203.0.113.9");
+        assert_eq!(key(json!({ "token": token, "secret": "//Alice" })), format!("site:{site}"));
+        assert_eq!(key(json!({ "token": token, "secret": "//Charlie" })), "ip:203.0.113.9");
+        assert_eq!(key(json!({ "token": token })), "ip:203.0.113.9");
+    }
+
+    #[test]
+    fn reads_the_siteverify_limit_from_the_environment() {
+        let logger: Logger = prosopo_logger::get_logger(prosopo_logger::LogLevel::Fatal, "pipeline.test");
+        let limiter: RateLimiter = siteverify_rate_limiter(&|name: &str| (name == "PROSOPO_SITE_VERIFY_LIMIT").then(|| "1".to_string()), &logger);
+        assert_eq!((limiter.window_ms, limiter.limit, limiter.key), (60_000.0, 1.0, RateLimitKey::Siteverify));
+        let defaults: RateLimiter = siteverify_rate_limiter(&|_: &str| Some("0".to_string()), &logger);
+        assert_eq!((defaults.window_ms, defaults.limit), (60_000.0, 15_000.0));
     }
 }

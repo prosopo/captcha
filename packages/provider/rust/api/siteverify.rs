@@ -95,6 +95,14 @@ pub fn resolve_verify_target(decoded: &ProcaptchaOutput) -> (VerifyRoute, f64) {
     }
 }
 
+/// The rate limit's `authenticatedSiteKey`: the token's site, once the secret is its key.
+pub fn authenticated_site_key(body: &Value) -> Option<String> {
+    let parsed: Value = siteverify_body().validate(Some(body)).ok()?;
+    let secret: &str = parsed.get("secret").and_then(Value::as_str).filter(|secret| !secret.is_empty())?;
+    let decoded: ProcaptchaOutput = decode_procaptcha_output(parsed.get("token").and_then(Value::as_str)?).ok()?;
+    pair_for_site_key(secret, &decoded.dapp).map(|_| decoded.dapp)
+}
+
 fn answer(verified: bool) -> Value {
     json!({ "status": "ok", "verified": verified })
 }

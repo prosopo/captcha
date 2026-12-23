@@ -150,7 +150,15 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
         let configured = config.rate_limits.0.iter().map(|(path, limit)| (path.clone(), limit.window_ms.get(), limit.limit.get()));
         let rules = get_api_rule_rate_limits(env.as_ref());
         let rules = rules.iter().map(|(route, limit)| (route.path().to_string(), limit.window_ms as f64, limit.limit as f64)).collect::<Vec<_>>();
-        rate_limiters(configured.chain(rules))
+        let redis_db: Option<Arc<ProviderDatabase>> = db.clone();
+        let redis: prosopo_provider::api::rate_limit_store::RedisSource = Arc::new(move || {
+            redis_db.as_ref().and_then(|db| db.get_redis_connection().ok()).map(|connection| Arc::new(connection) as Arc<dyn prosopo_provider::api::rate_limit_store::RateLimitRedis>)
+        });
+        let mut limiters = rate_limiters(configured.chain(rules), redis, &logger);
+        if prosopo_provider::api::siteverify::is_siteverify_enabled(&|name: &str| env(name)) {
+            limiters.push(prosopo_provider::api::pipeline::siteverify_rate_limiter(&|name: &str| env(name), &logger));
+        }
+        limiters
     };
     let pair_address: Option<String> = pair.as_ref().and_then(|pair| pair.address().ok());
     let signing_pair: Option<KeyringPair> = pair.clone();
