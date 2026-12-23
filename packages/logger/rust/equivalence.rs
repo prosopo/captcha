@@ -119,6 +119,7 @@ enum ErrSpec {
         stack: Option<String>,
         cause: Option<Box<ErrSpec>>,
         props: Option<Vec<(String, ErrSpec)>>,
+        getters: Option<Vec<(String, ErrSpec)>>,
     },
 }
 
@@ -200,6 +201,7 @@ fn build_err(spec: &ErrSpec) -> LogErr {
             stack,
             cause,
             props,
+            getters,
         } => {
             let mut err = match message {
                 Some(message) => ErrorObject::new(ctor.as_str(), message.as_str()),
@@ -210,6 +212,9 @@ fn build_err(spec: &ErrSpec) -> LogErr {
             }
             if let Some(cause) = cause {
                 err = err.with_cause(build_err(cause));
+            }
+            for (key, value) in getters.iter().flatten() {
+                err = err.with_getter(key.as_str(), build_err(value));
             }
             for (key, value) in props.iter().flatten() {
                 err = err.with_prop(key.as_str(), build_err(value));

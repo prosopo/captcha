@@ -187,7 +187,8 @@ for (const line of lines) {
 		.option("adminApi", { demand: false, default: false, type: "boolean" } as const)
 		.exitProcess(false)
 		.fail((message: string | null, error: Error | undefined) => {
-			failure = message ?? error?.message ?? "failed";
+			// yargs reports only the first failure of a line, then exits.
+			failure ??= message ?? error?.message ?? "failed";
 		});
 	for (const command of commands) manager.command(command);
 	let api: unknown;

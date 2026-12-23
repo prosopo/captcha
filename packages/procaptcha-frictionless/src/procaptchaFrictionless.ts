@@ -660,6 +660,7 @@ export const mountProcaptchaFrictionless = (
 					deviceCapability: result.deviceCapability,
 					encryptBehavioralData: result.encryptBehavioralData,
 					getSimdReadings: result.getSimdReadings,
+					markChallenge: result.markChallenge,
 					hp: result.hp,
 					puzzleKey: result.puzzleKey,
 					agent: result.agent,

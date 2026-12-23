@@ -28,7 +28,7 @@ use prosopo_database::clients::{ClientRecord, HandAddedSpamEmailDomainKind};
 use prosopo_database::provider::ProviderDatabase;
 use prosopo_database::{MongoConnectionTimeouts, MongoDatabase};
 use prosopo_env::ProviderEnvironment;
-use prosopo_logger::{get_logger, LogLevel, LogRecord, Logger};
+use prosopo_logger::{get_logger, ErrorObject, LogLevel, LogRecord, Logger};
 use prosopo_provider::ip_validation::encode_string_address;
 use prosopo_database::errors::thrown_message;
 use prosopo_provider::tasks::schedulers::{store_commitments_external, update_spam_email_domains};
@@ -58,7 +58,7 @@ enum Kind {
 fn option_kind(command: &str, name: &str) -> Option<Kind> {
     let registration: bool = matches!(command, "site_key_register" | "site_key_register_api");
     match name {
-        "api" | "adminApi" => Some(Kind::Boolean),
+        "api" | "adminApi" | "help" | "version" => Some(Kind::Boolean),
         "file" if command == "provider_set_data_set" => Some(Kind::String),
         "dryRun" if command == "update_spam_email_domains" => Some(Kind::Boolean),
         "domain" if command == "spam_email_domain_set" => Some(Kind::String),
@@ -230,11 +230,93 @@ fn parse_tokens(tokens: &[String]) -> Parsed {
     parsed
 }
 
+/// How yargs ends a command line it refuses: its help (for the command when the line named one)
+/// and the message; a value a handler threw printed where the message would be; or, for a
+/// middleware that throws, the process crashing on the uncaught error.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Refusal {
+    pub message: String,
+    command: Option<String>,
+    thrown: Option<String>,
+    crash: bool,
+}
+
+impl Refusal {
+    fn usage(command: Option<&str>, message: impl Into<String>) -> Refusal {
+        Refusal { message: message.into(), command: command.map(str::to_string), thrown: None, crash: false }
+    }
+
+    fn thrown(command: &str, error: HandlerError) -> Refusal {
+        Refusal { message: error.message, command: Some(command.to_string()), thrown: Some(error.name), crash: false }
+    }
+
+    fn crash(name: &str, message: impl Into<String>) -> Refusal {
+        Refusal { message: message.into(), command: None, thrown: Some(name.to_string()), crash: true }
+    }
+
+    /// What yargs writes to stderr, the program named `script`, wrapped to the terminal; none for
+    /// a crash, whose report is Node's own.
+    pub fn output(&self, script: &str) -> Option<String> {
+        self.output_wrapped(script, crate::usage::wrap_width())
+    }
+
+    /// [`Refusal::output`] wrapped to `wrap` columns.
+    pub fn output_wrapped(&self, script: &str, wrap: usize) -> Option<String> {
+        if self.crash {
+            return None;
+        }
+        let message: String = match &self.thrown {
+            Some(name) => format!("{name}: {}", self.message),
+            None => self.message.clone(),
+        };
+        Some(crate::usage::refusal_wrapped(script, self.command.as_deref(), &message, wrap))
+    }
+
+    /// The line naming the error in Node's report of an uncaught one.
+    pub fn crash_line(&self) -> String {
+        format!("{}: {}", self.thrown.as_deref().unwrap_or("Error"), self.message)
+    }
+}
+
+/// A value a handler throws: its `name` and `message`, as Node's inspection of it starts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HandlerError {
+    pub name: String,
+    pub message: String,
+}
+
+impl From<String> for HandlerError {
+    fn from(message: String) -> HandlerError {
+        HandlerError { name: "Error".to_string(), message }
+    }
+}
+
+impl From<&str> for HandlerError {
+    fn from(message: &str) -> HandlerError {
+        HandlerError::from(message.to_string())
+    }
+}
+
+impl From<&Thrown> for HandlerError {
+    fn from(error: &Thrown) -> HandlerError {
+        let name: String = match error {
+            Thrown::Prosopo(_) => CodedError::NAME.to_string(),
+            Thrown::Error(error) => error.name().to_string(),
+            Thrown::Value(_) => "Error".to_string(),
+        };
+        HandlerError { name, message: thrown_message(error) }
+    }
+}
+
 /// What a command line asks for: a command and its arguments, after yargs' checks.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Invocation {
-    /// A check or the middleware refused the line, with yargs' message.
-    Refused(String),
+    /// A check or the middleware refused the line.
+    Refused(Refusal),
+    /// `--help`: the help, for the command when the line names one.
+    Help(Option<String>),
+    /// `--version`.
+    ShowVersion,
     /// No command (the API, or nothing).
     None,
     Version,
@@ -312,28 +394,42 @@ fn missing(names: &[&str]) -> Option<String> {
 /// `processArgs`: the command line read, checked and handed to its command's parse.
 pub fn invocation(tokens: &[String]) -> Invocation {
     let parsed: Parsed = parse_tokens(tokens);
-    let Some(command) = parsed.positionals.first().cloned() else {
+    let command: Option<String> = parsed.positionals.first().cloned();
+    let known: Option<String> = command.clone().filter(|command| positional_count(command).is_some());
+    if parsed.options.get("help") == Some(&json!(true)) {
+        return Invocation::Help(known);
+    }
+    if parsed.options.get("version") == Some(&json!(true)) {
+        return Invocation::ShowVersion;
+    }
+    let Some(command) = command else {
         return Invocation::None;
     };
     let rest: Vec<String> = parsed.positionals[1..].to_vec();
-    let unknown: &[String] = match positional_count(&command) {
-        Some(count) => rest.get(count..).unwrap_or_default(),
-        None => &parsed.positionals,
+    let Some(count) = positional_count(&command) else {
+        return Invocation::Refused(Refusal::usage(None, unknown_commands(&parsed.positionals).unwrap_or_default()));
     };
-    if let Some(message) = unknown_commands(unknown) {
-        return Invocation::Refused(message);
-    }
+    // yargs' order within a command: the positional count, the demanded options, then the
+    // undeclared positionals (`strictCommands`), then the choices, then the middleware.
+    let strict: Option<Refusal> = unknown_commands(rest.get(count..).unwrap_or_default()).map(|message| Refusal::usage(Some(&command), message));
+    let refused_or = |invocation: Invocation| match &strict {
+        Some(refusal) => Invocation::Refused(refusal.clone()),
+        None => invocation,
+    };
     match command.as_str() {
-        "version" => Invocation::Version,
-        "ensure_indexes" => Invocation::EnsureIndexes,
-        "ensure_external_indexes" => Invocation::EnsureExternalIndexes,
-        "store_captchas" => Invocation::StoreCaptchas,
-        "update_spam_email_domains" => Invocation::UpdateSpamEmailDomains { dry_run: parsed.options.get("dryRun").is_some_and(|value| value == &json!(true)) },
-        "detector_pool_set" => Invocation::DetectorPoolSet,
-        "spam_email_domain_set" => spam_email_domain_set(&parsed),
+        "version" => refused_or(Invocation::Version),
+        "ensure_indexes" => refused_or(Invocation::EnsureIndexes),
+        "ensure_external_indexes" => refused_or(Invocation::EnsureExternalIndexes),
+        "store_captchas" => refused_or(Invocation::StoreCaptchas),
+        "update_spam_email_domains" => refused_or(Invocation::UpdateSpamEmailDomains { dry_run: parsed.options.get("dryRun").is_some_and(|value| value == &json!(true)) }),
+        "detector_pool_set" => refused_or(Invocation::DetectorPoolSet),
+        "spam_email_domain_set" => spam_email_domain_set(&parsed, strict),
         "provider_set_data_set" => {
             if !parsed.options.contains_key("file") {
-                return Invocation::Refused(missing(&["file"]).unwrap_or_default());
+                return Invocation::Refused(Refusal::usage(Some("provider_set_data_set"), missing(&["file"]).unwrap_or_default()));
+            }
+            if let Some(refusal) = strict {
+                return Invocation::Refused(refusal);
             }
             let spec: Schema = object(vec![("file", string())]);
             Invocation::ProviderSetDataSet(
@@ -354,22 +450,25 @@ pub fn invocation(tokens: &[String]) -> Invocation {
             if api && positional.is_none() && !parsed.options.contains_key("url") {
                 absent.push("url");
             }
-            if let Some(message) = missing(&absent) {
-                return Invocation::Refused(message);
-            }
             if rest.len() < 2 {
-                return Invocation::Refused(format!("Not enough non-option arguments: got {}, need at least 2", rest.len()));
+                return Invocation::Refused(Refusal::usage(Some(&command), format!("Not enough non-option arguments: got {}, need at least 2", rest.len())));
+            }
+            if let Some(message) = missing(&absent) {
+                return Invocation::Refused(Refusal::usage(Some(&command), message));
+            }
+            if let Some(refusal) = strict {
+                return Invocation::Refused(refusal);
             }
             if let Some(tier) = parsed.options.get("tier").filter(|_| api) {
                 let given: String = tier.as_str().map_or_else(|| tier.to_string(), str::to_string);
                 if Tier::ALL.iter().all(|choice| choice.as_str() != given) {
                     let choices: Vec<String> = Tier::ALL.iter().map(|choice| format!("\"{}\"", choice.as_str())).collect();
-                    return Invocation::Refused(format!("Invalid values:\n  Argument: tier, Given: \"{given}\", Choices: {}", choices.join(", ")));
+                    return Invocation::Refused(Refusal::usage(Some(&command), format!("Invalid values:\n  Argument: tier, Given: \"{given}\", Choices: {}", choices.join(", "))));
                 }
             }
             let encoded: String = match encode_string_address(sitekey.map_or("", String::as_str)) {
                 Ok(encoded) => encoded,
-                Err(error) => return Invocation::Refused(error.message().to_string()),
+                Err(error) => return Invocation::Refused(Refusal::crash(CodedError::NAME, error.message())),
             };
             let args: Value = argv(&parsed, &[("sitekey", Some(&encoded)), (second, positional)]);
             let parsed_args = site_key_register_spec(&parsed.nan, api).validate(Some(&args)).map_err(|error| issues(&error));
@@ -381,6 +480,13 @@ pub fn invocation(tokens: &[String]) -> Invocation {
         }
         _ => Invocation::None,
     }
+}
+
+/// argv.ts's global `--api` and `--adminApi`, as yargs reads them.
+pub fn global_flags(tokens: &[String]) -> (bool, bool) {
+    let parsed: Parsed = parse_tokens(tokens);
+    let set = |name: &str| parsed.options.get(name) == Some(&json!(true));
+    (set("api"), set("adminApi"))
 }
 
 /// The positionals each command declares; none for a command this release does not have.
@@ -426,10 +532,13 @@ fn js_string(value: &Value) -> String {
 
 /// `spam_email_domain_set`'s demanded options and `kind`'s choices, then the domain trimmed and
 /// lower-cased as the handler reads it.
-fn spam_email_domain_set(parsed: &Parsed) -> Invocation {
+fn spam_email_domain_set(parsed: &Parsed, strict: Option<Refusal>) -> Invocation {
     let absent: Vec<&str> = ["domain", "kind"].into_iter().filter(|name| !parsed.options.contains_key(*name)).collect();
     if let Some(message) = missing(&absent) {
-        return Invocation::Refused(message);
+        return Invocation::Refused(Refusal::usage(Some("spam_email_domain_set"), message));
+    }
+    if let Some(refusal) = strict {
+        return Invocation::Refused(refusal);
     }
     let kind: &Value = &parsed.options["kind"];
     let given: Vec<&Value> = match kind {
@@ -439,7 +548,7 @@ fn spam_email_domain_set(parsed: &Parsed) -> Invocation {
     let invalid: Vec<String> = given.into_iter().filter(|value| value.as_str().is_none_or(|text| !HAND_ADDED_KINDS.contains(&text))).map(shown_value).collect();
     if !invalid.is_empty() {
         let choices: Vec<String> = HAND_ADDED_KINDS.iter().map(|choice| format!("\"{choice}\"")).collect();
-        return Invocation::Refused(format!("Invalid values:\n  Argument: kind, Given: {}, Choices: {}", invalid.join(", "), choices.join(", ")));
+        return Invocation::Refused(Refusal::usage(Some("spam_email_domain_set"), format!("Invalid values:\n  Argument: kind, Given: {}, Choices: {}", invalid.join(", "), choices.join(", "))));
     }
     let domain: String = prosopo_util::js_trim(&js_string(&parsed.options["domain"])).to_lowercase();
     let kind: HandAddedSpamEmailDomainKind = if kind == &json!("allow") { HandAddedSpamEmailDomainKind::Allow } else { HandAddedSpamEmailDomainKind::Block };
@@ -521,28 +630,31 @@ pub enum CommandExit {
 /// `cli` scope, as argv.ts hands every command that logger. The spam domain update passes its
 /// failure on, after logging it; the hand-added spam domain passes its failure on unlogged, as
 /// its handler does not catch.
-pub async fn run(invocation: Invocation, mut env: ProviderEnvironment) -> Result<CommandExit, String> {
+pub async fn run(invocation: Invocation, mut env: ProviderEnvironment) -> Result<CommandExit, Refusal> {
     let logger: Logger = get_logger(LogLevel::Info, "cli");
+    if let Some(refusal) = thrown_before_ready(&invocation) {
+        return Err(refusal);
+    }
     match invocation {
-        Invocation::Refused(message) => Err(message),
-        Invocation::None => Ok(CommandExit::Success),
+        Invocation::Refused(refusal) => Err(refusal),
+        Invocation::None | Invocation::Help(_) | Invocation::ShowVersion => Ok(CommandExit::Success),
         Invocation::Version => {
             logger.info(|| LogRecord::default().with_data(json!({ "version": version() })));
             Ok(CommandExit::Success)
         }
         Invocation::DetectorPoolSet => {
-            let mut input: String = String::new();
-            let read = tokio::io::AsyncReadExt::read_to_string(&mut tokio::io::stdin(), &mut input).await.map_err(|error| error.to_string());
+            let mut input: Vec<u8> = Vec::new();
+            let read: Result<usize, std::io::Error> = tokio::io::AsyncReadExt::read_to_end(&mut tokio::io::stdin(), &mut input).await;
             let dir: String = std::env::var("PROSOPO_DETECTOR_POOL_DIR").unwrap_or_else(|_| DEFAULT_DETECTOR_POOL_DIR.to_string());
-            match read.and_then(|_| detector_pool_set(&input, Path::new(&dir), &logger)) {
-                Ok(_) => Ok(CommandExit::Success),
-                Err(error) => {
-                    logger.error(|| LogRecord::msg("Error writing detector pool").with_err(error));
-                    Ok(CommandExit::Failure)
-                }
-            }
+            let written: Result<usize, ErrorObject> = match read {
+                Ok(_) => detector_pool_set(&String::from_utf8_lossy(&input), Path::new(&dir), &logger),
+                Err(error) => Err(ErrorObject::new("Error", error.to_string())),
+            };
+            Ok(detector_pool_set_exit(written, &logger))
         }
-        invocation @ Invocation::SpamEmailDomainSet { .. } => handle(invocation, &mut env, &logger).await.map(|()| CommandExit::Success),
+        invocation @ Invocation::SpamEmailDomainSet { .. } => {
+            handle(invocation, &mut env, &logger).await.map(|()| CommandExit::Success).map_err(|error| Refusal::thrown("spam_email_domain_set", error))
+        }
         invocation => {
             let message: Option<&str> = failure_message(&invocation);
             let passes_on: bool = matches!(invocation, Invocation::UpdateSpamEmailDomains { .. });
@@ -550,14 +662,14 @@ pub async fn run(invocation: Invocation, mut env: ProviderEnvironment) -> Result
                 return Ok(CommandExit::Success);
             };
             logger.error(|| {
-                let record: LogRecord = LogRecord::default().with_err(error.clone());
+                let record: LogRecord = LogRecord::default().with_err(error.message.clone());
                 match message {
                     Some(message) => record.with_msg(message),
                     None => record,
                 }
             });
             if passes_on {
-                Err(error)
+                Err(Refusal::thrown("update_spam_email_domains", error))
             } else {
                 Ok(CommandExit::Success)
             }
@@ -565,33 +677,63 @@ pub async fn run(invocation: Invocation, mut env: ProviderEnvironment) -> Result
     }
 }
 
+/// What a handler throws before it touches the environment: `spam_email_domain_set`'s refusal
+/// of a domain that is not valid.
+pub fn thrown_before_ready(invocation: &Invocation) -> Option<Refusal> {
+    match invocation {
+        Invocation::SpamEmailDomainSet { domain, .. } if !prosopo_util::validate_domain(domain) => {
+            Some(Refusal::thrown("spam_email_domain_set", HandlerError::from(format!("Not a valid domain: {domain}"))))
+        }
+        _ => None,
+    }
+}
+
+/// The end of `detector_pool_set`: a failure logged with the error it threw, and the exit code.
+pub fn detector_pool_set_exit(written: Result<usize, ErrorObject>, logger: &Logger) -> CommandExit {
+    match written {
+        Ok(_) => CommandExit::Success,
+        Err(error) => {
+            logger.error(|| LogRecord::msg("Error writing detector pool").with_err(error));
+            CommandExit::Failure
+        }
+    }
+}
+
+/// zod's `ZodError`: own `issues` and `name`, and `message` a getter on its class.
+fn zod_error(error: &ValidationError) -> ErrorObject {
+    ErrorObject::without_message("ZodError")
+        .with_getter("message", json!(error.message()))
+        .with_prop("issues", issues(error))
+        .with_prop("name", json!("ZodError"))
+}
+
 /// `detector_pool_set`'s handler on the pool it read: the bundles this node can load written to
-/// `dir`, for the provider to load when it restarts.
-pub fn detector_pool_set(input: &str, dir: &Path, logger: &Logger) -> Result<usize, String> {
-    let json: Value = serde_json::from_str(input).map_err(|error| error.to_string())?;
-    let parsed: Value = ReplaceDetectorPoolBody::validate(Some(&json)).map_err(|error| error.message())?;
-    let body: ReplaceDetectorPoolBody = serde_json::from_value(parsed).map_err(|error| error.to_string())?;
-    let bundles: HashMap<String, PoolBundle> = body
-        .bundles
-        .into_iter()
-        .map(|(id, bundle)| {
-            let pool_bundle: PoolBundle = PoolBundle {
-                js: bundle.js,
-                private_key: bundle.private_key,
-                inner_config: bundle.inner_config,
-                format: bundle.format,
-                release: bundle.release,
-                payload_layout: bundle.payload_layout,
-                key_map: bundle.key_map,
-            };
-            (id, pool_bundle)
-        })
-        .collect();
+/// `dir`, for the provider to load when it restarts. It throws what the TS throws: `JSON.parse`'s
+/// `SyntaxError`, `ReplaceDetectorPoolBody.parse`'s `ZodError`, or an `Error`.
+pub fn detector_pool_set(input: &str, dir: &Path, logger: &Logger) -> Result<usize, ErrorObject> {
+    if let Some(message) = crate::v8_json::json_parse_error(input) {
+        return Err(ErrorObject::new("SyntaxError", message));
+    }
+    let json: Value = serde_json::from_str(input).map_err(|error| ErrorObject::new("SyntaxError", error.to_string()))?;
+    let parsed: Value = ReplaceDetectorPoolBody::validate(Some(&json)).map_err(|error| zod_error(&error))?;
+    let body: ReplaceDetectorPoolBody = serde_json::from_value(parsed).map_err(|error| ErrorObject::new("Error", error.to_string()))?;
+    let bundles = body.bundles.into_iter().map(|(id, bundle)| {
+        let pool_bundle: PoolBundle = PoolBundle {
+            js: bundle.js,
+            private_key: bundle.private_key,
+            inner_config: bundle.inner_config,
+            format: bundle.format,
+            release: bundle.release,
+            payload_layout: bundle.payload_layout,
+            key_map: bundle.key_map,
+        };
+        (id, pool_bundle)
+    });
     let bundles: HashMap<String, PoolBundle> = filter_pool_bundles(bundles, is_open_detector_format_enabled(), logger);
     if bundles.is_empty() {
-        return Err("none of the bundles can be loaded on this node".to_string());
+        return Err(ErrorObject::new("Error", "none of the bundles can be loaded on this node"));
     }
-    persist_detector_bundle_pool(&bundles, dir).map_err(|error| error.to_string())?;
+    persist_detector_bundle_pool(&bundles, dir).map_err(|error| ErrorObject::new("Error", error.to_string()))?;
     let count: usize = bundles.len();
     logger.info(|| LogRecord::msg("Detector pool written. Restart the provider to load it.").with_data(json!({ "count": count, "dir": dir.display().to_string() })));
     Ok(count)
@@ -632,8 +774,8 @@ pub async fn ensure_central_indexes(db: &impl CentralIndexes, logger: &Logger) {
     db.close().await;
 }
 
-async fn handle(invocation: Invocation, env: &mut ProviderEnvironment, logger: &Logger) -> Result<(), String> {
-    env.is_ready().await.map_err(|error| error.to_string())?;
+async fn handle(invocation: Invocation, env: &mut ProviderEnvironment, logger: &Logger) -> Result<(), HandlerError> {
+    env.is_ready().await.map_err(|error| HandlerError { name: CodedError::NAME.to_string(), message: error.to_string() })?;
     let config = env.config.clone();
     match invocation {
         Invocation::EnsureIndexes => {
@@ -649,10 +791,7 @@ async fn handle(invocation: Invocation, env: &mut ProviderEnvironment, logger: &
         }
         Invocation::DetectorPoolSet => Ok(()),
         Invocation::SpamEmailDomainSet { domain, kind } => {
-            if !prosopo_util::validate_domain(&domain) {
-                return Err(format!("Not a valid domain: {domain}"));
-            }
-            database(env)?.set_hand_added_spam_email_domain(&domain, kind).await.map_err(|error| thrown_message(&error))?;
+            database(env)?.set_hand_added_spam_email_domain(&domain, kind).await.map_err(|error| HandlerError::from(&error))?;
             let kind: &str = match kind {
                 HandAddedSpamEmailDomainKind::Block => "block",
                 HandAddedSpamEmailDomainKind::Allow => "allow",
@@ -723,7 +862,7 @@ async fn handle(invocation: Invocation, env: &mut ProviderEnvironment, logger: &
             logger.info(|| LogRecord::msg("Site Key registered").with_data(json!({ "sitekey": site_key })));
             Ok(())
         }
-        Invocation::Refused(_) | Invocation::None | Invocation::Version => Ok(()),
+        Invocation::Refused(_) | Invocation::None | Invocation::Version | Invocation::Help(_) | Invocation::ShowVersion => Ok(()),
     }
 }
 
@@ -763,7 +902,8 @@ mod tests {
             Err(issues) => json!({ "issues": issues }),
         };
         match invocation {
-            Invocation::Refused(message) => (Value::Null, json!(message)),
+            Invocation::Refused(refusal) => (Value::Null, json!(refusal.message)),
+            Invocation::Help(_) | Invocation::ShowVersion => (Value::Null, Value::Null),
             Invocation::None => (Value::Null, Value::Null),
             Invocation::Version => (json!({ "command": "version" }), Value::Null),
             Invocation::EnsureIndexes => (json!({ "command": "ensure_indexes" }), Value::Null),
@@ -886,16 +1026,63 @@ mod tests {
     fn detector_pool_set_refuses_a_pool_this_node_cannot_load() {
         let dir: tempfile::TempDir = tempfile::tempdir().expect("a pool dir");
         let input: String = pool(json!({ "broken": { "js": "b()", "privateKey": "k" } }));
-        assert_eq!(detector_pool_set(&input, dir.path(), &quiet()), Err("none of the bundles can be loaded on this node".to_string()));
+        assert_eq!(detector_pool_set(&input, dir.path(), &quiet()), Err(ErrorObject::new("Error", "none of the bundles can be loaded on this node")));
         assert_eq!(std::fs::read_dir(dir.path()).expect("the dir").count(), 0);
     }
 
+    /// A logger whose lines are kept by the stream Node's console writes them to.
+    #[derive(Default)]
+    struct Streams {
+        stdout: std::sync::Mutex<Vec<String>>,
+        stderr: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl prosopo_logger::Sink for Streams {
+        fn write(&self, method: prosopo_logger::ConsoleMethod, line: &str) {
+            let stream = match method {
+                prosopo_logger::ConsoleMethod::Warn | prosopo_logger::ConsoleMethod::Error | prosopo_logger::ConsoleMethod::Trace => &self.stderr,
+                _ => &self.stdout,
+            };
+            stream.lock().expect("the stream").push(line.to_string());
+        }
+    }
+
+    /// A log line as the vectors keep it: no time, the pool directory named by a placeholder.
+    fn recorded(lines: &std::sync::Mutex<Vec<String>>) -> Value {
+        Value::Array(
+            lines
+                .lock()
+                .expect("the stream")
+                .iter()
+                .map(|line| {
+                    let mut record: Value = serde_json::from_str(line).expect("a JSON log line");
+                    record.as_object_mut().expect("a record").remove("ts");
+                    if record["data"].get("dir").is_some() {
+                        record["data"]["dir"] = json!("<pool dir>");
+                    }
+                    record
+                })
+                .collect(),
+        )
+    }
+
     #[test]
-    fn detector_pool_set_refuses_input_that_is_not_a_pool() {
-        let dir: tempfile::TempDir = tempfile::tempdir().expect("a pool dir");
-        assert!(detector_pool_set("{not json", dir.path(), &quiet()).is_err());
-        let empty: Result<usize, String> = detector_pool_set(&pool(json!({})), dir.path(), &quiet());
-        assert!(empty.expect_err("an empty pool is refused").contains("bundles must contain at least one bundle"));
+    fn detector_pool_set_logs_and_exits_as_the_node_cli_does() {
+        let vectors: Value = serde_json::from_str(include_str!("equivalence/pool-set-vectors.json")).expect("vectors");
+        for case in vectors["cases"].as_array().expect("cases") {
+            let input: &str = case["input"].as_str().expect("an input");
+            let streams: std::sync::Arc<Streams> = std::sync::Arc::new(Streams::default());
+            let runtime: prosopo_logger::LogRuntime = prosopo_logger::LogRuntime { sink: streams.clone(), ..prosopo_logger::LogRuntime::default() };
+            let logger: Logger = prosopo_logger::get_logger_with_runtime(LogLevel::Info, "cli", runtime);
+            let dir: tempfile::TempDir = tempfile::tempdir().expect("a pool dir");
+            let exit: CommandExit = detector_pool_set_exit(detector_pool_set(input, dir.path(), &logger), &logger);
+            assert_eq!(json!(if exit == CommandExit::Success { 0 } else { 1 }), case["exit"], "{input:?}");
+            assert_eq!(recorded(&streams.stdout), case["stdout"], "{input:?}");
+            assert_eq!(recorded(&streams.stderr), case["stderr"], "{input:?}");
+            let mut files: Vec<String> = std::fs::read_dir(dir.path()).expect("the dir").map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).collect();
+            files.sort();
+            assert_eq!(json!(files), case["files"], "{input:?}");
+        }
     }
 
     #[test]

@@ -21,6 +21,7 @@ import {
 	type CaptchaSolution,
 	type CaptchaSolutionResponse,
 	CaptchaType,
+	type ChallengeMarkInput,
 	type ClickEventPoint,
 	type ClientMetaData,
 	type EnvironmentTypes,
@@ -1163,6 +1164,29 @@ describe("submit", () => {
 				encryptBehavioralData.mock.calls[0]?.[0] ?? "{}",
 			);
 			expect(payload.collector4).toEqual([scrollPoint(120), scrollPoint(480)]);
+		});
+
+		test("marks the challenge open, then the answer sent before it is encrypted", async () => {
+			const encryptBehavioralData = vi.fn<(data: string) => Promise<string>>();
+			encryptBehavioralData.mockResolvedValue("0xencrypted");
+			const markChallenge = vi.fn<(mark: ChallengeMarkInput) => void>();
+			const harness = await started({
+				frictionlessState: frictionless({
+					encryptBehavioralData,
+					behaviorCollector4: collector([scrollPoint(120)]),
+					restart: vi.fn(),
+					markChallenge,
+				}),
+			});
+			await harness.manager.submit();
+			const cid = challengeResponse().requestHash;
+			expect(markChallenge.mock.calls.map(([mark]) => mark)).toEqual([
+				{ e: "open", cid, ck: "image" },
+				{ e: "submit", cid },
+			]);
+			expect(markChallenge.mock.invocationCallOrder.at(-1)).toBeLessThan(
+				encryptBehavioralData.mock.invocationCallOrder[0] ?? 0,
+			);
 		});
 
 		test("encrypts the collected data when an encryptor is present", async () => {

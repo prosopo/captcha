@@ -22,6 +22,7 @@ import {
 	type AudioEvent,
 	BUNDLE_VERSION_HEADER,
 	CaptchaType,
+	type ChallengeMarkInput,
 	type ClientMetaData,
 	type EnvironmentTypes,
 	type FrictionlessState,
@@ -815,6 +816,25 @@ describe("submitSolution: behavioural data", () => {
 		await solve(harness);
 		expect(encrypt).not.toHaveBeenCalled();
 		expect(submitArgs()[7]).toBeUndefined();
+	});
+
+	test("marks the challenge open and the answer sent, before encrypting", async () => {
+		const encrypt = vi.fn<(data: string) => Promise<string>>();
+		encrypt.mockResolvedValue("encrypted");
+		const markChallenge = vi.fn<(mark: ChallengeMarkInput) => void>();
+		const harness = build({
+			frictionlessState: { ...withCollectors(encrypt), markChallenge },
+		});
+		await solve(harness);
+		const cid = challengeResponse().challenge;
+		const marks = markChallenge.mock.calls.map(([mark]) => mark);
+		expect(marks).toEqual([
+			{ e: "open", cid, ck: "audio" },
+			{ e: "submit", cid },
+		]);
+		expect(markChallenge.mock.invocationCallOrder.at(-1)).toBeLessThan(
+			encrypt.mock.invocationCallOrder[0] ?? 0,
+		);
 	});
 
 	test("skips the whole step when nothing can encrypt", async () => {

@@ -46,6 +46,7 @@ import {
 	type Tier,
 	isBlockingCaptchaResult,
 	isInputBatch,
+	trimBatch,
 } from "@prosopo/types";
 import type { PoWCaptchaRecord } from "@prosopo/types-database";
 import { describeMatchedRule } from "@prosopo/user-access-policy";
@@ -451,7 +452,7 @@ export class PowCaptchaManager extends CaptchaManager {
 					behavioralUpdates = {
 						deviceCapability: decryptedData.deviceCapability,
 						...(isInputBatch(decryptedData.input)
-							? { input: decryptedData.input }
+							? { input: trimBatch(decryptedData.input) }
 							: { behavioralDataPacked: packedData }),
 					};
 					decryptedBehavioralDataPacked = packedData;

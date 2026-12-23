@@ -54,6 +54,7 @@ type ErrSpec =
 			stack?: string;
 			cause?: ErrSpec;
 			props?: [string, ErrSpec][];
+			getters?: [string, ErrSpec][];
 	  };
 
 type RecordSpec = { msg?: string; data?: Encoded; err?: ErrSpec };
@@ -139,6 +140,15 @@ const buildErr = (spec: ErrSpec): unknown => {
 		Reflect.deleteProperty(err, "stack");
 	} else {
 		err.stack = spec.stack;
+	}
+	if (spec.getters) {
+		// A subclass's getters, as zod's ZodError defines `message`.
+		const prototype = Object.create(Object.getPrototypeOf(err));
+		for (const [key, value] of spec.getters) {
+			const got = buildErr(value);
+			Object.defineProperty(prototype, key, { get: () => got, configurable: true });
+		}
+		Object.setPrototypeOf(err, prototype);
 	}
 	for (const [key, value] of spec.props ?? []) {
 		Reflect.set(err, key, buildErr(value));
@@ -492,6 +502,36 @@ const errCases: [string, ErrSpec][] = [
 		},
 	],
 	["Error", { kind: "error", ctor: "Error", message: "boom" }],
+	[
+		"Error message getter, as ZodError",
+		{
+			kind: "error",
+			ctor: "Error",
+			getters: [["message", { kind: "value", value: '[\n  {\n    "code": "custom"\n  }\n]' }]],
+			props: [
+				["issues", { kind: "value", value: [{ code: "custom" }] }],
+				["name", { kind: "value", value: "ZodError" }],
+			],
+		},
+	],
+	[
+		"Error own message shadows getter",
+		{
+			kind: "error",
+			ctor: "Error",
+			message: "own",
+			getters: [["message", { kind: "value", value: "getter" }]],
+		},
+	],
+	[
+		"Error errorId getter",
+		{
+			kind: "error",
+			ctor: "TypeError",
+			message: "m",
+			getters: [["errorId", { kind: "value", value: "CODE:SITE-1" }], ["name", { kind: "value", value: "Named" }]],
+		},
+	],
 	["Error no message", { kind: "error", ctor: "Error" }],
 	["Error empty message", { kind: "error", ctor: "Error", message: "" }],
 	["TypeError", { kind: "error", ctor: "TypeError", message: "bad input" }],

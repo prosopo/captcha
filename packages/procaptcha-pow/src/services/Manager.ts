@@ -30,6 +30,7 @@ import {
 	pickIpMode,
 	pickRegion,
 	providerRetry,
+	sendChallengeMark,
 	widgetRequestHeaders,
 } from "@prosopo/procaptcha-common";
 import {
@@ -295,6 +296,11 @@ export const Manager = (
 						error: challenge.error,
 					});
 				} else {
+					sendChallengeMark(frictionlessState?.markChallenge, {
+						e: "open",
+						cid: challenge.challenge,
+						ck: "pow",
+					});
 					const solution = await solvePoWParallel(
 						challenge.challenge,
 						challenge.difficulty,
@@ -332,6 +338,10 @@ export const Manager = (
 						type: "bytes",
 					});
 
+					sendChallengeMark(frictionlessState?.markChallenge, {
+						e: "submit",
+						cid: challenge.challenge,
+					});
 					let encryptedBehavioralData: string | undefined;
 
 					// Collect and encrypt behavioral data before submission

@@ -23,6 +23,7 @@ import {
 	type PoWChallengeId,
 	type StoredIconTarget,
 	iconOrderToleranceDefault,
+	iconOrderTrail,
 } from "@prosopo/types";
 import type { IconOrderCaptchaRecord } from "@prosopo/types-database";
 import {
@@ -35,6 +36,7 @@ import {
 	type InteractiveSolutionSubmission,
 	type InteractiveSubmissionOutcome,
 	type MintedChallenge,
+	trailInBatch,
 } from "../interactiveCaptcha/interactiveCaptchaManager.js";
 import type { PostSolveRequest } from "../postSolveRouting.js";
 
@@ -96,7 +98,10 @@ export class IconOrderCaptchaManager extends InteractiveCaptchaManager<IconOrder
 		record: IconOrderCaptchaRecord,
 	): Partial<DecisionMachineInput> {
 		return {
-			iconOrderEvents: record.iconOrderEvents,
+			iconOrderEvents: record.iconOrderEvents?.length
+				? record.iconOrderEvents
+				: (trailInBatch(record.input, record.challenge, iconOrderTrail) ??
+					record.iconOrderEvents),
 			iconOrderClicks: record.clicks,
 		};
 	}
@@ -140,17 +145,24 @@ export class IconOrderCaptchaManager extends InteractiveCaptchaManager<IconOrder
 			...submission,
 			isCorrect: (record) =>
 				gradeClicks(record.targets, clicks, record.tolerance),
-			persistInteraction: () =>
+			persistInteraction: (_record, input) =>
 				this.db.updateIconOrderCaptchaRecord(submission.challenge, {
 					clicks,
-					iconOrderEvents,
+					...(!trailInBatch(input, submission.challenge, iconOrderTrail) && {
+						iconOrderEvents,
+					}),
 				}),
 			...(postSolve && {
 				postSolve: {
 					...postSolve,
 					phase: "postIconOrder",
 					baselineFor: () => ({ captchaType: CaptchaType.iconOrder }),
-					rawFor: () => ({ iconOrderEvents, iconOrderClicks: clicks }),
+					rawFor: (_record, input) => ({
+						iconOrderEvents:
+							trailInBatch(input, submission.challenge, iconOrderTrail) ??
+							iconOrderEvents,
+						iconOrderClicks: clicks,
+					}),
 				},
 			}),
 		});

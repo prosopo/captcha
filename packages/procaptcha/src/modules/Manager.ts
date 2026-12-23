@@ -26,6 +26,7 @@ import {
 	pickIpMode,
 	pickRegion,
 	providerRetry,
+	sendChallengeMark,
 	toCallbackError,
 	widgetRequestHeaders,
 } from "@prosopo/procaptcha-common";
@@ -281,6 +282,11 @@ export function Manager(
 						updateState({ isHuman: false, showModal: false, loading: false });
 					}, timeMillis);
 
+					sendChallengeMark(frictionlessState?.markChallenge, {
+						e: "open",
+						cid: challenge.requestHash,
+						ck: "image",
+					});
 					// update state with new challenge
 					updateState({
 						index: 0,
@@ -395,6 +401,10 @@ export function Manager(
 					type: "bytes",
 				});
 
+				sendChallengeMark(frictionlessState?.markChallenge, {
+					e: "submit",
+					cid: challenge.requestHash,
+				});
 				let encryptedBehavioralData: string | undefined;
 
 				// Collect and encrypt behavioral data before submission

@@ -3285,6 +3285,325 @@
 			]
 		},
 		{
+			"name": "err Error message getter, as ZodError printStack=false",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "error",
+							"ctor": "Error",
+							"getters": [
+								[
+									"message",
+									{
+										"kind": "value",
+										"value": "[\n  {\n    \"code\": \"custom\"\n  }\n]"
+									}
+								]
+							],
+							"props": [
+								[
+									"issues",
+									{
+										"kind": "value",
+										"value": [
+											{
+												"code": "custom"
+											}
+										]
+									}
+								],
+								[
+									"name",
+									{
+										"kind": "value",
+										"value": "ZodError"
+									}
+								]
+							]
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"[\\n  {\\n    \\\"code\\\": \\\"custom\\\"\\n  }\\n]\",\"errData\":{\"issues\":[{\"code\":\"custom\"}],\"name\":\"ZodError\"}}"
+				}
+			]
+		},
+		{
+			"name": "err Error message getter, as ZodError printStack=true",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "setPrintStack",
+					"id": "l",
+					"value": true
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "error",
+							"ctor": "Error",
+							"getters": [
+								[
+									"message",
+									{
+										"kind": "value",
+										"value": "[\n  {\n    \"code\": \"custom\"\n  }\n]"
+									}
+								]
+							],
+							"props": [
+								[
+									"issues",
+									{
+										"kind": "value",
+										"value": [
+											{
+												"code": "custom"
+											}
+										]
+									}
+								],
+								[
+									"name",
+									{
+										"kind": "value",
+										"value": "ZodError"
+									}
+								]
+							]
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"[\\n  {\\n    \\\"code\\\": \\\"custom\\\"\\n  }\\n]\",\"errData\":{\"issues\":[{\"code\":\"custom\"}],\"name\":\"ZodError\"}}"
+				}
+			]
+		},
+		{
+			"name": "err Error own message shadows getter printStack=false",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "error",
+							"ctor": "Error",
+							"message": "own",
+							"getters": [
+								[
+									"message",
+									{
+										"kind": "value",
+										"value": "getter"
+									}
+								]
+							]
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"own\",\"errData\":{\"message\":\"own\",\"name\":\"Error\"}}"
+				}
+			]
+		},
+		{
+			"name": "err Error own message shadows getter printStack=true",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "setPrintStack",
+					"id": "l",
+					"value": true
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "error",
+							"ctor": "Error",
+							"message": "own",
+							"getters": [
+								[
+									"message",
+									{
+										"kind": "value",
+										"value": "getter"
+									}
+								]
+							]
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"own\",\"errData\":{\"message\":\"own\",\"name\":\"Error\"}}"
+				}
+			]
+		},
+		{
+			"name": "err Error errorId getter printStack=false",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "error",
+							"ctor": "TypeError",
+							"message": "m",
+							"getters": [
+								[
+									"errorId",
+									{
+										"kind": "value",
+										"value": "CODE:SITE-1"
+									}
+								],
+								[
+									"name",
+									{
+										"kind": "value",
+										"value": "Named"
+									}
+								]
+							]
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"CODE:SITE-1\",\"errData\":{\"message\":\"m\",\"name\":\"Named\"}}"
+				}
+			]
+		},
+		{
+			"name": "err Error errorId getter printStack=true",
+			"steps": [
+				{
+					"op": "now",
+					"ms": 1767225600123
+				},
+				{
+					"op": "getLogger",
+					"id": "l",
+					"level": "trace",
+					"scope": "test"
+				},
+				{
+					"op": "setPrintStack",
+					"id": "l",
+					"value": true
+				},
+				{
+					"op": "emit",
+					"id": "l",
+					"method": "error",
+					"record": {
+						"err": {
+							"kind": "error",
+							"ctor": "TypeError",
+							"message": "m",
+							"getters": [
+								[
+									"errorId",
+									{
+										"kind": "value",
+										"value": "CODE:SITE-1"
+									}
+								],
+								[
+									"name",
+									{
+										"kind": "value",
+										"value": "Named"
+									}
+								]
+							]
+						}
+					}
+				}
+			],
+			"events": [
+				{
+					"console": "error",
+					"line": "{\"scope\":\"test\",\"ts\":\"2026-01-01T00:00:00.123Z\",\"level\":\"error\",\"err\":\"CODE:SITE-1\",\"errData\":{\"message\":\"m\",\"name\":\"Named\"}}"
+				}
+			]
+		},
+		{
 			"name": "err Error no message printStack=false",
 			"steps": [
 				{

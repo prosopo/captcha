@@ -663,13 +663,9 @@ impl ApiEndpoint for ReplaceDetectorPool {
     async fn process_request(&self, args: prosopo_types::api_types::ReplaceDetectorPoolBody, logger: Option<&Logger>) -> Result<ApiEndpointResponse, ApiEndpointError> {
         use crate::tasks::detection::{persist_detector_bundle_pool, DetectorBundlePool, PoolBundle};
         let log: Logger = logger.cloned().unwrap_or_else(|| prosopo_logger::get_logger(LogLevel::Info, ""));
-        let bundles: std::collections::HashMap<String, PoolBundle> = args
-            .bundles
-            .into_iter()
-            .map(|(id, bundle)| {
-                (id, PoolBundle { js: bundle.js, private_key: bundle.private_key, inner_config: bundle.inner_config, format: bundle.format, release: bundle.release, payload_layout: bundle.payload_layout, key_map: bundle.key_map })
-            })
-            .collect();
+        let bundles = args.bundles.into_iter().map(|(id, bundle)| {
+            (id, PoolBundle { js: bundle.js, private_key: bundle.private_key, inner_config: bundle.inner_config, format: bundle.format, release: bundle.release, payload_layout: bundle.payload_layout, key_map: bundle.key_map })
+        });
         let bundles = crate::tasks::detection::filter_pool_bundles(bundles, crate::tasks::detection::is_open_detector_format_enabled(), &log);
         let mut pool: DetectorBundlePool = DetectorBundlePool::default();
         pool.replace(bundles.clone());

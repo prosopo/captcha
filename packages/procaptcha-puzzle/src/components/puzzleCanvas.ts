@@ -16,6 +16,7 @@ import type { Translator, WidgetTranslationKey } from "@prosopo/locale";
 import {
 	type AudioAlternativeFooterProps,
 	type AudioAlternativeOffer,
+	type ChallengeMarker,
 	type ChallengeSurfaceComponent,
 	type ChallengeSwitchButtonProps,
 	type Component,
@@ -24,13 +25,20 @@ import {
 	applyAttributes,
 	applyStyles,
 	createElement,
+	elementRect,
 	isEventTrusted,
 	mountAudioAlternativeFooter,
 	mountChallengeSurface,
 	mountChallengeSwitchButton,
 	mountReloadButton,
+	sendChallengeMark,
+	settledBoardRect,
 } from "@prosopo/procaptcha-common";
-import type { PlacementType, PuzzleEvent } from "@prosopo/types";
+import type {
+	ChallengeMarkInput,
+	PlacementType,
+	PuzzleEvent,
+} from "@prosopo/types";
 import type { Theme } from "@prosopo/widget-skeleton";
 
 export interface PuzzleCanvasProps {
@@ -65,6 +73,10 @@ export interface PuzzleCanvasProps {
 	imageSwitchHighlighted?: boolean;
 	/** The page's CSP nonce, for the component's stylesheet. */
 	nonce?: string;
+	/** The challenge the solution is submitted with. */
+	challengeId?: string;
+	/** Records what the user does to the board in the page's input batch. */
+	markChallenge?: ChallengeMarker;
 }
 
 const CONTAINER_WIDTH = 300;
@@ -553,6 +565,22 @@ export const mountPuzzleCanvas = (
 		return { x: rect.left, y: rect.top };
 	};
 
+	const mark = (build: (cid: string) => ChallengeMarkInput) => {
+		if (undefined !== props.challengeId) {
+			sendChallengeMark(props.markChallenge, build(props.challengeId));
+		}
+	};
+
+	const markOpen = () => {
+		mark((cid) => ({
+			e: "open",
+			cid,
+			ck: "puzzle",
+			rect: settledBoardRect(area, panel),
+			board: [CONTAINER_WIDTH, CONTAINER_HEIGHT],
+		}));
+	};
+
 	const complete = (finalX: number, finalY: number) => {
 		props.onComplete(finalX, finalY, [...puzzleEvents]);
 	};
@@ -579,6 +607,8 @@ export const mountPuzzleCanvas = (
 		applyPieceChrome();
 		applyBackgroundMotion();
 
+		mark((cid) => ({ e: "release", cid, piece: [posX, posY] }));
+
 		const lastEvent = puzzleEvents[puzzleEvents.length - 1];
 		// Pressing and releasing without moving is not an answer. Submitting the
 		// origin spends the challenge on a position that cannot be correct, and
@@ -599,8 +629,15 @@ export const mountPuzzleCanvas = (
 		keyboardDragging = false;
 		puzzleEvents = [];
 		hidePinnedSwitchTooltip();
-		const offset = containerOffset();
-		dragOffset = { x: clientX - offset.x - posX, y: clientY - offset.y - posY };
+		const rect = elementRect(area);
+		dragOffset = { x: clientX - rect.x - posX, y: clientY - rect.y - posY };
+		mark((cid) => ({
+			e: "grab",
+			cid,
+			rect,
+			piece: [posX, posY],
+			offset: [dragOffset.x, dragOffset.y],
+		}));
 		applyPieceChrome();
 		applyBackgroundMotion();
 	};
@@ -617,6 +654,7 @@ export const mountPuzzleCanvas = (
 		applyPiecePosition();
 
 		puzzleEvents.push({ x: posX, y: posY, t: Date.now() });
+		mark((cid) => ({ e: "step", cid, piece: [posX, posY] }));
 		announce(describePosition(posX, posY), ANNOUNCE_DEBOUNCE_MS);
 	};
 
@@ -692,6 +730,7 @@ export const mountPuzzleCanvas = (
 	teardown.addEventListener(document, "touchend", handleEnd);
 
 	render();
+	markOpen();
 
 	// Entrance animation, fired after the first paint so the transition runs.
 	const frame = requestAnimationFrame(() => {
@@ -769,6 +808,8 @@ export const mountPuzzleCanvas = (
 				keyboardDragging = false;
 			}
 
+			const opened = nextProps.challengeId !== previous.challengeId;
+
 			// Announced on the way into each state, not on every render: a live
 			// region re-reads whatever is written to it, so repeating the same
 			// sentence would talk over the position updates.
@@ -781,10 +822,12 @@ export const mountPuzzleCanvas = (
 
 			if (nextProps.showRetry && !previous.showRetry) {
 				startShake();
-				return;
+			} else {
+				render();
 			}
-
-			render();
+			if (opened) {
+				markOpen();
+			}
 		},
 		destroy: () => {
 			teardown.run();

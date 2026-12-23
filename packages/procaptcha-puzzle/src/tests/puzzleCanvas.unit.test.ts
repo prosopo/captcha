@@ -14,7 +14,7 @@
 
 import { type Translator, createUntranslatedI18n } from "@prosopo/locale";
 import type { Component } from "@prosopo/procaptcha-common";
-import type { PuzzleEvent } from "@prosopo/types";
+import type { ChallengeMarkInput, PuzzleEvent } from "@prosopo/types";
 import { lightTheme } from "@prosopo/widget-skeleton";
 import {
 	type Mock,
@@ -860,5 +860,83 @@ describe("the audio alternative", () => {
 		render(props({ audioAlternative: offer }));
 		destroy();
 		expect(audioControl()).toBeNull();
+	});
+});
+
+describe("what it marks in the page's input batch", () => {
+	let markChallenge: Mock<(mark: ChallengeMarkInput) => void>;
+
+	beforeEach(() => {
+		markChallenge = vi.fn<(mark: ChallengeMarkInput) => void>();
+	});
+
+	const marked = (): ChallengeMarkInput[] =>
+		markChallenge.mock.calls.map(([mark]) => mark);
+
+	test("marks the board open as the puzzle appears", () => {
+		render(props({ challengeId: "c1", markChallenge }));
+		expect(marked()).toEqual([
+			{
+				e: "open",
+				cid: "c1",
+				ck: "puzzle",
+				rect: { x: 0, y: 0, w: 0, h: 0 },
+				board: [CONTAINER_WIDTH, CONTAINER_HEIGHT],
+			},
+		]);
+	});
+
+	test("marks where a drag took hold of the piece and where it let go", () => {
+		render(props({ challengeId: "c1", markChallenge }));
+		mouseDown(30, 110);
+		mouseMove(110, 60);
+		mouseUp();
+		expect(marked().slice(1)).toEqual([
+			{
+				e: "grab",
+				cid: "c1",
+				rect: { x: 0, y: 0, w: 0, h: 0 },
+				piece: [20, 100],
+				offset: [10, 10],
+			},
+			{ e: "release", cid: "c1", piece: [100, 50] },
+		]);
+	});
+
+	test("marks each key press with where it moved the piece", () => {
+		render(props({ challengeId: "c1", markChallenge }));
+		keyDown("ArrowRight");
+		keyDown("ArrowDown");
+		expect(marked().slice(1)).toEqual([
+			{ e: "step", cid: "c1", piece: [30, 100] },
+			{ e: "step", cid: "c1", piece: [30, 110] },
+		]);
+	});
+
+	test("marks a replacement puzzle open again", () => {
+		render(props({ challengeId: "c1", markChallenge }));
+		render(props({ challengeId: "c2", markChallenge, originX: 40 }));
+		expect(
+			marked()
+				.filter((mark) => "open" === mark.e)
+				.map((mark) => mark.cid),
+		).toEqual(["c1", "c2"]);
+	});
+
+	test("marks nothing when it does not know the challenge", () => {
+		render(props({ markChallenge }));
+		keyDown("ArrowRight");
+		expect(markChallenge).not.toHaveBeenCalled();
+	});
+
+	test("a recorder that fails does not stop the answer going in", () => {
+		markChallenge.mockImplementation(() => {
+			throw new Error("recorder broke");
+		});
+		render(props({ challengeId: "c1", markChallenge }));
+		mouseDown(30, 110);
+		mouseMove(110, 60);
+		mouseUp();
+		expect(onComplete).toHaveBeenCalledWith(100, 50, expect.any(Array));
 	});
 });
