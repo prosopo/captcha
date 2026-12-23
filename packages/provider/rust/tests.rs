@@ -75,3 +75,37 @@ mod solved_on_hostname {
         assert_eq!(solved_on_hostname(None, None), None);
     }
 }
+
+/// challenge-marks-vectors.json (generate-challenge-marks.ts): challengeMarks.ts's trails and
+/// trimBatch, and trailInBatch, as the TS gave them.
+mod challenge_marks {
+    use crate::tasks::decoded::{trim_batch, DecodedValue};
+    use prosopo_types::challenge_marks::{icon_order_trail, puzzle_trail, trail_in_batch, trail_json, TrailPoint};
+    use serde_json::Value;
+
+    fn cases() -> Vec<Value> {
+        let vectors: Value = serde_json::from_str(include_str!("equivalence/challenge-marks-vectors.json")).expect("challenge-marks-vectors.json parses");
+        vectors["cases"].as_array().expect("cases").clone()
+    }
+
+    fn trail(points: Vec<TrailPoint>) -> Value {
+        trail_json(&points)
+    }
+
+    #[test]
+    fn reads_trails_and_trims_batches_as_the_ts_does() {
+        let cases: Vec<Value> = cases();
+        assert!(cases.len() >= 1000);
+        for (index, case) in cases.iter().enumerate() {
+            let batch: &Value = &case["batch"];
+            let cid: Option<&str> = case["cid"].as_str();
+            assert_eq!(trail(puzzle_trail(batch, cid)), case["puzzleTrail"], "puzzle trail, case {index}");
+            assert_eq!(trail(icon_order_trail(batch, cid)), case["iconOrderTrail"], "icon-order trail, case {index}");
+            let challenge: &str = cid.unwrap_or("c-1");
+            assert_eq!(trail_in_batch(Some(batch), challenge, puzzle_trail).map_or(Value::Null, |points| trail(points)), case["puzzleInBatch"], "puzzle in batch, case {index}");
+            assert_eq!(trail_in_batch(Some(batch), challenge, icon_order_trail).map_or(Value::Null, |points| trail(points)), case["iconOrderInBatch"], "icon-order in batch, case {index}");
+            let trimmed: Value = trim_batch(&DecodedValue::from_json(batch)).to_json();
+            assert_eq!(trimmed.to_string(), case["trimmed"].to_string(), "trimmed, case {index}");
+        }
+    }
+}

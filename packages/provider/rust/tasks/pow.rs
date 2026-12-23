@@ -296,7 +296,7 @@ impl PowSolutionServices<'_> {
                 record_updates.insert("deviceCapability", unpacked.device_capability.to_bson());
                 match behaviour.get("input").filter(|input| prosopo_types::input_batch::is_input_batch(&input.to_json())) {
                     Some(input) => {
-                        record_updates.insert("input", input.to_bson());
+                        record_updates.insert("input", crate::tasks::decoded::trim_batch(input).to_bson());
                         routing_input = Some(input.to_json());
                     }
                     None => {

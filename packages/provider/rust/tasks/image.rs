@@ -388,7 +388,7 @@ impl ImageSolutionServices<'_> {
                 }
                 routing_behaviour = Some(Value::Object(packed));
                 if let Some(batch) = behaviour.get("input").filter(|batch| prosopo_types::input_batch::is_input_batch(&batch.to_json())) {
-                    input = Some(batch.to_bson());
+                    input = Some(crate::tasks::decoded::trim_batch(batch).to_bson());
                     routing_input = Some(batch.to_json());
                 }
                 device_capability = capability.as_str().filter(|capability| !capability.is_empty()).map(str::to_string);

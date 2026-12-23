@@ -28,6 +28,7 @@ use prosopo_database::session::Session;
 use prosopo_database::submit_detector_data::merge_submit_detector_data;
 use prosopo_types::captcha_type::CaptchaType;
 use prosopo_types::decision_machine::EnrichedDnsEvent;
+use prosopo_types::challenge_marks::{icon_order_trail, puzzle_trail, trail_in_batch, trail_json, TrailPoint};
 use serde_json::{json, Map, Value};
 
 /// A session as verification reads it, after `getSessionRecordWithOriginFallback`: the typed
@@ -127,6 +128,25 @@ pub fn needs_origin(session: &Document) -> bool {
 }
 
 /// `decisionMachineEventFields`: what each interactive type adds of its record.
+/// `record.<trail>?.length ? record.<trail> : trailInBatch(record.input, record.challenge,
+/// read) ?? record.<trail>`.
+fn stored_or_batch_trail(record: &Map<String, Value>, key: &str, read: fn(&Value, Option<&str>) -> Vec<TrailPoint>) -> Option<Value> {
+    let stored: Option<&Value> = record.get(key);
+    let has_length: bool = match stored {
+        Some(Value::Array(items)) => !items.is_empty(),
+        Some(Value::String(text)) => !text.is_empty(),
+        _ => false,
+    };
+    if has_length {
+        return stored.cloned();
+    }
+    let challenge: &str = record.get("challenge").and_then(Value::as_str).unwrap_or_default();
+    match trail_in_batch(record.get("input").filter(|input| js_truthy(input)), challenge, read) {
+        Some(trail) => Some(trail_json(&trail)),
+        None => stored.cloned(),
+    }
+}
+
 pub fn interactive_event_fields(kind: Interactive, record: &Map<String, Value>) -> Map<String, Value> {
     let mut out: Map<String, Value> = Map::new();
     let copy = |out: &mut Map<String, Value>, to: &str, from: &str| {
@@ -136,7 +156,9 @@ pub fn interactive_event_fields(kind: Interactive, record: &Map<String, Value>) 
     };
     match kind {
         Interactive::Puzzle => {
-            copy(&mut out, "puzzleEvents", "puzzleEvents");
+            if let Some(trail) = stored_or_batch_trail(record, "puzzleEvents", puzzle_trail) {
+                out.insert("puzzleEvents".to_string(), trail);
+            }
             for (to, x, y) in [("puzzleOrigin", "originX", "originY"), ("puzzleTarget", "targetX", "targetY")] {
                 let mut point: Map<String, Value> = Map::new();
                 copy(&mut point, "x", x);
@@ -146,7 +168,9 @@ pub fn interactive_event_fields(kind: Interactive, record: &Map<String, Value>) 
             copy(&mut out, "puzzleTolerance", "tolerance");
         }
         Interactive::IconOrder => {
-            copy(&mut out, "iconOrderEvents", "iconOrderEvents");
+            if let Some(trail) = stored_or_batch_trail(record, "iconOrderEvents", icon_order_trail) {
+                out.insert("iconOrderEvents".to_string(), trail);
+            }
             copy(&mut out, "iconOrderClicks", "clicks");
         }
         Interactive::Audio => {

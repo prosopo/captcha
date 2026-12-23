@@ -34,6 +34,7 @@ use prosopo_types::decision_machine::{CounterCaptchaType, CounterKind};
 use prosopo_types::reasons::ResultReason;
 use prosopo_types::stored::SimdReadingsStage;
 use prosopo_types_database::number::json_to_bson;
+use prosopo_types::challenge_marks::{icon_order_trail, puzzle_trail, trail_in_batch, trail_json, TrailPoint};
 use serde_json::{json, Map, Value};
 
 /// `validatePuzzleSolution`: within `tolerance` of the target, by Euclidean distance.
@@ -86,8 +87,9 @@ impl Answer<'_> {
         }
     }
 
-    /// `rawFor`: what of the answer and its record the routing machine reads.
-    fn routing_raw(&self, record: &ChallengeRecord) -> Map<String, Value> {
+    /// `rawFor`: what of the answer and its record the routing machine reads, the trail the
+    /// input batch carries over the one sent beside it.
+    fn routing_raw(&self, record: &ChallengeRecord, challenge: &str, input: Option<&Value>) -> Map<String, Value> {
         let mut raw: Map<String, Value> = Map::new();
         let point = |x: Option<f64>, y: Option<f64>| {
             let mut out: Map<String, Value> = Map::new();
@@ -100,7 +102,8 @@ impl Answer<'_> {
         };
         match self {
             Answer::Puzzle { puzzle_events, .. } => {
-                raw.insert("puzzleEvents".to_string(), (*puzzle_events).clone());
+                let trail: Option<Vec<TrailPoint>> = trail_in_batch(input, challenge, puzzle_trail);
+                raw.insert("puzzleEvents".to_string(), trail.map_or_else(|| (*puzzle_events).clone(), |trail| trail_json(&trail)));
                 raw.insert("puzzleOrigin".to_string(), point(record.origin_x, record.origin_y));
                 raw.insert("puzzleTarget".to_string(), point(record.target_x, record.target_y));
             }
@@ -109,7 +112,8 @@ impl Answer<'_> {
                 raw.insert("audioReplays".to_string(), json!(replays));
             }
             Answer::IconOrder { clicks, icon_order_events } => {
-                raw.insert("iconOrderEvents".to_string(), (*icon_order_events).clone());
+                let trail: Option<Vec<TrailPoint>> = trail_in_batch(input, challenge, icon_order_trail);
+                raw.insert("iconOrderEvents".to_string(), trail.map_or_else(|| (*icon_order_events).clone(), |trail| trail_json(&trail)));
                 raw.insert("iconOrderClicks".to_string(), (*clicks).clone());
             }
         }
@@ -154,12 +158,15 @@ impl Answer<'_> {
         }
     }
 
-    /// `persistInteraction`: the raw trail, whatever the verdict.
-    fn interaction(&self, record: &ChallengeRecord) -> Document {
+    /// `persistInteraction`: the raw interaction, whatever the verdict; the trail left off when
+    /// the stored input batch carries it.
+    fn interaction(&self, record: &ChallengeRecord, challenge: &str, stored_input: Option<&Value>) -> Document {
         let mut out: Document = Document::new();
         match self {
             Answer::Puzzle { final_x, final_y, puzzle_events } => {
-                out.insert("puzzleEvents", json_to_bson(puzzle_events));
+                if trail_in_batch(stored_input, challenge, puzzle_trail).is_none() {
+                    out.insert("puzzleEvents", json_to_bson(puzzle_events));
+                }
                 out.insert("finalX", prosopo_types_database::number::js_number(*final_x));
                 out.insert("finalY", prosopo_types_database::number::js_number(*final_y));
                 let distance: f64 = puzzle_drop_distance(*final_x, *final_y, record.target_x.unwrap_or(f64::NAN), record.target_y.unwrap_or(f64::NAN));
@@ -172,7 +179,9 @@ impl Answer<'_> {
             }
             Answer::IconOrder { clicks, icon_order_events } => {
                 out.insert("clicks", json_to_bson(clicks));
-                out.insert("iconOrderEvents", json_to_bson(icon_order_events));
+                if trail_in_batch(stored_input, challenge, icon_order_trail).is_none() {
+                    out.insert("iconOrderEvents", json_to_bson(icon_order_events));
+                }
             }
         }
         out
@@ -285,10 +294,10 @@ impl InteractiveServices<'_> {
                 counters.incr_many_async(dapp_account, build_all_window_increments(counted, CounterCaptchaType::Type(captcha_type_of(kind)), ip.address(), user_account, None, None));
             }
         }
-        db.update_interactive_captcha_record(kind, submission.challenge, &submission.answer.interaction(&record)).await?;
         let decoded: DecodedSubmission = self.detection.decode_submission_payloads(record.session_id.as_deref(), submission.behavioral_data, submission.simd_readings).await;
         let mut behaviour_packed: Option<Value> = None;
         let mut input: Option<Value> = None;
+        let mut stored_input: Option<Value> = None;
         if submission.behavioral_data.is_some_and(|data| !data.is_empty()) {
             if let Some(behaviour) = &decoded.behavioural {
                 let unpacked: PackedBehaviour = PackedBehaviour::of(behaviour);
@@ -315,7 +324,9 @@ impl InteractiveServices<'_> {
                 let mut updates: Document = Document::new();
                 match behaviour.get("input").filter(|input| prosopo_types::input_batch::is_input_batch(&input.to_json())) {
                     Some(batch) => {
-                        updates.insert("input", batch.to_bson());
+                        let trimmed = crate::tasks::decoded::trim_batch(batch);
+                        updates.insert("input", trimmed.to_bson());
+                        stored_input = Some(trimmed.to_json());
                         input = Some(batch.to_json());
                     }
                     None => {
@@ -326,6 +337,7 @@ impl InteractiveServices<'_> {
                 db.update_interactive_captcha_record(kind, submission.challenge, &updates).await?;
             }
         }
+        db.update_interactive_captcha_record(kind, submission.challenge, &submission.answer.interaction(&record, submission.challenge, stored_input.as_ref())).await?;
         let stored_meta: Option<ClientMetaData> = crate::client_meta_data::to_stored_client_meta_data(submission.client_meta_data);
         if let Some(meta) = &stored_meta {
             let mut updates: Document = Document::new();
@@ -338,7 +350,7 @@ impl InteractiveServices<'_> {
                 if let Some(coords) = &coords {
                     raw.insert("coords".to_string(), json!(coords));
                 }
-                raw.extend(submission.answer.routing_raw(&record));
+                raw.extend(submission.answer.routing_raw(&record, submission.challenge, input.as_ref()));
                 let subject: PostSolveSubject<'_> = PostSolveSubject {
                     challenge: submission.challenge,
                     session_id: record.session_id.as_deref(),

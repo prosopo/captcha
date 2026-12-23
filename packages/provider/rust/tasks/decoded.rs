@@ -302,3 +302,77 @@ mod tests {
         assert_eq!(decoded.as_object().map(|fields| fields.keys().cloned().collect::<Vec<String>>()), Some(vec!["z".to_string(), "a".to_string()]));
     }
 }
+
+/// A path point of `decodePath`, as numbers.
+#[derive(Clone, Copy)]
+struct Point {
+    x: f64,
+    y: f64,
+    t: f64,
+}
+
+fn number_field(value: &DecodedValue, key: &str) -> f64 {
+    value.get(key).map_or(f64::NAN, DecodedValue::to_js_number)
+}
+
+fn decode_path(path: &DecodedValue) -> Vec<Point> {
+    let deltas = |key: &str| path.get(key).and_then(DecodedValue::as_array).map(Vec::as_slice).unwrap_or_default();
+    let (dx, dy, dt) = (deltas("dx"), deltas("dy"), deltas("dt"));
+    let mut points: Vec<Point> = vec![Point { x: number_field(path, "x"), y: number_field(path, "y"), t: number_field(path, "t") }];
+    for i in 0..dx.len().min(dy.len()).min(dt.len()) {
+        let previous: Point = points[points.len() - 1];
+        points.push(Point { x: previous.x + dx[i].to_js_number(), y: previous.y + dy[i].to_js_number(), t: previous.t + dt[i].to_js_number() });
+    }
+    points
+}
+
+/// `repath`: the kept points as a path again, its fields replaced where it has them.
+fn repath(points: &[Point], path: &DecodedObject) -> DecodedValue {
+    let origin: Point = points[0];
+    let scroll: bool = matches!(path.get("pk"), Some(DecodedValue::Number(kind)) if *kind == prosopo_types::input_batch::POINTER_KIND_SCROLL);
+    let anchor: Point = if scroll { origin } else { Point { x: 0.0, y: 0.0, t: origin.t } };
+    let anchored: Vec<Point> = points.iter().map(|point| Point { x: point.x - anchor.x, y: point.y - anchor.y, t: point.t }).collect();
+    let steps = |of: fn(&Point) -> f64| DecodedValue::Array(anchored.windows(2).map(|pair| DecodedValue::Number(of(&pair[1]) - of(&pair[0]))).collect());
+    let mut out: DecodedObject = path.clone();
+    out.insert("x".to_string(), DecodedValue::Number(anchored[0].x));
+    out.insert("y".to_string(), DecodedValue::Number(anchored[0].y));
+    out.insert("t".to_string(), DecodedValue::Number(anchored[0].t));
+    out.insert("dx".to_string(), steps(|point| point.x));
+    out.insert("dy".to_string(), steps(|point| point.y));
+    out.insert("dt".to_string(), steps(|point| point.t));
+    DecodedValue::Object(out)
+}
+
+/// challengeMarks.ts's `trimBatch`: the part of a batch an earlier submit from the same page
+/// did not already send, everything after `from`. A path that crosses `from` keeps its later
+/// points; every record kept is the one decoded, untouched.
+pub fn trim_batch(batch: &DecodedValue) -> DecodedValue {
+    let (DecodedValue::Object(fields), Some(from)) = (batch, batch.get("from")) else {
+        return batch.clone();
+    };
+    let from: f64 = from.to_js_number();
+    let records = |key: &str| batch.get(key).and_then(DecodedValue::as_array).cloned().unwrap_or_default();
+    let movements: Vec<DecodedValue> = records("movements")
+        .into_iter()
+        .flat_map(|path| {
+            let points: Vec<Point> = decode_path(&path);
+            let kept: Vec<Point> = points.iter().copied().filter(|point| point.t > from).collect();
+            if kept.len() == points.len() {
+                return vec![path];
+            }
+            match (&path, kept.is_empty()) {
+                (_, true) => Vec::new(),
+                (DecodedValue::Object(object), false) => vec![repath(&kept, object)],
+                (_, false) => vec![path],
+            }
+        })
+        .collect();
+    let after = |record: &DecodedValue| number_field(record, "t") > from;
+    let mut out: DecodedObject = fields.clone();
+    out.insert("movements".to_string(), DecodedValue::Array(movements));
+    out.insert("events".to_string(), DecodedValue::Array(records("events").into_iter().filter(after).collect()));
+    if let Some(DecodedValue::Array(marks)) = batch.get("marks") {
+        out.insert("marks".to_string(), DecodedValue::Array(marks.iter().filter(|mark| after(mark)).cloned().collect()));
+    }
+    DecodedValue::Object(out)
+}

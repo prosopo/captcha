@@ -367,6 +367,9 @@ for (const [sessionId, siteKey, captchaType, extra] of [
 	["s-esc-icon-puzzle", ESC_PUZZLE.address, CaptchaType.iconOrder, {}],
 	["s-esc-same", ESC_PUZZLE.address, CaptchaType.puzzle, {}],
 	["s-esc-deep", ESC_IMAGE.address, CaptchaType.puzzle, { isEscalation: true, escalationDepth: 2, originSessionId: "s-puzzle" }],
+	["s-esc-puzzle-marks", ESC_IMAGE.address, CaptchaType.puzzle, {}],
+	["s-marks-puzzle", PUZZLE_FRICTIONLESS.address, CaptchaType.puzzle, {}],
+	["s-marks-icon", ICON.address, CaptchaType.iconOrder, {}],
 ] as const)
 	await seedSession(sessionId, { siteKey, captchaType, ...extra } as Partial<Session>);
 await seedSession("s-audio", {
@@ -461,6 +464,8 @@ const puzzles = {
 	same: await issue("puzzle", ESC_PUZZLE.address, "s-esc-same"),
 	deep: await issue("puzzle", ESC_IMAGE.address, "s-esc-deep"),
 	farMiss: await issue("puzzle", PUZZLE.address),
+	marked: await issue("puzzle", PUZZLE_FRICTIONLESS.address, "s-marks-puzzle"),
+	escalateMarks: await issue("puzzle", ESC_IMAGE.address, "s-esc-puzzle-marks"),
 };
 const audios = {
 	right: await issue("audio", AUDIO.address, "s-audio"),
@@ -476,7 +481,50 @@ const icons = {
 	resubmitted: await issue("icon-order", ICON.address),
 	tooFew: await issue("icon-order", ICON.address),
 	badSalt: await issue("icon-order", ICON.address),
+	marked: await issue("icon-order", ICON.address, "s-marks-icon"),
 };
+// The page's input batch with each challenge marked (#3998): a puzzle picked up, dragged and
+// let go, an icon-order board clicked across, both after an earlier submit (`from`), so the
+// trails are read from the batch and the batch is trimmed before it is stored.
+const markedBatch = (challenge: string, kind: "puzzle" | "iconOrder") => ({
+	v: 2,
+	movements: [
+		{ x: 90, y: 40, t: 900, dx: [5], dy: [5], dt: [20], pk: 0, sr: 0 },
+		{ x: 140, y: 110, t: 1040, dx: [10, 12, 8, 30], dy: [4, 6, 2, -10], dt: [20, 40, 40, 60], pk: 0, sr: 0 },
+		{ x: 0, y: 0, t: 1100, dx: [0], dy: [40], dt: [30], pk: 2, sr: 0 },
+	],
+	events: [
+		{ x: 95, y: 45, t: 950, e: "mouseup0" },
+		{ x: 200, y: 112, t: 1250, e: "mouseup0" },
+		{ x: 0, y: 3, t: 1120, e: "layout", tgt: "panel" },
+	],
+	marks:
+		kind === "puzzle"
+			? [
+					{ t: 960, cid: "earlier", e: "submit" },
+					{ t: 1000, cid: challenge, e: "open", ck: "puzzle", rect: { x: 100, y: 50, w: 300, h: 200 }, board: [300, 200] },
+					{ t: 1050, cid: challenge, e: "grab", rect: { x: 100, y: 50, w: 300, h: 200 }, piece: [30, 60], offset: [12, 9] },
+					{ t: 1200, cid: challenge, e: "release", piece: [120, 70] },
+					{ t: 1300, cid: challenge, e: "submit" },
+				]
+			: [
+					{ t: 960, cid: "earlier", e: "submit" },
+					{ t: 1000, cid: challenge, e: "open", ck: "iconOrder", rect: { x: 100, y: 50, w: 300, h: 200 }, board: [300, 200] },
+					{ t: 1300, cid: challenge, e: "submit" },
+				],
+	rid: "rec-marks",
+	from: 980,
+});
+const markedBehaviour = async (challenge: string, kind: "puzzle" | "iconOrder"): Promise<string> => {
+	const ciphertext = sealToBundle(
+		JSON.stringify({ collector1: [], collector2: [], collector3: [], deviceCapability: "mouse", input: markedBatch(challenge, kind), l: { wd: 0 } }),
+	);
+	decoded.push({ ciphertext, readings: (await decodeBehavior(ciphertext, bundlePrivateKey, INNER_CONFIG)) as unknown as Json });
+	return ciphertext;
+};
+const MARKED_PUZZLE = await markedBehaviour(puzzles.marked.challenge, "puzzle");
+const MARKED_ESCALATION = await markedBehaviour(puzzles.escalateMarks.challenge, "puzzle");
+const MARKED_ICONS = await markedBehaviour(icons.marked.challenge, "iconOrder");
 const providerPair = env.pair;
 if (!providerPair) throw new Error("no provider pair");
 const unknownChallenge = `${Date.now()}___${USER.address}___${PUZZLE.address}___42`;
@@ -607,6 +655,9 @@ const steps: Step[] = [
 	submit(puzzles.always, { answer: { finalX: -500, finalY: -500, puzzleEvents: [] } }),
 	submit(puzzles.escalate),
 	submit(puzzles.escalateInput, { behavioralData: BEHAVIOUR_INPUT }),
+	submit(puzzles.marked, { behavioralData: MARKED_PUZZLE }),
+	submit(puzzles.escalateMarks, { behavioralData: MARKED_ESCALATION }),
+	submit(icons.marked, { behavioralData: MARKED_ICONS }),
 	submit(puzzles.same),
 	submit(puzzles.deep),
 	submit(puzzles.farMiss, { answer: { finalX: Number(puzzles.farMiss.record.targetX) + 80, finalY: puzzles.farMiss.record.targetY, puzzleEvents: [] } }),
