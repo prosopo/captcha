@@ -1523,7 +1523,9 @@ fn rerendered_puzzles(served: &[ServedPuzzle], side: &str, records: &[Value], pa
             rerendered_board(puzzle, side, record, pair, (&placement, &geometry, &render_settings, version), (seed("backgroundSeed"), seed("renderSeed")), failures);
             continue;
         }
-        let rendered = prosopo_puzzle_assets::create_puzzle(&placement, &geometry, &render_settings, seed("backgroundSeed"), seed("renderSeed"), version);
+        let start = prosopo_puzzle_assets::Point { x: number(&record["originX"]), y: number(&record["originY"]) };
+        let rendered = prosopo_puzzle_assets::create_background(&geometry, &seed("backgroundSeed").unwrap_or_default())
+            .and_then(|background| prosopo_puzzle_assets::render_puzzle(background, &placement, &geometry, &render_settings, seed("renderSeed"), version, Some(start)));
         let rendered = match rendered {
             Ok(rendered) => rendered,
             Err(error) => {

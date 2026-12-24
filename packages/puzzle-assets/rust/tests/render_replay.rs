@@ -64,6 +64,7 @@ fn render(overrides: Overrides) -> RenderedPuzzle {
         overrides
             .renderer_version
             .unwrap_or(PUZZLE_RENDERER_VERSION),
+        None,
     )
     .unwrap()
 }
@@ -125,6 +126,7 @@ fn redraws_renderer_1_puzzles_pixel_for_pixel() {
         &renderer_1_settings,
         Some(render_seed()),
         PuzzleRendererVersion::V1,
+        None,
     )
     .unwrap();
     let digest = Sha256::new()
@@ -152,6 +154,7 @@ fn mints_a_fresh_render_seed_when_none_is_supplied() {
             &DEFAULT_RENDER_SETTINGS,
             None,
             PUZZLE_RENDERER_VERSION,
+            None,
         )
         .unwrap()
     };

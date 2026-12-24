@@ -46,7 +46,7 @@ use prosopo_puzzle_assets::Point;
 use prosopo_types::bundle_headers::BUNDLE_VERSION_HEADER;
 use crate::tasks::puzzle::{
     cap_decoy_count_for_coverage, render_puzzle_board_images, MAX_DECOY_COVERAGE, MAX_DECOY_COVERAGE_TOUCH,
-    is_puzzle_image_switch_available, render_puzzle_images, resolve_puzzle_piece_scale_range, resolve_puzzle_render_settings, stored_render_settings, PuzzleAssets, PuzzleBackgroundBuffer,
+    is_puzzle_image_switch_available, render_puzzle_images, resolve_puzzle_piece_scale_range, resolve_escalated_puzzle_render_settings, tightest_puzzle_tolerance, stored_render_settings, PuzzleAssets, PuzzleBackgroundBuffer,
     RenderedPuzzleImages, ScaleRange,
 };
 use crate::tasks::request::{settings_json, RequestStores, Validation};
@@ -633,15 +633,16 @@ async fn issue_icon_order(state: &ChallengeState, services: &VerifyServices, pai
 /// `buildPuzzleMaintenanceResponse`: a cut frame nobody stores.
 fn puzzle_maintenance_response(user: &str, dapp: &str, puzzle: &PuzzleAssets) -> Result<Value, String> {
     let timestamp: u128 = now_ms();
-    let images: RenderedPuzzleImages = render_puzzle_images(puzzle.buffer()?.as_ref(), NotchPlacement { target_x: 200.0, target_y: 100.0 }, &DEFAULT_RENDER_SETTINGS, None)?;
+    let start: Point = Point { x: 60.0, y: 100.0 };
+    let images: RenderedPuzzleImages = render_puzzle_images(puzzle.buffer()?.as_ref(), NotchPlacement { target_x: 200.0, target_y: 100.0 }, start, &DEFAULT_RENDER_SETTINGS, None)?;
     Ok(json!({
         "status": "ok",
         "challenge": maintenance_challenge(user, dapp),
         "background": images.background,
         "piece": images.piece,
         "pieceSize": images.piece_size,
-        "originX": 60,
-        "originY": 100,
+        "originX": start.x as i64,
+        "originY": start.y as i64,
         "timestamp": timestamp.to_string(),
         "signature": { "provider": { "challenge": "" } },
     }))
@@ -715,19 +716,21 @@ async fn issue_puzzle(state: &ChallengeState, services: &VerifyServices, pair: &
     let traffic_tolerance: Option<f64> = challenge
         .and_then(|challenge| challenge.puzzle_tolerance)
         .map(|tolerance| clamp_tolerance_to_ladder(tolerance, resolve_max_escalation_level(setting("puzzleMaxDifficulty"), mobile.is_mobile)));
-    let requested_tolerance: Option<f64> = traffic_tolerance.or_else(|| session.and_then(|session| session.puzzle_tolerance)).or_else(|| setting("puzzleTolerance"));
+    // The site's settings, the live traffic filter verdict and the session's escalation are
+    // combined so the hardest of them wins: an escalation adds difficulty and never takes away
+    // what the site or its traffic policy already serves.
+    let requested_tolerance: Option<f64> = tightest_puzzle_tolerance(&[traffic_tolerance, session.and_then(|session| session.puzzle_tolerance), setting("puzzleTolerance")]);
     let tolerance: f64 = match requested_tolerance {
         Some(tolerance) if ease_for_touch => ease_tolerance_for_touch(tolerance),
         Some(tolerance) => tolerance,
         None => PUZZLE_TOLERANCE_DEFAULT,
     };
     let site_puzzle: Option<&Value> = gate.settings.as_ref().and_then(|settings| settings.get("puzzle"));
-    let routed: Option<Value> = challenge
-        .and_then(|challenge| challenge.puzzle_settings.clone())
-        .map(Value::Object)
-        .or_else(|| session.and_then(|session| session.puzzle.as_ref()).map(bson_json));
-    let effective: PuzzleRenderSettings = resolve_puzzle_render_settings(&[site_puzzle, routed.as_ref()]);
-    let range: ScaleRange = resolve_puzzle_piece_scale_range(&[site_puzzle, routed.as_ref()]);
+    let session_puzzle: Option<Value> = session.and_then(|session| session.puzzle.as_ref()).map(bson_json);
+    let traffic_puzzle: Option<Value> = challenge.and_then(|challenge| challenge.puzzle_settings.clone()).map(Value::Object);
+    let layers: [Option<&Value>; 3] = [site_puzzle, session_puzzle.as_ref(), traffic_puzzle.as_ref()];
+    let effective: PuzzleRenderSettings = resolve_escalated_puzzle_render_settings(&layers);
+    let range: ScaleRange = resolve_puzzle_piece_scale_range(&layers);
     let range: ScaleRange = if ease_for_touch {
         let eased: PuzzleDifficultyRange = ease_piece_scale_for_touch(PuzzleDifficultyRange { min: range.min, max: range.max });
         ScaleRange { min: eased.min, max: eased.max }
@@ -769,7 +772,7 @@ async fn issue_puzzle(state: &ChallengeState, services: &VerifyServices, pair: &
             let board = render_puzzle_board_images(&buffer, placement, Point { x: origin_x, y: origin_y }, &settings, Some(piece_size))?;
             Ok((board.background, Err(board.mask), board.piece_size, board.background_seed, board.render_seed, board.renderer_version))
         } else {
-            let images = render_puzzle_images(&buffer, placement, &settings, Some(piece_size))?;
+            let images = render_puzzle_images(&buffer, placement, Point { x: origin_x, y: origin_y }, &settings, Some(piece_size))?;
             Ok((images.background, Ok(images.piece), images.piece_size, images.background_seed, images.render_seed, images.renderer_version))
         }
     })

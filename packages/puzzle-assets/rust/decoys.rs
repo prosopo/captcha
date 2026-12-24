@@ -142,13 +142,22 @@ pub struct DecoyOptions<'a> {
     pub body_brightness: f64,
     pub hole_darken: f64,
     pub style: Option<&'a RecessStyle>,
+    /// A decoy pinned at or beside the piece's start, unless it would sit on the real hole. A
+    /// lookalike when the layout has lookalikes.
+    pub start: Option<Centre>,
     pub layout: Option<DecoyLayout>,
 }
 
-#[derive(Clone, Copy)]
-struct Centre {
-    cx: f64,
-    cy: f64,
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Centre {
+    pub cx: f64,
+    pub cy: f64,
+}
+
+fn distance_squared(cx: f64, cy: f64, other: Centre) -> f64 {
+    let dx = cx - other.cx;
+    let dy = cy - other.cy;
+    dx * dx + dy * dy
 }
 
 fn place(
@@ -213,10 +222,27 @@ pub fn paint_decoys(background: &mut RgbaImage, prng: &mut Prng, options: &Decoy
         cy: options.notch.target_y,
     };
 
+    let start_clearance: f64 = options.layout.map_or(NOTCH_CLEARANCE, |layout| layout.clearance);
+    let under_piece: Option<Centre> = options
+        .start
+        .filter(|start| distance_squared(start.cx, start.cy, target) >= jsmath::pow(f64::from(notch_size) * start_clearance, 2.0));
+    let lookalike_under_piece: bool =
+        under_piece.is_some() && options.shape.is_some() && options.layout.map_or(0.0, |layout| layout.lookalikes) > 0.0;
+    if let Some(at) = under_piece {
+        match (lookalike_under_piece, options.shape) {
+            (true, Some(shape)) => paint(background, shape, at),
+            _ => {
+                let shape = create_notch_shape(prng, notch_size);
+                paint(background, &shape, at);
+            }
+        }
+    }
+    let remaining: f64 = if under_piece.is_some() { count - 1.0 } else { count };
+
     let (Some(layout), Some(shared)) = (options.layout, options.shape) else {
         let notch_clearance_sq = jsmath::pow(f64::from(notch_size) * NOTCH_CLEARANCE, 2.0);
         let mut i = 0.0;
-        while i < count {
+        while i < remaining {
             if let Some(at) = place(
                 prng,
                 width,
@@ -239,11 +265,11 @@ pub fn paint_decoys(background: &mut RgbaImage, prng: &mut Prng, options: &Decoy
     };
 
     let clearance_sq = jsmath::pow(f64::from(notch_size) * layout.clearance, 2.0);
-    let lookalikes = jsmath::min(count, layout.lookalikes);
+    let lookalikes = jsmath::min(remaining, layout.lookalikes - if lookalike_under_piece { 1.0 } else { 0.0 });
     // Look-alikes go on last so the outlines a human compares stay intact
     // where the freely placed decoys overlap them.
     let mut i = lookalikes;
-    while i < count {
+    while i < remaining {
         if let Some(at) = place(
             prng,
             width,
@@ -257,7 +283,10 @@ pub fn paint_decoys(background: &mut RgbaImage, prng: &mut Prng, options: &Decoy
         }
         i += 1.0;
     }
-    let mut spaced = vec![target];
+    let mut spaced: Vec<Centre> = match under_piece {
+        Some(under) => vec![target, under],
+        None => vec![target],
+    };
     let mut i = 0.0;
     while i < lookalikes {
         if let Some(at) = place(prng, width, height, layout.attempts, &spaced, clearance_sq) {

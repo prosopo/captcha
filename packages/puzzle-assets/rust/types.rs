@@ -33,6 +33,11 @@ pub struct NotchPlacement {
 pub enum PuzzleRendererVersion {
     V1 = 1,
     V2 = 2,
+    /// A decoy centred under the piece's start. Served for a short while and still redrawn for
+    /// replay; the piece covers that decoy completely, so the widget cannot show it.
+    V3 = 3,
+    /// On a board with lookalike decoys, one overlapping the piece's start.
+    V4 = 4,
 }
 
 impl PuzzleRendererVersion {
@@ -44,6 +49,8 @@ impl PuzzleRendererVersion {
         match number {
             1 => Some(PuzzleRendererVersion::V1),
             2 => Some(PuzzleRendererVersion::V2),
+            3 => Some(PuzzleRendererVersion::V3),
+            4 => Some(PuzzleRendererVersion::V4),
             _ => None,
         }
     }

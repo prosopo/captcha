@@ -46,14 +46,14 @@ pub use contrast::{
     VisionType, VISION_TYPES,
 };
 pub use decoys::{
-    paint_decoy_piece, paint_decoys, DecoyLayout, DecoyOptions, DECOY_CLEARANCE,
+    paint_decoy_piece, paint_decoys, Centre, DecoyLayout, DecoyOptions, DECOY_CLEARANCE,
     DECOY_PLACEMENT_ATTEMPTS,
 };
 pub use draw::{draw_puzzle, PUZZLE_RENDERER_VERSION};
 pub use encode::{encode_background, encode_piece, encode_png, to_data_uri};
 pub use notch::{coverage_from_distance, create_notch_shape, NotchShape};
 pub use palette::{draw_palette, hsl_to_rgb, Rgb, MIN_PALETTE_CONTRAST};
-pub use placement::{piece_mask, place_piece};
+pub use placement::{piece_mask, place_piece, region_under_piece};
 pub use presentation::{
     apply_effects, draw_regrain_seed, recess_shadow, regrain, sample_presentation, towards_grey,
     Blotch, BoardEffect, CellSite, EffectKind, NoiseLattice, Point, Presentation, RecessStyle,
@@ -135,6 +135,7 @@ pub fn render_puzzle_to_rgba(
     settings: &PuzzleRenderSettings,
     seed: Option<Vec<u8>>,
     renderer_version: PuzzleRendererVersion,
+    start: Option<Point>,
 ) -> Result<RenderedPuzzleRgba, PuzzleAssetsError> {
     let seed = seed.unwrap_or_else(create_seed);
     let mut prng = create_prng(&seed)?;
@@ -146,6 +147,7 @@ pub fn render_puzzle_to_rgba(
         settings,
         &mut prng,
         renderer_version,
+        start,
     )?;
     Ok(RenderedPuzzleRgba {
         background,
@@ -155,7 +157,8 @@ pub fn render_puzzle_to_rgba(
     })
 }
 
-/// Cut a notch at `placement` and encode both halves. Consumes `background`.
+/// Cut a notch at `placement` and encode both halves. `start` is where the widget will draw
+/// the piece, which a board from version 3 has a decoy under or beside. Consumes `background`.
 pub fn render_puzzle(
     background: RgbaImage,
     placement: &NotchPlacement,
@@ -163,6 +166,7 @@ pub fn render_puzzle(
     settings: &PuzzleRenderSettings,
     seed: Option<Vec<u8>>,
     renderer_version: PuzzleRendererVersion,
+    start: Option<Point>,
 ) -> Result<RenderedPuzzle, PuzzleAssetsError> {
     let rendered = render_puzzle_to_rgba(
         background,
@@ -171,6 +175,7 @@ pub fn render_puzzle(
         settings,
         seed,
         renderer_version,
+        start,
     )?;
     Ok(RenderedPuzzle {
         background: encode_background(&rendered.background)?,
@@ -201,6 +206,7 @@ pub fn render_puzzle_board(
         settings,
         seed,
         renderer_version,
+        Some(start),
     )?;
     place_piece(&mut rendered.background, &rendered.piece, start.x, start.y);
     Ok(RenderedPuzzleBoard {
@@ -231,5 +237,6 @@ pub fn create_puzzle(
         settings,
         render_seed,
         renderer_version,
+        None,
     )
 }

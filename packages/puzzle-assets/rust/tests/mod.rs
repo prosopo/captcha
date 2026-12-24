@@ -18,3 +18,4 @@ mod placement;
 mod presentation;
 mod puzzle_assets;
 mod render_replay;
+mod start_decoy;

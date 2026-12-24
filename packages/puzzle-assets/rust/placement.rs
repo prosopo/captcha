@@ -53,3 +53,29 @@ pub fn place_piece(board: &mut RgbaImage, piece: &RgbaImage, centre_x: f64, cent
 pub fn piece_mask(piece: &RgbaImage) -> Vec<u8> {
     piece.data.chunks_exact(4).map(|pixel| pixel[3]).collect()
 }
+
+/// `regionUnderPiece`: the `size` square of `board` that [`place_piece`] would cover when
+/// centred on `centre_x`, `centre_y`, transparent where it falls off the board.
+pub fn region_under_piece(board: &RgbaImage, size: u32, centre_x: f64, centre_y: f64) -> RgbaImage {
+    let left = jsmath::round(centre_x - f64::from(size) / 2.0) as i64;
+    let top = jsmath::round(centre_y - f64::from(size) / 2.0) as i64;
+    let (board_width, board_height) = (i64::from(board.width), i64::from(board.height));
+    let side: usize = size as usize;
+    let mut data: Vec<u8> = vec![0; side * side * 4];
+    for py in 0..i64::from(size) {
+        let y = top + py;
+        if y < 0 || y >= board_height {
+            continue;
+        }
+        for px in 0..i64::from(size) {
+            let x = left + px;
+            if x < 0 || x >= board_width {
+                continue;
+            }
+            let from = ((y * board_width + x) * 4) as usize;
+            let to = ((py * i64::from(size) + px) * 4) as usize;
+            data[to..to + 4].copy_from_slice(&board.data[from..from + 4]);
+        }
+    }
+    RgbaImage { width: size, height: size, data }
+}

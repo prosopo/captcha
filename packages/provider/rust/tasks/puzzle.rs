@@ -58,6 +58,24 @@ pub fn resolve_puzzle_render_settings(overrides: &[Option<&Value>]) -> PuzzleRen
     resolved
 }
 
+/// `resolveEscalatedPuzzleRenderSettings`: [`resolve_puzzle_render_settings`], except that the
+/// decoy counts are the largest any source asked for, so an escalation never serves fewer
+/// decoys than the site or its traffic policy already does.
+pub fn resolve_escalated_puzzle_render_settings(overrides: &[Option<&Value>]) -> PuzzleRenderSettings {
+    let resolved: PuzzleRenderSettings = resolve_puzzle_render_settings(overrides);
+    let most = |key: &str| -> Option<f64> { overrides.iter().flatten().filter_map(|over| defined(over, key)).reduce(f64::max) };
+    PuzzleRenderSettings {
+        decoy_count: most("decoyCount").unwrap_or(resolved.decoy_count),
+        lookalike_decoys: most("lookalikeDecoys").or(resolved.lookalike_decoys),
+        ..resolved
+    }
+}
+
+/// `tightestPuzzleTolerance`: the smallest tolerance any source asked for.
+pub fn tightest_puzzle_tolerance(tolerances: &[Option<f64>]) -> Option<f64> {
+    tolerances.iter().flatten().copied().reduce(f64::min)
+}
+
 /// A piece-scale range: the fraction of the frame's width a piece spans.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ScaleRange {
@@ -459,10 +477,11 @@ impl PuzzleAssets {
 
 /// `renderPuzzleImages`: a background from the buffer, cut at `placement`, the piece
 /// `piece_size` across or the geometry's default.
-pub fn render_puzzle_images(buffer: &PuzzleBackgroundBuffer, placement: NotchPlacement, settings: &PuzzleRenderSettings, piece_size: Option<u32>) -> Result<RenderedPuzzleImages, String> {
+/// `start` is where the widget will draw the piece.
+pub fn render_puzzle_images(buffer: &PuzzleBackgroundBuffer, placement: NotchPlacement, start: Point, settings: &PuzzleRenderSettings, piece_size: Option<u32>) -> Result<RenderedPuzzleImages, String> {
     let background: SeededBackground = buffer.take()?;
     let geometry: PuzzleGeometry = PuzzleGeometry { piece_size: piece_size.or(DEFAULT_GEOMETRY.piece_size), ..DEFAULT_GEOMETRY };
-    let rendered: RenderedPuzzle = render_puzzle(background.image, &placement, &geometry, settings, None, prosopo_puzzle_assets::PUZZLE_RENDERER_VERSION).map_err(|error| error.to_string())?;
+    let rendered: RenderedPuzzle = render_puzzle(background.image, &placement, &geometry, settings, None, prosopo_puzzle_assets::PUZZLE_RENDERER_VERSION, Some(start)).map_err(|error| error.to_string())?;
     Ok(RenderedPuzzleImages {
         background: to_data_uri(&rendered.background),
         piece: to_data_uri(&rendered.piece),
@@ -529,6 +548,32 @@ mod tests {
     use super::*;
     use crate::mobile_signals::{derive_mobile_verdict, MobileSignals};
     use std::collections::HashSet;
+
+    /// puzzleEscalationFloor.unit.test.ts, "the hardest-of helpers".
+    #[test]
+    fn takes_the_largest_decoy_counts_and_later_sources_for_the_rest() {
+        let (site, session, traffic) = (
+            serde_json::json!({ "decoyCount": 8, "holeDarken": 1, "decoyHoleDarken": 1 }),
+            serde_json::json!({ "decoyCount": 3, "lookalikeDecoys": 1 }),
+            serde_json::json!({ "lookalikeDecoys": 0, "holeDarken": 0.55, "decoyHoleDarken": 0.7 }),
+        );
+        let resolved: PuzzleRenderSettings = resolve_escalated_puzzle_render_settings(&[Some(&site), Some(&session), Some(&traffic)]);
+        assert_eq!(resolved.decoy_count, 8.0);
+        assert_eq!(resolved.lookalike_decoys, Some(1.0));
+        assert_eq!(resolved.hole_darken, 0.55);
+        assert_eq!(resolved.decoy_hole_darken, 0.7);
+    }
+
+    #[test]
+    fn falls_back_to_the_defaults_when_no_source_sets_a_count() {
+        assert_eq!(resolve_escalated_puzzle_render_settings(&[None]).decoy_count, resolve_escalated_puzzle_render_settings(&[]).decoy_count);
+    }
+
+    #[test]
+    fn picks_the_smallest_tolerance_and_ignores_missing_ones() {
+        assert_eq!(tightest_puzzle_tolerance(&[None, Some(12.0), Some(9.0), None]), Some(9.0));
+        assert_eq!(tightest_puzzle_tolerance(&[None]), None);
+    }
 
     fn buffer(capacity: usize, refill_interval_ms: u64) -> Arc<PuzzleBackgroundBuffer> {
         let options: PuzzleBufferOptions = PuzzleBufferOptions { capacity, refill_interval_ms, ..PuzzleBufferOptions::default() };

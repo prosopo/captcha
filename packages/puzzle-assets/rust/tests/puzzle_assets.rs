@@ -282,6 +282,7 @@ mod render_puzzle {
             &DEFAULT_RENDER_SETTINGS,
             None,
             PUZZLE_RENDERER_VERSION,
+            None,
         )
         .unwrap();
         assert_eq!(&rendered.background[0..4], b"RIFF");
@@ -303,6 +304,7 @@ mod render_puzzle {
             &DEFAULT_RENDER_SETTINGS,
             None,
             PUZZLE_RENDERER_VERSION,
+            None,
         )
         .unwrap();
         assert_eq!(rendered.piece_size, 180);
@@ -317,6 +319,7 @@ mod render_puzzle {
             &DEFAULT_RENDER_SETTINGS,
             None,
             PUZZLE_RENDERER_VERSION,
+            None,
         )
         .unwrap();
         let base64_bytes =
@@ -371,6 +374,7 @@ mod paint_decoys {
                 body_brightness: S.decoy_body_brightness,
                 hole_darken: S.decoy_hole_darken,
                 style: None,
+                start: None,
                 layout: None,
             },
         );
@@ -439,6 +443,7 @@ mod render_puzzle_with_decoys {
             },
             None,
             PUZZLE_RENDERER_VERSION,
+            None,
         )
         .unwrap();
         assert!(!rendered.background.is_empty());
@@ -458,6 +463,7 @@ mod render_puzzle_with_decoys {
             },
             None,
             PUZZLE_RENDERER_VERSION,
+            None,
         )
         .unwrap();
         assert!(!rendered.background.is_empty());

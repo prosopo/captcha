@@ -23,7 +23,7 @@ use crate::{
     create_prng, cut_notch, draw_palette, draw_regrain_seed, generate_background, hsl_to_rgb,
     jsmath, paint_decoy_piece, paint_decoys, piece_mask, piece_rim_geometry, place_piece,
     recess_shadow, regrain, relative_luminance, render_puzzle_to_rgba, sample_presentation,
-    simulate_vision, towards_grey, worst_case_contrast, Blotch, BoardEffect, CellSite, DecoyLayout,
+    simulate_vision, towards_grey, worst_case_contrast, Blotch, BoardEffect, CellSite, Centre, DecoyLayout,
     DecoyOptions, NoiseLattice, NotchPlacement, Point, PuzzleAssetsError, PuzzleGeometry,
     PuzzleRenderSettings, PuzzleRendererVersion, RecessStyle, Rgb, RgbaImage,
     DEFAULT_RENDER_SETTINGS, PUZZLE_RENDERER_VERSION, VISION_TYPES,
@@ -713,8 +713,21 @@ struct StyledDecoyVector {
     shared_shape: bool,
     style: Option<Style>,
     layout: Option<Layout>,
+    start: Option<StartCentre>,
     image: ImageDigest,
     next_after: Bits,
+}
+
+#[derive(Deserialize)]
+struct StartCentre {
+    cx: f64,
+    cy: f64,
+}
+
+#[derive(Deserialize)]
+struct StartPoint {
+    x: f64,
+    y: f64,
 }
 
 #[derive(Deserialize)]
@@ -768,6 +781,7 @@ struct RenderV2Vector {
     piece_size: u32,
     starts: Vec<Start>,
     mask: String,
+    start: Option<StartPoint>,
 }
 
 #[derive(Deserialize)]
@@ -978,6 +992,7 @@ fn equivalence_decoys() {
                 body_brightness: vector.body_brightness,
                 hole_darken: vector.hole_darken,
                 style: None,
+                start: None,
                 layout: None,
             },
         );
@@ -1038,6 +1053,7 @@ fn equivalence_renders() {
             &settings,
             Some(seed(&vector.render_seed)),
             PuzzleRendererVersion::V1,
+            None,
         )
         .expect("render");
         let context = format!("{} / {}", vector.background_seed, vector.render_seed);
@@ -1280,6 +1296,7 @@ fn equivalence_styled_decoys() {
                 body_brightness: vector.body_brightness,
                 hole_darken: vector.hole_darken,
                 style: style.as_ref(),
+                start: vector.start.as_ref().map(|start| Centre { cx: start.cx, cy: start.cy }),
                 layout: vector.layout.as_ref().map(|l| DecoyLayout {
                     lookalikes: l.lookalikes,
                     clearance: l.clearance,
@@ -1353,6 +1370,7 @@ fn equivalence_renders_v2() {
             &vector.settings.to_settings(),
             Some(seed(&vector.render_seed)),
             version,
+            vector.start.as_ref().map(|start| Point { x: start.x, y: start.y }),
         )
         .expect("render");
         let context = format!(

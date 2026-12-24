@@ -96,6 +96,8 @@ const AUDIO_TRAFFIC = getPair("//AudioTraffic");
 const PUZZLE = getPair("//Puzzle");
 const PUZZLE_FRICTIONLESS = getPair("//PuzzleFrictionless");
 const PUZZLE_TRAFFIC = getPair("//PuzzleTraffic");
+// A site whose own puzzle is harder than a light escalation asks for.
+const PUZZLE_FLOOR = getPair("//PuzzleFloor");
 const PUZZLE_PLAIN = getPair("//PuzzlePlain");
 const IMAGE_TRAFFIC = getPair("//ImageTraffic");
 const IMAGE_SITE_DATASET = getPair("//ImageSiteDataset");
@@ -418,6 +420,20 @@ const records = [
 		tier: Tier.Enterprise,
 	},
 	{
+		account: PUZZLE_FLOOR.address,
+		settings: {
+			...base,
+			captchaType: "frictionless",
+			frictionlessTypes: { image: false, puzzle: true },
+			puzzleTolerance: 9,
+			puzzle: { decoyCount: 8, lookalikeDecoys: 1, pieceScale: { min: 0.14, max: 0.14 } },
+			trafficFilter: {
+				vpn: { action: "challenge", puzzle: { lookalikeDecoys: 3, holeDarken: 0.55 } },
+			},
+		},
+		tier: Tier.Professional,
+	},
+	{
 		account: IMAGE_TRAFFIC.address,
 		settings: {
 			...base,
@@ -604,6 +620,23 @@ const puzzleSession = {
 	puzzleLevel: 2,
 } as Partial<Session>;
 await seedSession("s-puzzle", puzzleSession);
+// Escalations lighter than the site (fewer decoys, a looser tolerance) and heavier (more decoys
+// and lookalikes, a tighter tolerance): each source's hardest setting is served.
+await seedSession("s-floor-light", {
+	captchaType: CaptchaType.puzzle,
+	siteKey: PUZZLE_FLOOR.address,
+	puzzleTolerance: 13,
+	puzzle: { decoyCount: 4 },
+} as Partial<Session>);
+const floorLadder = {
+	captchaType: CaptchaType.puzzle,
+	siteKey: PUZZLE_FLOOR.address,
+	puzzleTolerance: 7,
+	puzzle: { decoyCount: 20, lookalikeDecoys: 2 },
+} as Partial<Session>;
+for (const sessionId of ["s-floor-ladder", "s-floor-ladder-vpn", "s-floor-ladder-board"]) await seedSession(sessionId, floorLadder);
+const floorPlain = { captchaType: CaptchaType.puzzle, siteKey: PUZZLE_FLOOR.address } as Partial<Session>;
+for (const sessionId of ["s-floor-plain", "s-floor-vpn", "s-floor-touch", "s-floor-board"]) await seedSession(sessionId, floorPlain);
 await seedSession("s-puzzle-vpn", puzzleSession);
 const touchSession = {
 	captchaType: CaptchaType.puzzle,
@@ -1142,6 +1175,14 @@ const steps: (Step & { padded?: boolean; varies?: boolean })[] = [
 		...pow({ dapp: ALWAYS_PASS_SITE_KEY }, undefined, imagePath),
 		compare: false,
 	},
+	pow({ dapp: PUZZLE_FLOOR.address, sessionId: "s-floor-light" }, undefined, puzzlePath),
+	pow({ dapp: PUZZLE_FLOOR.address, sessionId: "s-floor-ladder-vpn" }, [origin, browser, from("198.51.100.30")], puzzlePath),
+	pow({ dapp: PUZZLE_FLOOR.address, sessionId: "s-floor-ladder" }, undefined, puzzlePath),
+	pow({ dapp: PUZZLE_FLOOR.address, sessionId: "s-floor-vpn" }, [origin, browser, from("198.51.100.30")], puzzlePath),
+	pow({ dapp: PUZZLE_FLOOR.address, sessionId: "s-floor-plain" }, undefined, puzzlePath),
+	pow({ dapp: PUZZLE_FLOOR.address, sessionId: "s-floor-touch" }, [origin, iphone, from("203.0.113.7")], puzzlePath),
+	pow({ dapp: PUZZLE_FLOOR.address, sessionId: "s-floor-ladder-board" }, [origin, browser, from("198.51.100.30"), ["X-Prosopo-Bundle-Version", "3.12.9"]], puzzlePath),
+	pow({ dapp: PUZZLE_FLOOR.address, sessionId: "s-floor-board" }, [origin, browser, from("203.0.113.7"), ["X-Prosopo-Bundle-Version", "3.12.9"]], puzzlePath),
 ];
 
 // Each icon-order render's seed, in the order the renders draw them, for the Rust to replay: the

@@ -34,6 +34,7 @@ fn rendered() -> (RgbaImage, RgbaImage) {
         &DEFAULT_RENDER_SETTINGS,
         Some(seed),
         PUZZLE_RENDERER_VERSION,
+        None,
     )
     .unwrap();
     (out.background, out.piece)

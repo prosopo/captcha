@@ -3558,6 +3558,473 @@
 			]
 		},
 		{
+			"name": "route-icon-order decide",
+			"artifacts": [
+				{
+					"scope": "global",
+					"kind": "decision",
+					"machine": "route-icon-order"
+				}
+			],
+			"lookupFails": false,
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"countryCode": "GB",
+				"score": 0.42,
+				"d": {
+					"quote": "say \"hi\" \\ there",
+					"control": "tab\tnewline\nnul\u0000bell\u0007",
+					"unicode": "café ☕ 𝔘𝔫𝔦𝔠𝔬𝔡𝔢",
+					"numbers": [
+						0,
+						1,
+						-1,
+						0.1,
+						1.5,
+						1e+21,
+						1e-7,
+						123456789012345680000,
+						-0.000001
+					],
+					"nested": {
+						"2": "two",
+						"10": "ten",
+						"b": [
+							true,
+							false,
+							null
+						],
+						"a": {}
+					}
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "route-icon-order getDecisionRequirements",
+			"artifacts": [
+				{
+					"scope": "global",
+					"kind": "decision",
+					"machine": "route-icon-order"
+				}
+			],
+			"lookupFails": false,
+			"method": "getDecisionRequirements",
+			"input": {
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"captchaType": "puzzle"
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "route-icon-order route",
+			"artifacts": [
+				{
+					"scope": "global",
+					"kind": "routing",
+					"machine": "route-icon-order"
+				}
+			],
+			"lookupFails": false,
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"countryCode": "GB",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {
+						"user-agent": "Mozilla/5.0"
+					},
+					"userAgent": "Mozilla/5.0"
+				},
+				"d": {
+					"quote": "say \"hi\" \\ there",
+					"control": "tab\tnewline\nnul\u0000bell\u0007",
+					"unicode": "café ☕ 𝔘𝔫𝔦𝔠𝔬𝔡𝔢",
+					"numbers": [
+						0,
+						1,
+						-1,
+						0.1,
+						1.5,
+						1e+21,
+						1e-7,
+						123456789012345680000,
+						-0.000001
+					],
+					"nested": {
+						"2": "two",
+						"10": "ten",
+						"b": [
+							true,
+							false,
+							null
+						],
+						"a": {}
+					}
+				},
+				"counters": {
+					"cnt:x:served:any:ip:203.0.113.9:1h": 3
+				}
+			},
+			"outputs": [
+				{
+					"captchaType": "iconOrder",
+					"reason": "post solve icon order"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "route-icon-order getRequiredCounters",
+			"artifacts": [
+				{
+					"scope": "global",
+					"kind": "routing",
+					"machine": "route-icon-order"
+				}
+			],
+			"lookupFails": false,
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"countryCode": "GB",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {
+						"user-agent": "Mozilla/5.0"
+					},
+					"userAgent": "Mozilla/5.0"
+				},
+				"d": {
+					"quote": "say \"hi\" \\ there",
+					"control": "tab\tnewline\nnul\u0000bell\u0007",
+					"unicode": "café ☕ 𝔘𝔫𝔦𝔠𝔬𝔡𝔢",
+					"numbers": [
+						0,
+						1,
+						-1,
+						0.1,
+						1.5,
+						1e+21,
+						1e-7,
+						123456789012345680000,
+						-0.000001
+					],
+					"nested": {
+						"2": "two",
+						"10": "ten",
+						"b": [
+							true,
+							false,
+							null
+						],
+						"a": {}
+					}
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "route-image decide",
+			"artifacts": [
+				{
+					"scope": "global",
+					"kind": "decision",
+					"machine": "route-image"
+				}
+			],
+			"lookupFails": false,
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"countryCode": "GB",
+				"score": 0.42,
+				"d": {
+					"quote": "say \"hi\" \\ there",
+					"control": "tab\tnewline\nnul\u0000bell\u0007",
+					"unicode": "café ☕ 𝔘𝔫𝔦𝔠𝔬𝔡𝔢",
+					"numbers": [
+						0,
+						1,
+						-1,
+						0.1,
+						1.5,
+						1e+21,
+						1e-7,
+						123456789012345680000,
+						-0.000001
+					],
+					"nested": {
+						"2": "two",
+						"10": "ten",
+						"b": [
+							true,
+							false,
+							null
+						],
+						"a": {}
+					}
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "route-image getDecisionRequirements",
+			"artifacts": [
+				{
+					"scope": "global",
+					"kind": "decision",
+					"machine": "route-image"
+				}
+			],
+			"lookupFails": false,
+			"method": "getDecisionRequirements",
+			"input": {
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"captchaType": "puzzle"
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "route-image route",
+			"artifacts": [
+				{
+					"scope": "global",
+					"kind": "routing",
+					"machine": "route-image"
+				}
+			],
+			"lookupFails": false,
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"countryCode": "GB",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {
+						"user-agent": "Mozilla/5.0"
+					},
+					"userAgent": "Mozilla/5.0"
+				},
+				"d": {
+					"quote": "say \"hi\" \\ there",
+					"control": "tab\tnewline\nnul\u0000bell\u0007",
+					"unicode": "café ☕ 𝔘𝔫𝔦𝔠𝔬𝔡𝔢",
+					"numbers": [
+						0,
+						1,
+						-1,
+						0.1,
+						1.5,
+						1e+21,
+						1e-7,
+						123456789012345680000,
+						-0.000001
+					],
+					"nested": {
+						"2": "two",
+						"10": "ten",
+						"b": [
+							true,
+							false,
+							null
+						],
+						"a": {}
+					}
+				},
+				"counters": {
+					"cnt:x:served:any:ip:203.0.113.9:1h": 3
+				}
+			},
+			"outputs": [
+				{
+					"captchaType": "image",
+					"solvedImagesCount": 4,
+					"reason": "post solve image"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "route-image getRequiredCounters",
+			"artifacts": [
+				{
+					"scope": "global",
+					"kind": "routing",
+					"machine": "route-image"
+				}
+			],
+			"lookupFails": false,
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"countryCode": "GB",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {
+						"user-agent": "Mozilla/5.0"
+					},
+					"userAgent": "Mozilla/5.0"
+				},
+				"d": {
+					"quote": "say \"hi\" \\ there",
+					"control": "tab\tnewline\nnul\u0000bell\u0007",
+					"unicode": "café ☕ 𝔘𝔫𝔦𝔠𝔬𝔡𝔢",
+					"numbers": [
+						0,
+						1,
+						-1,
+						0.1,
+						1.5,
+						1e+21,
+						1e-7,
+						123456789012345680000,
+						-0.000001
+					],
+					"nested": {
+						"2": "two",
+						"10": "ten",
+						"b": [
+							true,
+							false,
+							null
+						],
+						"a": {}
+					}
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
 			"name": "route-only decide",
 			"artifacts": [
 				{
@@ -3730,6 +4197,239 @@
 					"scope": "global",
 					"kind": "routing",
 					"machine": "route-only"
+				}
+			],
+			"lookupFails": false,
+			"method": "getRequiredCounters",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"countryCode": "GB",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {
+						"user-agent": "Mozilla/5.0"
+					},
+					"userAgent": "Mozilla/5.0"
+				},
+				"d": {
+					"quote": "say \"hi\" \\ there",
+					"control": "tab\tnewline\nnul\u0000bell\u0007",
+					"unicode": "café ☕ 𝔘𝔫𝔦𝔠𝔬𝔡𝔢",
+					"numbers": [
+						0,
+						1,
+						-1,
+						0.1,
+						1.5,
+						1e+21,
+						1e-7,
+						123456789012345680000,
+						-0.000001
+					],
+					"nested": {
+						"2": "two",
+						"10": "ten",
+						"b": [
+							true,
+							false,
+							null
+						],
+						"a": {}
+					}
+				},
+				"counters": {}
+			},
+			"outputs": [
+				[]
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "route-puzzle decide",
+			"artifacts": [
+				{
+					"scope": "global",
+					"kind": "decision",
+					"machine": "route-puzzle"
+				}
+			],
+			"lookupFails": false,
+			"method": "decide",
+			"input": {
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"captchaResult": "passed",
+				"headers": {
+					"user-agent": "Mozilla/5.0",
+					"accept": [
+						"a",
+						"b"
+					]
+				},
+				"captchaType": "pow",
+				"countryCode": "GB",
+				"score": 0.42,
+				"d": {
+					"quote": "say \"hi\" \\ there",
+					"control": "tab\tnewline\nnul\u0000bell\u0007",
+					"unicode": "café ☕ 𝔘𝔫𝔦𝔠𝔬𝔡𝔢",
+					"numbers": [
+						0,
+						1,
+						-1,
+						0.1,
+						1.5,
+						1e+21,
+						1e-7,
+						123456789012345680000,
+						-0.000001
+					],
+					"nested": {
+						"2": "two",
+						"10": "ten",
+						"b": [
+							true,
+							false,
+							null
+						],
+						"a": {}
+					}
+				}
+			},
+			"outputs": [
+				{
+					"decision": "allow"
+				}
+			],
+			"logs": [
+				[
+					{
+						"level": "error",
+						"msg": "Decision machine failed, defaulting to allow"
+					}
+				]
+			]
+		},
+		{
+			"name": "route-puzzle getDecisionRequirements",
+			"artifacts": [
+				{
+					"scope": "global",
+					"kind": "decision",
+					"machine": "route-puzzle"
+				}
+			],
+			"lookupFails": false,
+			"method": "getDecisionRequirements",
+			"input": {
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"captchaType": "puzzle"
+			},
+			"outputs": [
+				{
+					"counters": [],
+					"accountSighting": false
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "route-puzzle route",
+			"artifacts": [
+				{
+					"scope": "global",
+					"kind": "routing",
+					"machine": "route-puzzle"
+				}
+			],
+			"lookupFails": false,
+			"method": "route",
+			"input": {
+				"phase": "route",
+				"dappAccount": "5C4hrfjw9DjXZTzV3MwzrrAr9P6MJhSrvjcWGPxw2HyCrDBK",
+				"userAccount": "5EjTA28bKSbFPPyMbUjNtArxyqjwq38r1BapVmLZShaqEedV",
+				"ip": "203.0.113.9",
+				"countryCode": "GB",
+				"baseline": {
+					"captchaType": "pow",
+					"powDifficulty": 4
+				},
+				"score": 0.3,
+				"platform": {
+					"isApple": false,
+					"isWebView": false,
+					"isMobile": false
+				},
+				"raw": {
+					"headers": {
+						"user-agent": "Mozilla/5.0"
+					},
+					"userAgent": "Mozilla/5.0"
+				},
+				"d": {
+					"quote": "say \"hi\" \\ there",
+					"control": "tab\tnewline\nnul\u0000bell\u0007",
+					"unicode": "café ☕ 𝔘𝔫𝔦𝔠𝔬𝔡𝔢",
+					"numbers": [
+						0,
+						1,
+						-1,
+						0.1,
+						1.5,
+						1e+21,
+						1e-7,
+						123456789012345680000,
+						-0.000001
+					],
+					"nested": {
+						"2": "two",
+						"10": "ten",
+						"b": [
+							true,
+							false,
+							null
+						],
+						"a": {}
+					}
+				},
+				"counters": {
+					"cnt:x:served:any:ip:203.0.113.9:1h": 3
+				}
+			},
+			"outputs": [
+				{
+					"captchaType": "puzzle",
+					"reason": "post solve puzzle"
+				}
+			],
+			"logs": [
+				[]
+			]
+		},
+		{
+			"name": "route-puzzle getRequiredCounters",
+			"artifacts": [
+				{
+					"scope": "global",
+					"kind": "routing",
+					"machine": "route-puzzle"
 				}
 			],
 			"lookupFails": false,
@@ -6314,6 +7014,36 @@
 			"problem": "Missing exports: route"
 		},
 		{
+			"machine": "route-icon-order",
+			"kind": null,
+			"problem": null
+		},
+		{
+			"machine": "route-icon-order",
+			"kind": "decision",
+			"problem": "Missing exports: decide"
+		},
+		{
+			"machine": "route-icon-order",
+			"kind": "routing",
+			"problem": null
+		},
+		{
+			"machine": "route-image",
+			"kind": null,
+			"problem": null
+		},
+		{
+			"machine": "route-image",
+			"kind": "decision",
+			"problem": "Missing exports: decide"
+		},
+		{
+			"machine": "route-image",
+			"kind": "routing",
+			"problem": null
+		},
+		{
 			"machine": "route-only",
 			"kind": null,
 			"problem": null
@@ -6325,6 +7055,21 @@
 		},
 		{
 			"machine": "route-only",
+			"kind": "routing",
+			"problem": null
+		},
+		{
+			"machine": "route-puzzle",
+			"kind": null,
+			"problem": null
+		},
+		{
+			"machine": "route-puzzle",
+			"kind": "decision",
+			"problem": "Missing exports: decide"
+		},
+		{
+			"machine": "route-puzzle",
 			"kind": "routing",
 			"problem": null
 		},
@@ -6481,8 +7226,20 @@
 			"sha256": "abf39d661184a67e47fc0b13c3c23c8680ca9adafb9b9b9b239e9a7b666ae8f0"
 		},
 		{
+			"machine": "route-icon-order",
+			"sha256": "27a6ec4e8b3951c24da40151d2dae980b2c4d06ed7168099cb971a0596850ee6"
+		},
+		{
+			"machine": "route-image",
+			"sha256": "833f9e642cdcbee2c02160f4759b0a03c9d285a8191326a655bb53b6a52c7324"
+		},
+		{
 			"machine": "route-only",
 			"sha256": "b8b6e14608defa1f69357f3080ffc1925ab5a364f6a92dd0eab29b37382d806a"
+		},
+		{
+			"machine": "route-puzzle",
+			"sha256": "71c5c4fb43ea1bc1da74f8513f0439370e32f7ed8b7b435007983baf719aead2"
 		},
 		{
 			"machine": "shared-memory",

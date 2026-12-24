@@ -319,6 +319,7 @@ interface StyledDecoyVector {
 	sharedShape: boolean;
 	style: StyleCase | null;
 	layout: DecoyLayout | null;
+	start: { cx: number; cy: number } | null;
 	image: ImageDigest;
 	nextAfter: string;
 }
@@ -361,6 +362,8 @@ interface RenderV2Vector {
 	pieceSize: number;
 	starts: { x: number; y: number; board: ImageDigest }[];
 	mask: string;
+	/** The piece's start handed to the renderer, which versions 3 and 4 draw a decoy at or beside. */
+	start: { x: number; y: number } | null;
 }
 
 interface PlacementVector {
@@ -1654,10 +1657,10 @@ const styledDecoyVectors = (): StyledDecoyVector[] => {
 		clearance,
 		attempts,
 	});
-	const cases: Omit<
+	const cases: (Omit<
 		StyledDecoyVector,
-		"backgroundSeed" | "decoySeed" | "image" | "nextAfter"
-	>[] = [];
+		"backgroundSeed" | "decoySeed" | "image" | "nextAfter" | "start"
+	> & { start?: { cx: number; cy: number } })[] = [];
 	const base = {
 		targetCount: 3,
 		notchSize: 44,
@@ -1740,6 +1743,24 @@ const styledDecoyVectors = (): StyledDecoyVector[] => {
 		style: STYLES[1] ?? null,
 		layout: null,
 	});
+	// A decoy pinned at or beside the piece's start: with and without a layout and a shared
+	// shape, with and without lookalikes, too close to the real hole to be drawn, and off the
+	// board.
+	const startCases: { start: { cx: number; cy: number }; sharedShape: boolean; layout: DecoyLayout | null; targetCount: number }[] = [
+		{ start: { cx: 60, cy: 100 }, sharedShape: true, layout: layout(2), targetCount: 5 },
+		{ start: { cx: 60, cy: 100 }, sharedShape: true, layout: layout(0), targetCount: 5 },
+		{ start: { cx: 60, cy: 100 }, sharedShape: false, layout: layout(2), targetCount: 5 },
+		{ start: { cx: 60, cy: 100 }, sharedShape: true, layout: null, targetCount: 5 },
+		{ start: { cx: 60, cy: 100 }, sharedShape: false, layout: null, targetCount: 5 },
+		{ start: { cx: 60, cy: 100 }, sharedShape: true, layout: layout(1), targetCount: 1 },
+		{ start: { cx: 60, cy: 100 }, sharedShape: true, layout: layout(4), targetCount: 2 },
+		{ start: { cx: 195, cy: 80 }, sharedShape: true, layout: layout(2), targetCount: 5 },
+		{ start: { cx: 0, cy: 200 }, sharedShape: true, layout: layout(3), targetCount: 6 },
+		{ start: { cx: 75.25, cy: 33.5 }, sharedShape: true, layout: layout(2, 2.5, 3), targetCount: 5 },
+	];
+	for (const c of startCases) {
+		cases.push({ ...base, style: STYLES[0] ?? null, ...c });
+	}
 	let n = 0;
 	for (const c of cases) {
 		for (let i = 0; i < 3; i++) {
@@ -1767,11 +1788,13 @@ const styledDecoyVectors = (): StyledDecoyVector[] => {
 				holeDarken: c.holeDarken,
 				...(c.style && { style: c.style }),
 				...(c.layout && { layout: c.layout }),
+				...(c.start && { start: c.start }),
 			});
 			out.push({
 				backgroundSeed: hex(backgroundSeed),
 				decoySeed: hex(decoySeed),
 				...c,
+				start: c.start ?? null,
 				image: imageDigest(background),
 				nextAfter: bits(prng.next()),
 			});
@@ -1926,6 +1949,7 @@ const renderV2Vectors = (): RenderV2Vector[] => {
 		settings: PuzzleRenderSettings;
 		placement: NotchPlacement;
 		rendererVersion: PuzzleRendererVersion;
+		start?: { x: number; y: number };
 	}[] = [
 		{
 			geometry: DEFAULT_GEOMETRY,
@@ -2005,6 +2029,80 @@ const renderV2Vectors = (): RenderV2Vector[] => {
 			placement: { targetX: 191, targetY: 77 },
 			rendererVersion: 1,
 		},
+		// The piece's start: a decoy centred under it (version 3), one overlapping it on a
+		// board with lookalikes (version 4), none on a version 4 board without lookalikes or
+		// on a version 2 board, one left out when the start is on the real hole, and the
+		// overlapping centre clamped to the board.
+		{
+			geometry: DEFAULT_GEOMETRY,
+			settings: { ...V2_SETTINGS, lookalikeDecoys: 2 },
+			placement: { targetX: 191, targetY: 77 },
+			rendererVersion: 3,
+			start: { x: 60, y: 100 },
+		},
+		{
+			geometry: DEFAULT_GEOMETRY,
+			settings: { ...V2_SETTINGS, lookalikeDecoys: 0 },
+			placement: { targetX: 191, targetY: 77 },
+			rendererVersion: 3,
+			start: { x: 60, y: 100 },
+		},
+		{
+			geometry: DEFAULT_GEOMETRY,
+			settings: { ...V2_SETTINGS, lookalikeDecoys: 2 },
+			placement: { targetX: 191, targetY: 77 },
+			rendererVersion: 4,
+			start: { x: 60, y: 100 },
+		},
+		{
+			geometry: { ...DEFAULT_GEOMETRY, pieceSize: 61 },
+			settings: { ...V2_SETTINGS, decoyCount: 8, lookalikeDecoys: 4 },
+			placement: { targetX: 221, targetY: 77 },
+			rendererVersion: 4,
+			start: { x: 42.5, y: 150.25 },
+		},
+		{
+			geometry: DEFAULT_GEOMETRY,
+			settings: { ...V2_SETTINGS, lookalikeDecoys: 0 },
+			placement: { targetX: 191, targetY: 77 },
+			rendererVersion: 4,
+			start: { x: 60, y: 100 },
+		},
+		{
+			geometry: DEFAULT_GEOMETRY,
+			settings: { ...V2_SETTINGS, lookalikeDecoys: 2 },
+			placement: { targetX: 191, targetY: 77 },
+			rendererVersion: 2,
+			start: { x: 60, y: 100 },
+		},
+		{
+			geometry: DEFAULT_GEOMETRY,
+			settings: { ...V2_SETTINGS, lookalikeDecoys: 2 },
+			placement: { targetX: 191, targetY: 77 },
+			rendererVersion: 4,
+			start: { x: 195, y: 80 },
+		},
+		{
+			geometry: DEFAULT_GEOMETRY,
+			settings: { ...V2_SETTINGS, lookalikeDecoys: 1 },
+			placement: { targetX: 150, targetY: 100 },
+			rendererVersion: 4,
+			start: { x: 2, y: 198 },
+		},
+		{
+			geometry: { width: 240, height: 160, notchSize: 30, pieceSize: 64 },
+			settings: { ...V2_SETTINGS, decoyCount: 1, lookalikeDecoys: 3 },
+			placement: { targetX: 120.5, targetY: 79.5 },
+			rendererVersion: 4,
+			start: { x: 30, y: 80 },
+		},
+		{
+			geometry: DEFAULT_GEOMETRY,
+			settings: { ...V2_SETTINGS, lookalikeDecoys: 2 },
+			placement: { targetX: 191, targetY: 77 },
+			rendererVersion: 1,
+			start: { x: 60, y: 100 },
+		},
 	];
 	let n = 0;
 	for (const c of cases) {
@@ -2024,6 +2122,7 @@ const renderV2Vectors = (): RenderV2Vector[] => {
 				settings: c.settings,
 				seed: renderSeed,
 				rendererVersion: c.rendererVersion,
+				...(c.start && { start: c.start }),
 			});
 			const starts = [
 				{ x: 60, y: 100 },
@@ -2042,6 +2141,7 @@ const renderV2Vectors = (): RenderV2Vector[] => {
 				backgroundSeed: hex(backgroundSeed),
 				renderSeed: hex(renderSeed),
 				...c,
+				start: c.start ?? null,
 				background: imageDigest(rendered.background),
 				piece: imageDigest(rendered.piece),
 				pieceSize: rendered.pieceSize,
