@@ -16,6 +16,8 @@ with no seat or traffic limit on the code itself.
 [Sign up for free](https://prosopo.io/register) and get your sitekey today. You need a sitekey to use
 this library.
 
+Need protection beyond the captcha form? See [Prosopo Protect](https://prosopo.io/products/protect/) for site-wide bot protection.
+
 ## Get Started
 
 See our [docs](https://docs.prosopo.io) for help setting up Procaptcha on your website or in your app.
