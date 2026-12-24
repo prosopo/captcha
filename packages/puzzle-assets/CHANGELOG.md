@@ -1,5 +1,19 @@
 # @prosopo/puzzle-assets
 
+## 0.5.0
+### Minor Changes
+
+- 625d70d: Puzzles with lookalike decoys place one of them so the piece overlaps it at its start (renderer 4).
+
+### Patch Changes
+
+- de615ad: Stop sending the board under the puzzle piece, and serve renderer 2 boards again.
+
+## 0.4.0
+### Minor Changes
+
+- abda5b1: Escalated puzzles keep at least the site's own difficulty, and a decoy hole is drawn under the piece's start position.
+
 ## 0.3.2
 ### Patch Changes
 

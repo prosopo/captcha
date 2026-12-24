@@ -1,5 +1,22 @@
 # @prosopo/user-access-policy
 
+## 3.17.22
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [4d89269]
+  - @prosopo/types@5.42.1
+  - @prosopo/api@4.13.3
+  - @prosopo/common@3.3.2
+
+## 3.17.21
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/types@5.42.0
+  - @prosopo/api@4.13.2
+  - @prosopo/common@3.3.2
+
 ## 3.17.20
 ### Patch Changes
 

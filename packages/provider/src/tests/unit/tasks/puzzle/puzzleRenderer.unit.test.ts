@@ -26,13 +26,18 @@ import { renderPuzzleImages } from "../../../../tasks/puzzle/puzzleRenderer.js";
 
 const PLACEMENT: NotchPlacement = { targetX: 203, targetY: 61 };
 
+const START = { x: 60, y: 100 };
+
 describe("renderPuzzleImages", () => {
 	afterEach(() => {
 		resetPuzzleBackgroundBuffer();
 	});
 
 	it("returns both seeds as 128-bit hex", async () => {
-		const images = await renderPuzzleImages({ placement: PLACEMENT });
+		const images = await renderPuzzleImages({
+			start: START,
+			placement: PLACEMENT,
+		});
 		expect(images.backgroundSeed).toMatch(/^[0-9a-f]{32}$/);
 		expect(images.renderSeed).toMatch(/^[0-9a-f]{32}$/);
 		expect(images.backgroundSeed).not.toBe(images.renderSeed);
@@ -48,6 +53,7 @@ describe("renderPuzzleImages", () => {
 	it("returns seeds that reproduce the served imagery byte for byte", async () => {
 		const pieceSize = 51;
 		const served = await renderPuzzleImages({
+			start: START,
 			placement: PLACEMENT,
 			settings: DEFAULT_RENDER_SETTINGS,
 			pieceSize,
@@ -62,6 +68,7 @@ describe("renderPuzzleImages", () => {
 			geometry: { ...DEFAULT_GEOMETRY, pieceSize },
 			settings: DEFAULT_RENDER_SETTINGS,
 			seed: Buffer.from(served.renderSeed, "hex"),
+			start: START,
 		});
 
 		expect(toDataUri(replayed.background)).toBe(served.background);
@@ -71,6 +78,7 @@ describe("renderPuzzleImages", () => {
 
 	it("reports the piece size it actually drew", async () => {
 		const images = await renderPuzzleImages({
+			start: START,
 			placement: PLACEMENT,
 			settings: DEFAULT_RENDER_SETTINGS,
 			pieceSize: 37,
@@ -79,8 +87,14 @@ describe("renderPuzzleImages", () => {
 	});
 
 	it("gives consecutive challenges different seeds", async () => {
-		const first = await renderPuzzleImages({ placement: PLACEMENT });
-		const second = await renderPuzzleImages({ placement: PLACEMENT });
+		const first = await renderPuzzleImages({
+			start: START,
+			placement: PLACEMENT,
+		});
+		const second = await renderPuzzleImages({
+			start: START,
+			placement: PLACEMENT,
+		});
 		// Single-use backgrounds are a security property of the buffer; two
 		// challenges sharing a seed would mean it handed the same image out
 		// twice.

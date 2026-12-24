@@ -202,9 +202,9 @@ export const liftPiece = async (
 		piece.data[i * 4 + 3] = Math.min(coverage, onBoard);
 		const t = coverage / 255;
 		for (let c = 0; c < 3; c++) {
-			const under = pixels[i * 4 + c] ?? 0;
-			const over = fill[i * 3 + c] ?? under;
-			pixels[i * 4 + c] = Math.round(under + (over - under) * t);
+			const shown = pixels[i * 4 + c] ?? 0;
+			const revealed = fill[i * 3 + c] ?? shown;
+			pixels[i * 4 + c] = Math.round(shown + (revealed - shown) * t);
 		}
 	}
 	pieceContext.putImageData(piece, 0, 0);

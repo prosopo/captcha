@@ -1,5 +1,38 @@
 # @prosopo/procaptcha-frictionless
 
+## 2.26.26
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [4d89269]
+  - @prosopo/procaptcha-puzzle@2.18.35
+  - @prosopo/types@5.42.1
+  - @prosopo/api@4.13.3
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.41
+  - @prosopo/procaptcha-audio@0.3.35
+  - @prosopo/procaptcha-common@2.25.2
+  - @prosopo/procaptcha-icon-order@0.4.25
+  - @prosopo/procaptcha-pow@2.14.43
+  - @prosopo/procaptcha-react@2.14.54
+  - @prosopo/widget-skeleton@2.11.10
+
+## 2.26.25
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/procaptcha-puzzle@2.18.34
+  - @prosopo/types@5.42.0
+  - @prosopo/api@4.13.2
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.40
+  - @prosopo/procaptcha-audio@0.3.34
+  - @prosopo/procaptcha-common@2.25.1
+  - @prosopo/procaptcha-icon-order@0.4.24
+  - @prosopo/procaptcha-pow@2.14.42
+  - @prosopo/procaptcha-react@2.14.53
+  - @prosopo/widget-skeleton@2.11.9
+
 ## 2.26.24
 ### Patch Changes
 

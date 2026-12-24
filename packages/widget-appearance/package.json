@@ -1,6 +1,6 @@
 {
 	"name": "@prosopo/widget-appearance",
-	"version": "0.2.5",
+	"version": "0.2.7",
 	"description": "The widget appearance editor: theme, colours, corners and font, with a live preview and the matching embed code",
 	"type": "module",
 	"engines": {
