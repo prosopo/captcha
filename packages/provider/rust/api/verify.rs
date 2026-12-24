@@ -45,7 +45,7 @@ use prosopo_load_balancer::ProviderDirectory;
 use prosopo_locale::I18nLookup;
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::captcha_type::CaptchaType;
-use prosopo_types::client::{get_test_site_key_mode, TestSiteKeyMode};
+use prosopo_types::client::get_test_site_key_mode;
 use prosopo_types::config::EnvironmentTypes;
 use prosopo_types::keyring::KeyringOptions;
 use prosopo_types::provider_api::{server_captcha_verify_request_body, verify_solution_body, ClientApiPaths};
@@ -353,7 +353,9 @@ async fn verify(state: &VerifyState, route: VerifyRoute, asked: &Asked, body: &V
         logger.warn(|| {
             LogRecord::msg("Reserved TEST site key - forcing deterministic captcha verdict").with_data(json!({ "siteKey": token.dapp, "mode": mode.as_str() }))
         });
-        return Ok(Answer::Json(crate::api::maintenance::test_site_key_verification_response(mode == TestSiteKeyMode::Pass)));
+        let presents_site_credential: bool = body.get("dappSignature").and_then(Value::as_str).is_some_and(|signature| !signature.is_empty());
+        let verified: bool = crate::api::maintenance::test_site_key_verify_verdict(mode, presents_site_credential, &token.dapp, logger);
+        return Ok(Answer::Json(crate::api::maintenance::test_site_key_verification_response(verified)));
     }
     if let Some(forwarded) = forward_verify_if_not_issuer(state, logger, route.path(), token, body, asked.already_forwarded).await? {
         return Ok(Answer::Json(forwarded));

@@ -23,7 +23,7 @@ use crate::api::body_summary::summarise_request_body;
 use crate::api::challenge::zod_cause;
 use crate::api::express::{header, send_json, Requested};
 use crate::api::pipeline::handle_errors_with;
-use crate::api::site_secret::pair_for_site_key;
+use crate::api::site_secret::{is_key_secret, pair_for_site_key};
 use crate::api::verify::{answer_verify_route, logger_of, VerifyRoute, VerifyState};
 use axum::extract::Request;
 use axum::response::Response;
@@ -35,7 +35,7 @@ use prosopo_database::challenges::Interactive;
 use prosopo_keyring::KeyringPair;
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::captcha_type::CaptchaType;
-use prosopo_types::client::{get_test_site_key_mode, TestSiteKeyMode};
+use prosopo_types::client::get_test_site_key_mode;
 use prosopo_types::sanitise::{bounded_string, InputLimits};
 use prosopo_types::siteverify::SiteverifyPolicy;
 use prosopo_types::timeouts::{
@@ -176,7 +176,9 @@ fn admit(state: &VerifyState, request: &Request, requested: &Requested, logger: 
     };
     if let Some(mode) = get_test_site_key_mode(&decoded.dapp) {
         logger.warn(|| LogRecord::msg("Reserved TEST site key - forcing deterministic captcha verdict").with_data(json!({ "siteKey": decoded.dapp, "mode": mode.as_str() })));
-        return Err(reply(requested, &crate::api::maintenance::test_site_key_verification_response(mode == TestSiteKeyMode::Pass)));
+        let presents_site_credential: bool = text("secret").is_some_and(|secret| !secret.is_empty() && is_key_secret(secret));
+        let verified: bool = crate::api::maintenance::test_site_key_verify_verdict(mode, presents_site_credential, &decoded.dapp, logger);
+        return Err(reply(requested, &crate::api::maintenance::test_site_key_verification_response(verified)));
     }
     let Some(secret) = text("secret").filter(|secret| !secret.is_empty()) else {
         let error: CodedError = CodedError::new(ErrorCode::InvalidRequest, ErrorSite::new("PROV-100"))
