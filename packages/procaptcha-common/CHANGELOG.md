@@ -1,5 +1,14 @@
 # @prosopo/procaptcha-common
 
+## 2.25.3
+### Patch Changes
+
+- Updated dependencies [0d40796]
+  - @prosopo/types@5.42.2
+  - @prosopo/account@2.8.154
+  - @prosopo/load-balancer@2.13.6
+  - @prosopo/widget-skeleton@2.11.11
+
 ## 2.25.2
 ### Patch Changes
 

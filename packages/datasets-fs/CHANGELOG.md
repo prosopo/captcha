@@ -1,5 +1,12 @@
 # @prosopo/datasets-fs
 
+## 3.0.192
+### Patch Changes
+
+- Updated dependencies [0d40796]
+  - @prosopo/types@5.42.2
+  - @prosopo/common@3.3.2
+
 ## 3.0.191
 ### Patch Changes
 

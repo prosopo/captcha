@@ -1,5 +1,15 @@
 # @prosopo/procaptcha-react
 
+## 2.14.55
+### Patch Changes
+
+- Updated dependencies [0d40796]
+  - @prosopo/types@5.42.2
+  - @prosopo/common@3.3.2
+  - @prosopo/procaptcha@2.12.36
+  - @prosopo/procaptcha-common@2.25.3
+  - @prosopo/widget-skeleton@2.11.11
+
 ## 2.14.54
 ### Patch Changes
 
