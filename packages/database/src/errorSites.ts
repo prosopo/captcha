@@ -62,6 +62,7 @@ declare module "@prosopo/common" {
 		"DBSE-50": true;
 		"DBSE-51": true;
 		"DBSE-52": true;
+		"DBSE-53": true;
 	}
 }
 

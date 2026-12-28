@@ -45,6 +45,7 @@ describe("Frictionless Task Manager", () => {
 		db = {
 			storeSessionRecord: vi.fn(),
 			claimSessionServerCheck: vi.fn().mockResolvedValue(true),
+			recordRejectedVerifySiteKey: vi.fn().mockResolvedValue(undefined),
 		} as unknown as IProviderDatabase;
 
 		pair = {
@@ -903,7 +904,11 @@ describe("Frictionless Task Manager", () => {
 			withSession(authenticatedSession());
 			const result = await verify(SESSION_IP);
 			expect(result).toEqual({ verified: true, status: "API.USER_VERIFIED" });
-			expect(db.claimSessionServerCheck).toHaveBeenCalledWith(SESSION_ID);
+			expect(db.claimSessionServerCheck).toHaveBeenCalledWith(
+				SESSION_ID,
+				SITE_KEY,
+			);
+			expect(db.recordRejectedVerifySiteKey).not.toHaveBeenCalled();
 		});
 
 		it("names the host of the page the session was earned on", async () => {
@@ -1041,6 +1046,15 @@ describe("Frictionless Task Manager", () => {
 				expect(db.claimSessionServerCheck).not.toHaveBeenCalled();
 			},
 		);
+
+		it("records the site that tried to redeem another site's session", async () => {
+			withSession(authenticatedSession({ siteKey: OTHER_SITE_KEY }));
+			await verify(SESSION_IP);
+			expect(db.recordRejectedVerifySiteKey).toHaveBeenCalledWith(
+				SESSION_ID,
+				SITE_KEY,
+			);
+		});
 
 		it("accepts a matching client session", async () => {
 			withSession(
