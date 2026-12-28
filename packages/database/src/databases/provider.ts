@@ -1072,8 +1072,10 @@ export class ProviderDatabase
 		assertCoordsSafe(coords, "coords");
 		const setStage: Record<string, unknown> = {
 			result,
-			serverChecked,
-			userSubmitted,
+			// A result write never un-checks or un-submits a record: re-arming
+			// either would let one solve verify twice.
+			serverChecked: { $or: ["$serverChecked", serverChecked] },
+			userSubmitted: { $or: ["$userSubmitted", userSubmitted] },
 			userSignature,
 			lastUpdatedTimestamp: timestamp,
 			pendingStage: true,
@@ -1146,6 +1148,37 @@ export class ProviderDatabase
 			this.logger.error(() => ({
 				err: err,
 				msg: "Failed to update PowCaptcha record",
+			}));
+			throw err;
+		}
+	}
+
+	async claimPowCaptchaSubmission(challenge: PoWChallengeId): Promise<boolean> {
+		const tables = this.getTables();
+		try {
+			const claim = await tables.powcaptcha.updateOne(
+				{ challenge, userSubmitted: { $ne: true } },
+				{ $set: { userSubmitted: true, submittedAtTimestamp: new Date() } },
+			);
+			const won = claim.modifiedCount === 1;
+			this.logger.info(() => ({
+				data: { challenge, won },
+				msg: won
+					? "PowCaptcha submission claimed"
+					: "PowCaptcha submission already claimed",
+			}));
+			return won;
+		} catch (error) {
+			const err = new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-54",
+				message: "Failed to update captcha",
+				cause: error,
+				context: { challenge },
+			});
+			this.logger.error(() => ({
+				err: err,
+				msg: "Failed to claim PowCaptcha submission",
 			}));
 			throw err;
 		}
@@ -2703,6 +2736,7 @@ export class ProviderDatabase
 	 */
 	async storePendingImageCommitment({
 		userAccount,
+		dappAccount,
 		requestHash,
 		salt,
 		deadlineTimestamp,
@@ -2744,8 +2778,8 @@ export class ProviderDatabase
 			// commitment only gets `pendingStage: true` once `id` is
 			// populated by approve/disapprove, at which point staging it is
 			// meaningful.
+			dappAccount,
 			// Placeholder fields required by schema but not needed for pending state
-			dappAccount: "",
 			providerAccount: "",
 			datasetId: "",
 			id: "", // id is populated by the user's solution record when the user submits a solution, so we can leave it blank here

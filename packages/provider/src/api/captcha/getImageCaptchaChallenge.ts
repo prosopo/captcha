@@ -317,6 +317,7 @@ export default (
 				await tasks.imgCaptchaManager.getRandomCaptchasAndRequestHash({
 					datasetId,
 					userAccount: user,
+					dappAccount: dapp,
 					ipAddress,
 					captchaConfig,
 					threshold: clientRecord.settings.imageThreshold ?? 0.8,

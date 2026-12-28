@@ -733,6 +733,7 @@ export default class ProviderApi
 		path: ClientApiPaths,
 		body: object,
 		user: string,
+		signal?: AbortSignal,
 	): Promise<VerificationResponse> {
 		return this.post(path, body, {
 			headers: {
@@ -740,6 +741,7 @@ export default class ProviderApi
 				"Prosopo-User": user,
 				[VERIFY_FORWARDED_HEADER]: "true",
 			},
+			...(signal && { signal }),
 		});
 	}
 

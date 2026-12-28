@@ -17,6 +17,8 @@ import {
 	type Account,
 	ApiParams,
 	CaptchaType,
+	DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT,
+	type FrictionlessRestart,
 	type RandomProvider,
 	decodeProcaptchaOutput,
 } from "@prosopo/types";
@@ -46,7 +48,7 @@ const mount = (
 		provider,
 		callbacks: { onHuman: vi.fn<(token: string) => void>() },
 		expiresInMs: 60_000,
-		restart: vi.fn<() => void>(),
+		restart: vi.fn<FrictionlessRestart>(),
 		...overrides,
 	});
 	destroy = badge.destroy;
@@ -131,7 +133,7 @@ describe("authenticated badge in invisible mode", () => {
 			callbacks: { onHuman },
 			invisible: true,
 			expiresInMs: 60_000,
-			restart: vi.fn<() => void>(),
+			restart: vi.fn<FrictionlessRestart>(),
 			...overrides,
 		}).destroy;
 		return onHuman;
@@ -175,7 +177,7 @@ describe("authenticated badge expiry", () => {
 
 	test("expires the pass and restarts for a fresh session", () => {
 		const onExpired = vi.fn<() => void>();
-		const restart = vi.fn<() => void>();
+		const restart = vi.fn<FrictionlessRestart>();
 		mount({
 			callbacks: { onHuman: vi.fn<(token: string) => void>(), onExpired },
 			expiresInMs: 60_000,
@@ -191,12 +193,75 @@ describe("authenticated badge expiry", () => {
 	});
 
 	test("does not restart after it is destroyed", () => {
-		const restart = vi.fn<() => void>();
+		const restart = vi.fn<FrictionlessRestart>();
 		mount({ restart });
 		destroy?.();
 		destroy = undefined;
 
 		vi.advanceTimersByTime(120_000);
 		expect(restart).not.toHaveBeenCalled();
+	});
+});
+
+describe("authenticated badge in invisible mode, executed late", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const mountInvisible = (
+		expiresInMs: number,
+	): {
+		onHuman: ReturnType<typeof vi.fn<(token: string) => void>>;
+		restart: ReturnType<typeof vi.fn<FrictionlessRestart>>;
+	} => {
+		const onHuman = vi.fn<(token: string) => void>();
+		const restart = vi.fn<FrictionlessRestart>();
+		destroy = mountAuthenticatedBadge(container, {
+			sessionId: "session-1",
+			dapp: "site-key",
+			userAccount: account,
+			provider,
+			callbacks: { onHuman },
+			invisible: true,
+			expiresInMs,
+			restart,
+		}).destroy;
+		return { onHuman, restart };
+	};
+
+	test("issues a token while the session is fresh", () => {
+		const { onHuman, restart } = mountInvisible(60_000);
+
+		vi.advanceTimersByTime(59_999);
+		document.dispatchEvent(new CustomEvent(PROCAPTCHA_EXECUTE_EVENT));
+
+		expect(onHuman).toHaveBeenCalledTimes(1);
+		expect(restart).not.toHaveBeenCalled();
+	});
+
+	test("re-mints instead of issuing a token from a stale session, and hands on the execute()", () => {
+		const { onHuman, restart } = mountInvisible(60_000);
+
+		vi.advanceTimersByTime(60 * 60_000);
+		document.dispatchEvent(new CustomEvent(PROCAPTCHA_EXECUTE_EVENT));
+
+		expect(onHuman).not.toHaveBeenCalled();
+		expect(restart).toHaveBeenCalledWith({ pendingExecute: true });
+	});
+
+	test("re-mints within the provider's verify window even when the site allows longer", () => {
+		const { onHuman, restart } = mountInvisible(
+			DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT * 3,
+		);
+
+		vi.advanceTimersByTime(DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT / 2);
+		document.dispatchEvent(new CustomEvent(PROCAPTCHA_EXECUTE_EVENT));
+
+		expect(onHuman).not.toHaveBeenCalled();
+		expect(restart).toHaveBeenCalledWith({ pendingExecute: true });
 	});
 });

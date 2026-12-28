@@ -103,4 +103,13 @@ describe("restart", () => {
 		lastProps().restart();
 		expect(lastProps().startShowRetry).toBeUndefined();
 	});
+
+	test("hands an unanswered execute() to the remounted widget", () => {
+		mountOnce();
+		expect(lastProps().startPendingExecute).toBeUndefined();
+		lastProps().restart({ pendingExecute: true });
+		expect(lastProps().startPendingExecute).toBe(true);
+		lastProps().restart();
+		expect(lastProps().startPendingExecute).toBeUndefined();
+	});
 });

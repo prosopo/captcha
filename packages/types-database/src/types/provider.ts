@@ -1570,6 +1570,7 @@ export type UpdateInteractiveCaptchaRecordResultArgs =
 
 export type StorePendingImageCommitmentArgs = {
 	userAccount: string;
+	dappAccount: string;
 	requestHash: string;
 	salt: string;
 	deadlineTimestamp: Date;
@@ -1786,6 +1787,9 @@ export interface IProviderDatabase extends IDatabase {
 	updatePowCaptchaRecordResult(
 		args: UpdatePowCaptchaRecordResultArgs,
 	): Promise<void>;
+
+	/** Same claim contract as {@link claimIconOrderCaptchaSubmission}. */
+	claimPowCaptchaSubmission(challenge: PoWChallengeId): Promise<boolean>;
 
 	updatePowCaptchaRecord(
 		challenge: PoWChallengeId,

@@ -135,6 +135,7 @@ let widget: { destroy: () => void } | undefined;
 const mountWrapper = async (
 	detectBot: BotDetectionFunction,
 	overrides: Partial<ProcaptchaClientConfigOutput> = {},
+	startPendingExecute?: boolean,
 ): Promise<void> => {
 	widget = mountProcaptchaFrictionless(host, {
 		config: config(overrides),
@@ -143,6 +144,7 @@ const mountWrapper = async (
 		i18n: i18nStub,
 		detectBot,
 		container,
+		startPendingExecute,
 	});
 	await settle();
 };
@@ -186,6 +188,15 @@ describe("execute() before the inner widget is listening", () => {
 		await mountWrapper(detectBot, { mode: ModeEnum.visible });
 
 		await dispatch(container);
+		await finish();
+
+		expect(mocks.executes).toEqual(["container"]);
+	});
+
+	it("replays an execute() carried over from the widget it replaced", async () => {
+		const { detectBot, finish } = heldDetection();
+		await mountWrapper(detectBot, {}, true);
+
 		await finish();
 
 		expect(mocks.executes).toEqual(["container"]);

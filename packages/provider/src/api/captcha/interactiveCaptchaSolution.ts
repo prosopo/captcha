@@ -29,6 +29,7 @@ import { forceAlwaysPass } from "../alwaysPass.js";
 import { summariseRequestBody } from "../requestBodySummary.js";
 import { resolveTestSiteKeyVerdict } from "../testSiteKey.js";
 import { validateAddr, validateSiteKey } from "../validateAddress.js";
+import { challengeIssuedToSiteKey } from "./challengeSiteKey.js";
 
 export interface InteractiveSolutionSpec<TBody> {
 	/** Lower-case type name used in log messages. */
@@ -47,7 +48,7 @@ export interface InteractiveSolutionSpec<TBody> {
 
 /** Request handling shared by the solution endpoints of the interactive types. */
 export const interactiveSolutionHandler =
-	<TBody extends { dapp: string; user: string }>(
+	<TBody extends { challenge: string; dapp: string; user: string }>(
 		env: ProviderEnvironment,
 		spec: InteractiveSolutionSpec<TBody>,
 	) =>
@@ -87,7 +88,7 @@ export const interactiveSolutionHandler =
 			);
 		}
 
-		const { dapp, user } = parsed;
+		const { challenge, dapp, user } = parsed;
 
 		validateSiteKey(dapp);
 		validateAddr(user);
@@ -101,6 +102,17 @@ export const interactiveSolutionHandler =
 				verified: testVerdict,
 			};
 			return res.json(response);
+		}
+
+		if (!challengeIssuedToSiteKey(challenge, dapp)) {
+			return next(
+				new ProsopoError({
+					code: "SOLUTION_NOT_FOUND",
+					errorSite: "PROV-107",
+					message: "Challenge was not issued to this site key",
+					context: { siteKey: dapp },
+				}),
+			);
 		}
 
 		try {

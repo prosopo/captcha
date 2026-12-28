@@ -37,6 +37,7 @@ import type { RawTlsSignals } from "../rawTlsSignalsMiddleware.js";
 import { summariseRequestBody } from "../requestBodySummary.js";
 import { resolveTestSiteKeyVerdict } from "../testSiteKey.js";
 import { validateAddr, validateSiteKey } from "../validateAddress.js";
+import { challengeIssuedToSiteKey } from "./challengeSiteKey.js";
 import {
 	escalationConnectionSignals,
 	escalationSiteConstraints,
@@ -106,6 +107,17 @@ export default (env: ProviderEnvironment) =>
 				verified: testVerdict,
 			};
 			return res.json(response);
+		}
+
+		if (!challengeIssuedToSiteKey(challenge, dapp)) {
+			return next(
+				new ProsopoError({
+					code: "SOLUTION_NOT_FOUND",
+					errorSite: "PROV-106",
+					message: "Challenge was not issued to this site key",
+					context: { siteKey: dapp },
+				}),
+			);
 		}
 
 		try {
@@ -188,6 +200,9 @@ export default (env: ProviderEnvironment) =>
 					realVerdict: result.verified,
 				})
 			) {
+				if (result.escalationRecorded) {
+					await tasks.powCaptchaManager.standEscalatedSolve(challenge);
+				}
 				const forced: PowCaptchaSolutionResponse = {
 					status: "ok",
 					verified: true,
@@ -202,6 +217,9 @@ export default (env: ProviderEnvironment) =>
 				perConnectionSignals: escalationConnectionSignals(req),
 				siteConstraints: escalationSiteConstraints(clientRecord),
 			});
+			if (!escalation && result.escalationRecorded) {
+				await tasks.powCaptchaManager.standEscalatedSolve(challenge);
+			}
 			const response: PowCaptchaSolutionResponse = {
 				status: "ok",
 				// On escalation the user is not done — they still need to clear

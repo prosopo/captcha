@@ -38,6 +38,8 @@ import {
 	type Account,
 	ApiParams,
 	CaptchaType,
+	DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT,
+	type FrictionlessRestart,
 	type ProcaptchaCallbacks,
 	type RandomProvider,
 	encodeProcaptchaOutput,
@@ -57,7 +59,7 @@ export type AuthenticatedBadgeProps = {
 	// Receives a targeted execute() for this widget.
 	widgetContainer?: HTMLElement;
 	expiresInMs: number;
-	restart: () => void;
+	restart: FrictionlessRestart;
 };
 
 export type AuthenticatedBadgeLabels = {
@@ -153,7 +155,21 @@ export const mountAuthenticatedBadge = (
 
 	let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 
+	// The provider refuses a session past its verify window, measured from when
+	// the session was minted, not from when the token was issued. An invisible
+	// widget can sit for a long time before execute(), so a stale session is
+	// swapped for a fresh one and the execute() handed to the replacement.
+	const mintedAt = Date.now();
+	const freshForMs = Math.min(
+		props.expiresInMs,
+		DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT / 2,
+	);
+
 	const issueToken = () => {
+		if (Date.now() - mintedAt >= freshForMs) {
+			props.restart({ pendingExecute: true });
+			return;
+		}
 		const token = encodeProcaptchaOutput({
 			[ApiParams.providerUrl]: provider.provider.url,
 			[ApiParams.user]: userAccount.account.address,
