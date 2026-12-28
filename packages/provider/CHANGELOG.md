@@ -1,5 +1,25 @@
 # @prosopo/provider
 
+## 5.41.3
+### Patch Changes
+
+- 0d40796: Store which site redeemed an authenticated session (`serverCheckedSiteKey`), and any other sites that tried and were refused (`rejectedVerifySiteKeys`), so a redemption can be traced back to the site that made it.
+- Updated dependencies [0d40796]
+  - @prosopo/database@4.8.6
+  - @prosopo/types@5.42.2
+  - @prosopo/types-database@5.26.5
+  - @prosopo/env@3.7.20
+  - @prosopo/api@4.13.4
+  - @prosopo/api-express-router@3.3.43
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.50
+  - @prosopo/fingerprint@2.8.42
+  - @prosopo/ipinfo@0.7.28
+  - @prosopo/keyring@2.10.50
+  - @prosopo/load-balancer@2.13.6
+  - @prosopo/types-env@2.12.29
+  - @prosopo/user-access-policy@3.17.23
+
 ## 5.41.2
 ### Patch Changes
 
