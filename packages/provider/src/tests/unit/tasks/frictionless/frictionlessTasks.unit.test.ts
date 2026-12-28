@@ -831,6 +831,8 @@ describe("Frictionless Task Manager", () => {
 		const SESSION_ID = "authenticated-session";
 		const SESSION_IP = "203.0.113.7";
 		const OTHER_IP = "198.51.100.1";
+		const SITE_KEY = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
+		const OTHER_SITE_KEY = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
 
 		// Lookups are only reached for a differing IP with forceConsistentIp
 		// off, which no case here exercises.
@@ -859,6 +861,7 @@ describe("Frictionless Task Manager", () => {
 				scoreComponents: { baseScore: 0 },
 				ipAddress: getCompositeIpAddress(SESSION_IP),
 				captchaType: CaptchaType.authenticated,
+				siteKey: SITE_KEY,
 				webView: false,
 				iFrame: false,
 				decryptedHeadHash: "",
@@ -873,6 +876,7 @@ describe("Frictionless Task Manager", () => {
 		): Promise<{ verified: boolean; status: string; hostname?: string }> =>
 			frictionlessTaskManager.verifyAuthenticatedSession({
 				sessionId: SESSION_ID,
+				siteKey: SITE_KEY,
 				ip,
 				clientSessionId,
 				ipValidationRules,
@@ -969,6 +973,22 @@ describe("Frictionless Task Manager", () => {
 				undefined,
 				undefined,
 				"API.INCORRECT_CAPTCHA_TYPE",
+			],
+			[
+				"a session minted for another site key",
+				authenticatedSession({ siteKey: OTHER_SITE_KEY }),
+				SESSION_IP,
+				undefined,
+				undefined,
+				"API.USER_NOT_VERIFIED_NO_SOLUTION",
+			],
+			[
+				"a session with no site key",
+				authenticatedSession({ siteKey: undefined }),
+				SESSION_IP,
+				undefined,
+				undefined,
+				"API.USER_NOT_VERIFIED_NO_SOLUTION",
 			],
 			[
 				"a replayed token",
