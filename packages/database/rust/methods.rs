@@ -799,7 +799,8 @@ async fn run_session_scenario(db: &ProviderDatabase, scenario: &Value, live: boo
         "getSessionRecordByToken" => check(scenario, db.get_session_record_by_token(bson_str(&b[0])).await),
         "getSessionByuserSitekeyIpHash" => check(scenario, db.get_session_by_user_sitekey_ip_hash(bson_str(&b[0])).await),
         "checkAndRemoveSession" => check(scenario, db.check_and_remove_session(bson_str(&b[0])).await),
-        "claimSessionServerCheck" => check(scenario, db.claim_session_server_check(bson_str(&b[0])).await),
+        "claimSessionServerCheck" => check(scenario, db.claim_session_server_check(bson_str(&b[0]), bson_str(&b[1])).await),
+        "recordRejectedVerifySiteKey" => check_unit(scenario, db.record_rejected_verify_site_key(bson_str(&b[0]), bson_str(&b[1])).await),
         "updateSessionRecord" => check_unit(scenario, db.update_session_record(bson_str(&b[0]), &document(&b[1]), given(&b, 2).and_then(Bson::as_bool).unwrap_or(false)).await),
         "recordSessionSimdReadingsIfAbsent" => check_unit(
             scenario,

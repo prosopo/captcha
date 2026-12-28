@@ -528,6 +528,7 @@ export class FrictionlessManager extends CaptchaManager {
 				msg: "Authenticated session was issued for a different site key",
 				data: { sessionId, siteKey, sessionSiteKey: session.siteKey },
 			}));
+			await this.db.recordRejectedVerifySiteKey(sessionId, siteKey);
 			return {
 				verified: false,
 				status: "API.USER_NOT_VERIFIED_NO_SOLUTION",
@@ -573,7 +574,7 @@ export class FrictionlessManager extends CaptchaManager {
 				status: "API.CLIENT_SESSION_MISMATCH",
 			};
 		}
-		if (!(await this.db.claimSessionServerCheck(sessionId))) {
+		if (!(await this.db.claimSessionServerCheck(sessionId, siteKey))) {
 			return {
 				verified: false,
 				status: "API.USER_ALREADY_VERIFIED",

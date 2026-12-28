@@ -2272,13 +2272,17 @@ export class ProviderDatabase
 		}
 	}
 
-	async claimSessionServerCheck(sessionId: string): Promise<boolean> {
+	async claimSessionServerCheck(
+		sessionId: string,
+		siteKey: string,
+	): Promise<boolean> {
 		try {
 			const result = await this.tables.session.updateOne(
 				{ sessionId, serverChecked: { $ne: true } },
 				{
 					$set: {
 						serverChecked: true,
+						serverCheckedSiteKey: siteKey,
 						lastUpdatedTimestamp: new Date(),
 						pendingStage: true,
 					},
@@ -2292,6 +2296,29 @@ export class ProviderDatabase
 				message: "Failed to get session",
 				cause: err,
 				context: { sessionId },
+			});
+		}
+	}
+
+	async recordRejectedVerifySiteKey(
+		sessionId: string,
+		siteKey: string,
+	): Promise<void> {
+		try {
+			await this.tables.session.updateOne(
+				{ sessionId },
+				{
+					$addToSet: { rejectedVerifySiteKeys: siteKey },
+					$set: { lastUpdatedTimestamp: new Date(), pendingStage: true },
+				},
+			);
+		} catch (err) {
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-32",
+				message: "Failed to record a rejected verify on the session",
+				cause: err,
+				context: { sessionId, siteKey },
 			});
 		}
 	}
@@ -2343,7 +2370,7 @@ export class ProviderDatabase
 		} catch (err) {
 			throw new ProsopoError({
 				code: "DB_QUERY_FAILED",
-				errorSite: "DBSE-32",
+				errorSite: "DBSE-53",
 				message: "Failed to get session",
 				cause: err,
 				context: { sessionId },

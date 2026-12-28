@@ -629,9 +629,13 @@ await record("sessions", "a session by token", "getSessionRecordByToken", ["toke
 await record("sessions", "a missing session by token", "getSessionRecordByToken", ["token-none"]);
 await record("sessions", "a session by hash", "getSessionByuserSitekeyIpHash", ["hash-1"]);
 await record("sessions", "a deleted session by hash", "getSessionByuserSitekeyIpHash", ["hash-4"]);
-await record("sessions", "claim a session", "claimSessionServerCheck", ["session-s1"]);
-await record("sessions", "claim a session again", "claimSessionServerCheck", ["session-s1"]);
-await record("sessions", "claim a missing session", "claimSessionServerCheck", ["session-none"]);
+await record("sessions", "refuse a site a session", "recordRejectedVerifySiteKey", ["session-s1", "site-other"]);
+await record("sessions", "refuse the same site again", "recordRejectedVerifySiteKey", ["session-s1", "site-other"]);
+await record("sessions", "refuse a second site", "recordRejectedVerifySiteKey", ["session-s1", "site-third"]);
+await record("sessions", "refuse a site a missing session", "recordRejectedVerifySiteKey", ["session-none", "site-other"]);
+await record("sessions", "claim a session", "claimSessionServerCheck", ["session-s1", "site-1"]);
+await record("sessions", "claim a session again", "claimSessionServerCheck", ["session-s1", "site-2"]);
+await record("sessions", "claim a missing session", "claimSessionServerCheck", ["session-none", "site-1"]);
 await record("sessions", "patch a session", "updateSessionRecord", ["session-s2", { score: 0.25, result: { status: "Disapproved", reason: "CAPTCHA.INVALID_SOLUTION" }, ipAddress: ip6, solvedImagesCount: "3" }]);
 await record("sessions", "patch a session with a bad value", "updateSessionRecord", ["session-s2", { score: "high" }]);
 await record("sessions", "record SIMD readings", "recordSessionSimdReadingsIfAbsent", ["session-s1", { v: 2, r: [0.5] }, "challenge"]);

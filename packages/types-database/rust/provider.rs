@@ -722,6 +722,8 @@ pub(crate) fn session_schema(token_index: bool) -> Schema {
         field("result", subdocument(&SESSION_RESULT)),
         field("userSubmitted", boolean()),
         field("serverChecked", boolean()),
+        field("serverCheckedSiteKey", string()),
+        field("rejectedVerifySiteKeys", array(Kind::String).default_undefined()),
         field("agent", boolean()),
         field("webBotAuthAgent", string()),
         field("simdReadings", mixed()),

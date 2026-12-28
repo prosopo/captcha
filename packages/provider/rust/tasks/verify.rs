@@ -1434,6 +1434,7 @@ pub async fn verify_authenticated_session(
             }
             LogRecord::msg("Authenticated session was issued for a different site key").with_data(Value::Object(data))
         });
+        services.db.record_rejected_verify_site_key(session_id, site_key).await?;
         return Ok(authenticated_refusal("API.USER_NOT_VERIFIED_NO_SOLUTION"));
     }
     if session.server_checked == Some(true) {
@@ -1455,7 +1456,7 @@ pub async fn verify_authenticated_session(
     if is_client_session_mismatch(client_session_id, recorded) {
         return Ok(authenticated_refusal("API.CLIENT_SESSION_MISMATCH"));
     }
-    if !services.db.claim_session_server_check(session_id).await? {
+    if !services.db.claim_session_server_check(session_id, site_key).await? {
         return Ok(authenticated_refusal("API.USER_ALREADY_VERIFIED"));
     }
     let headers: Option<Bson> = session.headers.clone().map(Bson::Document);
@@ -1507,7 +1508,7 @@ pub fn get_verification_response(outcome: &VerifyOutcome, tier: Tier, status: St
 #[cfg(test)]
 mod tests {
     //! `verifyAuthenticatedSession`'s site key check, from frictionlessTasks.unit.test.ts, over
-    //! an in-memory session collection that records whether the session was marked checked.
+    //! an in-memory session collection that records the updates sent to it.
     use super::*;
     use crate::api::block::HardBlockVerdictCache;
     use crate::tasks::decision::RunnerLimits;
@@ -1523,15 +1524,33 @@ mod tests {
 
     struct Sessions {
         stored: Document,
-        server_checks: Mutex<u32>,
+        updates: Mutex<Vec<Document>>,
+    }
+
+    /// What the updates sent wrote: the site that claimed the session, and the sites refused.
+    #[derive(Debug, PartialEq)]
+    struct Written {
+        server_checked_site_key: Option<String>,
+        rejected_verify_site_keys: Vec<String>,
+    }
+
+    fn written(updates: &[Document]) -> Written {
+        let operator = |update: &Document, operator: &str, key: &str| -> Option<String> {
+            update.get_document(operator).ok().and_then(|fields| fields.get_str(key).ok()).map(str::to_string)
+        };
+        Written {
+            server_checked_site_key: updates.iter().find_map(|update| operator(update, "$set", "serverCheckedSiteKey")),
+            rejected_verify_site_keys: updates.iter().filter_map(|update| operator(update, "$addToSet", "rejectedVerifySiteKeys")).collect(),
+        }
     }
 
     impl Executor for Sessions {
         fn run(&self, operation: Operation) -> ReplyFuture<'_> {
             let reply: Reply = match operation {
                 Operation::Find { .. } => Reply::Documents(vec![self.stored.clone()]),
-                Operation::Update { .. } => {
-                    *self.server_checks.lock().expect("unpoisoned") += 1;
+                Operation::Update { statements, .. } => {
+                    let sent = statements.into_iter().map(|statement| statement.u.as_document().cloned().expect("an update document"));
+                    self.updates.lock().expect("unpoisoned").extend(sent);
                     Reply::Update { matched: 1, modified: 1, upserted: 0 }
                 }
                 _ => Reply::Documents(Vec::new()),
@@ -1576,33 +1595,33 @@ mod tests {
         }
     }
 
-    async fn verify(session_site_key: Option<&str>, site_key: &str) -> (AuthenticatedOutcome, u32) {
-        let sessions: Arc<Sessions> = Arc::new(Sessions { stored: authenticated_session(session_site_key), server_checks: Mutex::new(0) });
+    async fn verify(session_site_key: Option<&str>, site_key: &str) -> (AuthenticatedOutcome, Written) {
+        let sessions: Arc<Sessions> = Arc::new(Sessions { stored: authenticated_session(session_site_key), updates: Mutex::new(Vec::new()) });
         let services: VerifyServices = services(sessions.clone());
         let logger: Logger = services.logger.clone();
         let outcome: AuthenticatedOutcome = verify_authenticated_session(&services, "session", site_key, None, None, None, &logger).await.expect("no database error");
-        let server_checks: u32 = *sessions.server_checks.lock().expect("unpoisoned");
-        (outcome, server_checks)
+        let written: Written = written(&sessions.updates.lock().expect("unpoisoned"));
+        (outcome, written)
     }
 
     #[tokio::test]
-    async fn verifies_a_session_issued_for_the_verifying_site() {
-        let (outcome, server_checks): (AuthenticatedOutcome, u32) = verify(Some(SITE_KEY), SITE_KEY).await;
+    async fn verifies_a_session_issued_for_the_verifying_site_and_records_it_as_the_redeemer() {
+        let (outcome, written): (AuthenticatedOutcome, Written) = verify(Some(SITE_KEY), SITE_KEY).await;
         assert_eq!(outcome, AuthenticatedOutcome { verified: true, status: "API.USER_VERIFIED", hostname: None });
-        assert_eq!(server_checks, 1);
+        assert_eq!(written, Written { server_checked_site_key: Some(SITE_KEY.to_string()), rejected_verify_site_keys: Vec::new() });
     }
 
     #[tokio::test]
-    async fn refuses_a_session_issued_for_another_site_without_marking_it_checked() {
-        let (outcome, server_checks): (AuthenticatedOutcome, u32) = verify(Some(OTHER_SITE_KEY), SITE_KEY).await;
+    async fn refuses_a_session_issued_for_another_site_without_marking_it_checked_and_records_the_refused_site() {
+        let (outcome, written): (AuthenticatedOutcome, Written) = verify(Some(OTHER_SITE_KEY), SITE_KEY).await;
         assert_eq!(outcome, authenticated_refusal("API.USER_NOT_VERIFIED_NO_SOLUTION"));
-        assert_eq!(server_checks, 0);
+        assert_eq!(written, Written { server_checked_site_key: None, rejected_verify_site_keys: vec![SITE_KEY.to_string()] });
     }
 
     #[tokio::test]
-    async fn refuses_a_session_without_a_site_key_without_marking_it_checked() {
-        let (outcome, server_checks): (AuthenticatedOutcome, u32) = verify(None, SITE_KEY).await;
+    async fn refuses_a_session_without_a_site_key_without_marking_it_checked_and_records_the_refused_site() {
+        let (outcome, written): (AuthenticatedOutcome, Written) = verify(None, SITE_KEY).await;
         assert_eq!(outcome, authenticated_refusal("API.USER_NOT_VERIFIED_NO_SOLUTION"));
-        assert_eq!(server_checks, 0);
+        assert_eq!(written, Written { server_checked_site_key: None, rejected_verify_site_keys: vec![SITE_KEY.to_string()] });
     }
 }

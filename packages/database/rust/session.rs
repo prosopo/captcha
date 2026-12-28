@@ -146,6 +146,8 @@ record! {
             pub result: StoredResult,
             pub user_submitted: bool,
             pub server_checked: bool,
+            pub server_checked_site_key: String,
+            pub rejected_verify_site_keys: Vec<String>,
             pub agent: bool,
             pub web_bot_auth_agent: String,
             pub simd_readings: Bson,
@@ -326,19 +328,51 @@ impl ProviderDatabase {
             .map_err(failed)
     }
 
-    /// `claimSessionServerCheck`: whether this call is the one that marked the session checked.
-    pub async fn claim_session_server_check(&self, session_id: &str) -> Result<bool, Thrown> {
+    /// `claimSessionServerCheck`: whether this call is the one that marked the session checked,
+    /// recording the site that redeemed it.
+    pub async fn claim_session_server_check(&self, session_id: &str, site_key: &str) -> Result<bool, Thrown> {
         let statement: Result<UpdateStatement, String> = self.statement(
             &SESSION_RECORD,
             UpdateMethod::UpdateOne,
             doc! { "sessionId": session_id, "serverChecked": { "$ne": true } },
-            doc! { "$set": { "serverChecked": true, "lastUpdatedTimestamp": self.source().now(), "pendingStage": true } },
+            doc! { "$set": {
+                "serverChecked": true,
+                "serverCheckedSiteKey": site_key,
+                "lastUpdatedTimestamp": self.source().now(),
+                "pendingStage": true,
+            } },
             false,
         );
         Ok(matches!(
             self.update_session(session_id, statement, 31).await?,
             Reply::Update { modified, .. } if modified > 0
         ))
+    }
+
+    /// `recordRejectedVerifySiteKey`: a site that tried to redeem a session issued for another.
+    pub async fn record_rejected_verify_site_key(&self, session_id: &str, site_key: &str) -> Result<(), Thrown> {
+        let failed = |error: Thrown| {
+            self.session_error(
+                32,
+                "Failed to record a rejected verify on the session",
+                error,
+                ErrorRecord::new().with("sessionId", session_id).with("siteKey", site_key),
+            )
+        };
+        let statement: UpdateStatement = self
+            .statement(
+                &SESSION_RECORD,
+                UpdateMethod::UpdateOne,
+                doc! { "sessionId": session_id },
+                doc! {
+                    "$addToSet": { "rejectedVerifySiteKeys": site_key },
+                    "$set": { "lastUpdatedTimestamp": self.source().now(), "pendingStage": true },
+                },
+                false,
+            )
+            .map_err(|error| failed(raw(error)))?;
+        self.run(Operation::update(collections::SESSION, vec![statement])).await.map_err(failed)?;
+        Ok(())
     }
 
     /// `updateSessionRecord`: the fields given, as a `$set`, and with `stream_to_central` the
@@ -354,7 +388,7 @@ impl ProviderDatabase {
             doc! { "$set": set },
             false,
         );
-        self.update_session(session_id, statement, 32).await?;
+        self.update_session(session_id, statement, 53).await?;
         if stream_to_central {
             let read: Operation = Operation::find(collections::SESSION, self.filter(&SESSION_RECORD, doc! { "sessionId": session_id })).with_limit(1);
             self.stream_update(StoredKind::Session, session_id, read, self.mark_session_stored(session_id, true));

@@ -61,6 +61,7 @@ import {
 	encodeProcaptchaOutput,
 	siteverifyPolicyDefault,
 } from "@prosopo/types";
+import type { SessionRecord } from "@prosopo/types-database";
 import {
 	AccessPolicyType,
 	type AccessRulesStorage,
@@ -807,6 +808,14 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 				siteverifyPolicy: siteverifyPolicyDefault,
 			});
 			expect(ownSite.verified).toBe(true);
+
+			const stored = await env
+				.getDb()
+				.getTables()
+				.session.findOne({ sessionId })
+				.lean<SessionRecord>();
+			expect(stored?.serverCheckedSiteKey).toBe(siteKey);
+			expect(stored?.rejectedVerifySiteKeys).toEqual([victimSiteKey]);
 		});
 
 		it("verifies once and refuses the second redemption", async () => {
