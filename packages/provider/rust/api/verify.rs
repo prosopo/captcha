@@ -386,7 +386,7 @@ async fn verify(state: &VerifyState, route: VerifyRoute, asked: &Asked, body: &V
             return Ok(Answer::Json(json!({ "status": "API.USER_NOT_VERIFIED_NO_SOLUTION", "verified": false })));
         };
         let rules: Option<&Value> = settings.as_ref().and_then(|settings| settings.get("ipValidationRules"));
-        let outcome: AuthenticatedOutcome = verify_authenticated_session(services, session_id, text("ip"), text("clientSessionId"), rules, logger).await?;
+        let outcome: AuthenticatedOutcome = verify_authenticated_session(services, session_id, &token.dapp, text("ip"), text("clientSessionId"), rules, logger).await?;
         if !outcome.verified {
             logger.info(|| LogRecord::msg("Authenticated session not verified").with_data(json!({ "sessionId": session_id, "siteKey": token.dapp, "status": outcome.status })));
         }

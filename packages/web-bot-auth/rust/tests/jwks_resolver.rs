@@ -81,6 +81,9 @@ refuses_to_fetch_from! {
     refuses_to_fetch_from_loopback_ipv6: "https://[::1]",
     refuses_to_fetch_from_localhost: "https://localhost",
     refuses_to_fetch_from_localhost_subdomain: "https://redis.localhost",
+    refuses_to_fetch_from_localhost_with_trailing_dot: "https://localhost.",
+    refuses_to_fetch_from_localhost_subdomain_with_trailing_dots: "https://redis.localhost..",
+    refuses_to_fetch_from_single_label_with_trailing_dot: "https://intranet.",
 }
 
 #[tokio::test]

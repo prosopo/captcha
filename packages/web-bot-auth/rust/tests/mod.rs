@@ -13,6 +13,7 @@
 // limitations under the License.
 
 mod jwks_resolver;
+mod public_only_dns;
 mod signature_base;
 mod structured_fields;
 pub(crate) mod support;

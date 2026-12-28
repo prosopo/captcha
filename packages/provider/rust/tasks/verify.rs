@@ -1405,11 +1405,12 @@ fn authenticated_refusal(status: &'static str) -> AuthenticatedOutcome {
     AuthenticatedOutcome { verified: false, status, hostname: None }
 }
 
-/// `verifyAuthenticatedSession`: a Web Bot Auth session verifies once, and, when the site
-/// validates IPs, from the IP it was issued to.
+/// `verifyAuthenticatedSession`: a Web Bot Auth session verifies once, for the site it was
+/// issued to, and, when the site validates IPs, from the IP it was issued to.
 pub async fn verify_authenticated_session(
     services: &VerifyServices,
     session_id: &str,
+    site_key: &str,
     ip: Option<&str>,
     client_session_id: Option<&str>,
     ip_validation_rules: Option<&Value>,
@@ -1420,6 +1421,20 @@ pub async fn verify_authenticated_session(
     };
     if session.captcha_type != CaptchaType::Authenticated {
         return Ok(authenticated_refusal("API.INCORRECT_CAPTCHA_TYPE"));
+    }
+    // An Allow rule on one site mints these sessions, so honouring one for another site would
+    // let any customer pass every other customer's check.
+    if session.site_key.as_deref() != Some(site_key) {
+        logger.warn(|| {
+            let mut data: Map<String, Value> = Map::new();
+            data.insert("sessionId".to_string(), json!(session_id));
+            data.insert("siteKey".to_string(), json!(site_key));
+            if let Some(session_site_key) = session.site_key.as_deref() {
+                data.insert("sessionSiteKey".to_string(), json!(session_site_key));
+            }
+            LogRecord::msg("Authenticated session was issued for a different site key").with_data(Value::Object(data))
+        });
+        return Ok(authenticated_refusal("API.USER_NOT_VERIFIED_NO_SOLUTION"));
     }
     if session.server_checked == Some(true) {
         return Ok(authenticated_refusal("API.USER_ALREADY_VERIFIED"));
@@ -1487,4 +1502,107 @@ pub fn get_verification_response(outcome: &VerifyOutcome, tier: Tier, status: St
     }
     out.insert("siteverifyPolicy".to_string(), siteverify_policy(settings));
     Value::Object(out)
+}
+
+#[cfg(test)]
+mod tests {
+    //! `verifyAuthenticatedSession`'s site key check, from frictionlessTasks.unit.test.ts, over
+    //! an in-memory session collection that records whether the session was marked checked.
+    use super::*;
+    use crate::api::block::HardBlockVerdictCache;
+    use crate::tasks::decision::RunnerLimits;
+    use bson::DateTime;
+    use prosopo_database::operation::{Executor, Operation, Reply, ReplyFuture};
+    use prosopo_database::source::SystemSource;
+    use prosopo_logger::{get_logger, LogLevel};
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    const SITE_KEY: &str = "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw";
+    const OTHER_SITE_KEY: &str = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
+
+    struct Sessions {
+        stored: Document,
+        server_checks: Mutex<u32>,
+    }
+
+    impl Executor for Sessions {
+        fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+            let reply: Reply = match operation {
+                Operation::Find { .. } => Reply::Documents(vec![self.stored.clone()]),
+                Operation::Update { .. } => {
+                    *self.server_checks.lock().expect("unpoisoned") += 1;
+                    Reply::Update { matched: 1, modified: 1, upserted: 0 }
+                }
+                _ => Reply::Documents(Vec::new()),
+            };
+            Box::pin(async move { Ok(reply) })
+        }
+    }
+
+    fn authenticated_session(site_key: Option<&str>) -> Document {
+        let mut stored: Document = doc! {
+            "sessionId": "session",
+            "createdAt": DateTime::from_millis(1_700_000_000_000),
+            "token": "token",
+            "score": 0.0,
+            "threshold": 0.5,
+            "scoreComponents": { "baseScore": 0.0 },
+            "ipAddress": { "lower": 2_130_706_433_i64, "type": "v4" },
+            "captchaType": CaptchaType::Authenticated.as_str(),
+            "webView": false,
+            "iFrame": false,
+            "decryptedHeadHash": "",
+        };
+        if let Some(site_key) = site_key {
+            stored.insert("siteKey", site_key);
+        }
+        stored
+    }
+
+    fn services(sessions: Arc<Sessions>) -> VerifyServices {
+        let logger: Logger = get_logger(LogLevel::Error, "test");
+        let db: Arc<ProviderDatabase> = Arc::new(ProviderDatabase::new(sessions, Arc::new(SystemSource), logger.clone()));
+        let limits: RunnerLimits = RunnerLimits { exec_timeout: Duration::from_secs(2), load_timeout_ms: 1000, cache_ttl: Duration::from_secs(300), wasm_max_pages: 1024 };
+        VerifyServices {
+            decisions: Arc::new(DecisionMachineRunner::new(db.clone(), None, limits)),
+            db,
+            write_queue: OnceLock::new(),
+            usage_counters: OnceLock::new(),
+            logger,
+            ip_info: None,
+            verdict_cache: Arc::new(HardBlockVerdictCache::new(1000.0, 10)),
+            dns_servers: None,
+        }
+    }
+
+    async fn verify(session_site_key: Option<&str>, site_key: &str) -> (AuthenticatedOutcome, u32) {
+        let sessions: Arc<Sessions> = Arc::new(Sessions { stored: authenticated_session(session_site_key), server_checks: Mutex::new(0) });
+        let services: VerifyServices = services(sessions.clone());
+        let logger: Logger = services.logger.clone();
+        let outcome: AuthenticatedOutcome = verify_authenticated_session(&services, "session", site_key, None, None, None, &logger).await.expect("no database error");
+        let server_checks: u32 = *sessions.server_checks.lock().expect("unpoisoned");
+        (outcome, server_checks)
+    }
+
+    #[tokio::test]
+    async fn verifies_a_session_issued_for_the_verifying_site() {
+        let (outcome, server_checks): (AuthenticatedOutcome, u32) = verify(Some(SITE_KEY), SITE_KEY).await;
+        assert_eq!(outcome, AuthenticatedOutcome { verified: true, status: "API.USER_VERIFIED", hostname: None });
+        assert_eq!(server_checks, 1);
+    }
+
+    #[tokio::test]
+    async fn refuses_a_session_issued_for_another_site_without_marking_it_checked() {
+        let (outcome, server_checks): (AuthenticatedOutcome, u32) = verify(Some(OTHER_SITE_KEY), SITE_KEY).await;
+        assert_eq!(outcome, authenticated_refusal("API.USER_NOT_VERIFIED_NO_SOLUTION"));
+        assert_eq!(server_checks, 0);
+    }
+
+    #[tokio::test]
+    async fn refuses_a_session_without_a_site_key_without_marking_it_checked() {
+        let (outcome, server_checks): (AuthenticatedOutcome, u32) = verify(None, SITE_KEY).await;
+        assert_eq!(outcome, authenticated_refusal("API.USER_NOT_VERIFIED_NO_SOLUTION"));
+        assert_eq!(server_checks, 0);
+    }
 }

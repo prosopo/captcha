@@ -20,6 +20,7 @@
 use std::collections::VecDeque;
 use std::fmt;
 use std::future::Future;
+use std::net::IpAddr;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -30,6 +31,7 @@ use url::Url;
 
 use crate::js::{js_min, js_number_to_string, js_string_to_number};
 use crate::parse_signature_agent::strip_trailing_slashes;
+use crate::public_only_dns::{is_public_address, PublicOnlyResolver};
 
 pub const DIRECTORY_PATH: &str = "/.well-known/http-message-signatures-directory";
 pub const DEFAULT_TTL_MS: f64 = 60.0 * 60.0 * 1000.0;
@@ -140,17 +142,55 @@ pub trait JwksFetch: Send + Sync {
 /// The real fetcher: reqwest with rustls, redirects treated as errors.
 pub struct ReqwestJwksFetch {
     client: reqwest::Client,
+    public_only: bool,
+}
+
+fn no_redirects() -> reqwest::ClientBuilder {
+    prosopo_util::http_client_builder().redirect(reqwest::redirect::Policy::custom(
+        |attempt: reqwest::redirect::Attempt| attempt.error("redirect not allowed"),
+    ))
 }
 
 impl ReqwestJwksFetch {
+    /// Connects to any address, for local signers.
     pub fn new() -> Result<Self, JwksFetchError> {
-        let client: reqwest::Client = prosopo_util::http_client_builder()
-            .redirect(reqwest::redirect::Policy::custom(
-                |attempt: reqwest::redirect::Attempt| attempt.error("redirect not allowed"),
-            ))
+        let client: reqwest::Client = no_redirects()
             .build()
             .map_err(|e: reqwest::Error| JwksFetchError(e.to_string()))?;
-        Ok(ReqwestJwksFetch { client })
+        Ok(ReqwestJwksFetch {
+            client,
+            public_only: false,
+        })
+    }
+
+    /// Connects only to public addresses. A proxy would resolve the signer
+    /// itself, past the resolver, so none is used.
+    pub fn public_only(resolver: PublicOnlyResolver) -> Result<Self, JwksFetchError> {
+        let client: reqwest::Client = no_redirects()
+            .no_proxy()
+            .dns_resolver(Arc::new(resolver))
+            .build()
+            .map_err(|e: reqwest::Error| JwksFetchError(e.to_string()))?;
+        Ok(ReqwestJwksFetch {
+            client,
+            public_only: true,
+        })
+    }
+
+    /// An IP literal host is connected to without a lookup, so the resolver
+    /// never sees it.
+    fn refuse_non_public_literal(&self, url: &str) -> Result<(), JwksFetchError> {
+        let host: Option<IpAddr> = Url::parse(url).ok().and_then(|url: Url| match url.host() {
+            Some(url::Host::Ipv4(v4)) => Some(IpAddr::V4(v4)),
+            Some(url::Host::Ipv6(v6)) => Some(IpAddr::V6(v6)),
+            _ => None,
+        });
+        match host {
+            Some(address) if self.public_only && !is_public_address(address) => Err(
+                JwksFetchError(format!("signer host {address} is a non-public address")),
+            ),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -171,12 +211,13 @@ impl JwksBody for ReqwestBody {
 impl JwksFetch for ReqwestJwksFetch {
     fn fetch<'a>(&'a self, url: &'a str) -> BoxFuture<'a, Result<JwksResponse, JwksFetchError>> {
         Box::pin(async move {
+            self.refuse_non_public_literal(url)?;
             let response: reqwest::Response = self
                 .client
                 .get(url)
                 .send()
                 .await
-                .map_err(|e: reqwest::Error| JwksFetchError(e.to_string()))?;
+                .map_err(|e: reqwest::Error| JwksFetchError(error_chain(&e)))?;
             let headers: Vec<(String, String)> = response
                 .headers()
                 .iter()
@@ -198,17 +239,40 @@ impl JwksFetch for ReqwestJwksFetch {
     }
 }
 
-fn default_fetch() -> Result<Arc<dyn JwksFetch>, JwksError> {
-    static DEFAULT: OnceLock<Result<Arc<dyn JwksFetch>, JwksFetchError>> = OnceLock::new();
-    DEFAULT
-        .get_or_init(|| ReqwestJwksFetch::new().map(|f| Arc::new(f) as Arc<dyn JwksFetch>))
-        .clone()
-        .map_err(JwksError::Fetch)
+/// reqwest's own message is only "error sending request"; the resolver's
+/// refusal is further down the chain.
+fn error_chain(error: &dyn std::error::Error) -> String {
+    let mut text: String = error.to_string();
+    let mut source: Option<&dyn std::error::Error> = error.source();
+    while let Some(cause) = source {
+        text.push_str(": ");
+        text.push_str(&cause.to_string());
+        source = cause.source();
+    }
+    text
+}
+
+type SharedFetch = Result<Arc<dyn JwksFetch>, JwksFetchError>;
+
+fn default_fetch(allow_local_signers: bool) -> Result<Arc<dyn JwksFetch>, JwksError> {
+    static PUBLIC_ONLY: OnceLock<SharedFetch> = OnceLock::new();
+    static ANY_ADDRESS: OnceLock<SharedFetch> = OnceLock::new();
+    let shared: &SharedFetch = if allow_local_signers {
+        ANY_ADDRESS
+            .get_or_init(|| ReqwestJwksFetch::new().map(|f| Arc::new(f) as Arc<dyn JwksFetch>))
+    } else {
+        PUBLIC_ONLY.get_or_init(|| {
+            ReqwestJwksFetch::public_only(PublicOnlyResolver::default())
+                .map(|f| Arc::new(f) as Arc<dyn JwksFetch>)
+        })
+    };
+    shared.clone().map_err(JwksError::Fetch)
 }
 
 #[derive(Clone, Default)]
 pub struct JwksResolverOptions {
-    /// Defaults to [`ReqwestJwksFetch`].
+    /// Defaults to [`ReqwestJwksFetch::public_only`], or
+    /// [`ReqwestJwksFetch::new`] when local signers are allowed.
     pub fetch: Option<Arc<dyn JwksFetch>>,
     /// Overrides the cache-control / default TTL, in milliseconds.
     pub ttl_ms: Option<f64>,
@@ -272,14 +336,19 @@ fn is_ip_literal(hostname: &str) -> bool {
 /// The signer URL comes from a request header, so without this any client
 /// could make the provider fetch from inside its own network. Signers are
 /// public HTTPS origins with DNS names. Names that resolve to private
-/// addresses are not caught here.
+/// addresses are refused at connect time by [`PublicOnlyResolver`].
 fn assert_fetchable_signer(url: &Url) -> Result<(), JwksError> {
     if url.scheme() != "https" {
         return Err(JwksError::SignerNotHttps {
             origin: url.origin().ascii_serialization(),
         });
     }
-    let hostname: String = url.host_str().unwrap_or("").to_lowercase();
+    let hostname: String = url
+        .host_str()
+        .unwrap_or("")
+        .to_lowercase()
+        .trim_end_matches('.')
+        .to_string();
     if is_ip_literal(&hostname)
         || hostname == "localhost"
         || hostname.ends_with(".localhost")
@@ -464,7 +533,7 @@ impl JwksResolver {
         }
         let fetch: Arc<dyn JwksFetch> = match &options.fetch {
             Some(fetch) => Arc::clone(fetch),
-            None => default_fetch()?,
+            None => default_fetch(options.allow_local_signers)?,
         };
         let timeout: Duration =
             Duration::from_millis(options.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS));

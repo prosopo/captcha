@@ -21,6 +21,7 @@ mod ed25519;
 mod js;
 mod jwks_resolver;
 mod parse_signature_agent;
+mod public_only_dns;
 mod signature_base;
 mod structured_fields;
 mod verify;
@@ -39,6 +40,7 @@ pub use jwks_resolver::{
 pub use parse_signature_agent::{
     normalise_signature_agent_url, parse_signature_agent_header, InvalidUrl,
 };
+pub use public_only_dns::{is_public_address, Lookup, PublicOnlyResolver};
 pub use signature_base::{build_signature_base, SignatureBaseError, SignatureBaseInput};
 pub use structured_fields::{
     get_dictionary_member, parse_signature, parse_signature_input, CoveredComponent, ParamValue,
