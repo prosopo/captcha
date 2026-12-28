@@ -53,12 +53,17 @@ export type VerifyFailReason =
 	| "no-matching-key"
 	| "malformed-key"
 	| "unsupported-component"
+	| "authority-not-covered"
 	| "bad-signature";
 
 const WEB_BOT_AUTH_TAG = "web-bot-auth";
 const CLOCK_SKEW_LEEWAY_SECONDS = 5;
 // The draft recommends signers keep expiry within 24 hours.
 const MAX_VALIDITY_SECONDS = 24 * 60 * 60;
+// The draft requires the signature to cover @authority, so it cannot be
+// replayed against another host. @target-uri carries the authority too, and
+// some agents sign it instead.
+const AUTHORITY_COMPONENTS = new Set(["@authority", "@target-uri"]);
 
 const readHeader = (
 	headers: VerifiableRequest["headers"],
@@ -142,6 +147,14 @@ export const verifyWebBotAuth = async (
 	}
 	if (expires - created > MAX_VALIDITY_SECONDS) {
 		return { verified: false, reason: "validity-too-long" };
+	}
+
+	if (
+		!inputEntry.coveredComponents.some(({ name }) =>
+			AUTHORITY_COMPONENTS.has(name),
+		)
+	) {
+		return { verified: false, reason: "authority-not-covered" };
 	}
 
 	const keyid = inputEntry.params.keyid;

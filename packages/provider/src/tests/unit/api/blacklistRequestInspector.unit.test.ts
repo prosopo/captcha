@@ -1099,6 +1099,50 @@ describe("BlacklistRequestInspector.abortRequestForBlockedUsers", () => {
 		});
 	});
 
+	it.each([
+		"/V1/PROSOPO/provider/client/detector/assign?x=/healthz",
+		"/v1/prosopo/provider/client/detector/assign?x=/healthz",
+		"/V1/Prosopo/provider/client/captcha/frictionless",
+	])("evaluates %s as an API route", async (url: string) => {
+		const inspector = new BlacklistRequestInspector(
+			{
+				findRules: vi.fn().mockResolvedValue([]),
+			} as unknown as AccessRulesStorage,
+			async () => undefined,
+		);
+		const { res, status } = buildResponse();
+		const next: NextFunction = vi.fn();
+
+		await inspector.abortRequestForBlockedUsers(
+			buildRequest({ ip: "", url }),
+			res,
+			next,
+		);
+
+		expect(status).toHaveBeenCalledWith(403);
+		expect(next).not.toHaveBeenCalled();
+	});
+
+	it("skips a non-API route that only mentions the API prefix in its query", async () => {
+		const inspector = new BlacklistRequestInspector(
+			{
+				findRules: vi.fn().mockResolvedValue([]),
+			} as unknown as AccessRulesStorage,
+			async () => undefined,
+		);
+		const { res, status } = buildResponse();
+		const next: NextFunction = vi.fn();
+
+		await inspector.abortRequestForBlockedUsers(
+			buildRequest({ ip: "", url: "/favicon.ico?x=/v1/prosopo/" }),
+			res,
+			next,
+		);
+
+		expect(next).toHaveBeenCalledTimes(1);
+		expect(status).not.toHaveBeenCalled();
+	});
+
 	it("calls next() and does not write a status when the request is allowed", async () => {
 		const inspector = new BlacklistRequestInspector(
 			{

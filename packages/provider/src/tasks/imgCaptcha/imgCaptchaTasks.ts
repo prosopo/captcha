@@ -1045,7 +1045,11 @@ export class ImgCaptchaManager extends CaptchaManager {
 			spamFilter.emailRules?.enabled &&
 			email
 		) {
-			const result = evaluateEmailSpamRules(email, spamFilter.emailRules);
+			const result = evaluateEmailSpamRules(
+				email,
+				spamFilter.emailRules,
+				logger,
+			);
 			if (result.isSpam) {
 				logger.info(() => ({
 					msg: "Spam filter rejected email in image verification",

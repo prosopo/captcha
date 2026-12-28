@@ -21,15 +21,24 @@ import { isReservedIPAddress } from "@prosopo/util";
 /** Default DNS servers to use for lookups (Google and Cloudflare) */
 const DEFAULT_DNS_SERVERS = ["8.8.8.8", "1.1.1.1"];
 
-/** Default timeout for HTTPS requests in milliseconds */
+/** Overall deadline for the HTTPS request, from lookup to response headers */
 const DEFAULT_HTTPS_TIMEOUT_MS = 1000;
+
+/** Per-query timeout for the resolver */
+const DEFAULT_DNS_QUERY_TIMEOUT_MS = 1000;
+
+/** Overall deadline for all the checks in runDnsChecks */
+const DEFAULT_DNS_CHECKS_DEADLINE_MS = 2000;
 
 /**
  * Creates an isolated DNS resolver instance that doesn't affect global DNS config.
  * Uses custom DNS servers by default for reliable lookups.
  */
 const createResolver = (dnsServers?: string[]): dns.Resolver => {
-	const resolver = new dns.Resolver();
+	const resolver = new dns.Resolver({
+		timeout: DEFAULT_DNS_QUERY_TIMEOUT_MS,
+		tries: 1,
+	});
 	resolver.setServers(dnsServers ?? DEFAULT_DNS_SERVERS);
 	return resolver;
 };
@@ -98,46 +107,62 @@ export const publicOnlyLookup: LookupFunction = (
 	});
 };
 
+const isTlsError = (e: Error): boolean =>
+	e.message.includes("CERT") ||
+	e.message.includes("SSL") ||
+	e.message.includes("TLS") ||
+	e.message.includes("certificate") ||
+	e.message.includes("EPROTO");
+
+// Only the status and Location header matter, so the socket is closed as soon
+// as headers arrive. The abort signal bounds the whole request, including the
+// lookup and a server that sends its headers slowly, which the socket idle
+// `timeout` alone does not.
 export const checkForRedirect = (
 	url: string,
 	timeoutMs: number = DEFAULT_HTTPS_TIMEOUT_MS,
 ): Promise<{ redirectUrl?: string; tlsError?: boolean; timeout?: boolean }> => {
 	return new Promise((resolve) => {
 		const req = https
-			.get(url, { timeout: timeoutMs, lookup: publicOnlyLookup }, (res) => {
-				// Drain the response body to free up resources and prevent socket leaks
-				res.resume();
+			.get(
+				url,
+				{
+					timeout: timeoutMs,
+					signal: AbortSignal.timeout(timeoutMs),
+					lookup: publicOnlyLookup,
+				},
+				(res) => {
+					const { statusCode, headers } = res;
+					res.destroy();
+					req.destroy();
 
-				if (
-					res.statusCode &&
-					res.statusCode >= 300 &&
-					res.statusCode < 400 &&
-					res.headers.location
-				) {
-					// Resolve relative URLs against the request URL
-					try {
-						const absoluteUrl = new URL(res.headers.location, url).href;
-						resolve({ redirectUrl: absoluteUrl });
-					} catch {
-						// If the Location header is not a valid URL, treat as non-redirect
+					if (
+						statusCode &&
+						statusCode >= 300 &&
+						statusCode < 400 &&
+						headers.location
+					) {
+						try {
+							const absoluteUrl = new URL(headers.location, url).href;
+							resolve({ redirectUrl: absoluteUrl });
+						} catch {
+							resolve({});
+						}
+					} else {
 						resolve({});
 					}
-				} else {
-					resolve({});
-				}
-			})
+				},
+			)
 			.on("timeout", () => {
 				req.destroy();
 				resolve({ timeout: true });
 			})
 			.on("error", (e) => {
-				const isTlsError =
-					e.message.includes("CERT") ||
-					e.message.includes("SSL") ||
-					e.message.includes("TLS") ||
-					e.message.includes("certificate") ||
-					e.message.includes("EPROTO");
-				resolve({ tlsError: isTlsError });
+				if (e.name === "AbortError" || e.name === "TimeoutError") {
+					resolve({ timeout: true });
+					return;
+				}
+				resolve({ tlsError: isTlsError(e) });
 			});
 	});
 };
@@ -145,20 +170,27 @@ export const checkForRedirect = (
 export interface DnsCheckOptions {
 	/** Optional DNS servers to use. If not provided, uses Google (8.8.8.8) and Cloudflare (1.1.1.1). */
 	dnsServers?: string[];
+	/** Overall deadline for every check, in milliseconds. */
+	deadlineMs?: number;
 }
 
 export const runDnsChecks = async (
 	domain: string,
 	options?: DnsCheckOptions,
 ) => {
-	// Create an isolated resolver - doesn't affect global DNS config
+	const deadlineMs = options?.deadlineMs ?? DEFAULT_DNS_CHECKS_DEADLINE_MS;
 	const resolver = createResolver(options?.dnsServers);
+	// Cancelling fails any query still pending, which the checks report as null.
+	const deadline = setTimeout(() => resolver.cancel(), deadlineMs);
 
 	try {
 		const [cnameResult, mxRecordResult, redirectResult] = await Promise.all([
 			checkForCname(domain, resolver),
 			checkForMXRecord(domain, resolver),
-			checkForRedirect(`https://${domain}`),
+			checkForRedirect(
+				`https://${domain}`,
+				Math.min(DEFAULT_HTTPS_TIMEOUT_MS, deadlineMs),
+			),
 		]);
 
 		return {
@@ -168,5 +200,7 @@ export const runDnsChecks = async (
 		};
 	} catch (e) {
 		throw new Error(`Error during DNS checks: ${(e as Error).toString()}`);
+	} finally {
+		clearTimeout(deadline);
 	}
 };

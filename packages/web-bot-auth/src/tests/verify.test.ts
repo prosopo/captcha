@@ -145,6 +145,23 @@ describe("verifyWebBotAuth", () => {
 		expect(result).toEqual({ verified: false, reason: "bad-signature" });
 	});
 
+	it("rejects a signature replayed against another host", async () => {
+		const priv = ed25519.utils.randomSecretKey();
+		const pub = ed25519.getPublicKey(priv);
+		const { request, fetch } = buildSignedRequest(
+			priv,
+			pub,
+			Math.floor(Date.now() / 1000) + 60,
+		);
+		const otherHost = new URL(request.url);
+		otherHost.host = "other.example";
+		const result = await verifyWebBotAuth(
+			{ ...request, url: otherHost.href },
+			{ fetch },
+		);
+		expect(result).toEqual({ verified: false, reason: "bad-signature" });
+	});
+
 	it("rejects an expired signature before touching JWKS", async () => {
 		const priv = ed25519.utils.randomSecretKey();
 		const pub = ed25519.getPublicKey(priv);
@@ -248,6 +265,18 @@ describe("verifyWebBotAuth", () => {
 					params: () =>
 						`${COVERED};created=${nowSeconds()};expires=${nowSeconds() + 60};${TAIL}`,
 					reason: "wrong-tag",
+				},
+				{
+					name: "neither @authority nor @target-uri covered",
+					params: () =>
+						`("signature-agent");created=${nowSeconds()};expires=${nowSeconds() + 60};${TAIL};tag="web-bot-auth"`,
+					reason: "authority-not-covered",
+				},
+				{
+					name: "only @path and @method covered",
+					params: () =>
+						`("@path" "@method" "signature-agent");created=${nowSeconds()};expires=${nowSeconds() + 60};${TAIL};tag="web-bot-auth"`,
+					reason: "authority-not-covered",
 				},
 				{
 					name: "a different tag",

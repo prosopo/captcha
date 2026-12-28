@@ -220,6 +220,8 @@ export const hardBlockCacheKey = (
 		userScope.coords ?? "",
 		userScope.countryCode ?? "",
 		userScope.asn === undefined ? "" : String(userScope.asn),
+		userScope.webBotAuthAgent ?? "",
+		userScope.bypassKeyHash ?? "",
 	];
 	return `${bo}|${parts.join("|")}`;
 };

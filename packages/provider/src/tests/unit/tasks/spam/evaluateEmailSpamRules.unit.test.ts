@@ -12,8 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { Logger } from "@prosopo/logger";
 import type { IEmailSpamRules } from "@prosopo/types";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	evaluateEmailSpamRules,
 	normaliseEmailForMatching,
@@ -122,6 +123,52 @@ describe("evaluateEmailSpamRules", () => {
 			baseRules({ customRegexBlocklist: ["[invalid("] }),
 		);
 		expect(result).toEqual({ isSpam: false });
+	});
+
+	it("runs a nested-quantifier pattern on a long address without backtracking", () => {
+		const email = `${"a".repeat(300)}!@example.com`;
+		const started = performance.now();
+		const result = evaluateEmailSpamRules(
+			email,
+			baseRules({ customRegexBlocklist: ["^([a-z]+)+$", "^(a|aa)+@"] }),
+		);
+		expect(result).toEqual({ isSpam: false });
+		expect(performance.now() - started).toBeLessThan(250);
+	});
+
+	it("still matches case-insensitively", () => {
+		const result = evaluateEmailSpamRules(
+			"Someone@Disposable.TLD",
+			baseRules({ customRegexBlocklist: ["@DISPOSABLE\\.tld$"] }),
+		);
+		expect(result.isSpam).toBe(true);
+	});
+
+	it("keeps the case of escaped character classes", () => {
+		expect(
+			evaluateEmailSpamRules(
+				"abc@example.com",
+				baseRules({ customRegexBlocklist: ["^\\D+@"] }),
+			).isSpam,
+		).toBe(true);
+		expect(
+			evaluateEmailSpamRules(
+				"123@example.com",
+				baseRules({ customRegexBlocklist: ["^\\D+@"] }),
+			).isSpam,
+		).toBe(false);
+	});
+
+	it("ignores a pattern the linear-time engine cannot run, with a warning", () => {
+		const warn = vi.fn();
+		const logger = { warn } as unknown as Logger;
+		const result = evaluateEmailSpamRules(
+			"aa@example.com",
+			baseRules({ customRegexBlocklist: ["^(a)\\1@"] }),
+			logger,
+		);
+		expect(result).toEqual({ isSpam: false });
+		expect(warn).toHaveBeenCalledTimes(1);
 	});
 
 	it("matches custom regex against normalised gmail address when enabled", () => {

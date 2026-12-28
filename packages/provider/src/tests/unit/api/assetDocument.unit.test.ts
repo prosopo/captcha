@@ -39,9 +39,16 @@ afterAll(async () => {
 
 const get = async (
 	query: string,
-): Promise<{ status: number; body: string }> => {
-	const res = await fetch(`${origin}/whatever-path${query}`);
-	return { status: res.status, body: await res.text() };
+	dest = "iframe",
+): Promise<{ status: number; body: string; csp: string | null }> => {
+	const res = await fetch(`${origin}/whatever-path${query}`, {
+		headers: { "sec-fetch-dest": dest },
+	});
+	return {
+		status: res.status,
+		body: await res.text(),
+		csp: res.headers.get("content-security-policy"),
+	};
 };
 
 describe("assetDocumentRouter", () => {
@@ -50,6 +57,33 @@ describe("assetDocumentRouter", () => {
 		expect(res.status).toBe(200);
 		expect(res.body).toContain('f.src="https://example.com/a"');
 		expect(res.body).toContain('i:"abc123"');
+	});
+
+	it("only lets the inner url's own origin frame the document", async () => {
+		const res = await get(
+			"?m=n&u=https%3A%2F%2Fshop.example.com%3A8443%2Fa%3Fb%3D1&i=abc",
+		);
+		expect(res.status).toBe(200);
+		expect(res.csp).toBe("frame-ancestors https://shop.example.com:8443");
+	});
+
+	it("is not served as a top-level page", async () => {
+		expect(
+			(await get("?m=n&u=https%3A%2F%2Fexample.com%2Fa", "document")).status,
+		).toBe(404);
+		expect((await get("?m=n&u=https%3A%2F%2Fexample.com%2Fa", "")).status).toBe(
+			404,
+		);
+	});
+
+	it("refuses an inner url whose host cannot sit safely in a CSP header", async () => {
+		expect(
+			(await get("?m=n&u=https%3A%2F%2Fa%3Bscript-src%20*.example.com%2F"))
+				.status,
+		).toBe(404);
+		expect(
+			(await get("?m=n&u=https%3A%2F%2Fa%2Cb.example.com%2F")).status,
+		).toBe(404);
 	});
 
 	it("falls through when the query does not match", async () => {

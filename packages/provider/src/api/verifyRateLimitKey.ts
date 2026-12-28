@@ -15,6 +15,7 @@ import { ApiParams, decodeProcaptchaOutput } from "@prosopo/types";
 import type { Request } from "express";
 import { object, string } from "zod";
 import { isSignatureValid } from "../tasks/signatureCheck.js";
+import { rateLimitIpKey } from "../util.js";
 
 const SignedVerifyBody = object({
 	[ApiParams.token]: string(),
@@ -47,10 +48,13 @@ const authenticatedSiteKey = (body: unknown): string | undefined => {
 export const verifyRateLimitKey = (req: Pick<Request, "body" | "ip">): string =>
 	siteOrIpRateLimitKey(authenticatedSiteKey(req.body), req);
 
+export const ipRateLimitKey = (req: Pick<Request, "ip">): string =>
+	rateLimitIpKey(req.ip);
+
 export const siteOrIpRateLimitKey = (
 	authenticatedSiteKey: string | undefined,
 	req: Pick<Request, "ip">,
 ): string =>
 	authenticatedSiteKey
 		? `site:${authenticatedSiteKey}`
-		: `ip:${req.ip ?? "unknown"}`;
+		: `ip:${rateLimitIpKey(req.ip)}`;

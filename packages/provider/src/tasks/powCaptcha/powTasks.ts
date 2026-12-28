@@ -948,7 +948,11 @@ export class PowCaptchaManager extends CaptchaManager {
 			spamFilter.emailRules?.enabled &&
 			email
 		) {
-			const result = evaluateEmailSpamRules(email, spamFilter.emailRules);
+			const result = evaluateEmailSpamRules(
+				email,
+				spamFilter.emailRules,
+				logger,
+			);
 			if (result.isSpam) {
 				logger.info(() => ({
 					msg: "Spam filter rejected email in PoW verification",

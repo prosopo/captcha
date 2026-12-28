@@ -33,8 +33,12 @@ export const getJA4 = async (headers: IncomingHttpHeaders, logger?: Logger) => {
 	}
 
 	try {
-		// Validate headers and make sure they're strings
-		const xTlsClientHello = (headers["x-tls-clienthello"] || "").toString();
+		// Node joins repeated headers with ", ", which base64 never contains,
+		// so a comma means more than one ClientHello was sent.
+		const xTlsClientHello = headers["x-tls-clienthello"] ?? "";
+		if (typeof xTlsClientHello !== "string" || xTlsClientHello.includes(",")) {
+			return { ja4PlusFingerprint: DEFAULT_JA4 };
+		}
 
 		// Decode the base64 ClientHello message
 		const clientHelloBuffer = Buffer.from(xTlsClientHello, "base64");

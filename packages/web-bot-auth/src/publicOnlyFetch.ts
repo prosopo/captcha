@@ -35,17 +35,19 @@ const NON_PUBLIC_V4: [string, number][] = [
 ];
 
 // IPv4-mapped addresses are matched against the IPv4 ranges by BlockList
-// itself. NAT64 and 6to4 embed an IPv4 address that may be private.
+// itself. NAT64, 6to4 and Teredo embed an IPv4 address that may be private.
 const NON_PUBLIC_V6: [string, number][] = [
 	["::", 128],
 	["::1", 128],
 	["64:ff9b::", 96],
 	["64:ff9b:1::", 48],
 	["100::", 64],
+	["2001::", 32],
 	["2001:db8::", 32],
 	["2002::", 16],
 	["fc00::", 7],
 	["fe80::", 10],
+	["fec0::", 10],
 	["ff00::", 8],
 ];
 
