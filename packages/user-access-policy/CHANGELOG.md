@@ -1,5 +1,14 @@
 # @prosopo/user-access-policy
 
+## 3.17.24
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+  - @prosopo/api@4.13.5
+  - @prosopo/common@3.3.2
+
 ## 3.17.23
 ### Patch Changes
 
