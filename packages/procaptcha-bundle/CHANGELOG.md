@@ -1,5 +1,24 @@
 # @prosopo/procaptcha-bundle
 
+## 4.9.8
+### Patch Changes
+
+- a0a331a: Tighten how solves are recorded and how tokens are verified.
+  
+  - A PoW solve that is sent on to a further challenge is now stored as escalated, so its token no longer verifies. It is only marked approved if no further challenge is served after all.
+  - A PoW challenge can now be submitted only once, even when several submits arrive at the same moment, and a late submit can no longer mark an already verified token as unverified again.
+  - An image challenge now remembers which site it was issued for, and a solution sent in for a different site is refused. Challenges issued before this release are still accepted.
+  - PoW, puzzle, icon-order and audio submits are refused when the site key in the request is not the one the challenge was issued for.
+  - Verifying an authenticated session now applies the site's block-at-verify access rules, like the other token types, and refuses sessions older than 10 minutes. In invisible mode the widget gets a fresh session instead of issuing a token from an old one, and still hands the site its token.
+  - When a provider is in maintenance mode, verify still checks the site's signature before approving.
+  - Self-hosted siteverify now gives a forwarded verify a deadline inside its own time budget, and answers not verified, instead of approving, when the provider it forwarded to does not answer in time.
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+  - @prosopo/procaptcha-frictionless@2.26.28
+  - @prosopo/procaptcha-common@2.25.4
+  - @prosopo/widget-skeleton@2.11.12
+
 ## 4.9.7
 ### Patch Changes
 

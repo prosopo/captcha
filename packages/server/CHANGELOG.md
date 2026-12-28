@@ -1,5 +1,16 @@
 # @prosopo/server
 
+## 2.15.12
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+  - @prosopo/api@4.13.5
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.51
+  - @prosopo/load-balancer@2.13.7
+
 ## 2.15.11
 ### Patch Changes
 

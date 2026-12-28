@@ -1,5 +1,46 @@
 # @prosopo/provider
 
+## 5.41.4
+### Patch Changes
+
+- aef11df: Tighten how the provider handles untrusted input.
+  
+  - Access rules and the not-found filter now look at the request path only, ignoring case, the same way Express picks a route. Before, a path in a different case, or a query string mentioning the health check, could skip access rules.
+  - Custom email spam patterns now run on V8's linear-time regex engine, so no email address can make a pattern hang the server. Settings refuse patterns that engine cannot run (backreferences, large repeat counts), and the provider ignores any such stored pattern and logs a warning.
+  - The spam email domain check now has an overall time limit, covering DNS lookups and a website that answers slowly, and it closes the connection as soon as response headers arrive.
+  - Per-IP rate limits count every IPv6 address in one /64 as one client, and IPv4-mapped addresses as their IPv4 address.
+  - Web Bot Auth signatures must cover `@authority` or `@target-uri`, so a signature cannot be reused on another host. Signer key fetches also refuse site-local and Teredo IPv6 addresses.
+  - The cached access-rule lookup now keys on the Web Bot Auth agent and bypass key, so a request with one can no longer get the cached result of a request without it.
+  - The JA4 fingerprint is ignored when the ClientHello header arrives more than once.
+  - The nested frame document is not served as a top-level page, may only be framed by the inner page's own origin, and refuses inner URLs whose host is not a plain host name.
+  - Caddy's per-site-key rate limit now counts each site key per client IP, so requests carrying another site's public key cannot use up that site's allowance.
+- a0a331a: Tighten how solves are recorded and how tokens are verified.
+  
+  - A PoW solve that is sent on to a further challenge is now stored as escalated, so its token no longer verifies. It is only marked approved if no further challenge is served after all.
+  - A PoW challenge can now be submitted only once, even when several submits arrive at the same moment, and a late submit can no longer mark an already verified token as unverified again.
+  - An image challenge now remembers which site it was issued for, and a solution sent in for a different site is refused. Challenges issued before this release are still accepted.
+  - PoW, puzzle, icon-order and audio submits are refused when the site key in the request is not the one the challenge was issued for.
+  - Verifying an authenticated session now applies the site's block-at-verify access rules, like the other token types, and refuses sessions older than 10 minutes. In invisible mode the widget gets a fresh session instead of issuing a token from an old one, and still hands the site its token.
+  - When a provider is in maintenance mode, verify still checks the site's signature before approving.
+  - Self-hosted siteverify now gives a forwarded verify a deadline inside its own time budget, and answers not verified, instead of approving, when the provider it forwarded to does not answer in time.
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+  - @prosopo/web-bot-auth@0.1.17
+  - @prosopo/database@4.8.7
+  - @prosopo/types-database@5.26.6
+  - @prosopo/api@4.13.5
+  - @prosopo/api-express-router@3.3.44
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.51
+  - @prosopo/env@3.7.21
+  - @prosopo/fingerprint@2.8.43
+  - @prosopo/ipinfo@0.7.29
+  - @prosopo/keyring@2.10.51
+  - @prosopo/load-balancer@2.13.7
+  - @prosopo/types-env@2.12.30
+  - @prosopo/user-access-policy@3.17.24
+
 ## 5.41.3
 ### Patch Changes
 

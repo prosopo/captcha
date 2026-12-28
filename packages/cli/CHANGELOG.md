@@ -1,5 +1,18 @@
 # @prosopo/cli
 
+## 3.12.16
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/provider@5.41.4
+  - @prosopo/types@5.42.3
+  - @prosopo/types-database@5.26.6
+  - @prosopo/api@4.13.5
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.21
+  - @prosopo/keyring@2.10.51
+
 ## 3.12.15
 ### Patch Changes
 
