@@ -1,5 +1,12 @@
 # @prosopo/scripts
 
+## 3.1.264
+### Patch Changes
+
+- Updated dependencies [d3c4e90]
+  - @prosopo/provider@5.41.2
+  - @prosopo/cli@3.12.14
+
 ## 3.1.263
 ### Patch Changes
 
