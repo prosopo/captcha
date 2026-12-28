@@ -162,6 +162,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 	async getRandomCaptchasAndRequestHash({
 		datasetId,
 		userAccount,
+		dappAccount,
 		ipAddress,
 		captchaConfig,
 		threshold,
@@ -171,6 +172,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 	}: {
 		datasetId: Hash;
 		userAccount: string;
+		dappAccount: string;
 		ipAddress: IPAddress;
 		captchaConfig: ProsopoCaptchaCountConfigSchemaOutput;
 		threshold: number;
@@ -247,6 +249,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 
 		await this.db.storePendingImageCommitment({
 			userAccount,
+			dappAccount,
 			requestHash,
 			salt,
 			deadlineTimestamp: deadlineDate,
@@ -381,7 +384,18 @@ export class ImgCaptchaManager extends CaptchaManager {
 			userAccount,
 			unverifiedCaptchaIds,
 		);
-		if (pendingRecord && pendingRequest) {
+		// Records written before the issuing site was stored carry an empty
+		// dappAccount; they are accepted so challenges in flight at deploy
+		// still complete.
+		const issuedToThisSite =
+			!pendingRecord?.dappAccount || pendingRecord.dappAccount === dappAccount;
+		if (!issuedToThisSite) {
+			this.logger.info(() => ({
+				msg: "Image solution submitted for a different site than the challenge was issued to",
+				data: { requestHash },
+			}));
+		}
+		if (pendingRecord && pendingRequest && issuedToThisSite) {
 			const { storedCaptchas, receivedCaptchas, captchaIds } =
 				await this.validateReceivedCaptchasAgainstStoredCaptchas(captchas);
 

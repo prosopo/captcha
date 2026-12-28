@@ -115,6 +115,8 @@ declare module "@prosopo/common" {
 		"PROV-103": true;
 		"PROV-104": true;
 		"PROV-105": true;
+		"PROV-106": true;
+		"PROV-107": true;
 	}
 }
 

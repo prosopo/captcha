@@ -65,6 +65,7 @@ export const mountBundleCaptcha = (
 			i18n,
 			container,
 			startShowRetry: options?.showRetry,
+			startPendingExecute: options?.pendingExecute,
 		});
 	};
 

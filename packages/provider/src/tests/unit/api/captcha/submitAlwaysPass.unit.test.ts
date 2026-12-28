@@ -58,7 +58,9 @@ type TasksStub = {
 		verifyPowCaptchaSolution: () => Promise<{
 			verified: boolean;
 			routingOutput?: { captchaType: CaptchaType };
+			escalationRecorded?: boolean;
 		}>;
+		standEscalatedSolve: (challenge: string) => Promise<void>;
 	};
 	imgCaptchaManager: {
 		dappUserSolution: () => Promise<
@@ -113,6 +115,10 @@ const escalation: CaptchaSolutionEscalation = {
 };
 
 const getPowCaptchaRecordByChallenge = vi.fn(async () => undefined);
+const standEscalatedSolve = vi.fn(
+	async (_challenge: string): Promise<void> => undefined,
+);
+const verifyInteractive = vi.fn(async (): Promise<Outcome> => state.outcome);
 
 const tasks: TasksStub = {
 	db: {
@@ -128,8 +134,10 @@ const tasks: TasksStub = {
 			verified: state.outcome.verified,
 			...(state.outcome.escalation && {
 				routingOutput: { captchaType: state.outcome.escalation.captchaType },
+				escalationRecorded: true,
 			}),
 		}),
+		standEscalatedSolve,
 	},
 	imgCaptchaManager: {
 		dappUserSolution: async () => ({
@@ -143,10 +151,10 @@ const tasks: TasksStub = {
 		}),
 	},
 	puzzleCaptchaManager: {
-		verifyPuzzleCaptchaSolution: async () => state.outcome,
+		verifyPuzzleCaptchaSolution: verifyInteractive,
 	},
 	iconOrderCaptchaManager: {
-		verifyIconOrderCaptchaSolution: async () => state.outcome,
+		verifyIconOrderCaptchaSolution: verifyInteractive,
 	},
 };
 
@@ -192,6 +200,8 @@ afterAll(async () => {
 
 beforeEach(() => {
 	getPowCaptchaRecordByChallenge.mockClear();
+	standEscalatedSolve.mockClear();
+	verifyInteractive.mockClear();
 });
 
 type Route = "image" | "pow" | "puzzle" | "iconOrder";
@@ -203,8 +213,8 @@ const signature = {
 	provider: { challenge: "0x02" },
 };
 
-const body = (route: Route): object => {
-	const common = { user: userPair.address, dapp: dappPair.address };
+const body = (route: Route, dapp: string = dappPair.address): object => {
+	const common = { user: userPair.address, dapp };
 	switch (route) {
 		case "image":
 			return {
@@ -291,5 +301,47 @@ describe("submit routes on an alwaysPass site key", () => {
 	it("pow: escalation still runs with the flag off", async () => {
 		await submit("pow", { verified: true, escalation }, false);
 		expect(getPowCaptchaRecordByChallenge).toHaveBeenCalledOnce();
+	});
+});
+
+describe("submit routes for a challenge issued to another site key", () => {
+	const otherSite = keyring.addFromUri("//Charlie").address;
+
+	for (const route of ["pow", "puzzle", "iconOrder"] as const) {
+		it(`${route}: refuses the solution without grading it`, async () => {
+			state.outcome = { verified: true };
+			state.alwaysPass = false;
+			const res = await fetch(`${baseUrl}/${route}`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify(body(route, otherSite)),
+			});
+			const json = (await res.json()) as {
+				verified?: boolean;
+				error?: { code?: string };
+			};
+			expect(res.status).toBe(400);
+			expect(json.verified).not.toBe(true);
+			expect(json.error?.code).toBe("SOLUTION_NOT_FOUND");
+			expect(verifyInteractive).not.toHaveBeenCalled();
+		});
+	}
+});
+
+describe("pow submit after an escalated solve", () => {
+	it("stands the solve when the site always passes", async () => {
+		await submit("pow", { verified: true, escalation }, true);
+		expect(standEscalatedSolve).toHaveBeenCalledWith(challenge);
+	});
+
+	it("stands the solve when no escalation can be served", async () => {
+		const response = await submit("pow", { verified: true, escalation }, false);
+		expect(response.verified).toBe(true);
+		expect(standEscalatedSolve).toHaveBeenCalledWith(challenge);
+	});
+
+	it("leaves a plain solve alone", async () => {
+		await submit("pow", { verified: true }, false);
+		expect(standEscalatedSolve).not.toHaveBeenCalled();
 	});
 });

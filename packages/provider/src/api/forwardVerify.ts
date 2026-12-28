@@ -15,7 +15,12 @@
 import { ProviderApi } from "@prosopo/api";
 import { getProviders } from "@prosopo/load-balancer";
 import type { Logger } from "@prosopo/logger";
-import type { ClientApiPaths, VerificationResponse } from "@prosopo/types";
+import {
+	type ClientApiPaths,
+	SiteverifyTimeoutAction,
+	type VerificationResponse,
+	timedOutVerificationResponse,
+} from "@prosopo/types";
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import { stripTrailingSlashes } from "@prosopo/util";
 
@@ -66,6 +71,21 @@ function isOwnProviderUrl(providerUrl: string, ownHost: string): boolean {
 	}
 }
 
+/**
+ * Set when the verify request arrived through self-hosted siteverify, which
+ * answers by `deadlineAt` whatever happens. `markForwarding` tells it the
+ * request has been handed to another provider, so running out of time is
+ * answered as not verified rather than with the site's timeout action.
+ */
+export interface SiteverifyForwardBudget {
+	deadlineAt: number;
+	markForwarding: () => void;
+}
+
+// Kept back from the siteverify budget so a forward that is cut off can still
+// answer before the deadline does.
+export const SITEVERIFY_FORWARD_MARGIN_MS = 250;
+
 export async function forwardVerifyIfNotIssuer(args: {
 	env: ProviderEnvironment;
 	logger: Logger;
@@ -75,9 +95,19 @@ export async function forwardVerifyIfNotIssuer(args: {
 	user: string;
 	body: object;
 	alreadyForwarded?: boolean;
+	siteverifyBudget?: SiteverifyForwardBudget;
 }): Promise<VerificationResponse | null> {
-	const { env, logger, path, providerUrl, dapp, user, body, alreadyForwarded } =
-		args;
+	const {
+		env,
+		logger,
+		path,
+		providerUrl,
+		dapp,
+		user,
+		body,
+		alreadyForwarded,
+		siteverifyBudget,
+	} = args;
 
 	// Loop breaker independent of env.pair: if this request was itself forwarded
 	// to us (marker header set by ProviderApi.forwardVerify), never forward it
@@ -145,5 +175,25 @@ export async function forwardVerifyIfNotIssuer(args: {
 	// Forward to the vetted canonical url from the provider list rather than the
 	// raw token string (defence-in-depth; survives any future url normalisation).
 	const providerApi = new ProviderApi(issuer.url, dapp);
-	return providerApi.forwardVerify(path, body, user);
+	if (!siteverifyBudget) {
+		return providerApi.forwardVerify(path, body, user);
+	}
+
+	siteverifyBudget.markForwarding();
+	const signal = AbortSignal.timeout(
+		Math.max(
+			0,
+			siteverifyBudget.deadlineAt - Date.now() - SITEVERIFY_FORWARD_MARGIN_MS,
+		),
+	);
+	try {
+		return await providerApi.forwardVerify(path, body, user, signal);
+	} catch (error) {
+		if (!signal.aborted) throw error;
+		logger.warn(() => ({
+			msg: "Forwarded verify ran out of siteverify budget; answering not verified",
+			data: { providerUrl, path, dapp },
+		}));
+		return timedOutVerificationResponse(SiteverifyTimeoutAction.Reject);
+	}
 }
