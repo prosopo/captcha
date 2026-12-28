@@ -1,5 +1,10 @@
 # @prosopo/types
 
+## 5.42.2
+### Patch Changes
+
+- 0d40796: Store which site redeemed an authenticated session (`serverCheckedSiteKey`), and any other sites that tried and were refused (`rejectedVerifySiteKeys`), so a redemption can be traced back to the site that made it.
+
 ## 5.42.1
 ### Patch Changes
 

@@ -1,5 +1,16 @@
 # @prosopo/database
 
+## 4.8.6
+### Patch Changes
+
+- a6d46e1: Give the method that records refused verifies its own error code (DBSE-53), and put back DBSE-32 on the session update method it was taken from.
+- 0d40796: Store which site redeemed an authenticated session (`serverCheckedSiteKey`), and any other sites that tried and were refused (`rejectedVerifySiteKeys`), so a redemption can be traced back to the site that made it.
+- Updated dependencies [0d40796]
+  - @prosopo/types@5.42.2
+  - @prosopo/types-database@5.26.5
+  - @prosopo/common@3.3.2
+  - @prosopo/user-access-policy@3.17.23
+
 ## 4.8.5
 ### Patch Changes
 
