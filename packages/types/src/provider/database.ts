@@ -626,6 +626,8 @@ export const SessionSchema = object({
 	}).optional(),
 	userSubmitted: boolean().optional(),
 	serverChecked: boolean().optional(),
+	serverCheckedSiteKey: string().optional(),
+	rejectedVerifySiteKeys: string().array().optional(),
 	// WASM SIMD CPU fingerprint readings. Collection-only — used to build the
 	// training dataset for later classification. Absent on older clients.
 	simdReadings: SimdReadingsSchema.optional(),
@@ -822,6 +824,10 @@ export type Session = {
 	};
 	userSubmitted?: boolean;
 	serverChecked?: boolean;
+	// The site whose server redeemed this session (authenticated sessions).
+	serverCheckedSiteKey?: string;
+	// Other sites that tried to redeem this session and were refused.
+	rejectedVerifySiteKeys?: string[];
 	// True on sessions issued because the request was Web Bot Auth verified
 	// (captchaType === CaptchaType.authenticated). Boolean shortcut for the
 	// Traffic view's "pre-verified pass" filter; the full signer URL lives
