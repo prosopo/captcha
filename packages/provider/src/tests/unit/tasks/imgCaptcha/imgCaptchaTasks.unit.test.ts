@@ -356,6 +356,7 @@ describe("ImgCaptchaManager", () => {
 			const result = await imgCaptchaManager.getRandomCaptchasAndRequestHash({
 				datasetId,
 				userAccount,
+				dappAccount: "dappAccount",
 				ipAddress,
 				captchaConfig,
 				threshold: 0.8,
@@ -367,6 +368,9 @@ describe("ImgCaptchaManager", () => {
 				timestamp: expect.any(Number),
 				signedRequestHash: "hexSignedRequestHash",
 			});
+			expect(db.storePendingImageCommitment).toHaveBeenCalledWith(
+				expect.objectContaining({ userAccount, dappAccount: "dappAccount" }),
+			);
 		});
 
 		it("should throw an error if dataset details are not found", async () => {
@@ -382,6 +386,7 @@ describe("ImgCaptchaManager", () => {
 				imgCaptchaManager.getRandomCaptchasAndRequestHash({
 					datasetId,
 					userAccount,
+					dappAccount: "dappAccount",
 					ipAddress,
 					captchaConfig: { solved: { count: 1 }, unsolved: { count: 1 } },
 					threshold: 0.8,
@@ -500,9 +505,9 @@ describe("ImgCaptchaManager", () => {
 	});
 
 	describe("dappUserSolution — failed challenge", () => {
-		const submitIncorrectSolution = async (): Promise<
-			Awaited<ReturnType<ImgCaptchaManager["dappUserSolution"]>>
-		> => {
+		const submitIncorrectSolution = async (
+			issuedTo?: string,
+		): Promise<Awaited<ReturnType<ImgCaptchaManager["dappUserSolution"]>>> => {
 			const userAccount = "userAccount";
 			const dappAccount = "dappAccount";
 			const requestHash = "requestHash";
@@ -531,6 +536,7 @@ describe("ImgCaptchaManager", () => {
 				salt: "0x00",
 				threshold: 0.8,
 				deadlineTimestamp: new Date(timestamp + 10_000),
+				...(issuedTo !== undefined && { dappAccount: issuedTo }),
 			} as unknown as PendingImageCaptchaRequest;
 			vi.mocked(db.getPendingImageCommitment).mockResolvedValue(pendingRecord);
 
@@ -591,6 +597,28 @@ describe("ImgCaptchaManager", () => {
 				coords: expect.anything(),
 			});
 			expect(db.approveDappUserCommitment).not.toHaveBeenCalled();
+		});
+
+		it("does not evaluate a solution submitted for a site the challenge was not issued to", async () => {
+			const result = await submitIncorrectSolution("otherDappAccount");
+
+			expect(result.verified).toBe(false);
+			expect(db.updatePendingImageCommitmentStatus).not.toHaveBeenCalled();
+			expect(compareCaptchaSolutions).not.toHaveBeenCalled();
+			expect(db.storeUserImageCaptchaSolution).not.toHaveBeenCalled();
+			expect(db.approveDappUserCommitment).not.toHaveBeenCalled();
+		});
+
+		it("evaluates a solution submitted for the site the challenge was issued to", async () => {
+			await submitIncorrectSolution("dappAccount");
+
+			expect(compareCaptchaSolutions).toHaveBeenCalled();
+		});
+
+		it("evaluates a challenge issued before the issuing site was recorded", async () => {
+			await submitIncorrectSolution("");
+
+			expect(compareCaptchaSolutions).toHaveBeenCalled();
 		});
 
 		it("does not evaluate a submission whose request hash a concurrent submission already consumed", async () => {

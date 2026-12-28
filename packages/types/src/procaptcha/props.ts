@@ -52,7 +52,11 @@ export type ProcaptchaEscalationHandler = (
  * `showRetry` asks the re-mounted widget to tell the user their last answer
  * was wrong, because the restart itself leaves no trace of it.
  */
-export type FrictionlessRestartOptions = { showRetry?: boolean };
+export type FrictionlessRestartOptions = {
+	showRetry?: boolean;
+	// An execute() the old widget could not answer, for the new one to replay.
+	pendingExecute?: boolean;
+};
 
 export type FrictionlessRestart = (
 	options?: FrictionlessRestartOptions,
@@ -167,6 +171,9 @@ export interface ProcaptchaProps {
 	// without this the user is told to "Drag the piece to the target" as if
 	// nothing had happened.
 	startShowRetry?: boolean;
+	// Carries an execute() across a re-mount, so a site that asked for a token
+	// still gets one from the replacement widget.
+	startPendingExecute?: boolean;
 	// How many challenges in a row this user has had replaced, by a wrong
 	// answer or a refresh, carried across re-mounts for the same reason.
 	startReplacementCount?: number;

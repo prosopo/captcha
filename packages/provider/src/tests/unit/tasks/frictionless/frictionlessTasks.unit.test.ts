@@ -15,12 +15,14 @@
 import {
 	CaptchaType,
 	ClientSettingsSchema,
+	DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT,
 	type DetectorData,
 	FrictionlessPenalties,
 	type IIPValidationRules,
 	IPValidationRulesSchema,
 	type KeyringPair,
 	type ProsopoConfigOutput,
+	ResultReason,
 	type Session,
 	SessionSchema,
 	imageMaxRoundsDefault,
@@ -30,8 +32,11 @@ import type { IIpInfoService } from "@prosopo/types-env";
 import {
 	type AccessPolicy,
 	AccessPolicyType,
+	type AccessRule,
+	type AccessRulesStorage,
 } from "@prosopo/user-access-policy";
 import { type Mock, beforeEach, describe, expect, it, vi } from "vitest";
+import { getVerdictCache } from "../../../../api/blacklistRequestInspector.js";
 import { getCompositeIpAddress } from "../../../../compositeIpAddress.js";
 import { FrictionlessManager } from "../../../../tasks/frictionless/frictionlessTasks.js";
 
@@ -834,6 +839,7 @@ describe("Frictionless Task Manager", () => {
 		const OTHER_IP = "198.51.100.1";
 		const SITE_KEY = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
 		const OTHER_SITE_KEY = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
+		const USER_ACCOUNT = "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y";
 
 		// Lookups are only reached for a differing IP with forceConsistentIp
 		// off, which no case here exercises.
@@ -874,15 +880,31 @@ describe("Frictionless Task Manager", () => {
 			ip: string | undefined,
 			clientSessionId: string | undefined = undefined,
 			ipValidationRules: IIPValidationRules | undefined = undefined,
+			userAccessRulesStorage: AccessRulesStorage | undefined = undefined,
 		): Promise<{ verified: boolean; status: string; hostname?: string }> =>
 			frictionlessTaskManager.verifyAuthenticatedSession({
 				sessionId: SESSION_ID,
 				siteKey: SITE_KEY,
+				userAccount: USER_ACCOUNT,
 				ip,
 				clientSessionId,
 				ipValidationRules,
 				ipInfoService,
+				userAccessRulesStorage,
 			});
+
+		const rulesStorage = (rules: AccessRule[]): AccessRulesStorage => ({
+			findRules: vi
+				.fn<AccessRulesStorage["findRules"]>()
+				.mockResolvedValue(rules),
+			insertRules: vi.fn<AccessRulesStorage["insertRules"]>(),
+			deleteRules: vi.fn<AccessRulesStorage["deleteRules"]>(),
+			deleteAllRules: vi.fn<AccessRulesStorage["deleteAllRules"]>(),
+			fetchRules: vi.fn<AccessRulesStorage["fetchRules"]>(),
+			getMissingRuleIds: vi.fn<AccessRulesStorage["getMissingRuleIds"]>(),
+			findRuleIds: vi.fn<AccessRulesStorage["findRuleIds"]>(),
+			fetchAllRuleIds: vi.fn<AccessRulesStorage["fetchAllRuleIds"]>(),
+		});
 
 		let getSession: Mock<IProviderDatabase["getSessionRecordBySessionId"]>;
 		let updateSession: Mock<IProviderDatabase["updateSessionRecord"]>;
@@ -1061,6 +1083,77 @@ describe("Frictionless Task Manager", () => {
 				authenticatedSession({ clientMetaData: { clientSessionId: "abc" } }),
 			);
 			const result = await verify(SESSION_IP, "abc");
+			expect(result.verified).toBe(true);
+		});
+
+		it("refuses a session older than the authenticated verify window", async () => {
+			withSession(
+				authenticatedSession({
+					createdAt: new Date(
+						Date.now() - DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT - 1000,
+					),
+				}),
+			);
+			const result = await verify(SESSION_IP);
+			expect(result).toEqual({
+				verified: false,
+				status: "API.TIMESTAMP_TOO_OLD",
+			});
+			expect(db.claimSessionServerCheck).not.toHaveBeenCalled();
+		});
+
+		it("verifies a session inside the authenticated verify window", async () => {
+			withSession(
+				authenticatedSession({
+					createdAt: new Date(
+						Date.now() -
+							DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT +
+							60_000,
+					),
+				}),
+			);
+			const result = await verify(SESSION_IP);
+			expect(result.verified).toBe(true);
+		});
+
+		it("refuses a session a block-at-verify rule matches, and names the rule", async () => {
+			getVerdictCache().clear();
+			withSession(authenticatedSession());
+			const storage = rulesStorage([
+				{
+					type: AccessPolicyType.Block,
+					deferToVerify: true,
+					userId: USER_ACCOUNT,
+				},
+			]);
+			const result = await verify(SESSION_IP, undefined, undefined, storage);
+			expect(result).toEqual({
+				verified: false,
+				status: "API.ACCESS_POLICY_BLOCK",
+			});
+			expect(updateSession).toHaveBeenCalledWith(
+				SESSION_ID,
+				expect.objectContaining({
+					blocked: true,
+					result: expect.objectContaining({
+						reason: ResultReason.ACCESS_POLICY_BLOCK,
+					}),
+					matchedRule: expect.objectContaining({
+						policyType: AccessPolicyType.Block,
+					}),
+				}),
+			);
+		});
+
+		it("verifies when no block-at-verify rule matches", async () => {
+			getVerdictCache().clear();
+			withSession(authenticatedSession());
+			const result = await verify(
+				SESSION_IP,
+				undefined,
+				undefined,
+				rulesStorage([]),
+			);
 			expect(result.verified).toBe(true);
 		});
 	});

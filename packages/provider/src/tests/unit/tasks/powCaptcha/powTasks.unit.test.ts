@@ -154,6 +154,7 @@ describe("PowCaptchaManager", () => {
 			getPowCaptchaRecordByChallenge: vi.fn(),
 			updatePowCaptchaRecordResult: vi.fn(),
 			updatePowCaptchaRecord: vi.fn(),
+			claimPowCaptchaSubmission: vi.fn().mockResolvedValue(true),
 			markDappUserPoWCommitmentsChecked: vi.fn().mockResolvedValue(1),
 			getClientRecord: vi.fn(),
 			getSessionRecordBySessionId: vi.fn(),
@@ -3093,12 +3094,126 @@ module.exports = (input) => {
 				timeout: 1000,
 				userTimestampSignature: "userSig",
 				ipAddress,
+				salt: embedData(
+					"0x0101010101010101010101010101010101010101010101010101010101010101",
+					[120, 45],
+				),
 			});
 
 			expect(db.updateSessionRecord).toHaveBeenCalledWith(sessionId, {
 				userSubmitted: true,
 				result: { status: CaptchaStatus.approved },
 			});
+		});
+
+		const linkedRecord = (challenge: PoWChallengeId): PoWCaptchaStored => ({
+			challenge,
+			difficulty: 4,
+			dappAccount: pair.address,
+			userAccount: "testUserAccount",
+			requestedAtTimestamp: new Date(123456789),
+			submittedAtTimestamp: new Date(),
+			result: { status: CaptchaStatus.pending },
+			userSubmitted: false,
+			serverChecked: false,
+			ipAddress: getCompositeIpAddress(ipAddress),
+			headers,
+			ja4: "ja4",
+			providerSignature: "sig",
+			lastUpdatedTimestamp: new Date(),
+			sessionId,
+		});
+
+		const solve = (
+			challenge: PoWChallengeId,
+		): ReturnType<PowCaptchaManager["verifyPowCaptchaSolution"]> =>
+			powCaptchaManager.verifyPowCaptchaSolution({
+				challenge,
+				providerChallengeSignature: "sig",
+				nonce: 12345,
+				timeout: 1000,
+				userTimestampSignature: "userSig",
+				ipAddress,
+			});
+
+		const armCorrectSolve = (record: PoWCaptchaStored): void => {
+			vi.mocked(verifyRecency).mockReturnValue(true);
+			vi.mocked(checkPowSignature).mockImplementation(() => undefined);
+			vi.mocked(validateSolution).mockReturnValue(true);
+			vi.mocked(db.getPowCaptchaRecordByChallenge).mockResolvedValue(
+				record as PoWCaptchaRecord,
+			);
+			vi.mocked(db.updatePowCaptchaRecordResult).mockResolvedValue(undefined);
+			vi.mocked(db.updateSessionRecord).mockResolvedValue(undefined);
+		};
+
+		it("stores an escalated solve as escalated on the record and session, never as approved", async () => {
+			const challenge: PoWChallengeId = `123456789${POW_SEPARATOR}testUserAccount${POW_SEPARATOR}${pair.address}`;
+			armCorrectSolve(linkedRecord(challenge));
+
+			// No click coordinates with a linked session: escalated to an image.
+			const result = await solve(challenge);
+
+			expect(result.verified).toBe(true);
+			expect(result.routingOutput?.captchaType).toBe(CaptchaType.image);
+			expect(result.escalationRecorded).toBe(true);
+			const recordWrites = vi.mocked(db.updatePowCaptchaRecordResult).mock
+				.calls;
+			expect(recordWrites).toHaveLength(1);
+			expect(recordWrites[0]?.[0].result).toEqual({
+				status: CaptchaStatus.disapproved,
+				reason: ResultReason.CAPTCHA_DECISION_MACHINE_DENIED,
+			});
+			expect(db.updateSessionRecord).toHaveBeenCalledWith(sessionId, {
+				userSubmitted: true,
+				result: {
+					status: CaptchaStatus.disapproved,
+					reason: ResultReason.CAPTCHA_DECISION_MACHINE_DENIED,
+				},
+			});
+		});
+
+		it("stands an escalated solve as approved when no escalation is served", async () => {
+			const challenge: PoWChallengeId = `123456789${POW_SEPARATOR}testUserAccount${POW_SEPARATOR}${pair.address}`;
+			const record: PoWCaptchaStored = {
+				...linkedRecord(challenge),
+				userSubmitted: true,
+				userSignature: "userSig",
+				result: {
+					status: CaptchaStatus.disapproved,
+					reason: ResultReason.CAPTCHA_DECISION_MACHINE_DENIED,
+				},
+			};
+			armCorrectSolve(record);
+
+			await powCaptchaManager.standEscalatedSolve(challenge);
+
+			expect(db.updatePowCaptchaRecordResult).toHaveBeenCalledWith({
+				challenge,
+				result: { status: CaptchaStatus.approved },
+				serverChecked: false,
+				userSubmitted: true,
+				userSignature: "userSig",
+				coords: undefined,
+			});
+			expect(db.updateSessionRecord).toHaveBeenCalledWith(sessionId, {
+				userSubmitted: true,
+				result: { status: CaptchaStatus.approved },
+			});
+		});
+
+		it("does not grade a submit that lost the single-use claim", async () => {
+			const challenge: PoWChallengeId = `123456789${POW_SEPARATOR}testUserAccount${POW_SEPARATOR}${pair.address}`;
+			armCorrectSolve(linkedRecord(challenge));
+			vi.mocked(db.claimPowCaptchaSubmission).mockResolvedValueOnce(false);
+
+			const result = await solve(challenge);
+
+			expect(result).toEqual({ verified: false });
+			expect(db.claimPowCaptchaSubmission).toHaveBeenCalledWith(challenge);
+			expect(validateSolution).not.toHaveBeenCalled();
+			expect(db.updatePowCaptchaRecordResult).not.toHaveBeenCalled();
+			expect(db.updateSessionRecord).not.toHaveBeenCalled();
 		});
 
 		it("should update session with disapproved result on invalid solution", async () => {
@@ -3403,6 +3518,10 @@ module.exports = (input) => {
 					timeout: 1000,
 					userTimestampSignature: "userSig",
 					ipAddress,
+					salt: embedData(
+						"0x0101010101010101010101010101010101010101010101010101010101010101",
+						[120, 45],
+					),
 				});
 
 				// Both record result and session should be updated

@@ -20,9 +20,11 @@ import {
 import { DEFAULT_RENDER_SETTINGS } from "@prosopo/puzzle-assets";
 import {
 	ApiParams,
+	CaptchaStatus,
 	CaptchaType,
 	type CompositeIpAddress,
 	type ConcreteCaptchaType,
+	DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT,
 	DEFAULT_MAX_TIMESTAMP_AGE,
 	FrictionlessReason,
 	type GetFrictionlessCaptchaResponse,
@@ -34,6 +36,7 @@ import {
 	OPEN_DETECTOR_FORMAT,
 	type OpenDetectorFormat,
 	type RequestHeaders,
+	ResultReason,
 	type RoutingMachineBaseline,
 	type RoutingMachineOutput,
 	type ScoreComponents,
@@ -45,7 +48,12 @@ import {
 	puzzleMaxDifficultyDefault,
 } from "@prosopo/types";
 import type { IIpInfoService } from "@prosopo/types-env";
-import type { AccessPolicy } from "@prosopo/user-access-policy";
+import {
+	type AccessPolicy,
+	type AccessRule,
+	type AccessRulesStorage,
+	describeMatchedRule,
+} from "@prosopo/user-access-policy";
 import { v4 as uuidv4 } from "uuid";
 import { dnsBeaconUrls } from "../../api/dnsEventUrl.js";
 import { recordOutOfRangeDetectorIds } from "../../api/metrics.js";
@@ -496,17 +504,21 @@ export class FrictionlessManager extends CaptchaManager {
 	async verifyAuthenticatedSession({
 		sessionId,
 		siteKey,
+		userAccount,
 		ip,
 		clientSessionId,
 		ipValidationRules,
 		ipInfoService,
+		userAccessRulesStorage,
 	}: {
 		sessionId: string;
 		siteKey: string;
+		userAccount: string;
 		ip: string | undefined;
 		clientSessionId: string | undefined;
 		ipValidationRules: IIPValidationRules | undefined;
 		ipInfoService: IIpInfoService;
+		userAccessRulesStorage?: AccessRulesStorage;
 	}): Promise<{ verified: boolean; status: string; hostname?: string }> {
 		const session = await this.db.getSessionRecordBySessionId(sessionId);
 		if (!session) {
@@ -538,6 +550,22 @@ export class FrictionlessManager extends CaptchaManager {
 			return {
 				verified: false,
 				status: "API.USER_ALREADY_VERIFIED",
+			};
+		}
+		// The token's own timestamp is not signed by the provider, so age is
+		// measured from when this provider minted the session.
+		const sessionAgeMs = Date.now() - new Date(session.createdAt).getTime();
+		if (
+			!(sessionAgeMs >= 0) ||
+			sessionAgeMs > DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT
+		) {
+			this.logger.info(() => ({
+				msg: "Authenticated session too old to verify",
+				data: { sessionId, sessionAgeMs },
+			}));
+			return {
+				verified: false,
+				status: "API.TIMESTAMP_TOO_OLD",
 			};
 		}
 		if (ip && ipValidationRules?.enabled === true) {
@@ -580,12 +608,88 @@ export class FrictionlessManager extends CaptchaManager {
 				status: "API.USER_ALREADY_VERIFIED",
 			};
 		}
+		if (
+			userAccessRulesStorage &&
+			(await this.blockedAtVerify({
+				session,
+				siteKey,
+				userAccount,
+				userAccessRulesStorage,
+			}))
+		) {
+			return {
+				verified: false,
+				status: "API.ACCESS_POLICY_BLOCK",
+			};
+		}
 		const hostname = solvedOnHostname(session.currentUrl, session.headers);
 		return {
 			verified: true,
 			status: "API.USER_VERIFIED",
 			...(hostname && { hostname }),
 		};
+	}
+
+	/**
+	 * The block-at-verify (`deferToVerify`) rules the other token types run in
+	 * their server verify. An authenticated session stores no JA4, so rules
+	 * scoped to one cannot match here. A failed rule lookup lets the session
+	 * through, as it does for the other types.
+	 */
+	private async blockedAtVerify({
+		session,
+		siteKey,
+		userAccount,
+		userAccessRulesStorage,
+	}: {
+		session: Session;
+		siteKey: string;
+		userAccount: string;
+		userAccessRulesStorage: AccessRulesStorage;
+	}): Promise<boolean> {
+		let blockPolicy: AccessRule | undefined;
+		try {
+			blockPolicy = await this.checkForHardBlock({
+				userAccessRulesStorage,
+				challengeRecord: {
+					dappAccount: siteKey,
+					ipAddress: session.ipAddress,
+					ja4: "",
+				},
+				userAccount,
+				headers: session.headers ?? {},
+				headHash: session.decryptedHeadHash,
+				countryCode: session.ipInfo?.isValid
+					? session.ipInfo.countryCode
+					: undefined,
+				asn: session.ipInfo?.isValid ? session.ipInfo.asnNumber : undefined,
+			});
+		} catch (error) {
+			this.logger.warn(() => ({
+				msg: "Failed to check user access policies in authenticated session verification",
+				error,
+			}));
+			return false;
+		}
+		if (!blockPolicy) return false;
+		this.logger.info(() => ({
+			msg: "Authenticated session blocked by access policy at verify",
+			data: { sessionId: session.sessionId, policy: blockPolicy },
+		}));
+		await this.updateSessionRecordWithCache(session.sessionId, {
+			result: {
+				status: CaptchaStatus.disapproved,
+				reason: ResultReason.ACCESS_POLICY_BLOCK,
+			},
+			blocked: true,
+			matchedRule: describeMatchedRule(blockPolicy),
+		}).catch((error: unknown) => {
+			this.logger.warn(() => ({
+				msg: "Failed to record an access-policy block on an authenticated session",
+				error,
+			}));
+		});
+		return true;
 	}
 
 	async sendImageCaptcha(

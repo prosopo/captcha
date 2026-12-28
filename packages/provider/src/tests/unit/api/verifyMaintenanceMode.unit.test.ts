@@ -11,18 +11,40 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-
-import { ApiParams, ClientApiPaths } from "@prosopo/types";
+import type { AddressInfo } from "node:net";
+import { Keyring } from "@prosopo/keyring";
+import { getLogger } from "@prosopo/logger";
+import {
+	ApiParams,
+	ClientApiPaths,
+	type ProcaptchaToken,
+	encodeProcaptchaOutput,
+} from "@prosopo/types";
 import type { ProviderEnvironment } from "@prosopo/types-env";
-import type { NextFunction, Request, Response } from "express";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { u8aToHex } from "@prosopo/util";
+import express, {
+	type NextFunction,
+	type Request,
+	type Response,
+} from "express";
+import i18next from "i18next";
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 
 const { mockGetMaintenanceMode } = vi.hoisted(() => ({
-	mockGetMaintenanceMode: vi.fn(() => true),
+	mockGetMaintenanceMode: vi.fn((): boolean => true),
 }));
 
 vi.mock("../../../api/admin/apiToggleMaintenanceModeEndpoint.js", () => ({
 	getMaintenanceMode: mockGetMaintenanceMode,
+	isSiteKeyInMaintenanceMode: (): boolean => false,
 }));
 
 // The Tasks constructor calls `env.getDb()`, which throws while the DB is
@@ -36,73 +58,80 @@ vi.mock("../../../tasks/tasks.js", () => ({
 
 import { prosopoVerifyRouter } from "../../../api/verify.js";
 
-type CapturedResponse = Record<string, unknown> | undefined;
+const TIMESTAMP = "1700000000000";
 
-const buildEnv = (): ProviderEnvironment =>
-	({
+const keyring = new Keyring({ type: "sr25519", ss58Format: 42 });
+const site = keyring.addFromUri("//Alice");
+const otherSite = keyring.addFromUri("//Charlie");
+const user = keyring.addFromUri("//Bob");
+
+const logger = getLogger("fatal", "verifyMaintenanceMode.test");
+const i18n = i18next.createInstance();
+let baseUrl = "";
+let server: ReturnType<ReturnType<typeof express>["listen"]> | undefined;
+
+const tokenFor = (dapp: string): ProcaptchaToken =>
+	encodeProcaptchaOutput({
+		dapp,
+		user: user.address,
+		timestamp: TIMESTAMP,
+		commitmentId: "0x01",
+		challenge: "challenge",
+		signature: { provider: {}, user: {} },
+	});
+
+beforeAll(async () => {
+	await i18n.init({ lng: "en", resources: {} });
+	const env = {
+		keyring,
+		logger,
 		getDb: () => {
 			throw new Error("db not setup! Please call isReady() first");
 		},
-		logger: {
-			info: vi.fn(),
-			warn: vi.fn(),
-			error: vi.fn(),
-			debug: vi.fn(),
-		},
-	}) as unknown as ProviderEnvironment;
-
-// Drive the real router so the test covers the wiring in `verify.ts`, not just
-// the response builder. Express routers are plain (req, res, next) middleware.
-const callRoute = async (
-	path: ClientApiPaths,
-	body: Record<string, unknown> = {},
-): Promise<CapturedResponse> => {
-	const router = prosopoVerifyRouter(buildEnv());
-	let captured: CapturedResponse;
-	const res = {
-		statusCode: 200,
-		json: (body: Record<string, unknown>) => {
-			captured = body;
-			return res;
-		},
-		status: (code: number) => {
-			res.statusCode = code;
-			return res;
-		},
-	};
-	const req = {
-		method: "POST",
-		url: path,
-		originalUrl: path,
-		path,
-		headers: {},
-		body,
-		// The unit test asserts the key is looked up rather than the localised
-		// output, so the stub is the identity function.
-		i18n: { t: (key: string): string => key, exists: (): boolean => false },
-		logger: {
-			info: vi.fn(),
-			warn: vi.fn(),
-			error: vi.fn(),
-			debug: vi.fn(),
-		},
-	};
-
-	await new Promise<void>((resolve, reject) => {
-		// The stubs above carry only the fields the maintenance-mode path
-		// touches, so they're cast to the shapes express's router expects.
-		router(
-			req as unknown as Request,
-			res as unknown as Response,
-			((err?: unknown) => (err ? reject(err) : resolve())) as NextFunction,
-		);
-		// The handler responds synchronously on the maintenance path, so resolve
-		// on the next tick if `next` was never called.
-		setImmediate(resolve);
+	} as unknown as ProviderEnvironment;
+	const app = express();
+	app.use(express.json());
+	app.use((req: Request, _res: Response, next: NextFunction) => {
+		req.i18n = i18n;
+		req.logger = logger;
+		next();
 	});
+	app.use(prosopoVerifyRouter(env));
+	await new Promise<void>((resolve) => {
+		server = app.listen(0, "127.0.0.1", () => resolve());
+	});
+	const address = server?.address() as AddressInfo;
+	baseUrl = `http://127.0.0.1:${address.port}`;
+});
 
-	return captured;
+afterAll(async () => {
+	await new Promise<void>((resolve) => server?.close(() => resolve()));
+});
+
+type VerifyResult = { status: number; body: Record<string, unknown> };
+
+const post = async (
+	path: ClientApiPaths,
+	body: Record<string, unknown>,
+): Promise<VerifyResult> => {
+	const res = await fetch(`${baseUrl}${path}`, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(body),
+	});
+	return {
+		status: res.status,
+		body: (await res.json()) as Record<string, unknown>,
+	};
 };
+
+const signedBy = (
+	signer: typeof site,
+	dapp: string,
+): Record<string, unknown> => ({
+	token: tokenFor(dapp),
+	dappSignature: u8aToHex(signer.sign(TIMESTAMP)),
+});
 
 describe("verify routes in maintenance mode", () => {
 	beforeEach(() => {
@@ -113,24 +142,44 @@ describe("verify routes in maintenance mode", () => {
 		["image", ClientApiPaths.VerifyImageCaptchaSolutionDapp],
 		["pow", ClientApiPaths.VerifyPowCaptchaSolution],
 		["puzzle", ClientApiPaths.VerifyPuzzleCaptchaSolution],
+		["audio", ClientApiPaths.VerifyAudioCaptchaSolution],
+		["iconOrder", ClientApiPaths.VerifyIconOrderCaptchaSolution],
+		["authenticated", ClientApiPaths.VerifyAuthenticatedSession],
 	];
 
 	for (const [name, path] of routes) {
-		it(`${name}: returns the same field set a real verify returns`, async () => {
-			const body = await callRoute(path);
+		it(`${name}: a site-signed request gets the same field set a real verify returns`, async () => {
+			const { status, body } = await post(path, signedBy(site, site.address));
 
-			expect(body).toBeDefined();
-			expect(body?.[ApiParams.verified]).toBe(true);
+			expect(status).toBe(200);
+			expect(body[ApiParams.verified]).toBe(true);
 			// Not the bare "ok" the short-circuit used to send: integrations read
 			// this field and a real verify never returns "ok" here.
-			expect(body?.[ApiParams.status]).toBe("API.USER_VERIFIED");
+			expect(body[ApiParams.status]).toBe("API.USER_VERIFIED");
 			// Sent unconditionally — the tier gate needs a client record from the
 			// DB, which is exactly what is unavailable in maintenance mode.
-			expect(body?.[ApiParams.score]).toBe(0);
+			expect(body[ApiParams.score]).toBe(0);
 			// Failure-only field; maintenance mode always passes.
 			expect(body).not.toHaveProperty(ApiParams.reason);
 			// No commitment exists to reference.
 			expect(body).not.toHaveProperty(ApiParams.commitmentId);
+		});
+
+		it(`${name}: a token not signed by its site key is refused`, async () => {
+			const { status, body } = await post(
+				path,
+				signedBy(otherSite, site.address),
+			);
+
+			expect(status).toBe(400);
+			expect(body[ApiParams.verified]).not.toBe(true);
+		});
+
+		it(`${name}: a request with no token is refused`, async () => {
+			const { status, body } = await post(path, {});
+
+			expect(status).toBe(400);
+			expect(body[ApiParams.verified]).not.toBe(true);
 		});
 	}
 });
@@ -139,7 +188,7 @@ describe("spam-email check route", () => {
 	it("is served by the verify router, ahead of the block middleware", async () => {
 		mockGetMaintenanceMode.mockReturnValue(true);
 
-		const body = await callRoute(ClientApiPaths.CheckSpamEmail, {
+		const { body } = await post(ClientApiPaths.CheckSpamEmail, {
 			email: "user@example.com",
 			dapp: "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
 		});
