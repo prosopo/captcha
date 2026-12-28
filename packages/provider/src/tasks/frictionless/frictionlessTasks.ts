@@ -495,12 +495,14 @@ export class FrictionlessManager extends CaptchaManager {
 	 */
 	async verifyAuthenticatedSession({
 		sessionId,
+		siteKey,
 		ip,
 		clientSessionId,
 		ipValidationRules,
 		ipInfoService,
 	}: {
 		sessionId: string;
+		siteKey: string;
 		ip: string | undefined;
 		clientSessionId: string | undefined;
 		ipValidationRules: IIPValidationRules | undefined;
@@ -517,6 +519,18 @@ export class FrictionlessManager extends CaptchaManager {
 			return {
 				verified: false,
 				status: "API.INCORRECT_CAPTCHA_TYPE",
+			};
+		}
+		// An Allow rule on one site mints these sessions, so honouring one for
+		// another site would let any customer pass every other customer's check.
+		if (session.siteKey !== siteKey) {
+			this.logger.warn(() => ({
+				msg: "Authenticated session was issued for a different site key",
+				data: { sessionId, siteKey, sessionSiteKey: session.siteKey },
+			}));
+			return {
+				verified: false,
+				status: "API.USER_NOT_VERIFIED_NO_SOLUTION",
 			};
 		}
 		if (session.serverChecked) {

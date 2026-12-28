@@ -1,5 +1,12 @@
 # @prosopo/provider
 
+## 5.41.2
+### Patch Changes
+
+- d3c4e90: Only verify an allow-listed (authenticated) session for the site it was issued on, the same check every other captcha type already makes. Only fetch Web Bot Auth signer keys from public addresses: a signer name that resolves to a private, loopback or link-local address is refused when connecting, and a trailing dot no longer gets `localhost` past the host check.
+- Updated dependencies [d3c4e90]
+  - @prosopo/web-bot-auth@0.1.16
+
 ## 5.41.1
 ### Patch Changes
 

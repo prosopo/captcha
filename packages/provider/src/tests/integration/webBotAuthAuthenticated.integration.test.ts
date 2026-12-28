@@ -781,6 +781,34 @@ describe("Web Bot Auth authenticated flow (integration)", () => {
 			};
 		};
 
+		it("refuses a session minted on another site, and leaves it redeemable there", async () => {
+			const { siteKey, siteKeyMnemonic, userId, sessionId } =
+				await mintSession();
+			const [victimMnemonic, victimSiteKey] = await registerSite();
+
+			const crossSite = await authenticatedVerify(
+				victimSiteKey,
+				victimMnemonic,
+				userId,
+				sessionId,
+				{ ip: AGENT_IP },
+			);
+			const ownSite = await authenticatedVerify(
+				siteKey,
+				siteKeyMnemonic,
+				userId,
+				sessionId,
+				{ ip: AGENT_IP },
+			);
+
+			expect(crossSite).toEqual({
+				verified: false,
+				status: "API.USER_NOT_VERIFIED_NO_SOLUTION",
+				siteverifyPolicy: siteverifyPolicyDefault,
+			});
+			expect(ownSite.verified).toBe(true);
+		});
+
 		it("verifies once and refuses the second redemption", async () => {
 			const { siteKey, siteKeyMnemonic, userId, sessionId } =
 				await mintSession();

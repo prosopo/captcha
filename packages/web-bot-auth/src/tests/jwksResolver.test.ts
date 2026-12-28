@@ -82,6 +82,8 @@ describe("resolveJwksFromSignatureAgent", () => {
 		"https://[::1]",
 		"https://localhost",
 		"https://redis.localhost",
+		"https://localhost.",
+		"https://redis.localhost..",
 	])("refuses to fetch from %s", async (signerUrl: string) => {
 		let fetched = false;
 		await expect(
