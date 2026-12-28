@@ -945,6 +945,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				const outcome =
 					await tasks.frictionlessManager.verifyAuthenticatedSession({
 						sessionId,
+						siteKey: dapp,
 						ip,
 						clientSessionId,
 						ipValidationRules: clientRecord.settings?.ipValidationRules,
