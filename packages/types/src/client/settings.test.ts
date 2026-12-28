@@ -11,6 +11,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+import { setFlagsFromString } from "node:v8";
 import { describe, expect, it } from "vitest";
 import type { output } from "zod";
 import {
@@ -39,10 +40,12 @@ import {
 	captchaTypeDefault,
 	captchaTypeFeatureFlagDefaults,
 	clampImageRounds,
+	compileLinearEmailPattern,
 	contextTypeFor,
 	deviceContextTypes,
 	deviceTypeFromUserAgent,
 	distanceThresholdKmDefault,
+	foldRegexPatternCase,
 	frictionlessImageThresholdDefault,
 	frictionlessPuzzleThresholdDefault,
 	frictionlessThresholdDefault,
@@ -54,6 +57,7 @@ import {
 	ipDetectorRiskWeightDefault,
 	ipValidationReputationScoreThresholdDefault,
 	isCaptchaTypeFeatureEnabled,
+	isLinearRegexSupported,
 	isWidgetFeatureEnabled,
 	powDifficultyDefault,
 	puzzleToleranceDefault,
@@ -676,6 +680,37 @@ describe("EmailSpamRulesSchema", () => {
 		).toBe(false);
 	});
 
+	it.each([
+		["a numbered backreference", "(a)\\1"],
+		["a named backreference", "(?<x>a)\\k<x>"],
+		["a repeat count the linear engine cannot run", "a{17}"],
+		["a repeat range the linear engine cannot run", "a{2,20}"],
+	])("rejects %s", (_n: string, value: string) => {
+		expect(
+			EmailSpamRulesSchema.safeParse({ customRegexBlocklist: [value] }).success,
+		).toBe(false);
+	});
+
+	it("accepts nested quantifiers, which run on the linear-time engine", () => {
+		expect(
+			EmailSpamRulesSchema.safeParse({
+				customRegexBlocklist: ["^([a-z]+)+$", "[a-z]{6,}", "a{1,9}"],
+			}).success,
+		).toBe(true);
+	});
+
+	it("rejects a pattern the linear-time engine cannot compile when it is available", () => {
+		setFlagsFromString("--enable-experimental-regexp-engine");
+		expect(isLinearRegexSupported()).toBe(true);
+		expect(
+			EmailSpamRulesSchema.safeParse({ customRegexBlocklist: ["(ab){50}"] })
+				.success,
+		).toBe(false);
+		expect(
+			compileLinearEmailPattern("^([a-z]+)+$")?.test("a".repeat(320)),
+		).toBe(true);
+	});
+
 	it("caps the pattern length", () => {
 		expect(
 			EmailSpamRulesSchema.safeParse({
@@ -700,6 +735,14 @@ describe("EmailSpamRulesSchema", () => {
 				customRegexBlocklist: new Array(50).fill("a"),
 			}).success,
 		).toBe(true);
+	});
+});
+
+describe("foldRegexPatternCase", () => {
+	it("lower-cases literals and ranges but not escapes", () => {
+		expect(foldRegexPatternCase("^SPAM[A-Z]\\D\\W\\.COM$")).toBe(
+			"^spam[a-z]\\D\\W\\.com$",
+		);
 	});
 });
 

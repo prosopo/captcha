@@ -75,7 +75,7 @@ import {
 	siteverifyRateLimit,
 } from "./siteverify.js";
 import { prosopoVerifyRouter } from "./verify.js";
-import { verifyRateLimitKey } from "./verifyRateLimitKey.js";
+import { ipRateLimitKey, verifyRateLimitKey } from "./verifyRateLimitKey.js";
 
 /**
  * Body-size ceiling for the detector-pool push. ~830 KB/bundle × 100 bundles
@@ -367,6 +367,7 @@ export async function startProviderApi(
 						...limit,
 						handler: rateLimitHandler(env.logger, enumPath),
 						store,
+						keyGenerator: ipRateLimitKey,
 					}),
 				);
 			}

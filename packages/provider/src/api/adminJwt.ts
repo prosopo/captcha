@@ -15,6 +15,7 @@
 import type { KeyringPair } from "@prosopo/types";
 import type { JWT } from "@prosopo/util-crypto";
 import type { Request } from "express";
+import { rateLimitIpKey } from "../util.js";
 
 /**
  * The subject of the request's admin JWT, but only when its signature
@@ -51,5 +52,5 @@ export const adminRateLimitKey =
 		const subject = verifiedAdminSubject(req, pair, authAccount);
 		return subject !== undefined
 			? `admin:${subject}`
-			: `ip:${req.ip ?? "unknown"}`;
+			: `ip:${rateLimitIpKey(req.ip)}`;
 	};

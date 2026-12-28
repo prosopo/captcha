@@ -17,7 +17,6 @@ import { policyHarshness } from "@prosopo/captcha-severity";
 import { ProsopoError, toPublicError } from "@prosopo/common";
 import type { Logger } from "@prosopo/logger";
 import {
-	ApiPrefix,
 	CaptchaStatus,
 	CaptchaType,
 	FrictionlessReason,
@@ -54,6 +53,7 @@ import {
 	getRawTlsSignals,
 	rawTlsSignalsFromRecord,
 } from "./rawTlsSignalsMiddleware.js";
+import { isApiRoute } from "./requestPath.js";
 
 export type BlockOutcome = {
 	messageKey?: ResultReason;
@@ -823,7 +823,7 @@ export class BlacklistRequestInspector {
 	}
 
 	protected isApiUnrelatedRoute(url: string): boolean {
-		return !url.includes(ApiPrefix);
+		return !isApiRoute(url);
 	}
 
 	protected extractIdsFromRequest(

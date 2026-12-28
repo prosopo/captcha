@@ -172,6 +172,25 @@ describe("getJA4", () => {
 		process.env.NODE_ENV = originalNodeEnv;
 	});
 
+	it("should return default JA4 when more than one ClientHello header arrives", async () => {
+		const originalNodeEnv = process.env.NODE_ENV;
+		process.env.NODE_ENV = "production";
+
+		const validClientHello = Buffer.alloc(10);
+		validClientHello[5] = 0x01;
+		const encoded = validClientHello.toString("base64");
+
+		const headers: IncomingHttpHeaders = {
+			"x-tls-clienthello": `${encoded}, ${encoded}`,
+		};
+
+		const result = await getJA4(headers);
+
+		expect(result.ja4PlusFingerprint).toBe(DEFAULT_JA4);
+
+		process.env.NODE_ENV = originalNodeEnv;
+	});
+
 	it("should handle errors during TLS parsing", async () => {
 		vi.mocked(
 			await import("../../../api/ja4.js"),
