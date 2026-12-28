@@ -53,7 +53,8 @@ const innerUrl = (raw: unknown): URL | undefined => {
  * Serves a document that nests the page named by `u`. Callers nest a page of
  * their own site, so only that page's origin may frame the document, and it is
  * only served as a frame: it cannot be used to show another site's content
- * under the provider's address.
+ * under the provider's address. Browsers too old to send Sec-Fetch-Dest are
+ * still served, so they keep the probe.
  */
 export function assetDocumentRouter(): Router {
 	const router = express.Router();
@@ -63,7 +64,8 @@ export function assetDocumentRouter(): Router {
 			return next();
 		}
 
-		if ("iframe" !== req.get("sec-fetch-dest")) {
+		const fetchDest = req.get("sec-fetch-dest");
+		if (fetchDest && "iframe" !== fetchDest) {
 			return next();
 		}
 

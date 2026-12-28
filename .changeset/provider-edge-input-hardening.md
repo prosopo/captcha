@@ -14,5 +14,5 @@ Tighten how the provider handles untrusted input.
 - Web Bot Auth signatures must cover `@authority` or `@target-uri`, so a signature cannot be reused on another host. Signer key fetches also refuse site-local and Teredo IPv6 addresses.
 - The cached access-rule lookup now keys on the Web Bot Auth agent and bypass key, so a request with one can no longer get the cached result of a request without it.
 - The JA4 fingerprint is ignored when the ClientHello header arrives more than once.
-- The nested frame document is only served as a frame, may only be framed by the inner page's own origin, and refuses inner URLs whose host is not a plain host name.
+- The nested frame document is not served as a top-level page, may only be framed by the inner page's own origin, and refuses inner URLs whose host is not a plain host name.
 - Caddy's per-site-key rate limit now counts each site key per client IP, so requests carrying another site's public key cannot use up that site's allowance.

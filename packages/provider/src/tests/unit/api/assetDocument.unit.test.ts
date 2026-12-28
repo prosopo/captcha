@@ -39,11 +39,11 @@ afterAll(async () => {
 
 const get = async (
 	query: string,
-	dest = "iframe",
+	dest: string | undefined = "iframe",
 ): Promise<{ status: number; body: string; csp: string | null }> => {
-	const res = await fetch(`${origin}/whatever-path${query}`, {
-		headers: { "sec-fetch-dest": dest },
-	});
+	const headers: Record<string, string> =
+		dest === undefined ? {} : { "sec-fetch-dest": dest };
+	const res = await fetch(`${origin}/whatever-path${query}`, { headers });
 	return {
 		status: res.status,
 		body: await res.text(),
@@ -71,9 +71,12 @@ describe("assetDocumentRouter", () => {
 		expect(
 			(await get("?m=n&u=https%3A%2F%2Fexample.com%2Fa", "document")).status,
 		).toBe(404);
-		expect((await get("?m=n&u=https%3A%2F%2Fexample.com%2Fa", "")).status).toBe(
-			404,
-		);
+	});
+
+	it("is served to browsers that do not send Sec-Fetch-Dest", async () => {
+		expect(
+			(await get("?m=n&u=https%3A%2F%2Fexample.com%2Fa", undefined)).status,
+		).toBe(200);
 	});
 
 	it("refuses an inner url whose host cannot sit safely in a CSP header", async () => {
