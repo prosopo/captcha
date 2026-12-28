@@ -2315,7 +2315,7 @@ export class ProviderDatabase
 		} catch (err) {
 			throw new ProsopoError({
 				code: "DB_QUERY_FAILED",
-				errorSite: "DBSE-32",
+				errorSite: "DBSE-53",
 				message: "Failed to record a rejected verify on the session",
 				cause: err,
 				context: { sessionId, siteKey },
@@ -2370,7 +2370,7 @@ export class ProviderDatabase
 		} catch (err) {
 			throw new ProsopoError({
 				code: "DB_QUERY_FAILED",
-				errorSite: "DBSE-53",
+				errorSite: "DBSE-32",
 				message: "Failed to get session",
 				cause: err,
 				context: { sessionId },
