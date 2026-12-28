@@ -787,6 +787,8 @@ export const isLinearRegexSupported = (): boolean => {
  */
 export const compileLinearEmailPattern = (raw: string): RegExp | null => {
 	try {
+		// The `l` flag runs the pattern on the linear-time engine, which cannot backtrack.
+		// nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
 		return new RegExp(foldRegexPatternCase(raw), LINEAR_REGEX_FLAG);
 	} catch {
 		return null;
