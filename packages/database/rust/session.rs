@@ -353,7 +353,7 @@ impl ProviderDatabase {
     pub async fn record_rejected_verify_site_key(&self, session_id: &str, site_key: &str) -> Result<(), Thrown> {
         let failed = |error: Thrown| {
             self.session_error(
-                32,
+                53,
                 "Failed to record a rejected verify on the session",
                 error,
                 ErrorRecord::new().with("sessionId", session_id).with("siteKey", site_key),
@@ -388,7 +388,7 @@ impl ProviderDatabase {
             doc! { "$set": set },
             false,
         );
-        self.update_session(session_id, statement, 53).await?;
+        self.update_session(session_id, statement, 32).await?;
         if stream_to_central {
             let read: Operation = Operation::find(collections::SESSION, self.filter(&SESSION_RECORD, doc! { "sessionId": session_id })).with_limit(1);
             self.stream_update(StoredKind::Session, session_id, read, self.mark_session_stored(session_id, true));
