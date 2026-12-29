@@ -1,5 +1,11 @@
 # @prosopo/env
 
+## 3.7.22
+### Patch Changes
+
+- Updated dependencies [51f4c10]
+  - @prosopo/database@4.8.8
+
 ## 3.7.21
 ### Patch Changes
 

@@ -1,5 +1,10 @@
 # @prosopo/api-express-router
 
+## 3.3.45
+### Patch Changes
+
+  - @prosopo/env@3.7.22
+
 ## 3.3.44
 ### Patch Changes
 

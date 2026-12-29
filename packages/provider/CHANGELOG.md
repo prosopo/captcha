@@ -1,5 +1,14 @@
 # @prosopo/provider
 
+## 5.41.5
+### Patch Changes
+
+- 51f4c10: Writing a PoW result now replaces the stored result instead of merging into it, so a solve stood back to approved after an escalation no longer keeps the escalation's reason. A result write without a user signature now leaves the stored signature in place.
+- Updated dependencies [51f4c10]
+  - @prosopo/database@4.8.8
+  - @prosopo/env@3.7.22
+  - @prosopo/api-express-router@3.3.45
+
 ## 5.41.4
 ### Patch Changes
 
