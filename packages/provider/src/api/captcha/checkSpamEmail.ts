@@ -36,8 +36,7 @@ const CheckSpamEmailRequestBody = object({
 	email: safeLine(INPUT_LIMITS.EMAIL),
 	[ApiParams.siteKey]: safeLine(INPUT_LIMITS.ID).optional(),
 	[ApiParams.dapp]: safeLine(INPUT_LIMITS.ID).optional(),
-	// Optional until existing callers send it; a wrong secret is already refused.
-	[ApiParams.secret]: boundedString(INPUT_LIMITS.TEXT).optional(),
+	[ApiParams.secret]: boundedString(INPUT_LIMITS.TEXT),
 })
 	.refine(
 		(body) =>
@@ -67,7 +66,7 @@ export default (env: ProviderEnvironment) =>
 	) => {
 		let email: string;
 		let siteKey: string;
-		let secret: string | undefined;
+		let secret: string;
 		try {
 			({ email, siteKey, secret } = CheckSpamEmailRequestBody.parse(req.body));
 		} catch (err) {
@@ -82,12 +81,7 @@ export default (env: ProviderEnvironment) =>
 			);
 		}
 
-		if (secret === undefined) {
-			req.logger.warn(() => ({
-				msg: "Spam email check called without a secret key",
-				data: { siteKey },
-			}));
-		} else if (!pairForSiteKey(secret, siteKey)) {
+		if (!pairForSiteKey(secret, siteKey)) {
 			return next(
 				new ProsopoError({
 					code: "SITE_KEY_INVALID",
