@@ -45,10 +45,16 @@ class ApiReplaceDetectorPoolEndpoint
 		try {
 			const bundles = new Map<string, PoolBundle>(Object.entries(args.bundles));
 			const activeLogger = logger;
-			const { count, persisted } = replaceDetectorBundlePool(bundles, {
-				warn: (msg, data) => activeLogger.warn(() => ({ msg, data })),
-				info: (msg, data) => activeLogger.info(() => ({ msg, data })),
-			});
+			const { count, persisted } = replaceDetectorBundlePool(
+				bundles,
+				{
+					warn: (msg, data) => activeLogger.warn(() => ({ msg, data })),
+					info: (msg, data) => activeLogger.info(() => ({ msg, data })),
+				},
+				args.assignSecret === undefined
+					? undefined
+					: Buffer.from(args.assignSecret, "hex"),
+			);
 			logger.info(() => ({
 				msg: "Detector bundle pool replaced",
 				count,

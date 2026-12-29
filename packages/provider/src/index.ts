@@ -45,5 +45,9 @@ export {
 	filterPoolBundles,
 	persistDetectorBundlePool,
 } from "./tasks/detection/bundlePool.js";
+export {
+	ASSIGN_SECRET_BYTES,
+	writeAssignSecret,
+} from "./tasks/detection/assignSecret.js";
 export { decodeOpenPayload } from "./tasks/detection/openPayload.js";
 export * from "./decisionMachine.js";
