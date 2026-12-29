@@ -15,6 +15,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import {
 	IV_BYTES,
+	type SealVersion,
 	type SealedPayload,
 	additionalData,
 	decodeEnvelope,
@@ -22,6 +23,8 @@ import {
 	encodeEnvelope,
 	encodePayload,
 	isSafeAssetPath,
+	isSafeAssetTransform,
+	sealVersionFor,
 } from "./assetSealFormat.js";
 
 const CIPHER = "aes-256-gcm";
@@ -41,25 +44,37 @@ export interface SealAssetPathParams {
 	readonly key: Uint8Array;
 	readonly keyId: number;
 	readonly expiresAtSeconds: number;
+	/** Image-processing query string for the edge to apply. Omitted, the blob is sealed in the version 1 format. */
+	readonly transform?: string;
 }
 
 export const sealAssetPath = (params: SealAssetPathParams): string => {
 	if (!isSafeAssetPath(params.path)) {
 		throw new Error(`Refusing to seal an unusable asset path: ${params.path}`);
 	}
+	if (
+		undefined !== params.transform &&
+		!isSafeAssetTransform(params.transform)
+	) {
+		throw new Error(
+			`Refusing to seal an unusable asset transform: ${params.transform}`,
+		);
+	}
+	const payload: SealedPayload = {
+		expiresAtSeconds: params.expiresAtSeconds,
+		path: params.path,
+		...(undefined !== params.transform && { transform: params.transform }),
+	};
+	const version = sealVersionFor(payload);
 	const iv = randomBytes(IV_BYTES);
 	const cipher = createCipheriv(CIPHER, params.key, iv, GCM_OPTIONS);
-	cipher.setAAD(additionalData(params.keyId));
+	cipher.setAAD(additionalData(version, params.keyId));
 	const ciphertext = Buffer.concat([
-		cipher.update(
-			encodePayload({
-				expiresAtSeconds: params.expiresAtSeconds,
-				path: params.path,
-			}),
-		),
+		cipher.update(encodePayload(payload)),
 		cipher.final(),
 	]);
 	return encodeEnvelope({
+		version,
 		keyId: params.keyId,
 		iv: new Uint8Array(iv),
 		sealed: new Uint8Array(Buffer.concat([ciphertext, cipher.getAuthTag()])),
@@ -75,7 +90,11 @@ export interface UnsealAssetPathParams {
 
 export const unsealAssetPath = (
 	params: UnsealAssetPathParams,
-): string | undefined => {
+): string | undefined => unsealAsset(params)?.path;
+
+export const unsealAsset = (
+	params: UnsealAssetPathParams,
+): SealedPayload | undefined => {
 	const envelope = decodeEnvelope(params.blob);
 	if (!envelope) {
 		return undefined;
@@ -85,12 +104,22 @@ export const unsealAssetPath = (
 		return undefined;
 	}
 
-	const payload = open(envelope.sealed, envelope.iv, key, envelope.keyId);
+	const payload = open(
+		envelope.sealed,
+		envelope.iv,
+		key,
+		envelope.version,
+		envelope.keyId,
+	);
 	if (!payload || payload.expiresAtSeconds <= params.nowSeconds) {
 		return undefined;
 	}
-	return isSafeAssetPath(payload.path, params.requiredPathPrefix)
-		? payload.path
+	if (!isSafeAssetPath(payload.path, params.requiredPathPrefix)) {
+		return undefined;
+	}
+	return undefined === payload.transform ||
+		isSafeAssetTransform(payload.transform)
+		? payload
 		: undefined;
 };
 
@@ -98,17 +127,18 @@ const open = (
 	sealed: Uint8Array,
 	iv: Uint8Array,
 	key: Uint8Array,
+	version: SealVersion,
 	keyId: number,
 ): SealedPayload | undefined => {
 	try {
 		const decipher = createDecipheriv(CIPHER, key, iv, GCM_OPTIONS);
-		decipher.setAAD(additionalData(keyId));
+		decipher.setAAD(additionalData(version, keyId));
 		decipher.setAuthTag(sealed.subarray(sealed.length - TAG_BYTES));
 		const plaintext = Buffer.concat([
 			decipher.update(sealed.subarray(0, sealed.length - TAG_BYTES)),
 			decipher.final(),
 		]);
-		return decodePayload(new Uint8Array(plaintext));
+		return decodePayload(new Uint8Array(plaintext), version);
 	} catch {
 		return undefined;
 	}

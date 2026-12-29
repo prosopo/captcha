@@ -396,10 +396,14 @@ Turn it on only if your CDN supports it:
   `PROSOPO_ASSET_TOKEN_BIND_IP=true` which additionally binds a URL to the requesting IP (this must match the pull
   zone's `ZoneSecurityIncludeHashRemoteIP` setting exactly, or every image 403s).
 - `PROSOPO_ASSET_SEAL_KEYS` — opaque sealed paths opened at the edge, with `PROSOPO_ASSET_SEAL_ACTIVE_KEY_ID`,
-  `PROSOPO_ASSET_SEAL_TTL_SECONDS` and `PROSOPO_ASSET_SEAL_URL_PREFIX`.
+  `PROSOPO_ASSET_SEAL_TTL_SECONDS` and `PROSOPO_ASSET_SEAL_URL_PREFIX`. `PROSOPO_ASSET_SEAL_VARIANTS` (default 0, at
+  most 64) also seals one of that many small image-processing variants into each URL, for a CDN image optimizer to
+  apply; `PROSOPO_ASSET_SEAL_VARIANT_SOURCE_PX` (default 250) is the side of the square source images. Deploy the
+  edge script before setting it.
 
-Signing happens strictly below `item.data`. The item hash, captchaId and datasetId are untouched, so enabling it later
-changes nothing about an existing dataset or its verification.
+Signing happens strictly below `item.data`, so enabling it later changes nothing about an existing dataset or its
+verification. Independently of signing, the captcha ids and item hashes a browser sees are minted fresh for each
+challenge and mapped back to the dataset's ids on the server.
 
 ## What this does not give you
 
