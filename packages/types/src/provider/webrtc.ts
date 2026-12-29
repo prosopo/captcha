@@ -66,6 +66,8 @@ export const WebRtcSignalSchema = z.object({
 	hostRawCount: z.number().int().min(0).max(WEBRTC_MAX_CANDIDATES),
 	// Whether any STUN request came from the HTTP request's address at all.
 	requestIpSeen: z.boolean().optional(),
+	// Every address the stun-probe saw a STUN request from, whatever the outcome.
+	seenIps: z.array(z.string().max(45)).max(WEBRTC_MAX_CANDIDATES).optional(),
 	leaked: z
 		.object({
 			ip: z.string().max(45).optional(),

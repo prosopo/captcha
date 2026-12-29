@@ -167,7 +167,12 @@ export const evaluateWebRtc = async ({
 		logger.debug(() => ({ msg: "stun-probe lookup failed", err }));
 		return { ...base, outcome: WebRtcOutcome.probeUnavailable };
 	}
-	const withSeen = { ...base, requestIpSeen: lookups.requestIpSeen };
+	const seenIps = [...new Set(lookups.seen.map((c) => c.address))];
+	const withSeen = {
+		...base,
+		requestIpSeen: lookups.requestIpSeen,
+		...(seenIps.length > 0 && { seenIps }),
+	};
 
 	if (srflx.length === 0)
 		return { ...withSeen, outcome: WebRtcOutcome.noSrflx };
