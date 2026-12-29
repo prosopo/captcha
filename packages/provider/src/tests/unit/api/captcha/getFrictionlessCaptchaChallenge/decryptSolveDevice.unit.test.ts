@@ -66,10 +66,13 @@ const packedWithThreeTouches: PackedBehavioralData = {
 	d: "mobile",
 };
 
+const REQUEST_IP = "203.0.113.7";
+
 const buildManager = () => ({
 	resolveBundleByDetectorSession: vi.fn(
 		async (
-			_detectorSessionId?: string,
+			_detectorSessionId: string | undefined,
+			_requestIp: string,
 		): Promise<(PoolBundleDecrypt & { bundleId: string }) | undefined> =>
 			bundle,
 	),
@@ -90,7 +93,7 @@ describe("decryptIncomingSolveDevice", () => {
 
 	it("does nothing when the widget sent no behavioural data", async () => {
 		expect(
-			await decryptIncomingSolveDevice(manager, undefined, "det-1"),
+			await decryptIncomingSolveDevice(manager, undefined, "det-1", REQUEST_IP),
 		).toBeUndefined();
 		expect(manager.decryptBehavioralData).not.toHaveBeenCalled();
 	});
@@ -103,9 +106,11 @@ describe("decryptIncomingSolveDevice", () => {
 			manager,
 			"blob",
 			"det-1",
+			REQUEST_IP,
 		);
 		expect(manager.resolveBundleByDetectorSession).toHaveBeenCalledWith(
 			"det-1",
+			REQUEST_IP,
 		);
 		expect(manager.decryptBehavioralData).toHaveBeenCalledWith("blob", bundle);
 		expect(solveDevice).toEqual({
@@ -116,7 +121,7 @@ describe("decryptIncomingSolveDevice", () => {
 
 	it("ignores a payload that does not decrypt", async () => {
 		expect(
-			await decryptIncomingSolveDevice(manager, "garbage", "det-1"),
+			await decryptIncomingSolveDevice(manager, "garbage", "det-1", REQUEST_IP),
 		).toBeUndefined();
 	});
 
@@ -124,7 +129,12 @@ describe("decryptIncomingSolveDevice", () => {
 		manager.decryptBehavioralData.mockResolvedValueOnce(
 			reading("mobile", [tap]),
 		);
-		const solve = await decryptIncomingSolveDevice(manager, "blob", "det-1");
+		const solve = await decryptIncomingSolveDevice(
+			manager,
+			"blob",
+			"det-1",
+			REQUEST_IP,
+		);
 		const uncorroborated = deriveDevice({ userAgent: IPHONE_SAFARI_UA }).mobile;
 		const { mobile } = deriveDevice({ userAgent: IPHONE_SAFARI_UA, solve });
 		expect(uncorroborated.corroborated).toBe(false);
@@ -133,7 +143,12 @@ describe("decryptIncomingSolveDevice", () => {
 
 	it("does not corroborate a desktop reading", async () => {
 		manager.decryptBehavioralData.mockResolvedValueOnce(reading("desktop", []));
-		const solve = await decryptIncomingSolveDevice(manager, "blob", "det-1");
+		const solve = await decryptIncomingSolveDevice(
+			manager,
+			"blob",
+			"det-1",
+			REQUEST_IP,
+		);
 		const { mobile } = deriveDevice({ userAgent: IPHONE_SAFARI_UA, solve });
 		expect(mobile.corroborated).toBe(false);
 	});

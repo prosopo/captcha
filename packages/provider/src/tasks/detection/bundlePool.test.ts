@@ -407,7 +407,11 @@ describe("DetectorBundlePool", () => {
 
 			expect(count).toBe(1);
 			expect(getDetectorBundlePool()?.get("open")).toBeUndefined();
-			expect(readdirSync(dir).sort()).toEqual(["sealed.js", "sealed.json"]);
+			expect(readdirSync(dir).sort()).toEqual([
+				".assign-secret",
+				"sealed.js",
+				"sealed.json",
+			]);
 		});
 
 		it("persist their format so they reload after a restart", () => {

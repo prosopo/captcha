@@ -48,6 +48,9 @@ export type ShortCircuitInput = {
 	token: string;
 	dapp: string;
 	ipAddress: ReturnType<typeof getCompositeIpAddress>;
+	// The address as read off the request, which the detector session binding
+	// is checked against.
+	requestIp: string;
 	ipInfo: IPInfoResponse | undefined;
 	flatHeaders: RequestHeaders;
 	sessionMode: ModeEnum;
@@ -89,6 +92,7 @@ const buildBypassSessionParams = async (input: ShortCircuitInput) => {
 		? (
 				await input.tasks.frictionlessManager.resolveBundleByDetectorSession(
 					input.detectorSessionId,
+					input.requestIp,
 				)
 			)?.bundleId
 		: undefined;

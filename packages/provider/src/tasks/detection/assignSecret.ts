@@ -13,9 +13,10 @@
 // limitations under the License.
 
 /**
- * Per-provider key for the client → bundle mapping in `assignDetectorBundle`.
- * Generated once and kept on the pool volume so a restart does not change the
- * mapping. Treat it as a credential.
+ * Key for the client → bundle mapping in `assignDetectorBundle`. Kept on the
+ * pool volume so a restart does not change the mapping, and replaced with
+ * every pool push so each push also moves every caller onto a different
+ * bundle. Treat it as a credential.
  */
 
 import { randomBytes } from "node:crypto";
@@ -28,7 +29,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-const SECRET_BYTES = 32;
+export const ASSIGN_SECRET_BYTES = 32;
 
 /**
  * Dot-prefixed so a pool replace leaves it alone: `loadFromDir` and
@@ -54,7 +55,7 @@ export function getAssignSecret(
 
 	try {
 		const existing = readFileSync(path);
-		if (existing.length === SECRET_BYTES) {
+		if (existing.length === ASSIGN_SECRET_BYTES) {
 			cached = { path, secret: existing };
 			return existing;
 		}
@@ -65,16 +66,45 @@ export function getAssignSecret(
 		// Absent on first boot.
 	}
 
-	const secret = randomBytes(SECRET_BYTES);
+	const secret = randomBytes(ASSIGN_SECRET_BYTES);
+	writeAssignSecret(poolDir, secret);
+	logger.info?.("generated a new assign secret", { path });
+
+	cached = { path, secret };
+	return secret;
+}
+
+/** Store `secret` as the assign secret for `poolDir`, replacing any other. */
+export function writeAssignSecret(poolDir: string, secret: Buffer): void {
+	const path = join(poolDir, SECRET_FILENAME);
 	mkdirSync(dirname(path), { recursive: true });
 	const tmp = `${path}.tmp`;
 	writeFileSync(tmp, secret, { mode: 0o600 });
 	chmodSync(tmp, 0o600);
 	renameSync(tmp, path);
-	logger.info?.("generated a new assign secret", { path });
+}
 
-	cached = { path, secret };
-	return secret;
+/**
+ * Switch to a new assign secret: the one a pool push carried, or a random one
+ * when the push did not carry any. Takes effect in this process even if it
+ * cannot be written to disk; the error is returned so the caller can report
+ * that a restart would bring back the previous secret.
+ */
+export function rotateAssignSecret(
+	poolDir: string,
+	pushed?: Buffer,
+): { generated: boolean; persistError?: Error } {
+	const secret = pushed ?? randomBytes(ASSIGN_SECRET_BYTES);
+	cached = { path: join(poolDir, SECRET_FILENAME), secret };
+	try {
+		writeAssignSecret(poolDir, secret);
+		return { generated: pushed === undefined };
+	} catch (error) {
+		return {
+			generated: pushed === undefined,
+			persistError: error instanceof Error ? error : new Error(String(error)),
+		};
+	}
 }
 
 /** Test seam. */
