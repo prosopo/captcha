@@ -388,6 +388,9 @@ await record("challenges", "a late PoW result after its verify", "updatePowCaptc
 await record("challenges", "a PoW record after a late result", "getPowCaptchaRecordByChallenge", [challenge(1)]);
 await record("challenges", "a PoW result that does not resubmit", "updatePowCaptchaRecordResult", [{ challenge: challenge(2), result: result("Disapproved", "CAPTCHA.INVALID_SOLUTION"), serverChecked: false, userSubmitted: false }]);
 await record("challenges", "a PoW record after a result that does not resubmit", "getPowCaptchaRecordByChallenge", [challenge(2)]);
+await record("challenges", "escalate a PoW record", "updatePowCaptchaRecordResult", [{ challenge: challenge(2), result: result("Disapproved", "CAPTCHA.DECISION_MACHINE_DENIED"), serverChecked: false, userSubmitted: true, userSignature: "0xsig2" }]);
+await record("challenges", "stand an escalated PoW record", "updatePowCaptchaRecordResult", [{ challenge: challenge(2), result: result("Approved"), serverChecked: false, userSubmitted: true }]);
+await record("challenges", "a stood PoW record", "getPowCaptchaRecordByChallenge", [challenge(2)]);
 await record("challenges", "patch a PoW record", "updatePowCaptchaRecord", [challenge(3), { serverChecked: true, ipInfo, coords: [[[5, 6]]] }]);
 await record("challenges", "unstored PoW records", "getUnstoredDappUserPoWCommitments", []);
 await record("challenges", "unstored PoW records, a page", "getUnstoredDappUserPoWCommitments", [{ limit: 1 }]);

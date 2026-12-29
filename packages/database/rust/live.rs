@@ -181,6 +181,30 @@ mod server_check_claims_are_single_use_under_concurrency {
         live.finish().await;
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn replaces_a_pow_result_and_keeps_the_stored_signature_when_none_is_given() {
+        let live: Live = Live::new("pow-stood").await;
+        let challenge: &str = "1___user___dapp___pow-stood";
+        live.create(&POW_CAPTCHA_RECORD, collections::POW_CAPTCHA, with(base_challenge(challenge), doc! { "difficulty": 4, "serverChecked": false, "userSubmitted": false }))
+            .await;
+        let escalated: StoredResult = StoredResult::new(CaptchaStatus::Disapproved, Some("CAPTCHA.DECISION_MACHINE_DENIED"));
+        live.db.update_pow_captcha_record_result(challenge, &escalated, false, true, Some("0xsig"), None).await.expect("writes");
+        let approved: StoredResult = StoredResult::new(CaptchaStatus::Approved, None);
+        live.db.update_pow_captcha_record_result(challenge, &approved, false, true, None, None).await.expect("writes");
+        let stored: Document = live
+            .db
+            .find(Operation::find(collections::POW_CAPTCHA, doc! { "challenge": challenge }).with_limit(1))
+            .await
+            .expect("reads")
+            .into_iter()
+            .next()
+            .expect("exists");
+        assert_eq!(stored.get_document("result").expect("a result"), &doc! { "status": "Approved" });
+        assert_eq!(stored.get_str("userSignature").expect("a signature"), "0xsig");
+        live.finish().await;
+    }
+
     async fn interactive_verify(name: &str, kind: Interactive, schema: &Schema, collection: &str, extra: Document) {
         let live: Live = Live::new(name).await;
         let challenge: String = format!("1___user___dapp___{name}");

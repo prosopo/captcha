@@ -367,16 +367,21 @@ impl ProviderDatabase {
     ) -> Result<(), Thrown> {
         check_coords(coords)?;
         let timestamp: DateTime = self.source().now();
+        // In a pipeline $set an object merges into the stored one, so the result is a literal.
         let mut set_stage: Document = doc! {
-            "result": result.to_document(),
+            "result": { "$literal": result.to_document() },
             // Re-arming either flag would let one solve verify twice.
             "serverChecked": { "$or": ["$serverChecked", server_checked] },
             "userSubmitted": { "$or": ["$userSubmitted", user_submitted] },
-            "userSignature": user_signature.map(Bson::from).unwrap_or(Bson::Null),
+        };
+        if let Some(user_signature) = user_signature {
+            set_stage.insert("userSignature", user_signature);
+        }
+        set_stage.extend(doc! {
             "lastUpdatedTimestamp": timestamp,
             "pendingStage": true,
             "blocked": is_blocking(CaptchaType::Pow, result),
-        };
+        });
         if let Some(coords) = coords {
             set_stage.insert("coords", coords_bson(coords));
         }
