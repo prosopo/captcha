@@ -376,7 +376,6 @@ await db.upsertDecisionMachineArtifact(
 );
 
 const queue = new RedisWriteQueue(db.getRedisConnection(), env.logger);
-await queue.cacheDetectorBundle("det-a", "bundle-a");
 
 // The counters the echo machine reads: served/any/ip/1h, solved/pow/userAccount/24h and
 // served/any/deviceBucket/10m.
@@ -587,6 +586,14 @@ type Ask = {
 	connection?: boolean;
 	extra?: Record<string, unknown>;
 };
+// A detector session resolves only from the network it was assigned to, so each request gets
+// its own, bound to bundle-a for the address it comes from.
+const detectorBindings: [string, string][] = [];
+const detectorSession = (ip: string): string => {
+	const id = `det-a-${detectorBindings.length}`;
+	detectorBindings.push([id, ip]);
+	return id;
+};
 const frictionless = (ask: Ask): Step => ({
 	method: "POST",
 	path: "/v1/prosopo/provider/client/captcha/frictionless",
@@ -605,7 +612,7 @@ const frictionless = (ask: Ask): Step => ({
 		user: ask.user,
 		token: ask.token ?? tok(ask.user),
 		headHash: "head",
-		detectorSessionId: "det-a",
+		detectorSessionId: detectorSession(ask.ip ?? "203.0.113.7"),
 		...(ask.currentUrl !== null && {
 			currentUrl: ask.currentUrl ?? "https://example.com/checkout?secret=1#x",
 		}),
@@ -764,6 +771,10 @@ const steps: Planned[] = [
 	frictionless({ dapp: LIMITED.address, user: fresh() }),
 	frictionless({ dapp: ROUTE_ONLY.address, user: fresh() }),
 ];
+for (const [id, ip] of detectorBindings) {
+	await queue.cacheDetectorBundle(id, { bundleId: "bundle-a", ip });
+	seedStrings.push({ key: `cache:detector:${id}`, raw: (await client.get(`cache:detector:${id}`)) ?? null });
+}
 const exchanges: Json[] = [];
 for (const step of steps) {
 	let before: Json | undefined;

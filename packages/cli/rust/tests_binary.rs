@@ -142,6 +142,11 @@ fn detector_pool_set_writes_the_pool_from_stdin_and_exits_1_on_a_bad_one() {
     let pool: &str = r#"{"bundles":{"b1":{"js":"x()","privateKey":"k","innerConfig":"c"}}}"#;
     assert_eq!(run_command(&["detector_pool_set"], pool, dir.path()).status.code(), Some(0));
     assert_eq!(std::fs::read_to_string(dir.path().join("b1.js")).expect("the bundle"), "x()");
+    let generated: Vec<u8> = std::fs::read(dir.path().join(".assign-secret")).expect("a fresh assign secret");
+    assert_eq!(generated.len(), 32);
+    let carried: &str = r#"{"bundles":{"b1":{"js":"x()","privateKey":"k","innerConfig":"c"}},"assignSecret":"0707070707070707070707070707070707070707070707070707070707070707"}"#;
+    assert_eq!(run_command(&["detector_pool_set"], carried, dir.path()).status.code(), Some(0));
+    assert_eq!(std::fs::read(dir.path().join(".assign-secret")).expect("the pushed secret"), vec![7u8; 32]);
     let refused: std::process::Output = run_command(&["detector_pool_set"], r#"{"bundles":{"b2":{"js":"y()","privateKey":"k"}}}"#, dir.path());
     assert_eq!(refused.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&refused.stderr).contains("Error writing detector pool"));

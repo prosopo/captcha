@@ -431,9 +431,12 @@ pub struct DetectorBundle {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReplaceDetectorPoolBody {
     /// By bundle id, in JS key order.
     pub bundles: IndexMap<String, DetectorBundle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assign_secret: Option<String>,
 }
 validated_by!(
     ReplaceDetectorPoolBody,

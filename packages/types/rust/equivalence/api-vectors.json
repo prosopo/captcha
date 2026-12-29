@@ -31598,6 +31598,133 @@
 			}
 		},
 		{
+			"schema": "replaceDetectorPoolBody",
+			"input": {
+				"bundles": {
+					"b": {
+						"js": "x",
+						"privateKey": "k",
+						"innerConfig": "c"
+					}
+				},
+				"assignSecret": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+			},
+			"result": {
+				"ok": {
+					"bundles": {
+						"b": {
+							"js": "x",
+							"privateKey": "k",
+							"innerConfig": "c"
+						}
+					},
+					"assignSecret": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+				}
+			}
+		},
+		{
+			"schema": "replaceDetectorPoolBody",
+			"input": {
+				"bundles": {
+					"b": {
+						"js": "x",
+						"privateKey": "k",
+						"innerConfig": "c"
+					}
+				},
+				"assignSecret": "0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A"
+			},
+			"result": {
+				"issues": [
+					{
+						"validation": "regex",
+						"code": "invalid_string",
+						"message": "Invalid",
+						"path": [
+							"assignSecret"
+						]
+					}
+				]
+			}
+		},
+		{
+			"schema": "replaceDetectorPoolBody",
+			"input": {
+				"bundles": {
+					"b": {
+						"js": "x",
+						"privateKey": "k",
+						"innerConfig": "c"
+					}
+				},
+				"assignSecret": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+			},
+			"result": {
+				"issues": [
+					{
+						"validation": "regex",
+						"code": "invalid_string",
+						"message": "Invalid",
+						"path": [
+							"assignSecret"
+						]
+					}
+				]
+			}
+		},
+		{
+			"schema": "replaceDetectorPoolBody",
+			"input": {
+				"bundles": {
+					"b": {
+						"js": "x",
+						"privateKey": "k",
+						"innerConfig": "c"
+					}
+				},
+				"assignSecret": 7
+			},
+			"result": {
+				"issues": [
+					{
+						"code": "invalid_type",
+						"expected": "string",
+						"received": "number",
+						"path": [
+							"assignSecret"
+						],
+						"message": "Expected string, received number"
+					}
+				]
+			}
+		},
+		{
+			"schema": "replaceDetectorPoolBody",
+			"input": {
+				"bundles": {},
+				"assignSecret": "zz"
+			},
+			"result": {
+				"issues": [
+					{
+						"code": "custom",
+						"message": "bundles must contain at least one bundle",
+						"path": [
+							"bundles"
+						]
+					},
+					{
+						"validation": "regex",
+						"code": "invalid_string",
+						"message": "Invalid",
+						"path": [
+							"assignSecret"
+						]
+					}
+				]
+			}
+		},
+		{
 			"schema": "puzzleEvent",
 			"result": {
 				"issues": [

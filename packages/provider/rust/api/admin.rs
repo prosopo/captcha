@@ -63,6 +63,8 @@ pub struct AdminContext {
     pub pool: Arc<std::sync::RwLock<Arc<crate::tasks::detection::DetectorBundlePool>>>,
     /// `getDetectorBundlePoolDir()`, where a replaced pool is persisted.
     pub pool_dir: std::path::PathBuf,
+    /// The assign route's secret, which every replace rotates.
+    pub assign_secret: Arc<crate::api::detector::AssignSecret>,
 }
 
 /// `logger.with({}, scope)`, or a logger of its own under `provider:` without one.
@@ -671,7 +673,7 @@ impl ApiEndpoint for ReplaceDetectorPool {
         pool.replace(bundles.clone());
         let count: usize = pool.size();
         *self.0.pool.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(pool);
-        let persisted: bool = match persist_detector_bundle_pool(&bundles, &self.0.pool_dir) {
+        let mut persisted: bool = match persist_detector_bundle_pool(&bundles, &self.0.pool_dir) {
             Ok(()) => true,
             Err(error) => {
                 log.warn(|| {
@@ -681,6 +683,16 @@ impl ApiEndpoint for ReplaceDetectorPool {
                 false
             }
         };
+        let pushed: Option<Vec<u8>> = crate::api::detector::pushed_assign_secret(args.assign_secret.as_deref());
+        let rotated = self.0.assign_secret.rotate(&self.0.pool_dir, pushed);
+        if let Some(error) = &rotated.persist_error {
+            persisted = false;
+            log.warn(|| {
+                LogRecord::msg("failed to persist the rotated assign secret")
+                    .with_data(json!({ "dir": self.0.pool_dir.display().to_string(), "error": error.to_string() }))
+            });
+        }
+        log.info(|| LogRecord::msg("assign secret rotated").with_data(json!({ "source": if rotated.generated { "generated" } else { "pushed" } })));
         log.info(|| LogRecord::msg("Detector bundle pool replaced"));
         Ok(success(Some(json!({ "count": count, "persisted": persisted }))))
     }

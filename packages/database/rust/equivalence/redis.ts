@@ -107,8 +107,17 @@ await record("attach SIMD readings to a missing session", "patchCachedSimdReadin
 await record("read the patched session", "getCachedSession", ["s1"]);
 await record("cache a session by hash", "cacheSessionByHash", ["hash-1", "s1"]);
 await record("read a session by hash", "getCachedSessionByHash", ["hash-1"]);
-await record("cache a detector bundle", "cacheDetectorBundle", ["detector-1", "bundle-7"]);
+await record("cache a detector bundle", "cacheDetectorBundle", ["detector-1", { bundleId: "bundle-7", ip: "203.0.113.7" }]);
 await record("read a detector bundle", "getDetectorBundle", ["detector-1"]);
+await record("read a detector bundle again", "getDetectorBundle", ["detector-1"]);
+await record("cache a detector bundle for an IPv6 caller", "cacheDetectorBundle", ["detector-2", { bundleId: "bundle-\"quoted\"", ip: "2001:db8::1" }, 30]);
+await record("read the IPv6 caller's bundle", "getDetectorBundle", ["detector-2"]);
+store.set("cache:detector:detector-old", "bundle-3");
+await record("read a binding the previous release wrote", "getDetectorBundle", ["detector-old"]);
+store.set("cache:detector:detector-bad", '{"ip":"203.0.113.7"}');
+await record("read a binding with no bundle id", "getDetectorBundle", ["detector-bad"]);
+store.set("cache:detector:detector-torn", "{");
+await record("read a binding that is not JSON", "getDetectorBundle", ["detector-torn"]);
 await record("cache an escalation", "cacheSessionEscalation", ["origin-1", "escalated-1"]);
 await record("read an escalation", "getCachedSessionEscalation", ["origin-1"]);
 await record("invalidate an escalation", "invalidateCachedSessionEscalation", ["origin-1"]);

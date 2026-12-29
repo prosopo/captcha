@@ -60,6 +60,37 @@ pub fn tagged_bigint(value: &Value) -> Option<&str> {
     value.as_str().and_then(|text| text.strip_prefix(BIGINT_TAG))
 }
 
+/// `DetectorBundleBinding`: what `detector/assign` handed out. `ip` is absent on a binding the
+/// previous release wrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DetectorBundleBinding {
+    pub bundle_id: String,
+    pub ip: Option<String>,
+}
+
+impl DetectorBundleBinding {
+    fn to_json(&self) -> String {
+        let mut object: Map<String, Value> = Map::new();
+        object.insert("bundleId".to_string(), json!(self.bundle_id));
+        if let Some(ip) = &self.ip {
+            object.insert("ip".to_string(), json!(ip));
+        }
+        json_stringify(&Value::Object(object), 0)
+    }
+}
+
+/// `parseDetectorBundleBinding`: a bare bundle id (the previous release's format) is unbound;
+/// JSON without a string `bundleId` is no binding.
+pub fn parse_detector_bundle_binding(raw: &str) -> Option<DetectorBundleBinding> {
+    if !raw.starts_with('{') {
+        return Some(DetectorBundleBinding { bundle_id: raw.to_string(), ip: None });
+    }
+    let parsed: Value = serde_json::from_str(raw).ok()?;
+    let bundle_id: String = parsed.get("bundleId")?.as_str()?.to_string();
+    let ip: Option<String> = parsed.get("ip").and_then(Value::as_str).map(str::to_string);
+    Some(DetectorBundleBinding { bundle_id, ip })
+}
+
 fn session_key(session_id: &str) -> String {
     format!("cache:session:{session_id}")
 }
@@ -303,11 +334,12 @@ where
             .await
     }
 
-    /// `cacheDetectorBundle`: false when Redis is unavailable, so the caller can fail closed.
-    pub async fn cache_detector_bundle(&self, detector_session_id: &str, bundle_id: &str, ttl_seconds: Option<u64>) -> bool {
+    /// `cacheDetectorBundle`: the bundle and the address it was handed to, as `JSON.stringify`
+    /// writes them; false when Redis is unavailable, so the caller can fail closed.
+    pub async fn cache_detector_bundle(&self, detector_session_id: &str, binding: &DetectorBundleBinding, ttl_seconds: Option<u64>) -> bool {
         self.set(
             &detector_key(detector_session_id),
-            bundle_id,
+            &binding.to_json(),
             ttl_seconds.unwrap_or(DETECTOR_BUNDLE_TTL_SECONDS),
             "Failed to cache detector bundle assignment in Redis",
             json!({ "detectorSessionId": detector_session_id }),
@@ -315,14 +347,13 @@ where
         .await
     }
 
-    /// `getDetectorBundle`.
-    pub async fn get_detector_bundle(&self, detector_session_id: &str) -> Option<String> {
-        self.get(
-            &detector_key(detector_session_id),
-            "Failed to get detector bundle assignment from Redis",
-            &json!({ "detectorSessionId": detector_session_id }),
-        )
-        .await
+    /// `getDetectorBundle`: the binding for a detector session id, or None when it is absent or
+    /// expired.
+    pub async fn get_detector_bundle(&self, detector_session_id: &str) -> Option<DetectorBundleBinding> {
+        self.get(&detector_key(detector_session_id), "Failed to get detector bundle assignment from Redis", &json!({ "detectorSessionId": detector_session_id }))
+            .await
+            .as_deref()
+            .and_then(parse_detector_bundle_binding)
     }
 
     /// `cacheSessionEscalation`: where a session the post-PoW routing escalated went, for a

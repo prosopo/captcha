@@ -479,12 +479,6 @@ await db
 		),
 	);
 const queue = new RedisWriteQueue(db.getRedisConnection(), env.logger);
-for (const [id, bundle] of [
-	["det-a", "bundle-a"],
-	["det-b", "bundle-b"],
-	["det-gone", "bundle-missing"],
-])
-	await queue.cacheDetectorBundle(id as string, bundle as string);
 await db.storeSessionRecord({
 	sessionId: "s-used-token",
 	createdAt: new Date(now - 10000),
@@ -587,7 +581,12 @@ type Ask = {
 	user?: string;
 	token?: string;
 	headHash?: string;
-	detector?: string;
+	// A detector session template: each request gets a binding of its own to the template's
+	// bundle, made for the address the request comes from unless `boundTo` names another.
+	detector?: "det-a" | "det-b" | "det-gone";
+	boundTo?: string;
+	// A detector session id sent as is, bound or not by the run itself.
+	detectorId?: string;
 	currentUrl?: string | null;
 	ip?: string;
 	language?: string;
@@ -595,8 +594,18 @@ type Ask = {
 	userAgent?: string;
 	referer?: string;
 };
+const TEMPLATE_BUNDLES = { "det-a": "bundle-a", "det-b": "bundle-b", "det-gone": "bundle-missing" } as const;
+const bindings: [string, string, string][] = [];
+const detectorSessionFor = (ask: Ask): string | undefined => {
+	if (ask.detectorId) return ask.detectorId;
+	if (!ask.detector) return undefined;
+	const id = `${ask.detector}-${bindings.length}`;
+	bindings.push([id, TEMPLATE_BUNDLES[ask.detector], ask.boundTo ?? ask.ip ?? "203.0.113.7"]);
+	return id;
+};
 const frictionless = (ask: Ask): Step => {
 	const user = ask.user ?? USER;
+	const detectorSessionId = detectorSessionFor(ask);
 	return {
 		method: "POST",
 		path: "/v1/prosopo/provider/client/captcha/frictionless",
@@ -620,7 +629,7 @@ const frictionless = (ask: Ask): Step => {
 			user,
 			token: ask.token ?? "",
 			headHash: ask.headHash ?? (ask.token ? "head" : ""),
-			...(ask.detector && { detectorSessionId: ask.detector }),
+			...(detectorSessionId && { detectorSessionId }),
 			...(ask.currentUrl !== null && {
 				currentUrl: ask.currentUrl ?? "https://example.com/checkout?secret=1#x",
 			}),
@@ -926,7 +935,23 @@ const steps: Step[] = [
 	frictionless({ dapp: PIN_PUZZLE.address, user: REFRESH_USERS[3], extra: { refreshOf: "s-refresh-3" } }),
 	frictionless({ dapp: PIN_PUZZLE_SWITCH.address, user: REFRESH_USERS[4], extra: { refreshOf: "s-refresh-4" } }),
 	frictionless({ dapp: FRICTIONLESS.address, user: REFRESH_USERS[5], token: tokFor("tok-band", REFRESH_USERS[5] as string), detector: "det-a", extra: { refreshOf: "s-refresh-5" } }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[22], token: tokFor("tok-clean", NEW_USERS[22] as string), detector: "det-a", boundTo: "203.0.113.200" }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[23], token: tokFor("tok-clean", NEW_USERS[23] as string), detector: "det-a", boundTo: "198.51.100.7" }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[24], token: tokFor("tok-clean", NEW_USERS[24] as string), detector: "det-a", ip: "2001:db8:1:2::9", boundTo: "2001:db8:1:2:abcd::1" }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[25], token: tokFor("tok-clean", NEW_USERS[25] as string), detector: "det-a", ip: "2001:db8:1:3::9", boundTo: "2001:db8:1:2::9" }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[26], token: tokFor("tok-clean", NEW_USERS[26] as string), detector: "det-a", boundTo: "::ffff:203.0.113.7" }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[27], token: tokFor("tok-clean", NEW_USERS[27] as string), detectorId: "det-legacy", ip: "192.0.2.77" }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[28], token: tokFor("tok-clean", NEW_USERS[28] as string), detectorId: "det-a-reused" }),
+	frictionless({ dapp: FRICTIONLESS.address, user: NEW_USERS[29], token: tokFor("tok-clean", NEW_USERS[29] as string), detectorId: "det-a-reused" }),
+	frictionless({ dapp: PIN_POW.address, user: NEW_USERS[30], detectorId: "det-a-pinned-elsewhere", ip: "192.0.2.90" }),
 ];
+bindings.push(["det-a-reused", "bundle-a", "203.0.113.7"], ["det-a-pinned-elsewhere", "bundle-a", "198.51.100.90"]);
+for (const [id, bundleId, ip] of bindings) {
+	await queue.cacheDetectorBundle(id, { bundleId, ip });
+}
+await seedClient.set("cache:detector:det-legacy", "bundle-a", { EX: 600 });
+for (const key of [...bindings.map(([id]) => `cache:detector:${id}`), "cache:detector:det-legacy"].sort())
+	seedStrings.push({ key, raw: (await seedClient.get(key)) ?? null });
 const exchanges: Json[] = [];
 for (const step of steps) {
 	const bytes = requestBytes(step);

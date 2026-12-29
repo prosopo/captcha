@@ -56,6 +56,8 @@ const inputs: string[] = [
 	pool({ b1: bundle, b2: { js: "b()", privateKey: "k" } }),
 	`${pool({ b1: bundle })}\n`,
 	`${pool({ b1: bundle })} trailing`,
+	JSON.stringify({ bundles: { b1: bundle }, assignSecret: "0a".repeat(32) }),
+	JSON.stringify({ bundles: { b1: bundle }, assignSecret: "not hex" }),
 ];
 
 const cases = inputs.map((input) => {

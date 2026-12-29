@@ -2376,6 +2376,8 @@ async fn detector_pools_are_replaced_as_the_express_app_replaces_them() {
     restore_database(database, &vectors["seed"]).await;
     let port: u16 = serve(router).await;
     let mut failures: Vec<String> = Vec::new();
+    let mut secret_before: Option<Value> = Some(read_pool()[".assign-secret"].clone());
+    let mut generated_before: bool = false;
     for step in vectors["exchanges"].as_array().expect("exchanges") {
         let request: Vec<u8> = decode(&step["request"]);
         let actual: Answer = answer(&exchange(port, &with_admin_jwt(&request)).await);
@@ -2389,7 +2391,20 @@ async fn detector_pools_are_replaced_as_the_express_app_replaces_them() {
             let (status, body) = masked(&actual);
             failures.push(format!("{}\n      rust {status} {}\n      ts   {:?}", shown(&request).lines().next().unwrap_or_default(), &body[..body.len().min(300)], masked(&expected).0));
         }
-        if read_pool() != step["pool"] {
+        let mut pool_now: Value = read_pool();
+        if step["pool"][".assign-secret"] == json!("<generated>") {
+            let secret: Vec<u8> = decode(&pool_now[".assign-secret"]);
+            let rotated: bool = generated_before || Some(&pool_now[".assign-secret"]) != secret_before.as_ref();
+            if secret.len() != 32 || !rotated {
+                failures.push(format!("no fresh assign secret after {}", shown(&request).lines().next().unwrap_or_default()));
+            }
+            generated_before = true;
+            pool_now[".assign-secret"] = json!("<generated>");
+        } else {
+            generated_before = false;
+        }
+        secret_before = Some(read_pool()[".assign-secret"].clone());
+        if pool_now != step["pool"] {
             failures.push(format!("pool directory after {} differs", shown(&request).lines().next().unwrap_or_default()));
         }
     }
