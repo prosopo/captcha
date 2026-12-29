@@ -23,7 +23,7 @@ import {
 } from "@prosopo/provider";
 import type { KeyringPair } from "@prosopo/types";
 import { getDB, getSecret } from "./process.env.js";
-import getConfig from "./prosopo.config.js";
+import getConfig, { integerFromEnv } from "./prosopo.config.js";
 import { waitForEnvironment } from "./retryWithBackoff.js";
 
 export async function start({
@@ -45,7 +45,12 @@ export async function start({
 		const config = getConfig({
 			captchaServeConfig: {
 				solved: { count: 2 },
-				unsolved: { count: 0 },
+				unsolved: {
+					count: integerFromEnv("PROSOPO_IMAGE_UNSOLVED_COUNT", 0, {
+						min: 0,
+						max: 5,
+					}),
+				},
 			},
 		});
 

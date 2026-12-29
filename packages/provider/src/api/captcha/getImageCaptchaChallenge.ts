@@ -43,7 +43,11 @@ import { isReservedTestSiteKey } from "../testSiteKey.js";
 import { validateAddr, validateSiteKey } from "../validateAddress.js";
 import { isPuzzleImageSwitchAvailable } from "./getFrictionlessCaptchaChallenge/constants.js";
 import { isPuzzleSwitchBackAvailable } from "./getFrictionlessCaptchaChallenge/refreshLineage.js";
-import { isStoredDataset, resolveSiteDatasetId } from "./imageDataset.js";
+import {
+	isStoredDataset,
+	pickRotationDatasetId,
+	resolveSiteDatasetId,
+} from "./imageDataset.js";
 import { localiseTarget } from "./localiseTarget.js";
 import { buildImageMaintenanceResponse } from "./maintenanceModeResponses.js";
 import { getSealedAssetsResolver } from "./sealedAssetsResolver.js";
@@ -98,9 +102,12 @@ export default (
 
 		// Clients no longer send datasetId (DNS routes them to an arbitrary
 		// pronode; they can't know in advance which dataset to pin). Fall back
-		// to the env's default — resolved at startup, see `Environment.isReady`
-		// in packages/env — unless the site key's settings name a dataset.
-		const fallbackDatasetId = clientDatasetId ?? env.datasetId;
+		// to one of the provider's rotation datasets, or its default when it has
+		// no rotation — both resolved at startup, see `Environment.isReady` in
+		// packages/env — unless the site key's settings name a dataset.
+		const fallbackDatasetId =
+			clientDatasetId ??
+			pickRotationDatasetId(env.imageDatasetIds, env.datasetId);
 
 		if (!fallbackDatasetId) {
 			return next(
@@ -316,6 +323,7 @@ export default (
 			const taskData =
 				await tasks.imgCaptchaManager.getRandomCaptchasAndRequestHash({
 					datasetId,
+					unlabelledDatasetId: env.unlabelledDatasetId,
 					userAccount: user,
 					dappAccount: dapp,
 					ipAddress,

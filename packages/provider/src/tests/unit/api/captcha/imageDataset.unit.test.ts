@@ -16,7 +16,10 @@ import { ProsopoError } from "@prosopo/common";
 import { getLogger } from "@prosopo/logger";
 import { CaptchaTypes, type DatasetBase } from "@prosopo/types";
 import { type Mock, beforeEach, describe, expect, it, vi } from "vitest";
-import { resolveSiteDatasetId } from "../../../../api/captcha/imageDataset.js";
+import {
+	pickRotationDatasetId,
+	resolveSiteDatasetId,
+} from "../../../../api/captcha/imageDataset.js";
 
 declare module "@prosopo/common" {
 	interface ErrorSites {
@@ -85,5 +88,42 @@ describe("resolveSiteDatasetId", () => {
 	it("still surfaces a database fault", async () => {
 		getDatasetDetails.mockRejectedValueOnce(new Error("connection reset"));
 		await expect(resolve(DEMO_DATASET)).rejects.toThrow("connection reset");
+	});
+});
+
+describe("pickRotationDatasetId", () => {
+	const ROTATION = [DEFAULT_DATASET, DEMO_DATASET, ABSENT_DATASET];
+
+	it("serves the default when there is no rotation", () => {
+		expect(pickRotationDatasetId(undefined, DEFAULT_DATASET)).toBe(
+			DEFAULT_DATASET,
+		);
+		expect(pickRotationDatasetId([], DEFAULT_DATASET)).toBe(DEFAULT_DATASET);
+	});
+
+	it("picks every dataset in the rotation across the random range", () => {
+		const picks = [0, 0.34, 0.67, 0.999999].map((r: number) =>
+			pickRotationDatasetId(ROTATION, undefined, (): number => r),
+		);
+		expect(picks).toEqual([
+			DEFAULT_DATASET,
+			DEMO_DATASET,
+			ABSENT_DATASET,
+			ABSENT_DATASET,
+		]);
+	});
+
+	it("never picks the default when the rotation leaves it out", () => {
+		const picks = new Set<string | undefined>();
+		for (let i = 0; i < 200; i++) {
+			picks.add(pickRotationDatasetId([DEMO_DATASET], DEFAULT_DATASET));
+		}
+		expect([...picks]).toEqual([DEMO_DATASET]);
+	});
+
+	it("stays in range when the random source returns 1", () => {
+		expect(pickRotationDatasetId(ROTATION, undefined, (): number => 1)).toBe(
+			ABSENT_DATASET,
+		);
 	});
 });

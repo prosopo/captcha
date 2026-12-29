@@ -68,3 +68,21 @@ export const resolveSiteDatasetId = async ({
 	}));
 	return defaultDatasetId;
 };
+
+// The provider's rotation lists the datasets a challenge may be drawn from, so
+// images are not all served from one dataset. An empty rotation serves the
+// default, as before rotation existed.
+export const pickRotationDatasetId = (
+	rotation: readonly string[] | undefined,
+	defaultDatasetId: string | undefined,
+	random: () => number = Math.random,
+): string | undefined => {
+	if (!rotation || rotation.length === 0) {
+		return defaultDatasetId;
+	}
+	const index = Math.min(
+		Math.floor(random() * rotation.length),
+		rotation.length - 1,
+	);
+	return rotation[index] ?? defaultDatasetId;
+};

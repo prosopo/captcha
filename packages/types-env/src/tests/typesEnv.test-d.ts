@@ -194,10 +194,21 @@ describe("ProviderEnvironment", () => {
 		assertType<ProviderEnvironment>(noDataset);
 	});
 
+	test("the image datasets are optional, because they are only known after import", () => {
+		expectTypeOf<ProviderEnvironment["imageDatasetIds"]>().toEqualTypeOf<
+			string[] | undefined
+		>();
+		expectTypeOf<ProviderEnvironment["unlabelledDatasetId"]>().toEqualTypeOf<
+			string | undefined
+		>();
+	});
+
 	test("adds nothing else to the environment", () => {
 		expectTypeOf<
 			Exclude<keyof ProviderEnvironment, keyof ProsopoEnvironment>
-		>().toEqualTypeOf<"datasetId">();
+		>().toEqualTypeOf<
+			"datasetId" | "imageDatasetIds" | "unlabelledDatasetId"
+		>();
 	});
 });
 
