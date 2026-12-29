@@ -1,5 +1,34 @@
 # @prosopo/cli
 
+## 3.12.18
+### Patch Changes
+
+- 8656ae9: A detector session handed out by the provider now only works from the network it was handed to (the same /24 for IPv4, the same /64 for IPv6). Used from anywhere else, the session's detector results are not read and the visitor gets an image challenge, as happens today when a session has expired. Sessions handed out by the previous release are still accepted while it rolls over.
+  
+  Every detector pool push now also changes which bundle each visitor is given. A push can carry the key for that mapping so every provider agrees; a provider given none makes its own.
+- 3a23616: A provider can now serve image challenges from several datasets. `PROSOPO_IMAGE_DATASET_IDS` lists them, comma separated, and each challenge is drawn from one picked at random. A listed dataset this provider has not loaded is left out. With nothing listed, the provider serves its default dataset as before. A dataset named by the site key or the request still wins.
+  
+  A provider can also add ungraded rounds to an image challenge. `PROSOPO_IMAGE_UNSOLVED_COUNT` sets how many, and `PROSOPO_UNLABELLED_DATASET_ID` names the dataset of unsolved captchas they come from. They are added on top of the site's graded rounds. Only the graded rounds decide pass or fail, and the user's answers to every round are stored as before. Before this, a challenge with an unsolved round could not be submitted, because the provider looked for a solution to it. If no unsolved captchas are available, the challenge is now served with its graded rounds only, instead of failing.
+  
+  `provider_set_data_set` now loads a dataset whose captchas are all unsolved, so the unlabelled dataset can be loaded like any other. A dataset with some solved captchas still needs as many as the provider is configured to serve.
+- 37ff30a: Serve every image captcha under ids made for that one challenge.
+  
+  The captcha ids, content ids and image hashes a browser receives are now fresh random values each time, and the dataset id it receives is too. The provider keeps the link back to the real ids with the pending challenge and maps a submitted answer back before grading it. Answers are still stored under the real ids, so labelling and reporting are unchanged. An id that was not served in that challenge is refused and uses the challenge up.
+  
+  Sealed image URLs can also carry a small image-processing instruction (a slight crop, brightness and contrast change, and re-encode), picked from a fixed number of variants per image so the CDN still caches them. It is off by default; `PROSOPO_ASSET_SEAL_VARIANTS` turns it on once the matching edge script is deployed. URLs sealed in the old format keep opening.
+- Updated dependencies [4b4c6c4]
+- Updated dependencies [8656ae9]
+- Updated dependencies [3a23616]
+- Updated dependencies [37ff30a]
+- Updated dependencies [72cc13f]
+  - @prosopo/provider@5.41.6
+  - @prosopo/types@5.42.4
+  - @prosopo/env@3.7.23
+  - @prosopo/types-database@5.26.7
+  - @prosopo/api@4.13.6
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.52
+
 ## 3.12.17
 ### Patch Changes
 

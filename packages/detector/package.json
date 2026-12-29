@@ -1,6 +1,6 @@
 {
 	"name": "@prosopo/detector",
-	"version": "3.5.103",
+	"version": "3.5.104",
 	"main": "dist/esm/index.js",
 	"types": "dist/types/index.d.ts",
 	"engines": {

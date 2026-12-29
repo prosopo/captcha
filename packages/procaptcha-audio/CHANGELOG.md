@@ -1,5 +1,16 @@
 # @prosopo/procaptcha-audio
 
+## 0.3.38
+### Patch Changes
+
+- Updated dependencies [8656ae9]
+- Updated dependencies [37ff30a]
+  - @prosopo/types@5.42.4
+  - @prosopo/api@4.13.6
+  - @prosopo/common@3.3.2
+  - @prosopo/procaptcha-common@2.25.5
+  - @prosopo/widget-skeleton@2.11.13
+
 ## 0.3.37
 ### Patch Changes
 
