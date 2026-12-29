@@ -38,6 +38,7 @@ import {
 	type PoWCaptchaStored,
 	type PuzzleCaptchaStored,
 	type ResultReason,
+	type ServedImageCaptcha,
 	type Session,
 	type SimdReadingsStage,
 	type SolutionRecord,
@@ -743,6 +744,33 @@ export const UserCommitmentRecordSchema = new Schema<UserCommitmentRecord>({
 	},
 	// Pending request fields for image captcha workflow
 	pending: { type: Boolean, required: true },
+	servedCaptchas: {
+		type: [
+			new Schema(
+				{
+					servedCaptchaId: { type: String, required: true },
+					servedCaptchaContentId: { type: String, required: true },
+					captchaId: { type: String, required: true },
+					captchaContentId: { type: String, required: true },
+					items: {
+						type: [
+							new Schema(
+								{
+									servedHash: { type: String, required: true },
+									hash: { type: String, required: true },
+								},
+								{ _id: false },
+							),
+						],
+						required: true,
+					},
+				},
+				{ _id: false },
+			),
+		],
+		required: false,
+		default: undefined,
+	},
 	salt: { type: String, required: true },
 	requestHash: { type: String, required: true },
 	deadlineTimestamp: { type: Date, required: true },
@@ -1579,6 +1607,7 @@ export type StorePendingImageCommitmentArgs = {
 	threshold: number;
 	sessionId?: string;
 	ipInfo?: IPInfoResponse;
+	servedCaptchas?: ServedImageCaptcha[];
 };
 
 export interface IProviderDatabase extends IDatabase {

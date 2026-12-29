@@ -207,6 +207,11 @@ const issue = (unlabelledDatasetId: string | undefined, unsolved: number) =>
 		threshold: 1,
 	});
 
+const issuedDatasetIds = (): string[] => {
+	const record = db.storePendingImageCommitment.mock.calls[0]?.[0];
+	return (record?.servedCaptchas ?? []).map((entry) => entry.captchaId).sort();
+};
+
 describe("ungraded rounds at issue time", () => {
 	beforeEach(() => {
 		store(
@@ -217,8 +222,8 @@ describe("ungraded rounds at issue time", () => {
 	});
 
 	it("draws the unsolved rounds from the unlabelled dataset", async () => {
-		const { captchas } = await issue(UNLABELLED_DATASET, 1);
-		expect(captchas.map((c) => c.captchaId).sort()).toEqual(["g1", "g2", "u1"]);
+		await issue(UNLABELLED_DATASET, 1);
+		expect(issuedDatasetIds()).toEqual(["g1", "g2", "u1"]);
 		expect(db.getRandomCaptcha).toHaveBeenCalledWith(
 			false,
 			UNLABELLED_DATASET,
@@ -226,14 +231,11 @@ describe("ungraded rounds at issue time", () => {
 		);
 	});
 
-	it("gives the ungraded rounds the graded dataset's ids", async () => {
+	it("serves the ungraded rounds under the same dataset id as the graded ones", async () => {
 		const { captchas } = await issue(UNLABELLED_DATASET, 1);
-		expect(new Set(captchas.map((c) => c.datasetId))).toEqual(
-			new Set([GRADED_DATASET]),
-		);
-		expect(new Set(captchas.map((c) => c.datasetContentId))).toEqual(
-			new Set([`${GRADED_DATASET}-content`]),
-		);
+		expect(new Set(captchas.map((c) => c.datasetId)).size).toBe(1);
+		expect(captchas.map((c) => c.datasetId)).not.toContain(UNLABELLED_DATASET);
+		expect(captchas.every((c) => c.datasetContentId === undefined)).toBe(true);
 	});
 
 	it("keeps the graded round count the site asked for", async () => {
@@ -243,8 +245,8 @@ describe("ungraded rounds at issue time", () => {
 	});
 
 	it("serves the graded rounds alone when there is nothing unsolved to mix in", async () => {
-		const { captchas } = await issue(undefined, 1);
-		expect(captchas.map((c) => c.captchaId).sort()).toEqual(["g1", "g2"]);
+		await issue(undefined, 1);
+		expect(issuedDatasetIds()).toEqual(["g1", "g2"]);
 		expect(db.storePendingImageCommitment).toHaveBeenCalledTimes(1);
 	});
 
@@ -369,5 +371,69 @@ describe("grading a submission with an ungraded round", () => {
 		expect(stored?.solution).toEqual([...u1Answer].sort());
 		expect(stored?.captchaContentId).toBe(u1.captchaContentId);
 		expect(call?.[1].id).toBeTruthy();
+	});
+});
+
+describe("a challenge with an ungraded round, answered under the served ids", () => {
+	it("grades only the graded rounds and stores the ungraded answer under its real id", async () => {
+		const g1 = captcha("g1", GRADED_DATASET, true);
+		const g2 = captcha("g2", GRADED_DATASET, true);
+		const u1 = captcha("u1", UNLABELLED_DATASET, false);
+		store(g1, g2, u1);
+		solutions.set("g1", [g1.items[0]?.hash ?? ""]);
+		solutions.set("g2", [g2.items[1]?.hash ?? ""]);
+
+		const { captchas: served, requestHash } = await issue(
+			UNLABELLED_DATASET,
+			1,
+		);
+		const record = db.storePendingImageCommitment.mock.calls[0]?.[0];
+		if (!record?.servedCaptchas) throw new Error("no served ids stored");
+		const servedCaptchas = record.servedCaptchas;
+		db.getPendingImageCommitment.mockResolvedValue({
+			...record,
+			pending: true,
+		});
+
+		const u1Real = u1.items[2]?.hash ?? "";
+		const answers: CaptchaSolution[] = served.map((servedCaptcha) => {
+			const entry = servedCaptchas.find(
+				(candidate) => candidate.servedCaptchaId === servedCaptcha.captchaId,
+			);
+			if (!entry) throw new Error("served captcha has no mapping");
+			const chosen =
+				entry.captchaId === "u1" ? [u1Real] : solutions.get(entry.captchaId);
+			return {
+				captchaId: servedCaptcha.captchaId,
+				captchaContentId: servedCaptcha.captchaContentId,
+				solution: (chosen ?? []).map(
+					(hash) =>
+						entry.items.find((item) => item.hash === hash)?.servedHash ?? "",
+				),
+				salt: SALT,
+			};
+		});
+
+		const result = await manager.dappUserSolution({
+			userAccount: USER,
+			dappAccount: DAPP,
+			requestHash,
+			captchas: answers,
+			userTimestampSignature: "sig",
+			timestamp: Date.now(),
+			providerRequestHashSignature: "sig",
+			ipAddress: getIPAddress("1.1.1.1"),
+			headers: {},
+			ja4: "ja4",
+		});
+
+		expect(result.verified).toBe(true);
+		expect(
+			db.getSolutionByCaptchaId.mock.calls.map(([id]) => id).sort(),
+		).toEqual(["g1", "g2"]);
+		const stored = db.storeUserImageCaptchaSolution.mock.calls[0]?.[0];
+		expect(stored?.find((c) => c.captchaId === "u1")?.solution).toEqual([
+			u1Real,
+		]);
 	});
 });

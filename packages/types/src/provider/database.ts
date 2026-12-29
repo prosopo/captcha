@@ -357,6 +357,27 @@ export interface UserCommitment extends StoredCaptcha {
 	// Same shape as `coords`: how each of those selections was made. Absent on
 	// commitments from widgets that do not report it.
 	inputMethods?: InputMethod[][];
+	/** Set on the pending record only. See `ServedImageCaptcha`. */
+	servedCaptchas?: ServedImageCaptcha[];
+}
+
+/**
+ * The ids one image challenge was served under, beside the dataset ids they
+ * stand for. Every captcha id, content id and item hash the widget sees is
+ * minted fresh for its challenge, so none of them can be looked up in a table
+ * of answers kept from earlier challenges. The real ids never leave the server.
+ */
+export interface ServedImageCaptcha {
+	servedCaptchaId: string;
+	servedCaptchaContentId: string;
+	captchaId: string;
+	captchaContentId: string;
+	items: ServedImageCaptchaItem[];
+}
+
+export interface ServedImageCaptchaItem {
+	servedHash: string;
+	hash: string;
 }
 
 // Runtime parsing stays permissive (`string().optional()`) because decision
@@ -990,6 +1011,8 @@ export const PoWCaptchaStoredSchema = object({
 
 export type PendingImageCaptchaRequest = {
 	dappAccount: string;
+	/** Absent on challenges issued before served ids existed. */
+	servedCaptchas?: ServedImageCaptcha[];
 	pending: boolean;
 	salt: string;
 	requestHash: string;

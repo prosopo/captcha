@@ -100,6 +100,7 @@ import {
 	normaliseEmailForMatching,
 } from "../spam/evaluateEmailSpamRules.js";
 import { buildTreeAndGetCommitmentId } from "./imgCaptchaTasksUtils.js";
+import { serveUnderFreshIds, toDatasetIds } from "./servedCaptchaIds.js";
 
 // Captcha docs stored before `solved` was recorded are all solved ones.
 const isGraded = (captcha: Captcha): boolean => captcha.solved !== false;
@@ -260,10 +261,11 @@ export class ImgCaptchaManager extends CaptchaManager {
 			datasetContentId: graded?.datasetContentId,
 		}));
 		const captchas: Captcha[] = shuffleArray([...solved, ...unsolved]);
+		const served = serveUnderFreshIds(captchas);
 		const salt = randomAsHex();
 
 		const requestHash = computePendingRequestHash(
-			captchas.map((c) => c.captchaId),
+			served.captchas.map((c) => c.captchaId),
 			userAccount,
 			salt,
 		);
@@ -292,9 +294,10 @@ export class ImgCaptchaManager extends CaptchaManager {
 			threshold,
 			sessionId,
 			ipInfo,
+			servedCaptchas: served.servedCaptchas,
 		});
 		return {
-			captchas,
+			captchas: served.captchas,
 			requestHash,
 			timestamp: currentTime,
 			signedRequestHash,
@@ -430,8 +433,28 @@ export class ImgCaptchaManager extends CaptchaManager {
 			}));
 		}
 		if (pendingRecord && pendingRequest && issuedToThisSite) {
-			const { storedCaptchas, receivedCaptchas, captchaIds } =
-				await this.validateReceivedCaptchasAgainstStoredCaptchas(captchas);
+			const servedCaptchas = pendingRecord.servedCaptchas;
+			const submittedCaptchas = servedCaptchas
+				? parseAndSortCaptchaSolutions(captchas)
+				: undefined;
+			const datasetCaptchas =
+				servedCaptchas && submittedCaptchas
+					? toDatasetIds(submittedCaptchas, servedCaptchas)
+					: captchas;
+			if (!datasetCaptchas) {
+				// Consumed, so a refused submission cannot be retried against
+				// the same challenge.
+				await this.db.updatePendingImageCommitmentStatus(requestHash);
+				this.logger.info(() => ({
+					msg: "Image solution named ids that were not served in this challenge",
+					data: { requestHash },
+				}));
+				return response;
+			}
+			const { storedCaptchas, receivedCaptchas } =
+				await this.validateReceivedCaptchasAgainstStoredCaptchas(
+					datasetCaptchas,
+				);
 			const gradedCaptchas = storedCaptchas.filter(isGraded);
 			const gradedIds = new Set(
 				gradedCaptchas.map((captcha) => captcha.captchaId),
@@ -439,6 +462,11 @@ export class ImgCaptchaManager extends CaptchaManager {
 			const receivedGradedCaptchas = receivedCaptchas.filter((captcha) =>
 				gradedIds.has(captcha.captchaId),
 			);
+			// The widget commits to the ids it was served, so the commitment id
+			// and proofs are built from those; the solution records keep the
+			// dataset ids.
+			const committedCaptchas = submittedCaptchas ?? receivedCaptchas;
+			const captchaIds = committedCaptchas.map((captcha) => captcha.captchaId);
 
 			const rawFlat = receivedCaptchas.map((c) => extractData(c.salt));
 			const { checkbox: checkboxCoordPair, flat } = peelCheckboxPrefix(
@@ -462,7 +490,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 			);
 
 			const { tree, commitmentId } =
-				buildTreeAndGetCommitmentId(receivedCaptchas);
+				buildTreeAndGetCommitmentId(committedCaptchas);
 
 			const datasetId = at(gradedCaptchas, 0).datasetId;
 

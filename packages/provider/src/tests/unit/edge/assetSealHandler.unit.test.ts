@@ -69,6 +69,43 @@ const rewritten = async (
 	handle: AssetSealHandler = handler(),
 ): Promise<Request | Response> => handle(new Request(url));
 
+describe("a sealed request carrying a transform", () => {
+	const TRANSFORM = "crop=240,238,4,6&brightness=-3&contrast=5&quality=86";
+	const transformedUrl = (): string =>
+		`${ZONE}/s/${sealAssetPath({
+			path: PATH,
+			key: KEY,
+			keyId: KEY_ID,
+			expiresAtSeconds: NOW_SECONDS + 300,
+			transform: TRANSFORM,
+		})}.webp`;
+
+	test("puts the transform on the request for the origin", async () => {
+		const result = await rewritten(transformedUrl());
+
+		expect(result).toBeInstanceOf(Request);
+		const url = new URL((result as Request).url);
+		expect(url.pathname).toBe(PATH);
+		expect(url.search).toBe(`?${TRANSFORM}`);
+	});
+
+	test("replaces any query the client added with the sealed one", async () => {
+		const result = await rewritten(
+			`${transformedUrl()}?width=1&quality=1&brightness=99`,
+		);
+
+		expect(new URL((result as Request).url).search).toBe(`?${TRANSFORM}`);
+	});
+
+	test("passes the rewritten request on unchanged at the origin phase", async () => {
+		const handle = handler();
+		const atClient = (await rewritten(transformedUrl(), handle)) as Request;
+		const atOrigin = await handle(atClient);
+
+		expect((atOrigin as Request).url).toBe(atClient.url);
+	});
+});
+
 describe("a sealed request", () => {
 	test("is rewritten onto the canonical path", async () => {
 		const result = await rewritten(sealedUrl());
