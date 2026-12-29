@@ -1,5 +1,11 @@
 # @prosopo/client-example-server
 
+## 2.7.226
+### Patch Changes
+
+- Updated dependencies [51f4c10]
+  - @prosopo/database@4.8.8
+
 ## 2.7.225
 ### Patch Changes
 

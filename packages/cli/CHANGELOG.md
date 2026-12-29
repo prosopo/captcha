@@ -1,5 +1,12 @@
 # @prosopo/cli
 
+## 3.12.17
+### Patch Changes
+
+- Updated dependencies [51f4c10]
+  - @prosopo/provider@5.41.5
+  - @prosopo/env@3.7.22
+
 ## 3.12.16
 ### Patch Changes
 
