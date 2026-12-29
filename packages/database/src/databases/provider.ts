@@ -1071,10 +1071,14 @@ export class ProviderDatabase
 		// Defence-in-depth: validate coords before write.
 		assertCoordsSafe(coords, "coords");
 		const setStage: Record<string, unknown> = {
-			result,
-			serverChecked,
-			userSubmitted,
-			userSignature,
+			// In a pipeline $set an object merges into the stored one, so a new
+			// result would keep the old result's reason.
+			result: { $literal: result },
+			// A result write never un-checks or un-submits a record: re-arming
+			// either would let one solve verify twice.
+			serverChecked: { $or: ["$serverChecked", serverChecked] },
+			userSubmitted: { $or: ["$userSubmitted", userSubmitted] },
+			...(userSignature !== undefined && { userSignature }),
 			lastUpdatedTimestamp: timestamp,
 			pendingStage: true,
 			// Mirror the result classification onto a dedicated field so
@@ -1146,6 +1150,37 @@ export class ProviderDatabase
 			this.logger.error(() => ({
 				err: err,
 				msg: "Failed to update PowCaptcha record",
+			}));
+			throw err;
+		}
+	}
+
+	async claimPowCaptchaSubmission(challenge: PoWChallengeId): Promise<boolean> {
+		const tables = this.getTables();
+		try {
+			const claim = await tables.powcaptcha.updateOne(
+				{ challenge, userSubmitted: { $ne: true } },
+				{ $set: { userSubmitted: true, submittedAtTimestamp: new Date() } },
+			);
+			const won = claim.modifiedCount === 1;
+			this.logger.info(() => ({
+				data: { challenge, won },
+				msg: won
+					? "PowCaptcha submission claimed"
+					: "PowCaptcha submission already claimed",
+			}));
+			return won;
+		} catch (error) {
+			const err = new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-54",
+				message: "Failed to update captcha",
+				cause: error,
+				context: { challenge },
+			});
+			this.logger.error(() => ({
+				err: err,
+				msg: "Failed to claim PowCaptcha submission",
 			}));
 			throw err;
 		}
@@ -2272,13 +2307,17 @@ export class ProviderDatabase
 		}
 	}
 
-	async claimSessionServerCheck(sessionId: string): Promise<boolean> {
+	async claimSessionServerCheck(
+		sessionId: string,
+		siteKey: string,
+	): Promise<boolean> {
 		try {
 			const result = await this.tables.session.updateOne(
 				{ sessionId, serverChecked: { $ne: true } },
 				{
 					$set: {
 						serverChecked: true,
+						serverCheckedSiteKey: siteKey,
 						lastUpdatedTimestamp: new Date(),
 						pendingStage: true,
 					},
@@ -2292,6 +2331,29 @@ export class ProviderDatabase
 				message: "Failed to get session",
 				cause: err,
 				context: { sessionId },
+			});
+		}
+	}
+
+	async recordRejectedVerifySiteKey(
+		sessionId: string,
+		siteKey: string,
+	): Promise<void> {
+		try {
+			await this.tables.session.updateOne(
+				{ sessionId },
+				{
+					$addToSet: { rejectedVerifySiteKeys: siteKey },
+					$set: { lastUpdatedTimestamp: new Date(), pendingStage: true },
+				},
+			);
+		} catch (err) {
+			throw new ProsopoError({
+				code: "DB_QUERY_FAILED",
+				errorSite: "DBSE-53",
+				message: "Failed to record a rejected verify on the session",
+				cause: err,
+				context: { sessionId, siteKey },
 			});
 		}
 	}
@@ -2676,6 +2738,7 @@ export class ProviderDatabase
 	 */
 	async storePendingImageCommitment({
 		userAccount,
+		dappAccount,
 		requestHash,
 		salt,
 		deadlineTimestamp,
@@ -2717,8 +2780,8 @@ export class ProviderDatabase
 			// commitment only gets `pendingStage: true` once `id` is
 			// populated by approve/disapprove, at which point staging it is
 			// meaningful.
+			dappAccount,
 			// Placeholder fields required by schema but not needed for pending state
-			dappAccount: "",
 			providerAccount: "",
 			datasetId: "",
 			id: "", // id is populated by the user's solution record when the user submits a solution, so we can leave it blank here

@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 import { joinUrl } from "@prosopo/util";
+import { publicOnlyFetch } from "./publicOnlyFetch.js";
 
 // Every Signature-Agent URL points to a well-known JWKS directory. Fetch on
 // first use, cache for the duration the origin recommends (or a 1 h default),
@@ -56,7 +57,8 @@ const parseMaxAge = (header: string | null): number | null => {
 };
 
 export type JwksResolverOptions = {
-	// Injectable for tests. Defaults to the global fetch.
+	// Injectable for tests. Defaults to a fetch that only connects to public
+	// addresses, or the global fetch when local signers are allowed.
 	fetch?: JwksFetch;
 	// Overrides the cache-control / default TTL. In milliseconds.
 	ttlMs?: number;
@@ -73,12 +75,12 @@ const isIpLiteral = (hostname: string): boolean =>
 // The signer URL is taken from a request header, so without this any client
 // could make the provider fetch from inside its own network. Signers are
 // public HTTPS origins with DNS names. Names that resolve to private
-// addresses are not caught here.
+// addresses are refused at connect time by publicOnlyFetch.
 const assertFetchableSigner = (url: URL): void => {
 	if (url.protocol !== "https:") {
 		throw new Error(`signer must be https: ${url.origin}`);
 	}
-	const hostname = url.hostname.toLowerCase();
+	const hostname = url.hostname.toLowerCase().replace(/\.+$/, "");
 	if (
 		isIpLiteral(hostname) ||
 		hostname === "localhost" ||
@@ -144,7 +146,8 @@ export const resolveJwksFromSignatureAgent = async (
 	const cached = cache.get(signerUrl);
 	if (cached && cached.expiresAt > now) return cached.keys;
 
-	const fetchImpl = options.fetch ?? fetch;
+	const fetchImpl =
+		options.fetch ?? (options.allowLocalSigners ? fetch : publicOnlyFetch);
 	const directoryUrl = new URL(joinUrl(signerUrl, DIRECTORY_PATH));
 	if (!options.allowLocalSigners) assertFetchableSigner(directoryUrl);
 	const response = await fetchImpl(directoryUrl.toString(), {

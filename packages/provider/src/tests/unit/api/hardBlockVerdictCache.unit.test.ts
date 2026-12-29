@@ -12,7 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { AccessPolicyType, type AccessRule } from "@prosopo/user-access-policy";
+import {
+	AccessPolicyType,
+	type AccessRule,
+	type UserScope,
+} from "@prosopo/user-access-policy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	HardBlockVerdictCache,
@@ -309,6 +313,35 @@ describe("hardBlockCacheKey", () => {
 		const scope = { ja4Hash: "abc" };
 		expect(hardBlockCacheKey(undefined, scope, true)).not.toBe(
 			hardBlockCacheKey("client-A", scope, true),
+		);
+	});
+
+	it.each([
+		["webBotAuthAgent", { webBotAuthAgent: "https://agent.example" }],
+		["bypassKeyHash", { bypassKeyHash: "a".repeat(64) }],
+	])(
+		"distinguishes a request with %s from one without",
+		(_field: string, extra: Partial<UserScope>) => {
+			const scope: UserScope = { ja4Hash: "abc" };
+			expect(
+				hardBlockCacheKey("client-A", { ...scope, ...extra }, true),
+			).not.toBe(hardBlockCacheKey("client-A", scope, true));
+		},
+	);
+
+	it("distinguishes different web bot auth agents", () => {
+		expect(
+			hardBlockCacheKey(
+				"client-A",
+				{ webBotAuthAgent: "https://a.example" },
+				true,
+			),
+		).not.toBe(
+			hardBlockCacheKey(
+				"client-A",
+				{ webBotAuthAgent: "https://b.example" },
+				true,
+			),
 		);
 	});
 

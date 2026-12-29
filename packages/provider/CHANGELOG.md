@@ -1,5 +1,137 @@
 # @prosopo/provider
 
+## 5.41.5
+### Patch Changes
+
+- 51f4c10: Writing a PoW result now replaces the stored result instead of merging into it, so a solve stood back to approved after an escalation no longer keeps the escalation's reason. A result write without a user signature now leaves the stored signature in place.
+- Updated dependencies [51f4c10]
+  - @prosopo/database@4.8.8
+  - @prosopo/env@3.7.22
+  - @prosopo/api-express-router@3.3.45
+
+## 5.41.4
+### Patch Changes
+
+- aef11df: Tighten how the provider handles untrusted input.
+  
+  - Access rules and the not-found filter now look at the request path only, ignoring case, the same way Express picks a route. Before, a path in a different case, or a query string mentioning the health check, could skip access rules.
+  - Custom email spam patterns now run on V8's linear-time regex engine, so no email address can make a pattern hang the server. Settings refuse patterns that engine cannot run (backreferences, large repeat counts), and the provider ignores any such stored pattern and logs a warning.
+  - The spam email domain check now has an overall time limit, covering DNS lookups and a website that answers slowly, and it closes the connection as soon as response headers arrive.
+  - Per-IP rate limits count every IPv6 address in one /64 as one client, and IPv4-mapped addresses as their IPv4 address.
+  - Web Bot Auth signatures must cover `@authority` or `@target-uri`, so a signature cannot be reused on another host. Signer key fetches also refuse site-local and Teredo IPv6 addresses.
+  - The cached access-rule lookup now keys on the Web Bot Auth agent and bypass key, so a request with one can no longer get the cached result of a request without it.
+  - The JA4 fingerprint is ignored when the ClientHello header arrives more than once.
+  - The nested frame document is not served as a top-level page, may only be framed by the inner page's own origin, and refuses inner URLs whose host is not a plain host name.
+  - Caddy's per-site-key rate limit now counts each site key per client IP, so requests carrying another site's public key cannot use up that site's allowance.
+- a0a331a: Tighten how solves are recorded and how tokens are verified.
+  
+  - A PoW solve that is sent on to a further challenge is now stored as escalated, so its token no longer verifies. It is only marked approved if no further challenge is served after all.
+  - A PoW challenge can now be submitted only once, even when several submits arrive at the same moment, and a late submit can no longer mark an already verified token as unverified again.
+  - An image challenge now remembers which site it was issued for, and a solution sent in for a different site is refused. Challenges issued before this release are still accepted.
+  - PoW, puzzle, icon-order and audio submits are refused when the site key in the request is not the one the challenge was issued for.
+  - Verifying an authenticated session now applies the site's block-at-verify access rules, like the other token types, and refuses sessions older than 10 minutes. In invisible mode the widget gets a fresh session instead of issuing a token from an old one, and still hands the site its token.
+  - When a provider is in maintenance mode, verify still checks the site's signature before approving.
+  - Self-hosted siteverify now gives a forwarded verify a deadline inside its own time budget, and answers not verified, instead of approving, when the provider it forwarded to does not answer in time.
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+  - @prosopo/web-bot-auth@0.1.17
+  - @prosopo/database@4.8.7
+  - @prosopo/types-database@5.26.6
+  - @prosopo/api@4.13.5
+  - @prosopo/api-express-router@3.3.44
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.51
+  - @prosopo/env@3.7.21
+  - @prosopo/fingerprint@2.8.43
+  - @prosopo/ipinfo@0.7.29
+  - @prosopo/keyring@2.10.51
+  - @prosopo/load-balancer@2.13.7
+  - @prosopo/types-env@2.12.30
+  - @prosopo/user-access-policy@3.17.24
+
+## 5.41.3
+### Patch Changes
+
+- 0d40796: Store which site redeemed an authenticated session (`serverCheckedSiteKey`), and any other sites that tried and were refused (`rejectedVerifySiteKeys`), so a redemption can be traced back to the site that made it.
+- Updated dependencies [a6d46e1]
+- Updated dependencies [0d40796]
+  - @prosopo/database@4.8.6
+  - @prosopo/types@5.42.2
+  - @prosopo/types-database@5.26.5
+  - @prosopo/env@3.7.20
+  - @prosopo/api@4.13.4
+  - @prosopo/api-express-router@3.3.43
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.50
+  - @prosopo/fingerprint@2.8.42
+  - @prosopo/ipinfo@0.7.28
+  - @prosopo/keyring@2.10.50
+  - @prosopo/load-balancer@2.13.6
+  - @prosopo/types-env@2.12.29
+  - @prosopo/user-access-policy@3.17.23
+
+## 5.41.2
+### Patch Changes
+
+- d3c4e90: Only verify an allow-listed (authenticated) session for the site it was issued on, the same check every other captcha type already makes. Only fetch Web Bot Auth signer keys from public addresses: a signer name that resolves to a private, loopback or link-local address is refused when connecting, and a trailing dot no longer gets `localhost` past the host check.
+- Updated dependencies [d3c4e90]
+  - @prosopo/web-bot-auth@0.1.16
+
+## 5.41.1
+### Patch Changes
+
+- de615ad: Stop sending the board under the puzzle piece, and serve renderer 2 boards again.
+- 625d70d: Puzzles with lookalike decoys place one of them so the piece overlaps it at its start (renderer 4).
+- 4d89269: Share the puzzle board geometry between the widget and the provider, and animate the board for arrow-key moves as well as drags.
+- 96eaea4: Tidy the provider's verify route helpers.
+- Updated dependencies [de615ad]
+- Updated dependencies [625d70d]
+- Updated dependencies [4d89269]
+  - @prosopo/puzzle-assets@0.5.0
+  - @prosopo/types@5.42.1
+  - @prosopo/audio-assets@0.2.11
+  - @prosopo/icon-order-assets@0.2.11
+  - @prosopo/api@4.13.3
+  - @prosopo/api-express-router@3.3.42
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.8.5
+  - @prosopo/datasets@3.2.49
+  - @prosopo/env@3.7.19
+  - @prosopo/fingerprint@2.8.41
+  - @prosopo/ipinfo@0.7.27
+  - @prosopo/keyring@2.10.49
+  - @prosopo/load-balancer@2.13.5
+  - @prosopo/types-database@5.26.4
+  - @prosopo/types-env@2.12.28
+  - @prosopo/user-access-policy@3.17.22
+
+## 5.41.0
+### Minor Changes
+
+- abda5b1: Escalated puzzles keep at least the site's own difficulty, and a decoy hole is drawn under the piece's start position.
+
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/puzzle-assets@0.4.0
+  - @prosopo/types@5.42.0
+  - @prosopo/audio-assets@0.2.10
+  - @prosopo/icon-order-assets@0.2.10
+  - @prosopo/api@4.13.2
+  - @prosopo/api-express-router@3.3.41
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.8.4
+  - @prosopo/datasets@3.2.48
+  - @prosopo/env@3.7.18
+  - @prosopo/fingerprint@2.8.40
+  - @prosopo/ipinfo@0.7.26
+  - @prosopo/keyring@2.10.48
+  - @prosopo/load-balancer@2.13.4
+  - @prosopo/types-database@5.26.3
+  - @prosopo/types-env@2.12.27
+  - @prosopo/user-access-policy@3.17.21
+
 ## 5.40.3
 ### Patch Changes
 

@@ -92,7 +92,10 @@ import {
 	type RoutingContext,
 	applyRouter,
 } from "../frictionless/routingMachine.js";
-import { sessionRoutingSignals } from "../postSolveRouting.js";
+import {
+	ESCALATED_RESULT,
+	sessionRoutingSignals,
+} from "../postSolveRouting.js";
 import type { ServerVerifyCaptchaSolutionArgs } from "../serverVerifyArgs.js";
 import { mergeShadowRules } from "../shadowRules.js";
 import { solvedOnHostname } from "../solvedOnHostname.js";
@@ -128,6 +131,9 @@ export type VerifyPowCaptchaSolutionResult = {
 	routingOutput?: RoutingMachineOutput;
 	// The verdict routing ran on, for sizing whatever the solve escalates to.
 	device?: DeviceVerdict;
+	// The solve was stored as escalated; the caller stands it with
+	// `standEscalatedSolve` if no escalation is served.
+	escalationRecorded?: boolean;
 };
 
 const DEFAULT_POW_DIFFICULTY = 4;
@@ -268,11 +274,12 @@ export class PowCaptchaManager extends CaptchaManager {
 			return { verified: false };
 		}
 
-		// Single-use challenge. Every submission rewrites the record with
-		// serverChecked=false, so accepting a resubmission after the site's
-		// server has verified the token would re-arm that token for another
-		// verify.
-		if (challengeRecord.userSubmitted) {
+		// Single-use challenge. The read is a cheap early exit; the claim is
+		// the guard, so of several concurrent submits only one is graded.
+		if (
+			challengeRecord.userSubmitted ||
+			!(await this.db.claimPowCaptchaSubmission(challenge))
+		) {
 			this.logger.debug(() => ({
 				msg: `Challenge already submitted: ${challenge}`,
 			}));
@@ -484,51 +491,37 @@ export class PowCaptchaManager extends CaptchaManager {
 			await this.db.updatePowCaptchaRecord(challenge, recordUpdates);
 		}
 
-		// Then write result + session in parallel (different documents/collections).
-		const writePromises: Promise<void>[] = [
-			this.db.updatePowCaptchaRecordResult({
+		// The result itself is written once routing has decided whether the
+		// solve stands, so an escalated solve is never stored as approved.
+		const recordResult = (
+			finalResult: CaptchaResult,
+			escalated: boolean,
+		): Promise<void> =>
+			this.recordPowResult({
 				challenge,
-				result,
-				serverChecked: false,
-				userSubmitted: true,
+				sessionId: challengeRecord.sessionId,
+				result: finalResult,
+				escalated,
 				userSignature: userTimestampSignature,
 				coords,
-			}),
-		];
+				clientMetaData: storedClientMetaData,
+			});
 
-		if (challengeRecord.sessionId) {
-			const linkedSessionId = challengeRecord.sessionId;
-			writePromises.push(
-				this.updateSessionRecordWithCache(linkedSessionId, {
-					userSubmitted: true,
-					result,
-					...(isBlockingCaptchaResult(CaptchaType.pow, result) && {
-						blocked: true,
-					}),
-					// Mirror the render-time metadata onto the session so the
-					// session row carries the same clientSessionId the verify
-					// call correlates against.
-					...(storedClientMetaData && {
-						clientMetaData: storedClientMetaData,
-					}),
-				}),
-			);
-			if (decodedPayloads.simd) {
-				writePromises.push(
-					this.recordSessionSimdReadingsIfAbsentWithCache(
-						linkedSessionId,
+		const simdWrite =
+			challengeRecord.sessionId && decodedPayloads.simd
+				? this.recordSessionSimdReadingsIfAbsentWithCache(
+						challengeRecord.sessionId,
 						decodedPayloads.simd,
 						SimdReadingsStage.submit,
-					),
-				);
-			}
-		}
-
-		await Promise.all(writePromises);
+					)
+				: Promise.resolve();
 
 		if (!correct) {
+			await Promise.all([recordResult(result, false), simdWrite]);
 			return { verified: correct };
 		}
+
+		await simdWrite;
 
 		// A verified solve that arrived without click coordinates didn't come
 		// through the official widget's checkbox/salt path — every current
@@ -596,7 +589,85 @@ export class PowCaptchaManager extends CaptchaManager {
 			};
 		}
 
-		return { verified: correct, routingOutput, device: routed?.device };
+		const escalationRecorded = isInteractiveCaptchaType(
+			routingOutput?.captchaType,
+		);
+		await recordResult(
+			escalationRecorded ? ESCALATED_RESULT : result,
+			escalationRecorded,
+		);
+
+		return {
+			verified: correct,
+			routingOutput,
+			device: routed?.device,
+			escalationRecorded,
+		};
+	}
+
+	/**
+	 * Stands a solve that {@link verifyPowCaptchaSolution} recorded as
+	 * escalated when no escalation was served after all, so its token
+	 * verifies as it would have had routing not fired.
+	 */
+	async standEscalatedSolve(challenge: PoWChallengeId): Promise<void> {
+		const record = await this.db.getPowCaptchaRecordByChallenge(challenge);
+		if (!record) return;
+		await this.recordPowResult({
+			challenge,
+			sessionId: record.sessionId,
+			result: { status: CaptchaStatus.approved },
+			escalated: false,
+			userSignature: record.userSignature,
+			coords: record.coords,
+		});
+	}
+
+	private async recordPowResult({
+		challenge,
+		sessionId,
+		result,
+		escalated,
+		userSignature,
+		coords,
+		clientMetaData,
+	}: {
+		challenge: PoWChallengeId;
+		sessionId?: string;
+		result: CaptchaResult;
+		// An escalation is not a block: the user is still being challenged.
+		escalated: boolean;
+		userSignature?: string;
+		coords?: [number, number][][];
+		clientMetaData?: ClientMetaData;
+	}): Promise<void> {
+		const writes: Promise<void>[] = [
+			this.db.updatePowCaptchaRecordResult({
+				challenge,
+				result,
+				serverChecked: false,
+				userSubmitted: true,
+				userSignature,
+				coords,
+			}),
+		];
+		if (sessionId) {
+			writes.push(
+				this.updateSessionRecordWithCache(sessionId, {
+					userSubmitted: true,
+					result,
+					...(!escalated &&
+						isBlockingCaptchaResult(CaptchaType.pow, result) && {
+							blocked: true,
+						}),
+					// Mirror the render-time metadata onto the session so the
+					// session row carries the same clientSessionId the verify
+					// call correlates against.
+					...(clientMetaData && { clientMetaData }),
+				}),
+			);
+		}
+		await Promise.all(writes);
 	}
 
 	/**
@@ -948,7 +1019,11 @@ export class PowCaptchaManager extends CaptchaManager {
 			spamFilter.emailRules?.enabled &&
 			email
 		) {
-			const result = evaluateEmailSpamRules(email, spamFilter.emailRules);
+			const result = evaluateEmailSpamRules(
+				email,
+				spamFilter.emailRules,
+				logger,
+			);
 			if (result.isSpam) {
 				logger.info(() => ({
 					msg: "Spam filter rejected email in PoW verification",

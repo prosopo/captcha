@@ -38,6 +38,15 @@ const pairForSecret = (secret: string): KeyringPair => {
 	return pair;
 };
 
+export const isKeySecret = (secret: string): boolean => {
+	try {
+		pairForSecret(secret);
+		return true;
+	} catch {
+		return false;
+	}
+};
+
 // Some sites were issued their account's `//1` derivation as the secret while
 // their site key is the account's root address; the hosted siteverify accepts
 // either, so this does too.

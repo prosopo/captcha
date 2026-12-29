@@ -1,5 +1,47 @@
 # @prosopo/procaptcha-icon-order
 
+## 0.4.27
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+  - @prosopo/api@4.13.5
+  - @prosopo/common@3.3.2
+  - @prosopo/procaptcha-common@2.25.4
+  - @prosopo/widget-skeleton@2.11.12
+
+## 0.4.26
+### Patch Changes
+
+- Updated dependencies [0d40796]
+  - @prosopo/types@5.42.2
+  - @prosopo/api@4.13.4
+  - @prosopo/common@3.3.2
+  - @prosopo/procaptcha-common@2.25.3
+  - @prosopo/widget-skeleton@2.11.11
+
+## 0.4.25
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [4d89269]
+  - @prosopo/types@5.42.1
+  - @prosopo/api@4.13.3
+  - @prosopo/common@3.3.2
+  - @prosopo/procaptcha-common@2.25.2
+  - @prosopo/widget-skeleton@2.11.10
+
+## 0.4.24
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/types@5.42.0
+  - @prosopo/api@4.13.2
+  - @prosopo/common@3.3.2
+  - @prosopo/procaptcha-common@2.25.1
+  - @prosopo/widget-skeleton@2.11.9
+
 ## 0.4.23
 ### Patch Changes
 

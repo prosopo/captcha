@@ -171,6 +171,8 @@ export class PuzzleCaptchaManager extends InteractiveCaptchaManager<PuzzleCaptch
 					finalY,
 					targetX: record.targetX,
 					targetY: record.targetY,
+					originX: record.originX,
+					originY: record.originY,
 					tolerance: record.tolerance,
 				}),
 			isFarMiss: (record) =>

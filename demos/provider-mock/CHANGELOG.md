@@ -1,5 +1,68 @@
 # @prosopo/provider-mock
 
+## 2.8.257
+### Patch Changes
+
+- Updated dependencies [51f4c10]
+  - @prosopo/database@4.8.8
+  - @prosopo/provider@5.41.5
+  - @prosopo/api-express-router@3.3.45
+
+## 2.8.256
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/provider@5.41.4
+  - @prosopo/types@5.42.3
+  - @prosopo/database@4.8.7
+  - @prosopo/types-database@5.26.6
+  - @prosopo/api-express-router@3.3.44
+  - @prosopo/common@3.3.2
+
+## 2.8.255
+### Patch Changes
+
+- Updated dependencies [a6d46e1]
+- Updated dependencies [0d40796]
+  - @prosopo/database@4.8.6
+  - @prosopo/provider@5.41.3
+  - @prosopo/types@5.42.2
+  - @prosopo/types-database@5.26.5
+  - @prosopo/api-express-router@3.3.43
+  - @prosopo/common@3.3.2
+
+## 2.8.254
+### Patch Changes
+
+- Updated dependencies [d3c4e90]
+  - @prosopo/provider@5.41.2
+
+## 2.8.253
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [625d70d]
+- Updated dependencies [4d89269]
+- Updated dependencies [96eaea4]
+  - @prosopo/provider@5.41.1
+  - @prosopo/types@5.42.1
+  - @prosopo/api-express-router@3.3.42
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.8.5
+  - @prosopo/types-database@5.26.4
+
+## 2.8.252
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/provider@5.41.0
+  - @prosopo/types@5.42.0
+  - @prosopo/api-express-router@3.3.41
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.8.4
+  - @prosopo/types-database@5.26.3
+
 ## 2.8.251
 ### Patch Changes
 

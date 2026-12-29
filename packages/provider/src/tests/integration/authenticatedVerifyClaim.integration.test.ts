@@ -120,6 +120,8 @@ describe("authenticated session verify is single-use under concurrency", () => {
 			Array.from({ length: CONCURRENCY }, () =>
 				manager.verifyAuthenticatedSession({
 					sessionId: session.sessionId,
+					siteKey: "siteKey",
+					userAccount: "user",
 					ip: SESSION_IP,
 					clientSessionId: undefined,
 					ipValidationRules: undefined,
@@ -150,6 +152,8 @@ describe("authenticated session verify is single-use under concurrency", () => {
 
 		const wrongIp = await manager.verifyAuthenticatedSession({
 			sessionId: session.sessionId,
+			siteKey: "siteKey",
+			userAccount: "user",
 			ip: "192.0.2.99",
 			clientSessionId: undefined,
 			ipValidationRules: STRICT_IP_VALIDATION,
@@ -157,6 +161,8 @@ describe("authenticated session verify is single-use under concurrency", () => {
 		});
 		const rightIp = await manager.verifyAuthenticatedSession({
 			sessionId: session.sessionId,
+			siteKey: "siteKey",
+			userAccount: "user",
 			ip: SESSION_IP,
 			clientSessionId: undefined,
 			ipValidationRules: STRICT_IP_VALIDATION,

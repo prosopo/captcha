@@ -20,5 +20,6 @@ export * from "./client.js";
 export * from "./collector.js";
 export * from "./manager.js";
 export * from "./props.js";
+export * from "./puzzleBoard.js";
 export * from "./token.js";
 export * from "./utils.js";

@@ -23,6 +23,7 @@ import {
 	INPUT_LIMITS,
 	type ProcaptchaOutput,
 	SiteverifyPolicyCache,
+	SiteverifyTimeoutAction,
 	type VerificationResponse,
 	boundedString,
 	decodeProcaptchaOutput,
@@ -37,11 +38,12 @@ import express, {
 } from "express";
 import rateLimit from "express-rate-limit";
 import { number, object } from "zod";
+import type { SiteverifyForwardBudget } from "./forwardVerify.js";
 import { rateLimitHandler } from "./rateLimitHandler.js";
 import { summariseRequestBody } from "./requestBodySummary.js";
-import { pairForSiteKey } from "./siteSecret.js";
+import { isKeySecret, pairForSiteKey } from "./siteSecret.js";
 import {
-	resolveTestSiteKeyVerdict,
+	resolveTestSiteKeyVerifyVerdict,
 	testSiteKeyVerificationResponse,
 } from "./testSiteKey.js";
 import { isRecent } from "./tokenRecency.js";
@@ -56,6 +58,13 @@ export const SITEVERIFY_PATH = "/siteverify";
  */
 export const isSiteverifyEnabled = (): boolean =>
 	process.env.PROSOPO_SITEVERIFY_ENABLED === "1";
+
+const forwardBudgets = new WeakMap<Request, SiteverifyForwardBudget>();
+
+/** The siteverify budget a verify route's forward must fit in, if any. */
+export const siteverifyForwardBudget = (
+	req: Request,
+): SiteverifyForwardBudget | undefined => forwardBudgets.get(req);
 
 // Filled from the policy each verify reply carries, so a site's
 // `siteverify` setting applies here the same way as on the hosted siteverify.
@@ -174,7 +183,11 @@ const siteverifyHandler =
 			return res.json(answer(false));
 		}
 
-		const testVerdict = resolveTestSiteKeyVerdict(decoded.dapp, req.logger);
+		const testVerdict = resolveTestSiteKeyVerifyVerdict(
+			decoded.dapp,
+			secret !== undefined && isKeySecret(secret),
+			req.logger,
+		);
 		if (testVerdict !== null) {
 			return res.json(testSiteKeyVerificationResponse(testVerdict));
 		}
@@ -242,13 +255,27 @@ const siteverifyHandler =
 		};
 
 		const policy = policies.get(decoded.dapp);
+		// Approving on timeout covers this node being slow. Once the token is
+		// with another provider, the hold-up is somewhere a caller can stall on
+		// purpose, so it is never approved.
+		let forwarding = false;
+		forwardBudgets.set(req, {
+			deadlineAt: Date.now() + policy.budgetMs,
+			markForwarding: () => {
+				forwarding = true;
+			},
+		});
 		const deadline = setTimeout(() => {
 			req.logger.error(() => ({
 				msg: "siteverify timed out",
-				data: { siteKey: decoded.dapp, policy },
+				data: { siteKey: decoded.dapp, policy, forwarding },
 			}));
 			res.status(200);
-			answerOnce(timedOutVerificationResponse(policy.onTimeout));
+			answerOnce(
+				timedOutVerificationResponse(
+					forwarding ? SiteverifyTimeoutAction.Reject : policy.onTimeout,
+				),
+			);
 		}, policy.budgetMs);
 		res.on("close", () => clearTimeout(deadline));
 

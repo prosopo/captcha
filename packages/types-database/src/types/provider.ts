@@ -1075,6 +1075,13 @@ export const SessionRecordSchema = new Schema<SessionRecord>({
 	},
 	userSubmitted: { type: Boolean, required: false },
 	serverChecked: { type: Boolean, required: false },
+	serverCheckedSiteKey: { type: String, required: false },
+	// No default, so sessions nobody tried to misuse don't carry an empty array.
+	rejectedVerifySiteKeys: {
+		type: [String],
+		required: false,
+		default: undefined,
+	},
 	// Web Bot Auth: true on sessions issued to a verified Ed25519 signer.
 	// Boolean shortcut; the full Signature-Agent URL is on webBotAuthAgent.
 	agent: { type: Boolean, required: false },
@@ -1563,6 +1570,7 @@ export type UpdateInteractiveCaptchaRecordResultArgs =
 
 export type StorePendingImageCommitmentArgs = {
 	userAccount: string;
+	dappAccount: string;
 	requestHash: string;
 	salt: string;
 	deadlineTimestamp: Date;
@@ -1780,6 +1788,9 @@ export interface IProviderDatabase extends IDatabase {
 		args: UpdatePowCaptchaRecordResultArgs,
 	): Promise<void>;
 
+	/** Same claim contract as {@link claimIconOrderCaptchaSubmission}. */
+	claimPowCaptchaSubmission(challenge: PoWChallengeId): Promise<boolean>;
+
 	updatePowCaptchaRecord(
 		challenge: PoWChallengeId,
 		updates: Partial<PoWCaptchaRecord>,
@@ -1880,11 +1891,19 @@ export interface IProviderDatabase extends IDatabase {
 	): Promise<void>;
 
 	/**
-	 * Marks a session server-checked only if it is not already. Resolves true
-	 * for the single caller that performed the flip, so concurrent verifies of
-	 * one token cannot all succeed.
+	 * Marks a session server-checked only if it is not already, recording the
+	 * site that redeemed it. Resolves true for the single caller that performed
+	 * the flip, so concurrent verifies of one token cannot all succeed.
 	 */
-	claimSessionServerCheck(sessionId: string): Promise<boolean>;
+	claimSessionServerCheck(sessionId: string, siteKey: string): Promise<boolean>;
+
+	/**
+	 * Records a site that tried to redeem a session issued for another site.
+	 */
+	recordRejectedVerifySiteKey(
+		sessionId: string,
+		siteKey: string,
+	): Promise<void>;
 
 	/**
 	 * Record SIMD CPU fingerprint readings on the session — first hop wins.

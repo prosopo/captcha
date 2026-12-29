@@ -18,6 +18,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	isReservedTestSiteKey,
 	resolveTestSiteKeyVerdict,
+	resolveTestSiteKeyVerifyVerdict,
 } from "../../../api/testSiteKey.js";
 
 // A normal, non-reserved site key (a valid substrate address).
@@ -80,6 +81,31 @@ describe("testSiteKey", () => {
 		it("works without a logger", () => {
 			expect(resolveTestSiteKeyVerdict(ALWAYS_PASS_SITE_KEY)).toBe(true);
 			expect(resolveTestSiteKeyVerdict(NORMAL_SITE_KEY)).toBeNull();
+		});
+	});
+
+	describe("resolveTestSiteKeyVerifyVerdict", () => {
+		it("without a credential", () => {
+			expect(resolveTestSiteKeyVerifyVerdict(ALWAYS_PASS_SITE_KEY, false)).toBe(
+				true,
+			);
+			expect(resolveTestSiteKeyVerifyVerdict(ALWAYS_FAIL_SITE_KEY, false)).toBe(
+				false,
+			);
+		});
+
+		it("with a credential", () => {
+			expect(
+				resolveTestSiteKeyVerifyVerdict(ALWAYS_PASS_SITE_KEY, true, mockLogger),
+			).toBe(false);
+			expect(mockLogger.warn).toHaveBeenCalledTimes(2);
+		});
+
+		it("normal site key", () => {
+			expect(
+				resolveTestSiteKeyVerifyVerdict(NORMAL_SITE_KEY, false),
+			).toBeNull();
+			expect(resolveTestSiteKeyVerifyVerdict(NORMAL_SITE_KEY, true)).toBeNull();
 		});
 	});
 });

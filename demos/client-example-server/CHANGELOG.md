@@ -1,5 +1,54 @@
 # @prosopo/client-example-server
 
+## 2.7.226
+### Patch Changes
+
+- Updated dependencies [51f4c10]
+  - @prosopo/database@4.8.8
+
+## 2.7.225
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+  - @prosopo/database@4.8.7
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.51
+  - @prosopo/server@2.15.12
+
+## 2.7.224
+### Patch Changes
+
+- Updated dependencies [a6d46e1]
+- Updated dependencies [0d40796]
+  - @prosopo/database@4.8.6
+  - @prosopo/types@5.42.2
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.50
+  - @prosopo/server@2.15.11
+
+## 2.7.223
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [4d89269]
+  - @prosopo/types@5.42.1
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.8.5
+  - @prosopo/keyring@2.10.49
+  - @prosopo/server@2.15.10
+
+## 2.7.222
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/types@5.42.0
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.8.4
+  - @prosopo/keyring@2.10.48
+  - @prosopo/server@2.15.9
+
 ## 2.7.221
 ### Patch Changes
 

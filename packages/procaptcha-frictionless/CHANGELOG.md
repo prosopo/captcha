@@ -1,5 +1,80 @@
 # @prosopo/procaptcha-frictionless
 
+## 2.26.28
+### Patch Changes
+
+- a0a331a: Tighten how solves are recorded and how tokens are verified.
+  
+  - A PoW solve that is sent on to a further challenge is now stored as escalated, so its token no longer verifies. It is only marked approved if no further challenge is served after all.
+  - A PoW challenge can now be submitted only once, even when several submits arrive at the same moment, and a late submit can no longer mark an already verified token as unverified again.
+  - An image challenge now remembers which site it was issued for, and a solution sent in for a different site is refused. Challenges issued before this release are still accepted.
+  - PoW, puzzle, icon-order and audio submits are refused when the site key in the request is not the one the challenge was issued for.
+  - Verifying an authenticated session now applies the site's block-at-verify access rules, like the other token types, and refuses sessions older than 10 minutes. In invisible mode the widget gets a fresh session instead of issuing a token from an old one, and still hands the site its token.
+  - When a provider is in maintenance mode, verify still checks the site's signature before approving.
+  - Self-hosted siteverify now gives a forwarded verify a deadline inside its own time budget, and answers not verified, instead of approving, when the provider it forwarded to does not answer in time.
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+  - @prosopo/api@4.13.5
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.43
+  - @prosopo/procaptcha-audio@0.3.37
+  - @prosopo/procaptcha-common@2.25.4
+  - @prosopo/procaptcha-icon-order@0.4.27
+  - @prosopo/procaptcha-pow@2.14.45
+  - @prosopo/procaptcha-puzzle@2.18.37
+  - @prosopo/procaptcha-react@2.14.56
+  - @prosopo/widget-skeleton@2.11.12
+
+## 2.26.27
+### Patch Changes
+
+- Updated dependencies [0d40796]
+  - @prosopo/types@5.42.2
+  - @prosopo/api@4.13.4
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.42
+  - @prosopo/procaptcha-audio@0.3.36
+  - @prosopo/procaptcha-common@2.25.3
+  - @prosopo/procaptcha-icon-order@0.4.26
+  - @prosopo/procaptcha-pow@2.14.44
+  - @prosopo/procaptcha-puzzle@2.18.36
+  - @prosopo/procaptcha-react@2.14.55
+  - @prosopo/widget-skeleton@2.11.11
+
+## 2.26.26
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [4d89269]
+  - @prosopo/procaptcha-puzzle@2.18.35
+  - @prosopo/types@5.42.1
+  - @prosopo/api@4.13.3
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.41
+  - @prosopo/procaptcha-audio@0.3.35
+  - @prosopo/procaptcha-common@2.25.2
+  - @prosopo/procaptcha-icon-order@0.4.25
+  - @prosopo/procaptcha-pow@2.14.43
+  - @prosopo/procaptcha-react@2.14.54
+  - @prosopo/widget-skeleton@2.11.10
+
+## 2.26.25
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/procaptcha-puzzle@2.18.34
+  - @prosopo/types@5.42.0
+  - @prosopo/api@4.13.2
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.40
+  - @prosopo/procaptcha-audio@0.3.34
+  - @prosopo/procaptcha-common@2.25.1
+  - @prosopo/procaptcha-icon-order@0.4.24
+  - @prosopo/procaptcha-pow@2.14.42
+  - @prosopo/procaptcha-react@2.14.53
+  - @prosopo/widget-skeleton@2.11.9
+
 ## 2.26.24
 ### Patch Changes
 

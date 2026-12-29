@@ -18,6 +18,7 @@ import {
 	type CompositeIpAddress,
 	IpAddressType,
 	type PoWChallengeId,
+	ResultReason,
 } from "@prosopo/types";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -89,6 +90,102 @@ describe("server-check claims are single-use under concurrency", () => {
 		expect(claims.filter((claimed) => claimed === 1)).toHaveLength(1);
 		const record = await db.getPowCaptchaRecordByChallenge(challenge);
 		expect(record?.serverChecked).toBe(true);
+	});
+
+	it("claims a PoW submission for exactly one of N concurrent submits", async () => {
+		const challenge = "1___user___dapp___pow-submit" as PoWChallengeId;
+		await db.getTables().powcaptcha.create({
+			...baseChallenge,
+			challenge,
+			userSubmitted: false,
+			difficulty: 4,
+		});
+
+		const claims: boolean[] = await Promise.all(
+			Array.from({ length: CONCURRENCY }, () =>
+				db.claimPowCaptchaSubmission(challenge),
+			),
+		);
+
+		expect(claims.filter(Boolean)).toHaveLength(1);
+		const record = await db.getPowCaptchaRecordByChallenge(challenge);
+		expect(record?.userSubmitted).toBe(true);
+	});
+
+	it("never un-checks a PoW record when a submit result lands after the verify", async () => {
+		const challenge = "1___user___dapp___pow-late-result" as PoWChallengeId;
+		await db.getTables().powcaptcha.create({
+			...baseChallenge,
+			challenge,
+			difficulty: 4,
+		});
+		expect(await db.markDappUserPoWCommitmentsChecked([challenge])).toBe(1);
+
+		await db.updatePowCaptchaRecordResult({
+			challenge,
+			result: { status: CaptchaStatus.approved },
+			serverChecked: false,
+			userSubmitted: true,
+			userSignature: "0xsig",
+		});
+
+		const record = await db.getPowCaptchaRecordByChallenge(challenge);
+		expect(record?.serverChecked).toBe(true);
+		expect(await db.markDappUserPoWCommitmentsChecked([challenge])).toBe(0);
+	});
+
+	it("never un-submits a PoW record", async () => {
+		const challenge = "1___user___dapp___pow-unsubmit" as PoWChallengeId;
+		await db.getTables().powcaptcha.create({
+			...baseChallenge,
+			challenge,
+			userSubmitted: false,
+			difficulty: 4,
+		});
+		expect(await db.claimPowCaptchaSubmission(challenge)).toBe(true);
+
+		await db.updatePowCaptchaRecordResult({
+			challenge,
+			result: { status: CaptchaStatus.disapproved },
+		});
+
+		const record = await db.getPowCaptchaRecordByChallenge(challenge);
+		expect(record?.userSubmitted).toBe(true);
+		expect(record?.serverChecked).toBe(false);
+		expect(await db.claimPowCaptchaSubmission(challenge)).toBe(false);
+	});
+
+	it("replaces a PoW result and keeps the stored signature when none is given", async () => {
+		const challenge = "1___user___dapp___pow-stood" as PoWChallengeId;
+		await db.getTables().powcaptcha.create({
+			...baseChallenge,
+			challenge,
+			difficulty: 4,
+			serverChecked: false,
+			userSubmitted: false,
+		});
+		await db.updatePowCaptchaRecordResult({
+			challenge,
+			result: {
+				status: CaptchaStatus.disapproved,
+				reason: ResultReason.CAPTCHA_DECISION_MACHINE_DENIED,
+			},
+			userSubmitted: true,
+			userSignature: "0xsig",
+		});
+
+		await db.updatePowCaptchaRecordResult({
+			challenge,
+			result: { status: CaptchaStatus.approved },
+			userSubmitted: true,
+		});
+
+		const stored = await db.getTables().powcaptcha.findOne({ challenge }).lean<{
+			result: { status: CaptchaStatus; reason?: string };
+			userSignature?: string;
+		}>();
+		expect(stored?.result).toEqual({ status: CaptchaStatus.approved });
+		expect(stored?.userSignature).toBe("0xsig");
 	});
 
 	it("claims a puzzle challenge for exactly one of N concurrent verifies", async () => {

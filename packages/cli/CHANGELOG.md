@@ -1,5 +1,75 @@
 # @prosopo/cli
 
+## 3.12.17
+### Patch Changes
+
+- Updated dependencies [51f4c10]
+  - @prosopo/provider@5.41.5
+  - @prosopo/env@3.7.22
+
+## 3.12.16
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/provider@5.41.4
+  - @prosopo/types@5.42.3
+  - @prosopo/types-database@5.26.6
+  - @prosopo/api@4.13.5
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.21
+  - @prosopo/keyring@2.10.51
+
+## 3.12.15
+### Patch Changes
+
+- 0d40796: Store which site redeemed an authenticated session (`serverCheckedSiteKey`), and any other sites that tried and were refused (`rejectedVerifySiteKeys`), so a redemption can be traced back to the site that made it.
+- Updated dependencies [0d40796]
+  - @prosopo/provider@5.41.3
+  - @prosopo/types@5.42.2
+  - @prosopo/types-database@5.26.5
+  - @prosopo/env@3.7.20
+  - @prosopo/api@4.13.4
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.50
+
+## 3.12.14
+### Patch Changes
+
+- d3c4e90: Only verify an allow-listed (authenticated) session for the site it was issued on, the same check every other captcha type already makes. Only fetch Web Bot Auth signer keys from public addresses: a signer name that resolves to a private, loopback or link-local address is refused when connecting, and a trailing dot no longer gets `localhost` past the host check.
+- Updated dependencies [d3c4e90]
+  - @prosopo/provider@5.41.2
+
+## 3.12.13
+### Patch Changes
+
+- de615ad: Stop sending the board under the puzzle piece, and serve renderer 2 boards again.
+- 625d70d: Puzzles with lookalike decoys place one of them so the piece overlaps it at its start (renderer 4).
+- 4d89269: Share the puzzle board geometry between the widget and the provider, and animate the board for arrow-key moves as well as drags.
+- Updated dependencies [de615ad]
+- Updated dependencies [625d70d]
+- Updated dependencies [4d89269]
+- Updated dependencies [96eaea4]
+  - @prosopo/provider@5.41.1
+  - @prosopo/types@5.42.1
+  - @prosopo/api@4.13.3
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.19
+  - @prosopo/keyring@2.10.49
+  - @prosopo/types-database@5.26.4
+
+## 3.12.12
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/provider@5.41.0
+  - @prosopo/types@5.42.0
+  - @prosopo/api@4.13.2
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.18
+  - @prosopo/keyring@2.10.48
+  - @prosopo/types-database@5.26.3
+
 ## 3.12.11
 ### Patch Changes
 

@@ -116,6 +116,14 @@ const piecePosition = (): { x: number; y: number } => ({
 	y: Number.parseFloat(piece().style.top) + PIECE_SIZE / 2,
 });
 
+const backgroundLayer = (): HTMLElement =>
+	required(
+		Array.from(overlay().querySelectorAll<HTMLElement>("div")).find(
+			(element) => element.style.willChange === "transform, filter",
+		) ?? null,
+		"the background layer",
+	);
+
 const mouseDown = (clientX: number, clientY: number): void => {
 	piece().dispatchEvent(
 		new MouseEvent("mousedown", { bubbles: true, clientX, clientY }),
@@ -616,6 +624,44 @@ describe("dragging with a finger", () => {
 		touchStart([{ clientX: 20, clientY: 100 }]);
 		touchMove([{ clientX: 9999, clientY: -9999 }]);
 		expect(piecePosition()).toEqual({ x: CONTAINER_WIDTH, y: 0 });
+	});
+});
+
+describe("the board behind the piece", () => {
+	test("follows a mouse drag", () => {
+		render(props());
+		mouseDown(20, 100);
+		mouseMove(220, 100);
+		expect(backgroundLayer().style.transform).toBe(
+			"translate(-16.00px, 0.00px) scale(1.030)",
+		);
+	});
+
+	test("follows arrow-key moves too", () => {
+		render(props());
+		keyDown("ArrowRight");
+		keyDown("ArrowDown");
+		expect(backgroundLayer().style.transform).toBe(
+			"translate(-0.80px, -0.80px) scale(1.030)",
+		);
+	});
+
+	test("settles back once a keyboard answer is submitted", () => {
+		render(props());
+		keyDown("ArrowRight");
+		keyDown("Enter");
+		expect(backgroundLayer().style.transform).toBe(
+			"translate(0.00px, 0.00px) scale(1.000)",
+		);
+	});
+
+	test("settles back when a new challenge resets a keyboard run", () => {
+		render(props());
+		keyDown("ArrowRight");
+		render(props({ originX: 40 }));
+		expect(backgroundLayer().style.transform).toBe(
+			"translate(0.00px, 0.00px) scale(1.000)",
+		);
 	});
 });
 

@@ -12,7 +12,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { type IEmailSpamRules, ResultReason } from "@prosopo/types";
+import { setFlagsFromString } from "node:v8";
+import type { Logger } from "@prosopo/logger";
+import {
+	type IEmailSpamRules,
+	ResultReason,
+	compileLinearEmailPattern,
+} from "@prosopo/types";
+
+// Customer patterns are compiled with the `l` flag so they run on V8's
+// linear-time engine and cannot backtrack. V8 only accepts that flag with this
+// option on, and Node refuses it in NODE_OPTIONS, so it is set here, before
+// any pattern is compiled.
+setFlagsFromString("--enable-experimental-regexp-engine");
 
 export type EmailSpamReason =
 	| ResultReason.EMAIL_INVALID
@@ -106,16 +118,17 @@ const countDots = (s: string): number => {
 
 const regexCache = new Map<string, RegExp | null>();
 
-const getCompiledRegex = (raw: string): RegExp | null => {
+const getCompiledRegex = (raw: string, logger?: Logger): RegExp | null => {
 	const cached = regexCache.get(raw);
 	if (cached !== undefined) {
 		return cached;
 	}
-	let compiled: RegExp | null;
-	try {
-		compiled = new RegExp(raw, "i");
-	} catch {
-		compiled = null;
+	const compiled = compileLinearEmailPattern(raw);
+	if (!compiled) {
+		logger?.warn(() => ({
+			msg: "Custom email spam pattern cannot run on the linear-time regex engine; ignoring it",
+			data: { pattern: raw },
+		}));
 	}
 	regexCache.set(raw, compiled);
 	return compiled;
@@ -124,11 +137,12 @@ const getCompiledRegex = (raw: string): RegExp | null => {
 /**
  * Synchronously evaluates an email against a site's email spam rules.
  * Returns { isSpam: false } if the rules are disabled, no email is supplied,
- * or no rule matched.
+ * or no rule matched. A custom pattern that cannot be compiled never matches.
  */
 export const evaluateEmailSpamRules = (
 	email: string | undefined,
 	rules: IEmailSpamRules | undefined,
+	logger?: Logger,
 ): EmailSpamResult => {
 	if (!rules || !rules.enabled || !email) {
 		return { isSpam: false };
@@ -163,7 +177,7 @@ export const evaluateEmailSpamRules = (
 	}
 
 	for (const raw of rules.customRegexBlocklist ?? []) {
-		const regex = getCompiledRegex(raw);
+		const regex = getCompiledRegex(raw, logger);
 		if (regex?.test(target)) {
 			return {
 				isSpam: true,

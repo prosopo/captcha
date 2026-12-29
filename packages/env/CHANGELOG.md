@@ -1,5 +1,58 @@
 # @prosopo/env
 
+## 3.7.22
+### Patch Changes
+
+- Updated dependencies [51f4c10]
+  - @prosopo/database@4.8.8
+
+## 3.7.21
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+  - @prosopo/database@4.8.7
+  - @prosopo/common@3.3.2
+  - @prosopo/ipinfo@0.7.29
+  - @prosopo/keyring@2.10.51
+  - @prosopo/types-env@2.12.30
+
+## 3.7.20
+### Patch Changes
+
+- Updated dependencies [a6d46e1]
+- Updated dependencies [0d40796]
+  - @prosopo/database@4.8.6
+  - @prosopo/types@5.42.2
+  - @prosopo/common@3.3.2
+  - @prosopo/ipinfo@0.7.28
+  - @prosopo/keyring@2.10.50
+  - @prosopo/types-env@2.12.29
+
+## 3.7.19
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [4d89269]
+  - @prosopo/types@5.42.1
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.8.5
+  - @prosopo/ipinfo@0.7.27
+  - @prosopo/keyring@2.10.49
+  - @prosopo/types-env@2.12.28
+
+## 3.7.18
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/types@5.42.0
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.8.4
+  - @prosopo/ipinfo@0.7.26
+  - @prosopo/keyring@2.10.48
+  - @prosopo/types-env@2.12.27
+
 ## 3.7.17
 ### Patch Changes
 

@@ -1,5 +1,18 @@
 # @prosopo/icon-order-assets
 
+## 0.2.11
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [625d70d]
+  - @prosopo/puzzle-assets@0.5.0
+
+## 0.2.10
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/puzzle-assets@0.4.0
+
 ## 0.2.9
 ### Patch Changes
 

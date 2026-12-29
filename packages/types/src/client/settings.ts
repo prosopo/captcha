@@ -744,6 +744,64 @@ const MAX_CUSTOM_REGEX_PATTERNS = 50;
 // Patterns that enable catastrophic backtracking or uncontrolled execution
 const DANGEROUS_REGEX_TOKENS = /(\(\?[<!=])|(\(\?P[<])|(\(\?\{)|(\{[\d,]{4,})/;
 
+// Custom email patterns run on V8's linear-time engine, which has no
+// backreferences and only small bounded repeats.
+const BACKREFERENCE_TOKEN = /\\([1-9]|k<)/;
+const MAX_LINEAR_REPEAT_COUNT = 16;
+const REPEAT_COUNTS = /\{(\d+)(?:,(\d*))?\}/g;
+
+const LINEAR_REGEX_FLAG = "l";
+
+/**
+ * The linear-time engine cannot match case-insensitively, and email rules are
+ * matched against a lower-cased address, so lower-casing the pattern's own
+ * characters gives the same result as the `i` flag would. Escaped characters
+ * keep their case because it changes their meaning (`\D` is not `\d`).
+ */
+export const foldRegexPatternCase = (raw: string): string => {
+	let folded = "";
+	for (let i = 0; i < raw.length; i += 1) {
+		const char = raw[i] ?? "";
+		if (char === "\\" && i + 1 < raw.length) {
+			folded += `\\${raw[i + 1] ?? ""}`;
+			i += 1;
+			continue;
+		}
+		folded += char.toLowerCase();
+	}
+	return folded;
+};
+
+export const isLinearRegexSupported = (): boolean => {
+	try {
+		new RegExp("", LINEAR_REGEX_FLAG);
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+/**
+ * Compiles a customer email pattern on the linear-time engine, so no input can
+ * make it backtrack. Returns null when the pattern cannot run there.
+ */
+export const compileLinearEmailPattern = (raw: string): RegExp | null => {
+	try {
+		// The `l` flag runs the pattern on the linear-time engine, which cannot backtrack.
+		// nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+		return new RegExp(foldRegexPatternCase(raw), LINEAR_REGEX_FLAG);
+	} catch {
+		return null;
+	}
+};
+
+const hasLargeRepeatCount = (raw: string): boolean =>
+	[...raw.matchAll(REPEAT_COUNTS)].some(
+		([, min, max]) =>
+			Number(min) > MAX_LINEAR_REPEAT_COUNT ||
+			Number(max || 0) > MAX_LINEAR_REPEAT_COUNT,
+	);
+
 const safeRegexPattern = string()
 	.max(MAX_REGEX_PATTERN_LENGTH)
 	.refine(
@@ -760,7 +818,18 @@ const safeRegexPattern = string()
 	.refine((raw) => !DANGEROUS_REGEX_TOKENS.test(raw), {
 		message:
 			"Pattern uses disallowed features (lookahead, lookbehind, or large quantifiers)",
-	});
+	})
+	.refine(
+		(raw) => !BACKREFERENCE_TOKEN.test(raw) && !hasLargeRepeatCount(raw),
+		{
+			message: `Pattern uses disallowed features (backreferences, or repeat counts above ${MAX_LINEAR_REPEAT_COUNT})`,
+		},
+	)
+	.refine(
+		(raw) =>
+			!isLinearRegexSupported() || compileLinearEmailPattern(raw) !== null,
+		{ message: "Pattern is too complex to match safely" },
+	);
 
 export const EmailSpamRulesSchema = object({
 	enabled: boolean().optional().default(false),

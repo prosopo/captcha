@@ -200,7 +200,7 @@ export const mountProcaptchaFrictionless = (
 	// has answered, its chunk has loaded and it has mounted. An execute() in
 	// that window (e.g. a fast form submit) would otherwise be dropped and the
 	// challenge never open, so it is held here and replayed on mount.
-	let pendingExecute = false;
+	let pendingExecute = true === props.startPendingExecute;
 	const siteKey = config.account?.address ?? "";
 	const banner: StaticComponent = mountTestModeBanner(container, { siteKey });
 	const widgetSlot = claimWidgetSlot(siteKey);

@@ -1,5 +1,47 @@
 # @prosopo/server
 
+## 2.15.12
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+  - @prosopo/api@4.13.5
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.51
+  - @prosopo/load-balancer@2.13.7
+
+## 2.15.11
+### Patch Changes
+
+- Updated dependencies [0d40796]
+  - @prosopo/types@5.42.2
+  - @prosopo/api@4.13.4
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.50
+  - @prosopo/load-balancer@2.13.6
+
+## 2.15.10
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [4d89269]
+  - @prosopo/types@5.42.1
+  - @prosopo/api@4.13.3
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.49
+  - @prosopo/load-balancer@2.13.5
+
+## 2.15.9
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/types@5.42.0
+  - @prosopo/api@4.13.2
+  - @prosopo/common@3.3.2
+  - @prosopo/keyring@2.10.48
+  - @prosopo/load-balancer@2.13.4
+
 ## 2.15.8
 ### Patch Changes
 

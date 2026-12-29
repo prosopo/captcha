@@ -1,5 +1,76 @@
 # @prosopo/scripts
 
+## 3.1.267
+### Patch Changes
+
+- Updated dependencies [51f4c10]
+  - @prosopo/provider@5.41.5
+  - @prosopo/env@3.7.22
+  - @prosopo/cli@3.12.17
+
+## 3.1.266
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/provider@5.41.4
+  - @prosopo/types@5.42.3
+  - @prosopo/cli@3.12.16
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.51
+  - @prosopo/env@3.7.21
+  - @prosopo/keyring@2.10.51
+  - @prosopo/types-env@2.12.30
+
+## 3.1.265
+### Patch Changes
+
+- Updated dependencies [0d40796]
+  - @prosopo/provider@5.41.3
+  - @prosopo/types@5.42.2
+  - @prosopo/cli@3.12.15
+  - @prosopo/env@3.7.20
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.50
+  - @prosopo/keyring@2.10.50
+  - @prosopo/types-env@2.12.29
+
+## 3.1.264
+### Patch Changes
+
+- Updated dependencies [d3c4e90]
+  - @prosopo/provider@5.41.2
+  - @prosopo/cli@3.12.14
+
+## 3.1.263
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [625d70d]
+- Updated dependencies [4d89269]
+- Updated dependencies [96eaea4]
+  - @prosopo/provider@5.41.1
+  - @prosopo/types@5.42.1
+  - @prosopo/cli@3.12.13
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.49
+  - @prosopo/env@3.7.19
+  - @prosopo/keyring@2.10.49
+  - @prosopo/types-env@2.12.28
+
+## 3.1.262
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/provider@5.41.0
+  - @prosopo/types@5.42.0
+  - @prosopo/cli@3.12.12
+  - @prosopo/common@3.3.2
+  - @prosopo/datasets@3.2.48
+  - @prosopo/env@3.7.18
+  - @prosopo/keyring@2.10.48
+  - @prosopo/types-env@2.12.27
+
 ## 3.1.261
 ### Patch Changes
 

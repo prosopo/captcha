@@ -47,7 +47,7 @@ describe("ignoreMiddleware", () => {
 	it("should allow health check requests to pass through", () => {
 		const middleware = ignoreMiddleware();
 
-		mockReq.originalUrl = `/api${PublicApiPaths.Healthz}`;
+		mockReq.originalUrl = PublicApiPaths.Healthz;
 
 		middleware(mockReq, mockRes, mockNext);
 
@@ -59,7 +59,7 @@ describe("ignoreMiddleware", () => {
 	it("should allow health check requests with query parameters", () => {
 		const middleware = ignoreMiddleware();
 
-		mockReq.originalUrl = `/api${PublicApiPaths.Healthz}?param=value`;
+		mockReq.originalUrl = `${PublicApiPaths.Healthz}?param=value`;
 
 		middleware(mockReq, mockRes, mockNext);
 
@@ -191,14 +191,67 @@ describe("ignoreMiddleware", () => {
 		expect(mockNext).not.toHaveBeenCalled();
 	});
 
-	it("should handle API prefix at the beginning of the path", () => {
+	it("should return 404 when the API prefix is not a whole path segment", () => {
 		const middleware = ignoreMiddleware();
 
-		mockReq.originalUrl = `${ApiPrefix}endpoint`; // no leading slash after prefix
+		mockReq.originalUrl = `${ApiPrefix}endpoint`;
+
+		middleware(mockReq, mockRes, mockNext);
+
+		expect(mockRes.statusCode).toBe(404);
+		expect(mockNext).not.toHaveBeenCalled();
+	});
+
+	it("should treat an upper-case API path as an API route, as Express routes it", () => {
+		const middleware = ignoreMiddleware();
+
+		mockReq.originalUrl = `${ApiPrefix.toUpperCase()}/PROVIDER/CLIENT/DETECTOR/ASSIGN`;
 
 		middleware(mockReq, mockRes, mockNext);
 
 		expect(mockNext).toHaveBeenCalledWith();
 		expect(mockRes.send).not.toHaveBeenCalled();
+	});
+
+	it("should match the health route on the path, not the query string", () => {
+		const middleware = ignoreMiddleware();
+
+		mockReq.originalUrl = `/not-api?x=${PublicApiPaths.Healthz}`;
+
+		middleware(mockReq, mockRes, mockNext);
+
+		expect(mockRes.statusCode).toBe(404);
+		expect(mockNext).not.toHaveBeenCalled();
+	});
+
+	it("should not let a path that merely contains the health route through", () => {
+		const middleware = ignoreMiddleware();
+
+		mockReq.originalUrl = `/other${PublicApiPaths.Healthz}`;
+
+		middleware(mockReq, mockRes, mockNext);
+
+		expect(mockRes.statusCode).toBe(404);
+		expect(mockNext).not.toHaveBeenCalled();
+	});
+
+	it("should match the health route case-insensitively", () => {
+		const middleware = ignoreMiddleware();
+
+		mockReq.originalUrl = PublicApiPaths.Healthz.toUpperCase();
+
+		middleware(mockReq, mockRes, mockNext);
+
+		expect(mockNext).toHaveBeenCalledWith();
+	});
+
+	it("should match allowed paths case-insensitively", () => {
+		const middleware = ignoreMiddleware(new Set(["/siteverify"]));
+
+		mockReq.originalUrl = "/SiteVerify";
+
+		middleware(mockReq, mockRes, mockNext);
+
+		expect(mockNext).toHaveBeenCalledWith();
 	});
 });

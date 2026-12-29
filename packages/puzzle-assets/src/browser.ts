@@ -77,6 +77,7 @@ export const renderPuzzleToRgba = ({
 	settings = DEFAULT_RENDER_SETTINGS,
 	seed = createSeed(),
 	rendererVersion = PUZZLE_RENDERER_VERSION,
+	start,
 }: {
 	background: RgbaImage;
 	placement: NotchPlacement;
@@ -84,6 +85,8 @@ export const renderPuzzleToRgba = ({
 	settings?: PuzzleRenderSettings;
 	seed?: Buffer;
 	rendererVersion?: PuzzleRendererVersion;
+	/** The piece's start position, which a served board from version 3 has a decoy under. */
+	start?: { x: number; y: number };
 }): RenderedPuzzleRgba => {
 	const pieceSize = geometry.pieceSize ?? geometry.notchSize;
 	const { background: cut, piece } = drawPuzzle({
@@ -93,6 +96,7 @@ export const renderPuzzleToRgba = ({
 		settings,
 		prng: createPrng(seed),
 		version: rendererVersion,
+		start,
 	});
 	return { background: cut, piece, pieceSize, seed };
 };

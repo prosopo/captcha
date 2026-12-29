@@ -122,6 +122,27 @@ export const subscriberNetwork = (address: IPAddress): string => {
 		: `6:${a.mask(SAME_NETWORK_PREFIX_V6)}`;
 };
 
+/**
+ * The address a per-IP rate limit counts against. An IPv6 subscriber is
+ * normally handed a whole /64 and can pick any address in it, so IPv6
+ * addresses share their /64's bucket. IPv4-mapped addresses count as the IPv4
+ * address they carry.
+ */
+export const rateLimitIpKey = (ip: string | undefined): string => {
+	if (!ip) return "unknown";
+	let address: IPAddress;
+	try {
+		address = unmapIpv4(getIPAddress(ip));
+	} catch {
+		return ip;
+	}
+	if (address.v4) return address.correctForm();
+	const network = new Address6(
+		`${address.correctForm()}/${SAME_NETWORK_PREFIX_V6}`,
+	);
+	return `${network.startAddress().correctForm()}/${SAME_NETWORK_PREFIX_V6}`;
+};
+
 export const getIPAddressFromBigInt = (ipAddressBigInt: bigint): IPAddress => {
 	try {
 		if (ipAddressBigInt > 4228250626n) {

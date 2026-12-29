@@ -1,5 +1,43 @@
 # @prosopo/account
 
+## 2.8.155
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.43
+  - @prosopo/keyring@2.10.51
+
+## 2.8.154
+### Patch Changes
+
+- Updated dependencies [0d40796]
+  - @prosopo/types@5.42.2
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.42
+  - @prosopo/keyring@2.10.50
+
+## 2.8.153
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [4d89269]
+  - @prosopo/types@5.42.1
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.41
+  - @prosopo/keyring@2.10.49
+
+## 2.8.152
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/types@5.42.0
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.40
+  - @prosopo/keyring@2.10.48
+
 ## 2.8.151
 ### Patch Changes
 

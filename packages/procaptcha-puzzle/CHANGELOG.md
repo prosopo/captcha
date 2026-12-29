@@ -1,5 +1,50 @@
 # @prosopo/procaptcha-puzzle
 
+## 2.18.37
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+  - @prosopo/api@4.13.5
+  - @prosopo/common@3.3.2
+  - @prosopo/procaptcha-common@2.25.4
+  - @prosopo/widget-skeleton@2.11.12
+
+## 2.18.36
+### Patch Changes
+
+- Updated dependencies [0d40796]
+  - @prosopo/types@5.42.2
+  - @prosopo/api@4.13.4
+  - @prosopo/common@3.3.2
+  - @prosopo/procaptcha-common@2.25.3
+  - @prosopo/widget-skeleton@2.11.11
+
+## 2.18.35
+### Patch Changes
+
+- de615ad: Stop sending the board under the puzzle piece, and serve renderer 2 boards again.
+- 4d89269: Share the puzzle board geometry between the widget and the provider, and animate the board for arrow-key moves as well as drags.
+- Updated dependencies [de615ad]
+- Updated dependencies [4d89269]
+  - @prosopo/types@5.42.1
+  - @prosopo/api@4.13.3
+  - @prosopo/common@3.3.2
+  - @prosopo/procaptcha-common@2.25.2
+  - @prosopo/widget-skeleton@2.11.10
+
+## 2.18.34
+### Patch Changes
+
+- abda5b1: Escalated puzzles keep at least the site's own difficulty, and a decoy hole is drawn under the piece's start position.
+- Updated dependencies [abda5b1]
+  - @prosopo/types@5.42.0
+  - @prosopo/api@4.13.2
+  - @prosopo/common@3.3.2
+  - @prosopo/procaptcha-common@2.25.1
+  - @prosopo/widget-skeleton@2.11.9
+
 ## 2.18.33
 ### Patch Changes
 

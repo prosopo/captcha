@@ -1,5 +1,39 @@
 # @prosopo/types-env
 
+## 2.12.30
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+  - @prosopo/types-database@5.26.6
+  - @prosopo/keyring@2.10.51
+
+## 2.12.29
+### Patch Changes
+
+- Updated dependencies [0d40796]
+  - @prosopo/types@5.42.2
+  - @prosopo/types-database@5.26.5
+  - @prosopo/keyring@2.10.50
+
+## 2.12.28
+### Patch Changes
+
+- Updated dependencies [de615ad]
+- Updated dependencies [4d89269]
+  - @prosopo/types@5.42.1
+  - @prosopo/keyring@2.10.49
+  - @prosopo/types-database@5.26.4
+
+## 2.12.27
+### Patch Changes
+
+- Updated dependencies [abda5b1]
+  - @prosopo/types@5.42.0
+  - @prosopo/keyring@2.10.48
+  - @prosopo/types-database@5.26.3
+
 ## 2.12.26
 ### Patch Changes
 
