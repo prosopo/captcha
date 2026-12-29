@@ -16,6 +16,7 @@ import {
 	CaptchaType,
 	type IPInfoResult,
 	type ITrafficCategoryException,
+	type ITrafficCategoryPolicy,
 	type ITrafficFilter,
 	TrafficFilterAction,
 } from "@prosopo/types";
@@ -23,6 +24,7 @@ import { describe, expect, it } from "vitest";
 import {
 	TRAFFIC_CATEGORIES,
 	type TrafficCategory,
+	type TrafficCheckResult,
 	type TrafficFilterMatch,
 	categoryToReason,
 	checkTrafficFilter,
@@ -1978,6 +1980,95 @@ describe("checkTrafficFilter", () => {
 						trafficFilter: mobileOnly,
 					}),
 				).toMatchObject({ isBlocked: true, reason: "API.PROXY_BLOCKED" });
+			});
+		});
+
+		describe("a proxy block on a mobile network", () => {
+			const proxyBlocked: Partial<ITrafficFilter> = {
+				proxy: { action: TrafficFilterAction.Block, padBytes: 1024 },
+			};
+
+			it("challenges a mobile proxy instead of blocking it", () => {
+				const result: TrafficCheckResult = checkTrafficFilter({
+					ipInfo: baseInfo({ isProxy: true, isMobile: true }),
+					trafficFilter: proxyBlocked,
+				});
+				expect(result).toEqual({
+					isBlocked: false,
+					matches: [
+						{
+							category: "proxy",
+							policy: { action: TrafficFilterAction.Challenge, padBytes: 1024 },
+						},
+					],
+				});
+			});
+
+			it("still blocks a proxy that is not on a mobile network", () => {
+				const result: TrafficCheckResult = checkTrafficFilter({
+					ipInfo: baseInfo({ isProxy: true }),
+					trafficFilter: proxyBlocked,
+				});
+				expect(result).toMatchObject({
+					isBlocked: true,
+					reason: "API.PROXY_BLOCKED",
+				});
+			});
+
+			it("leaves a proxy challenge policy unchanged on a mobile network", () => {
+				const challenge: ITrafficCategoryPolicy = {
+					action: TrafficFilterAction.Challenge,
+					captchaType: CaptchaType.image,
+				};
+				const result: TrafficCheckResult = checkTrafficFilter({
+					ipInfo: baseInfo({ isProxy: true, isMobile: true }),
+					trafficFilter: { proxy: challenge },
+				});
+				expect(result).toEqual({
+					isBlocked: false,
+					matches: [{ category: "proxy", policy: challenge }],
+				});
+			});
+
+			it("blocks a mobile proxy when a mobile: true exception blocks it", () => {
+				const result: TrafficCheckResult = checkTrafficFilter({
+					ipInfo: baseInfo({ isProxy: true, isMobile: true }),
+					trafficFilter: {
+						proxy: {
+							action: TrafficFilterAction.Challenge,
+							exceptions: [{ mobile: true, action: TrafficFilterAction.Block }],
+						},
+					},
+				});
+				expect(result).toMatchObject({
+					isBlocked: true,
+					reason: "API.PROXY_BLOCKED",
+				});
+			});
+
+			it("challenges a mobile proxy on a DNS peer or resolver address", () => {
+				const result: TrafficCheckResult = checkTrafficFilter({
+					trafficFilter: { ...proxyBlocked, skipExtrasOnValidDnsPath: false },
+					extraIpInfos: [baseInfo({ isProxy: true, isMobile: true })],
+				});
+				expect(result.isBlocked).toBe(false);
+				expect(result.matches).toEqual([
+					{
+						category: "proxy",
+						policy: { action: TrafficFilterAction.Challenge, padBytes: 1024 },
+					},
+				]);
+			});
+
+			it("still blocks a non-mobile proxy on a DNS peer or resolver address", () => {
+				const result: TrafficCheckResult = checkTrafficFilter({
+					trafficFilter: { ...proxyBlocked, skipExtrasOnValidDnsPath: false },
+					extraIpInfos: [baseInfo({ isProxy: true })],
+				});
+				expect(result).toMatchObject({
+					isBlocked: true,
+					reason: "API.PROXY_BLOCKED",
+				});
 			});
 		});
 
