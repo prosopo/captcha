@@ -34,6 +34,7 @@ import {
 	WebRtcOutcome,
 	type WebRtcSignal,
 	encodeCounterKey,
+	puzzleDistance,
 } from "@prosopo/types";
 import type {
 	IProviderDatabase,
@@ -1153,7 +1154,10 @@ describe("PuzzleCaptchaManager", () => {
 			// Grade by distance, as the real check does.
 			vi.mocked(validatePuzzleSolution).mockImplementation(
 				({ finalX, finalY, targetX, targetY, tolerance }) =>
-					Math.hypot(finalX - targetX, finalY - targetY) <= tolerance,
+					puzzleDistance(
+						{ x: finalX, y: finalY },
+						{ x: targetX, y: targetY },
+					) <= tolerance,
 			);
 		});
 

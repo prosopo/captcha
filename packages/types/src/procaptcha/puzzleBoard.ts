@@ -20,7 +20,7 @@ export interface PuzzlePoint {
 export const PUZZLE_BOARD_WIDTH = 300;
 export const PUZZLE_BOARD_HEIGHT = 200;
 
-const BOARD_CENTRE: PuzzlePoint = {
+export const PUZZLE_BOARD_CENTRE: PuzzlePoint = {
 	x: PUZZLE_BOARD_WIDTH / 2,
 	y: PUZZLE_BOARD_HEIGHT / 2,
 };
@@ -57,7 +57,28 @@ export const displayedPuzzlePoint = ({
 		origin,
 	);
 	return {
-		x: BOARD_CENTRE.x + scale * (point.x - BOARD_CENTRE.x) + translateX,
-		y: BOARD_CENTRE.y + scale * (point.y - BOARD_CENTRE.y) + translateY,
+		x:
+			PUZZLE_BOARD_CENTRE.x +
+			scale * (point.x - PUZZLE_BOARD_CENTRE.x) +
+			translateX,
+		y:
+			PUZZLE_BOARD_CENTRE.y +
+			scale * (point.y - PUZZLE_BOARD_CENTRE.y) +
+			translateY,
 	};
 };
+
+export const puzzleDistance = (a: PuzzlePoint, b: PuzzlePoint): number =>
+	Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
+
+/** The background (and the hole in it) moves with the piece, so a drop is judged against the hole as drawn. */
+export const distanceToDrawnTarget = ({
+	piece,
+	target,
+	origin,
+}: {
+	piece: PuzzlePoint;
+	target: PuzzlePoint;
+	origin: PuzzlePoint;
+}): number =>
+	puzzleDistance(piece, displayedPuzzlePoint({ point: target, piece, origin }));
