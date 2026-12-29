@@ -16,6 +16,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	DetectorImportError,
 	DetectorLoaderFromScript,
 	type DetectorType,
 	type ModuleImporter,
@@ -104,5 +105,29 @@ describe("DetectorLoaderFromScript", () => {
 			"blocked: data:",
 		);
 		expect(revoked).toEqual(created);
+	});
+
+	it("reports the CSP directives that blocked both schemes", async () => {
+		const violate = (blockedURI: string, effectiveDirective: string): void => {
+			const event = new Event("securitypolicyviolation");
+			Object.assign(event, { blockedURI, effectiveDirective });
+			document.dispatchEvent(event);
+		};
+		const importer: ModuleImporter = async (url) => {
+			violate(url.slice(0, 4), "script-src-elem");
+			violate("https://ads.example.test/x.js", "img-src");
+			throw new TypeError("Failed to fetch dynamically imported module");
+		};
+
+		const failure = await DetectorLoaderFromScript(SCRIPT, importer).catch(
+			(err: unknown) => err,
+		);
+
+		expect(failure).toBeInstanceOf(DetectorImportError);
+		expect(failure).toMatchObject({
+			name: "TypeError",
+			message: "Failed to fetch dynamically imported module",
+			cspDirectives: ["script-src-elem"],
+		});
 	});
 });

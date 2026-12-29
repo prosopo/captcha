@@ -135,6 +135,7 @@ export default (
 				widgetSlot,
 				bypassKey,
 				webrtc: webrtcReport,
+				detectorLoadFailure: reportedDetectorLoadFailure,
 			} = GetFrictionlessCaptchaChallengeRequestBody.parse(req.body);
 			const bypassKeyHash = bypassKey ? hashBypassKey(bypassKey) : undefined;
 
@@ -167,6 +168,9 @@ export default (
 			// when the client had no detector to produce it. The raw `token` is
 			// what the decision machine's missing-token gate reads.
 			const sessionToken = token || `notoken-${uuidv4()}`;
+			const detectorLoadFailure = token
+				? undefined
+				: reportedDetectorLoadFailure;
 
 			const normalizedIp = normalizeRequestIp(req.ip, req.logger);
 			if (env.pair) {
@@ -1032,6 +1036,7 @@ export default (
 				...(clientSessionId && { clientMetaData: { clientSessionId } }),
 				...(fingerprintSummary && { fingerprintSummary }),
 				...(webrtc && { webrtc }),
+				...(detectorLoadFailure && { detectorLoadFailure }),
 				...refresh?.lineage,
 				...retry,
 				...(solveDevice && { solveDevice }),

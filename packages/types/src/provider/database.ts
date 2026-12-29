@@ -72,6 +72,10 @@ import {
 } from "./challengeParams.js";
 import type { DetectorData, SimdReadings } from "./detection.js";
 import {
+	type DetectorLoadFailure,
+	DetectorLoadFailureSchema,
+} from "./detectorLoadFailure.js";
+import {
 	type MatchedAccessRule,
 	MatchedAccessRuleSchema,
 } from "./matchedAccessRule.js";
@@ -699,6 +703,7 @@ export const SessionSchema = object({
 	clientMetaData: ClientMetaDataDbSchema.optional(),
 	fingerprintSummary: FingerprintSummarySchema.optional(),
 	webrtc: WebRtcSignalSchema.optional(),
+	detectorLoadFailure: DetectorLoadFailureSchema.optional(),
 	// See Session.webBotAuthAgent.
 	webBotAuthAgent: string().optional(),
 }) satisfies ZodType<Session, ZodTypeDef, unknown>;
@@ -937,6 +942,8 @@ export type Session = {
 	fingerprintSummary?: FingerprintSummaryStored;
 	// See WebRtcSignalSchema. Collection-only: nothing routes on it yet.
 	webrtc?: WebRtcSignal;
+	// Why a session with no token had no detector. Collection-only.
+	detectorLoadFailure?: DetectorLoadFailure;
 };
 
 // Zod schema for PoWCaptchaStored

@@ -22,7 +22,11 @@
 
 import { widgetLanguageHeaders } from "@prosopo/locale";
 import type { BehavioralDataSource } from "@prosopo/procaptcha-common";
-import type { AssignDetectorBundleResponse } from "@prosopo/types";
+import {
+	type AssignDetectorBundleResponse,
+	type DetectorLoadFailure,
+	DetectorLoadStage,
+} from "@prosopo/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // `vi.mock` is hoisted; share state via `vi.hoisted` so the factories can
@@ -82,11 +86,13 @@ vi.mock("@prosopo/procaptcha-common", () => ({
 	),
 }));
 
-vi.mock("../detectorLoader.js", () => ({
+vi.mock("../detectorLoader.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../detectorLoader.js")>()),
 	DetectorLoaderFromScript: mocks.detectorLoaderFromScript,
 }));
 
 import customDetectBot from "../customDetectBot.js";
+import { DetectorImportError } from "../detectorLoader.js";
 
 const baseConfig = {
 	account: { address: "5CcNvLUdiXFpzKDMjThGLSK9rhWHA1H4EF3zrgkpkjAdqmuP" },
@@ -133,6 +139,11 @@ const postedToken = (): string | undefined => {
 const postedDetectorSessionId = (): string | undefined => {
 	const call = mocks.getFrictionlessCaptcha.mock.calls[0];
 	return call?.[6] as string | undefined;
+};
+
+const postedLoadFailure = (): DetectorLoadFailure | undefined => {
+	const call = mocks.getFrictionlessCaptcha.mock.calls[0];
+	return call?.[18] as DetectorLoadFailure | undefined;
 };
 
 beforeEach(() => {
@@ -200,5 +211,69 @@ describe("customDetectBot detector-assignment deadline", () => {
 		expect(mocks.detectorLoaderFromScript).not.toHaveBeenCalled();
 		expect(postedToken()).toBeUndefined();
 		expect(postedDetectorSessionId()).toBeUndefined();
+	});
+});
+
+describe("customDetectBot detector load failure", () => {
+	it("sends no load failure when the detector runs", async () => {
+		await runDetection();
+
+		expect(postedLoadFailure()).toBeUndefined();
+	});
+
+	it("reports an assign request that failed", async () => {
+		mocks.assignDetectorBundle.mockRejectedValue(
+			new TypeError("Failed to fetch"),
+		);
+
+		await runDetection();
+
+		expect(postedToken()).toBeUndefined();
+		expect(postedLoadFailure()).toEqual({
+			stage: DetectorLoadStage.assign,
+			error: "TypeError: Failed to fetch",
+		});
+	});
+
+	it("reports an assign response without a bundle", async () => {
+		mocks.assignDetectorBundle.mockResolvedValue({
+			useProviderBundle: false,
+			status: "ok",
+		} satisfies AssignDetectorBundleResponse);
+
+		await runDetection();
+
+		expect(postedLoadFailure()).toEqual({ stage: DetectorLoadStage.noBundle });
+	});
+
+	it("reports a bundle the page would not import, with the CSP directives it hit", async () => {
+		mocks.detectorLoaderFromScript.mockRejectedValue(
+			new DetectorImportError(
+				new TypeError("Failed to fetch dynamically imported module"),
+				["script-src-elem"],
+			),
+		);
+
+		await runDetection();
+
+		expect(postedToken()).toBeUndefined();
+		expect(postedLoadFailure()).toEqual({
+			stage: DetectorLoadStage.import,
+			error: "TypeError: Failed to fetch dynamically imported module",
+			cspDirectives: ["script-src-elem"],
+		});
+	});
+
+	it("leaves out the CSP directives when the page reported none", async () => {
+		mocks.detectorLoaderFromScript.mockRejectedValue(
+			new DetectorImportError(new SyntaxError("Unexpected token"), []),
+		);
+
+		await runDetection();
+
+		expect(postedLoadFailure()).toEqual({
+			stage: DetectorLoadStage.import,
+			error: "SyntaxError: Unexpected token",
+		});
 	});
 });

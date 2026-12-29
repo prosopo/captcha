@@ -233,6 +233,7 @@ export class FrictionlessManager extends CaptchaManager {
 			solveDevice: params.solveDevice,
 			fingerprintSummary: params.fingerprintSummary,
 			webrtc: params.webrtc,
+			detectorLoadFailure: params.detectorLoadFailure,
 			webBotAuthAgent: params.webBotAuthAgent,
 		};
 	}
@@ -314,6 +315,7 @@ export class FrictionlessManager extends CaptchaManager {
 			clientMetaData,
 			fingerprintSummary,
 			webrtc,
+			detectorLoadFailure,
 			webBotAuthAgent,
 			webView = false,
 			iFrame = false,
@@ -388,6 +390,7 @@ export class FrictionlessManager extends CaptchaManager {
 			...(clientMetaData && { clientMetaData }),
 			...(fingerprintSummary && { fingerprintSummary }),
 			...(webrtc && { webrtc }),
+			...(detectorLoadFailure && { detectorLoadFailure }),
 			...(webBotAuthAgent && { webBotAuthAgent }),
 		};
 

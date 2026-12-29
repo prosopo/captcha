@@ -30,6 +30,8 @@ import {
 	DecisionMachineRuntime,
 	DecisionMachineScope,
 	type DetectorData,
+	type DetectorLoadFailure,
+	DetectorLoadStage,
 	type FingerprintSummaryStored,
 	type IconOrderCaptchaStored,
 	IpAddressType,
@@ -951,9 +953,22 @@ const WebRtcSignalRecordSchema = new Schema<WebRtcSignal>(
 	{ _id: false },
 );
 
+const DetectorLoadFailureRecordSchema = new Schema<DetectorLoadFailure>(
+	{
+		stage: { type: String, enum: DetectorLoadStage, required: true },
+		error: { type: String, required: false },
+		cspDirectives: { type: [String], required: false, default: undefined },
+	},
+	{ _id: false },
+);
+
 export const SessionRecordSchema = new Schema<SessionRecord>({
 	fingerprintSummary: fingerprintSummaryField,
 	webrtc: { type: WebRtcSignalRecordSchema, required: false },
+	detectorLoadFailure: {
+		type: DetectorLoadFailureRecordSchema,
+		required: false,
+	},
 	sessionId: { type: String, required: true },
 	createdAt: { type: Date, required: true },
 	token: { type: String, required: true },

@@ -115,6 +115,7 @@ export enum ApiParams {
 	honeypot = "honeypot",
 	fingerprintProof = "fingerprintProof",
 	webrtc = "webrtc",
+	detectorLoadFailure = "detectorLoadFailure",
 	stunUrl = "stunUrl",
 	clip = "clip",
 	answer = "answer",

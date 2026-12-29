@@ -40,8 +40,14 @@ import type {
 	WebRtcProbeReport,
 } from "@prosopo/types";
 import type { BotDetectionFunctionResult } from "@prosopo/types";
+import {
+	DETECTOR_LOAD_ERROR_MAX_LENGTH,
+	type DetectorLoadFailure,
+	DetectorLoadStage,
+} from "@prosopo/types";
 import { readBypassKeyCookie } from "./bypassKeyCookie.js";
 import {
+	DetectorImportError,
 	DetectorLoaderFromScript,
 	type DetectorOptions,
 	type DetectorType,
@@ -58,6 +64,21 @@ import { gatherWebRtcCandidates } from "./webRtcProbe.js";
 // even starts, measured at 6.7s against staging. Anything tighter silently
 // drops the detector and sends an empty token.
 const ASSIGN_TIMEOUT_MS = 10_000;
+
+const describeError = (err: unknown): string =>
+	(err instanceof Error ? `${err.name}: ${err.message}` : String(err)).slice(
+		0,
+		DETECTOR_LOAD_ERROR_MAX_LENGTH,
+	);
+
+const importFailure = (err: unknown): DetectorLoadFailure => ({
+	stage: DetectorLoadStage.import,
+	error: describeError(err),
+	...(err instanceof DetectorImportError &&
+		err.cspDirectives.length > 0 && {
+			cspDirectives: [...err.cspDirectives],
+		}),
+});
 
 // The page(s) the widget is rendered on, reduced to origin + path.
 // Deliberately built from `origin` + `pathname` (never `href`) so the query
@@ -321,6 +342,7 @@ const customDetectBot: BotDetectionFunction = async (
 	let providerDetect: DetectorType | undefined;
 	let detectorOptions: DetectorOptions | undefined;
 	let webrtcReport: Promise<WebRtcProbeReport> | undefined;
+	let loadFailure: DetectorLoadFailure | undefined;
 	try {
 		// Reuse the prefetched assignment when the entry already fetched one for
 		// this provider; otherwise issue it now.
@@ -337,14 +359,27 @@ const customDetectBot: BotDetectionFunction = async (
 			// Deliberately untimed: this is a local parse + evaluate, so a timer
 			// cannot rescue a stalled main thread — it can only throw away a bundle
 			// we are already holding.
-			providerDetect = await DetectorLoaderFromScript(assigned.detectorScript);
+			try {
+				providerDetect = await DetectorLoaderFromScript(
+					assigned.detectorScript,
+				);
+			} catch (err) {
+				loadFailure = importFailure(err);
+				throw err;
+			}
 			detectorSessionId = assigned.detectorSessionId;
 			detectorOptions = {
 				clientUrl: assigned.clientUrl,
 				assetOrigin: assigned.assetOrigin,
 			};
+		} else {
+			loadFailure = { stage: DetectorLoadStage.noBundle };
 		}
 	} catch (err) {
+		loadFailure ??= {
+			stage: DetectorLoadStage.assign,
+			error: describeError(err),
+		};
 		// No detector available — fall through to the PoW request below.
 		//
 		// Report it. Falling back is by design, but the reasons are not equal: a
@@ -398,6 +433,7 @@ const customDetectBot: BotDetectionFunction = async (
 				readBypassKeyCookie(),
 				undefined,
 				await webrtcReport,
+				loadFailure,
 			),
 			10000,
 		);
