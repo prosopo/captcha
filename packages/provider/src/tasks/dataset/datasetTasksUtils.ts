@@ -35,8 +35,10 @@ export const providerValidateDataset = async (
 		.map((captcha): number => (captcha.solution?.length ? 1 : 0))
 		.reduce((partialSum, b) => partialSum + b, 0);
 
-	// Check enough solved captchas
-	if (solutions < minSolvedCaptchas) {
+	// A dataset with no solved captchas at all is an unlabelled one. It is
+	// never graded, only mixed into challenges as ungraded rounds.
+	const unlabelled = solutions === 0;
+	if (!unlabelled && solutions < minSolvedCaptchas) {
 		throw new ProsopoError({
 			code: "DATASET_INVALID",
 			errorSite: "PROV-56",

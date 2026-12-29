@@ -49,7 +49,7 @@ describe("providerValidateDataset", () => {
 
 	it("should throw an error if solved captchas count is less than configured", async () => {
 		const datasetRaw = {
-			captchas: [{ solution: null }, { solution: null }, { solution: null }],
+			captchas: [{ solution: ["a"] }, { solution: null }, { solution: null }],
 		} as unknown as DatasetRaw;
 		const minSolvedCaptchas = 2;
 		const minUnsolvedCaptchas = 1;
@@ -111,7 +111,7 @@ describe("providerValidateDataset", () => {
 
 	it("should not count an empty solution as solved", async () => {
 		const datasetRaw = {
-			captchas: [{ solution: [] }, { solution: [] }, { solution: [] }],
+			captchas: [{ solution: ["a"] }, { solution: [] }, { solution: [] }],
 		} as unknown as DatasetRaw;
 
 		await expect(
@@ -121,6 +121,23 @@ describe("providerValidateDataset", () => {
 			errorId: "DATASET_INVALID:PROV-56",
 		});
 		expect(buildDataset).not.toHaveBeenCalled();
+	});
+
+	it("should accept a dataset of only unsolved captchas as an unlabelled one", async () => {
+		const datasetRaw = {
+			captchas: [{ solution: [] }, { solution: [] }, { solution: [] }],
+		} as unknown as DatasetRaw;
+		const mockDataset: Dataset = {
+			datasetId: "datasetId",
+			datasetContentId: "datasetContentId",
+			captchas: [],
+			format: CaptchaTypes.SelectAll,
+		};
+		vi.mocked(buildDataset).mockResolvedValue(mockDataset);
+
+		await expect(providerValidateDataset(datasetRaw, 2, 0)).resolves.toBe(
+			mockDataset,
+		);
 	});
 
 	it("should count captchas with an empty solution as unsolved", async () => {
