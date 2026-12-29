@@ -191,6 +191,7 @@ describe("spam-email check route", () => {
 		const { body } = await post(ClientApiPaths.CheckSpamEmail, {
 			email: "user@example.com",
 			dapp: "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+			secret: "//Alice",
 		});
 
 		expect(body).toEqual({ isSpam: false, emailDomain: "example.com" });
