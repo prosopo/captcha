@@ -18,6 +18,7 @@ import {
 	type CompositeIpAddress,
 	IpAddressType,
 	type PoWChallengeId,
+	ResultReason,
 } from "@prosopo/types";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -152,6 +153,39 @@ describe("server-check claims are single-use under concurrency", () => {
 		expect(record?.userSubmitted).toBe(true);
 		expect(record?.serverChecked).toBe(false);
 		expect(await db.claimPowCaptchaSubmission(challenge)).toBe(false);
+	});
+
+	it("replaces a PoW result and keeps the stored signature when none is given", async () => {
+		const challenge = "1___user___dapp___pow-stood" as PoWChallengeId;
+		await db.getTables().powcaptcha.create({
+			...baseChallenge,
+			challenge,
+			difficulty: 4,
+			serverChecked: false,
+			userSubmitted: false,
+		});
+		await db.updatePowCaptchaRecordResult({
+			challenge,
+			result: {
+				status: CaptchaStatus.disapproved,
+				reason: ResultReason.CAPTCHA_DECISION_MACHINE_DENIED,
+			},
+			userSubmitted: true,
+			userSignature: "0xsig",
+		});
+
+		await db.updatePowCaptchaRecordResult({
+			challenge,
+			result: { status: CaptchaStatus.approved },
+			userSubmitted: true,
+		});
+
+		const stored = await db.getTables().powcaptcha.findOne({ challenge }).lean<{
+			result: { status: CaptchaStatus; reason?: string };
+			userSignature?: string;
+		}>();
+		expect(stored?.result).toEqual({ status: CaptchaStatus.approved });
+		expect(stored?.userSignature).toBe("0xsig");
 	});
 
 	it("claims a puzzle challenge for exactly one of N concurrent verifies", async () => {
