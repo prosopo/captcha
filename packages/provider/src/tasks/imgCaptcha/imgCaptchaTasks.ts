@@ -102,6 +102,12 @@ import {
 import { buildTreeAndGetCommitmentId } from "./imgCaptchaTasksUtils.js";
 import { serveUnderFreshIds, toDatasetIds } from "./servedCaptchaIds.js";
 
+// Captcha docs stored before `solved` was recorded are all solved ones.
+const isGraded = (captcha: Captcha): boolean => captcha.solved !== false;
+
+const sharesOneDataset = (captchas: Captcha[]): boolean =>
+	captchas.every((captcha) => captcha.datasetId === captchas[0]?.datasetId);
+
 export interface ImageSolutionSubmission {
 	userAccount: string;
 	dappAccount: string;
@@ -160,8 +166,27 @@ export class ImgCaptchaManager extends CaptchaManager {
 		return captchaDocs;
 	}
 
+	// Ungraded rounds only collect answers, so a challenge without them is
+	// still a complete test and is served rather than failed.
+	private async getUngradedCaptchas(
+		datasetId: Hash,
+		count: number,
+	): Promise<Captcha[]> {
+		try {
+			return await this.getCaptchaWithProof(datasetId, false, count);
+		} catch (err) {
+			this.logger.warn(() => ({
+				err,
+				msg: "No unsolved captchas to mix in, serving graded rounds only",
+				data: { datasetId, count },
+			}));
+			return [];
+		}
+	}
+
 	async getRandomCaptchasAndRequestHash({
 		datasetId,
+		unlabelledDatasetId,
 		userAccount,
 		dappAccount,
 		ipAddress,
@@ -172,6 +197,8 @@ export class ImgCaptchaManager extends CaptchaManager {
 		solutionTimeout,
 	}: {
 		datasetId: Hash;
+		/** Where ungraded rounds come from; without one they come from `datasetId`. */
+		unlabelledDatasetId?: Hash;
 		userAccount: string;
 		dappAccount: string;
 		ipAddress: IPAddress;
@@ -218,14 +245,21 @@ export class ImgCaptchaManager extends CaptchaManager {
 
 		const solved = await this.getCaptchaWithProof(datasetId, true, solvedCount);
 
-		let unsolved: Captcha[] = [];
-		if (unsolvedCount) {
-			unsolved = await this.getCaptchaWithProof(
-				datasetId,
-				false,
-				unsolvedCount,
-			);
-		}
+		const graded = solved[0];
+		// Submission grades from the stored captchas, so the ungraded rounds can
+		// carry the graded dataset's ids and look like every other round.
+		const unsolved = (
+			unsolvedCount
+				? await this.getUngradedCaptchas(
+						unlabelledDatasetId ?? datasetId,
+						unsolvedCount,
+					)
+				: []
+		).map((captcha) => ({
+			...captcha,
+			datasetId: graded?.datasetId,
+			datasetContentId: graded?.datasetContentId,
+		}));
 		const captchas: Captcha[] = shuffleArray([...solved, ...unsolved]);
 		const served = serveUnderFreshIds(captchas);
 		const salt = randomAsHex();
@@ -421,6 +455,13 @@ export class ImgCaptchaManager extends CaptchaManager {
 				await this.validateReceivedCaptchasAgainstStoredCaptchas(
 					datasetCaptchas,
 				);
+			const gradedCaptchas = storedCaptchas.filter(isGraded);
+			const gradedIds = new Set(
+				gradedCaptchas.map((captcha) => captcha.captchaId),
+			);
+			const receivedGradedCaptchas = receivedCaptchas.filter((captcha) =>
+				gradedIds.has(captcha.captchaId),
+			);
 			// The widget commits to the ids it was served, so the commitment id
 			// and proofs are built from those; the solution records keep the
 			// dataset ids.
@@ -451,7 +492,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 			const { tree, commitmentId } =
 				buildTreeAndGetCommitmentId(committedCaptchas);
 
-			const datasetId = at(storedCaptchas, 0).datasetId;
+			const datasetId = at(gradedCaptchas, 0).datasetId;
 
 			if (!datasetId) {
 				throw new ProsopoError({
@@ -557,7 +598,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 			await this.db.storeUserImageCaptchaSolution(receivedCaptchas, commit);
 
 			const solutionRecords = await Promise.all(
-				storedCaptchas.map(async (captcha) => {
+				gradedCaptchas.map(async (captcha) => {
 					const solutionRecord = await this.db.getSolutionByCaptchaId(
 						captcha.captchaId,
 					);
@@ -572,7 +613,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 				}),
 			);
 
-			const totalImages = storedCaptchas[0]?.items.length || 0;
+			const totalImages = gradedCaptchas[0]?.items.length || 0;
 
 			if (
 				selectionsLookScripted(pairs, inputMethods) &&
@@ -613,7 +654,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 			}
 
 			const correct = compareCaptchaSolutions(
-				receivedCaptchas,
+				receivedGradedCaptchas,
 				solutionRecords,
 				totalImages,
 				pendingRecord.threshold,
@@ -746,7 +787,7 @@ export class ImgCaptchaManager extends CaptchaManager {
 
 	/**
 	 * Validate length of received captchas array matches length of captchas found in database
-	 * Validate that the datasetId is the same for all captchas and is equal to the datasetId on the stored captchas
+	 * Validate that the graded captchas share one dataset, and the ungraded ones another (or the same)
 	 */
 	async validateReceivedCaptchasAgainstStoredCaptchas(
 		captchas: CaptchaSolution[],
@@ -770,10 +811,14 @@ export class ImgCaptchaManager extends CaptchaManager {
 				},
 			});
 		}
+		const gradedCaptchas = storedCaptchas.filter(isGraded);
+		const ungradedCaptchas = storedCaptchas.filter(
+			(captcha) => !isGraded(captcha),
+		);
 		if (
-			!storedCaptchas.every(
-				(captcha) => captcha.datasetId === at(storedCaptchas, 0).datasetId,
-			)
+			gradedCaptchas.length === 0 ||
+			!sharesOneDataset(gradedCaptchas) ||
+			!sharesOneDataset(ungradedCaptchas)
 		) {
 			throw new ProsopoError({
 				code: "INVALID_DATA",

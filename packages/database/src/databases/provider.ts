@@ -759,6 +759,7 @@ export class ProviderDatabase
 				captchaId: 1,
 				datasetId: 1,
 				items: 1,
+				solved: 1,
 			})
 			.lean<(Captcha & { _id: unknown })[]>();
 		const docs = await cursor;
