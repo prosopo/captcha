@@ -609,6 +609,19 @@ fn load_json_file(file: &str) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|_| failed())
 }
 
+/// A thrown error's message, then each of its causes', which the TS logs with it.
+fn message_with_causes(error: &Thrown) -> String {
+    let cause: Option<&Thrown> = match error {
+        Thrown::Prosopo(prosopo) => prosopo.cause(),
+        Thrown::Error(error) => error.props().get("cause"),
+        Thrown::Value(_) => None,
+    };
+    match cause {
+        Some(cause) => format!("{}: {}", thrown_message(error), message_with_causes(cause)),
+        None => thrown_message(error),
+    }
+}
+
 /// The message a command's handler logs its failure with, if any.
 fn failure_message(invocation: &Invocation) -> Option<&'static str> {
     match invocation {
@@ -658,6 +671,7 @@ pub async fn run(invocation: Invocation, mut env: ProviderEnvironment) -> Result
         invocation => {
             let message: Option<&str> = failure_message(&invocation);
             let passes_on: bool = matches!(invocation, Invocation::UpdateSpamEmailDomains { .. });
+            let fails_the_exit: bool = matches!(invocation, Invocation::ProviderSetDataSet(_));
             let Err(error) = handle(invocation, &mut env, &logger).await else {
                 return Ok(CommandExit::Success);
             };
@@ -670,6 +684,8 @@ pub async fn run(invocation: Invocation, mut env: ProviderEnvironment) -> Result
             });
             if passes_on {
                 Err(Refusal::thrown("update_spam_email_domains", error))
+            } else if fails_the_exit {
+                Ok(CommandExit::Failure)
             } else {
                 Ok(CommandExit::Success)
             }
@@ -837,7 +853,7 @@ async fn handle(invocation: Invocation, env: &mut ProviderEnvironment, logger: &
             logger.info(|| LogRecord::msg("Loading JSON").with_data(json!({ "file": file })));
             let db = database(env)?;
             let dataset: Value = crate::dataset::provider_dataset(&json, &config.captchas)?;
-            db.store_dataset(&dataset).await.map_err(|error| thrown_message(&error))?;
+            db.store_dataset(&dataset).await.map_err(|error| message_with_causes(&error))?;
             logger.info(|| LogRecord::msg("Loaded JSON").with_data(json!({ "file": file })));
             Ok(())
         }
@@ -934,6 +950,14 @@ mod tests {
                 (recorded, Value::Null)
             }
         }
+    }
+
+    #[test]
+    fn a_failed_dataset_load_names_its_cause() {
+        use prosopo_common::coded::JsError;
+        let cause: JsError = JsError::new("object to insert too large");
+        let error: Thrown = Thrown::from(JsError::new("Data set load failed").with_cause(cause));
+        assert_eq!(message_with_causes(&error), "Data set load failed: object to insert too large");
     }
 
     #[test]

@@ -921,7 +921,7 @@ mod tests {
     struct NoSessions;
 
     impl Executor for NoSessions {
-        fn run(&self, _operation: Operation) -> ReplyFuture<'_> {
+        fn send(&self, _operation: Operation) -> ReplyFuture<'_> {
             Box::pin(async { Ok(Reply::Documents(Vec::new())) })
         }
     }
@@ -1058,7 +1058,7 @@ mod tests {
     }
 
     impl Executor for BundledSessions {
-        fn run(&self, _operation: Operation) -> ReplyFuture<'_> {
+        fn send(&self, _operation: Operation) -> ReplyFuture<'_> {
             *self.lookups.lock().expect("unpoisoned") += 1;
             let reply = if self.down {
                 Err(prosopo_database::mongo::MongoError::Unavailable("redis down".into()))

@@ -470,7 +470,7 @@ mod tests {
     }
 
     impl Executor for Artifacts {
-        fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+        fn send(&self, operation: Operation) -> ReplyFuture<'_> {
             let found: Vec<Document> = match operation {
                 Operation::Find { collection, filter, .. } if collection == "decisionmachines" => {
                     self.reads.fetch_add(1, Ordering::SeqCst);

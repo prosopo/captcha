@@ -2826,7 +2826,7 @@ async fn verifies_with_decision_machines_as_the_express_app_does() {
 struct SlowSideUpdates(prosopo_database::operation::DriverExecutor);
 
 impl prosopo_database::operation::Executor for SlowSideUpdates {
-    fn run(&self, operation: prosopo_database::operation::Operation) -> prosopo_database::operation::ReplyFuture<'_> {
+    fn send(&self, operation: prosopo_database::operation::Operation) -> prosopo_database::operation::ReplyFuture<'_> {
         let held: bool = operation.command().contains_key("update") && operation.command().to_string().contains("providedIp");
         Box::pin(async move {
             if held {

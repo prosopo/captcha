@@ -15,7 +15,8 @@
 //! The database commands the methods send, as the commands themselves: each operation is the
 //! command document mongoose sends for the same call, run with `runCommand`, so the Rust and the
 //! TS put the same command on the wire. An [`Executor`] runs them; [`DriverExecutor`] against a
-//! database, a test one against recorded replies.
+//! database, a test one against recorded replies. A bulk update or insert is sent in batches
+//! bounded as the TS driver bounds a `bulkWrite`'s, so no command passes mongod's size limit.
 
 use crate::mongo::MongoError;
 use bson::{doc, Bson, Document};
@@ -266,11 +267,80 @@ impl Operation {
         }
     }
 
+    /// The commands this one is sent as: an update's statements, or an insert's documents, split
+    /// so each command holds at most [`MAX_WRITE_BATCH_SIZE`] of them in at most
+    /// [`MAX_COMMAND_BYTES`]. One that alone passes the limit is sent alone, for mongod to refuse.
+    pub fn into_batches(self) -> Vec<Operation> {
+        match self {
+            Operation::Update { collection, statements, ordered } if statements.len() > 1 => {
+                let envelope: usize = encoded_len(&Operation::Update { collection: collection.clone(), statements: Vec::new(), ordered }.command());
+                let sizes: Vec<usize> = statements.iter().map(|statement| encoded_len(&statement.to_document())).collect();
+                let mut statements: std::vec::IntoIter<UpdateStatement> = statements.into_iter();
+                batch_lengths(envelope, &sizes)
+                    .into_iter()
+                    .map(|length| Operation::Update {
+                        collection: collection.clone(),
+                        statements: statements.by_ref().take(length).collect(),
+                        ordered,
+                    })
+                    .collect()
+            }
+            Operation::Insert { collection, documents } if documents.len() > 1 => {
+                let envelope: usize = encoded_len(&Operation::Insert { collection: collection.clone(), documents: Vec::new() }.command());
+                let sizes: Vec<usize> = documents.iter().map(encoded_len).collect();
+                let mut documents: std::vec::IntoIter<Document> = documents.into_iter();
+                batch_lengths(envelope, &sizes)
+                    .into_iter()
+                    .map(|length| Operation::Insert {
+                        collection: collection.clone(),
+                        documents: documents.by_ref().take(length).collect(),
+                    })
+                    .collect()
+            }
+            operation => vec![operation],
+        }
+    }
+
     /// Not a raw command: `runCommand` carries no transaction number, so mongod could not tell a
     /// retried write from a second one, and a raw write need not be idempotent.
     fn is_retryable_write(&self) -> bool {
         matches!(self, Operation::Update { .. } | Operation::Delete { .. } | Operation::Insert { .. })
     }
+}
+
+/// The most writes the TS driver puts in one command (mongod's `maxWriteBatchSize`).
+pub const MAX_WRITE_BATCH_SIZE: usize = 100_000;
+
+/// The most bytes one command may encode to (mongod's `maxBsonObjectSize`); the driver's own
+/// fields fit in the 16 KiB mongod allows a command beyond it.
+pub const MAX_COMMAND_BYTES: usize = 16 * 1024 * 1024;
+
+/// An array element's bytes beyond its value: its type, and its key of at most six digits.
+const ARRAY_ELEMENT_OVERHEAD: usize = 8;
+
+fn encoded_len(document: &Document) -> usize {
+    document.to_vec().map(|bytes| bytes.len()).unwrap_or(MAX_COMMAND_BYTES)
+}
+
+/// How many of the items, encoded to `sizes`, go in each command, in order.
+fn batch_lengths(envelope: usize, sizes: &[usize]) -> Vec<usize> {
+    let mut lengths: Vec<usize> = Vec::new();
+    let mut length: usize = 0;
+    let mut bytes: usize = envelope;
+    for size in sizes {
+        let item: usize = size + ARRAY_ELEMENT_OVERHEAD;
+        if length > 0 && (length == MAX_WRITE_BATCH_SIZE || bytes + item > MAX_COMMAND_BYTES) {
+            lengths.push(length);
+            length = 0;
+            bytes = envelope;
+        }
+        length += 1;
+        bytes += item;
+    }
+    if length > 0 {
+        lengths.push(length);
+    }
+    lengths
 }
 
 /// What a command returned that the methods read.
@@ -285,6 +355,26 @@ pub enum Reply {
 }
 
 impl Reply {
+    /// The reply of a write sent in batches: each batch's counts summed.
+    fn merged(self, next: Reply) -> Reply {
+        match (self, next) {
+            (
+                Reply::Update { matched, modified, upserted },
+                Reply::Update {
+                    matched: next_matched,
+                    modified: next_modified,
+                    upserted: next_upserted,
+                },
+            ) => Reply::Update {
+                matched: matched + next_matched,
+                modified: modified + next_modified,
+                upserted: upserted + next_upserted,
+            },
+            (Reply::Insert { inserted }, Reply::Insert { inserted: next_inserted }) => Reply::Insert { inserted: inserted + next_inserted },
+            (_, next) => next,
+        }
+    }
+
     pub fn documents(self) -> Vec<Document> {
         match self {
             Reply::Documents(documents) => documents,
@@ -354,7 +444,38 @@ fn write_failure(reply: &Document) -> Option<MongoError> {
 pub type ReplyFuture<'a> = Pin<Box<dyn Future<Output = Result<Reply, MongoError>> + Send + 'a>>;
 
 pub trait Executor: Send + Sync {
-    fn run(&self, operation: Operation) -> ReplyFuture<'_>;
+    /// Sends one command.
+    fn send(&self, operation: Operation) -> ReplyFuture<'_>;
+
+    /// Sends the operation in its batches, stopping at the first that fails unless the write is
+    /// unordered, which, as an unordered `bulkWrite` does, sends the rest and then fails.
+    fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+        Box::pin(async move {
+            let ordered: bool = !matches!(operation, Operation::Update { ordered: false, .. });
+            let mut batches: std::vec::IntoIter<Operation> = operation.into_batches().into_iter();
+            let Some(first) = batches.next() else {
+                return Ok(Reply::Value(None));
+            };
+            let mut written: Result<Reply, MongoError> = self.send(first).await;
+            let mut failure: Option<MongoError> = None;
+            for batch in batches {
+                match written {
+                    Err(error) if ordered => return Err(error),
+                    Err(error) => {
+                        failure.get_or_insert(error);
+                        written = self.send(batch).await;
+                    }
+                    Ok(sofar) => {
+                        written = self.send(batch).await.map(|reply| sofar.merged(reply));
+                    }
+                }
+            }
+            match failure {
+                Some(error) => Err(error),
+                None => written,
+            }
+        })
+    }
 }
 
 const SOCKET_TIMEOUT: Duration = Duration::from_millis(crate::options::SOCKET_TIMEOUT_MS);
@@ -416,7 +537,7 @@ impl Executor for DriverExecutor {
     /// An update, a delete or an insert is retried once on an error the server marks retryable,
     /// as the TS driver's retryable writes do; every update and delete the methods make is
     /// idempotent, and an insert carries its `_id`, so a retried one cannot land twice.
-    fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+    fn send(&self, operation: Operation) -> ReplyFuture<'_> {
         Box::pin(async move {
             let drops_indexes: bool = matches!(&operation, Operation::Command(command) if command.contains_key("dropIndexes"));
             match self.run_once(&operation).await {
@@ -448,10 +569,10 @@ impl MongoExecutor {
 }
 
 impl Executor for MongoExecutor {
-    fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+    fn send(&self, operation: Operation) -> ReplyFuture<'_> {
         Box::pin(async move {
             let database: Database = self.mongo.database().await.map_err(|error| MongoError::Unavailable(crate::errors::thrown_message(&error)))?;
-            DriverExecutor::new(database).run(operation).await
+            DriverExecutor::new(database).send(operation).await
         })
     }
 }

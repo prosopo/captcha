@@ -707,7 +707,7 @@ mod ungraded_rounds {
     }
 
     impl Executor for Store {
-        fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+        fn send(&self, operation: Operation) -> ReplyFuture<'_> {
             let command: Document = operation.command();
             self.sent.lock().expect("unpoisoned").push(command.clone());
             let reply: Reply = match &operation {

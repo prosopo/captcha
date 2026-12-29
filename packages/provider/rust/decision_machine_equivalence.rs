@@ -86,7 +86,7 @@ pub(crate) struct StoredArtifacts {
 }
 
 impl Executor for StoredArtifacts {
-    fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+    fn send(&self, operation: Operation) -> ReplyFuture<'_> {
         if self.down {
             return Box::pin(async { Err(prosopo_database::mongo::MongoError::Unavailable("connection refused".into())) });
         }

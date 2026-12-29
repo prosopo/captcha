@@ -515,7 +515,7 @@ mod provider_redis {
     struct NoDatabase;
 
     impl Executor for NoDatabase {
-        fn run(&self, _operation: Operation) -> ReplyFuture<'_> {
+        fn send(&self, _operation: Operation) -> ReplyFuture<'_> {
             Box::pin(async { Err(crate::mongo::MongoError::Unavailable("no database".to_string())) })
         }
     }

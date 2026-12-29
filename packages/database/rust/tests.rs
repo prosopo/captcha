@@ -412,7 +412,7 @@ mod central_db_streamer {
     }
 
     impl Executor for Central {
-        fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+        fn send(&self, operation: Operation) -> ReplyFuture<'_> {
             let command: Document = operation.command();
             self.sent.lock().expect("lock").push(command.clone());
             let fail: bool = command.contains_key("update") && *self.fail_writes.lock().expect("lock");
@@ -790,5 +790,184 @@ mod central_db_streamer {
         let indexes: usize = StoredKind::ALL.iter().map(|kind| kind.schema().indexes().len()).sum();
         assert_eq!(fixture.central.index_commands(), indexes, "one connection's index creation");
         assert_eq!(fixture.central.updates().len(), 2);
+    }
+}
+
+mod bulk_write_batches {
+    use crate::mongo::MongoError;
+    use crate::operation::{Executor, Operation, Reply, ReplyFuture, UpdateStatement, MAX_COMMAND_BYTES, MAX_WRITE_BATCH_SIZE};
+    use crate::provider::ProviderDatabase;
+    use crate::source::SystemSource;
+    use bson::{doc, Bson, Document};
+    use prosopo_logger::{get_logger, LogLevel};
+    use serde_json::{json, Value};
+    use std::sync::{Arc, Mutex};
+
+    const CAPTCHAS: usize = 20_000;
+
+    /// The extra bytes mongod allows a command beyond `maxBsonObjectSize`.
+    const COMMAND_ALLOWANCE: usize = 16 * 1024;
+
+    /// mongod's `BSONObjectTooLarge`.
+    const OBJECT_TOO_LARGE: i32 = 10334;
+
+    /// A mongod that keeps each command it is sent, refuses one past its size limit, and fails
+    /// the update commands numbered in `failing`.
+    #[derive(Default)]
+    struct Mongod {
+        sent: Mutex<Vec<Document>>,
+        failing: Vec<usize>,
+    }
+
+    impl Executor for Mongod {
+        fn send(&self, operation: Operation) -> ReplyFuture<'_> {
+            let command: Document = operation.command();
+            let bytes: usize = command.to_vec().expect("encodes").len();
+            let mut sent = self.sent.lock().expect("lock");
+            sent.push(command.clone());
+            let number: usize = sent.len() - 1;
+            let fails: bool = self.failing.contains(&number);
+            Box::pin(async move {
+                if bytes > MAX_COMMAND_BYTES + COMMAND_ALLOWANCE {
+                    return Err(MongoError::Write { code: OBJECT_TOO_LARGE, message: format!("object to insert too large: {bytes}") });
+                }
+                if fails {
+                    return Err(MongoError::Write { code: 11000, message: "E11000 duplicate key".to_string() });
+                }
+                let written: u64 = command.get_array("updates").or_else(|_| command.get_array("documents")).map(|items| items.len() as u64).unwrap_or(0);
+                Ok(if command.contains_key("insert") {
+                    Reply::Insert { inserted: written }
+                } else {
+                    Reply::Update { matched: 0, modified: 0, upserted: written }
+                })
+            })
+        }
+    }
+
+    impl Mongod {
+        fn commands_to(&self, collection: &str) -> Vec<Document> {
+            self.sent.lock().expect("lock").iter().filter(|command| command.get_str("update").ok() == Some(collection)).cloned().collect()
+        }
+    }
+
+    fn hex(prefix: u32, index: usize) -> String {
+        format!("0x{prefix:02x}{index:062x}")
+    }
+
+    fn dataset(captchas: usize) -> Value {
+        let captchas: Vec<Value> = (0..captchas)
+            .map(|index| {
+                let items: Vec<Value> = (0..9)
+                    .map(|item| json!({ "hash": hex(3, index * 9 + item), "data": format!("https://images.example.com/datasets/rotation/{index}/{item}.png"), "type": "image" }))
+                    .collect();
+                let solution: Vec<Value> = if index % 2 == 0 { vec![json!(hex(3, index * 9))] } else { Vec::new() };
+                json!({
+                    "captchaId": hex(1, index),
+                    "captchaContentId": hex(2, index),
+                    "salt": format!("0x{index:032x}"),
+                    "items": items,
+                    "target": "bus",
+                    "solution": solution,
+                })
+            })
+            .collect();
+        json!({
+            "datasetId": hex(0xd1, 0),
+            "datasetContentId": hex(0xdc, 0),
+            "format": "SelectAll",
+            "contentTree": [[hex(4, 0)]],
+            "solutionTree": [[hex(5, 0)]],
+            "captchas": captchas,
+        })
+    }
+
+    fn captcha_ids(commands: &[Document]) -> Vec<String> {
+        commands
+            .iter()
+            .flat_map(|command| command.get_array("updates").expect("updates").clone())
+            .map(|statement| statement.as_document().expect("a statement").get_document("q").expect("q").get_str("captchaId").expect("captchaId").to_string())
+            .collect()
+    }
+
+    fn assert_bounded(commands: &[Document]) {
+        for command in commands {
+            let bytes: usize = command.to_vec().expect("encodes").len();
+            assert!(bytes <= MAX_COMMAND_BYTES, "a command of {bytes} bytes");
+            assert!(command.get_array("updates").expect("updates").len() <= MAX_WRITE_BATCH_SIZE);
+        }
+    }
+
+    #[tokio::test]
+    async fn stores_every_captcha_and_solution_of_a_dataset_past_the_command_size_limit() {
+        let mongod: Arc<Mongod> = Arc::new(Mongod::default());
+        let db: ProviderDatabase = ProviderDatabase::new(mongod.clone(), Arc::new(SystemSource), get_logger(LogLevel::Error, "test"));
+        db.store_dataset(&dataset(CAPTCHAS)).await.expect("stores the dataset");
+        let captchas: Vec<Document> = mongod.commands_to("captchas");
+        let solutions: Vec<Document> = mongod.commands_to("solutions");
+        assert!(captchas.len() > 1, "{} captcha commands", captchas.len());
+        assert_bounded(&captchas);
+        assert_bounded(&solutions);
+        assert_eq!(captcha_ids(&captchas), (0..CAPTCHAS).map(|index| hex(1, index)).collect::<Vec<String>>());
+        assert_eq!(captcha_ids(&solutions), (0..CAPTCHAS).step_by(2).map(|index| hex(1, index)).collect::<Vec<String>>());
+    }
+
+    fn statements(count: usize) -> Vec<UpdateStatement> {
+        (0..count).map(|index| UpdateStatement::one(doc! { "i": index as i64 }, doc! { "$set": { "x": 1 } }).upsert(true)).collect()
+    }
+
+    #[test]
+    fn splits_a_write_at_the_batch_count_and_keeps_a_small_one_whole() {
+        let lengths = |operation: Operation| -> Vec<usize> {
+            operation
+                .into_batches()
+                .iter()
+                .map(|batch| match batch {
+                    Operation::Update { statements, .. } => statements.len(),
+                    Operation::Insert { documents, .. } => documents.len(),
+                    _ => 0,
+                })
+                .collect()
+        };
+        assert_eq!(lengths(Operation::update("c", statements(MAX_WRITE_BATCH_SIZE + 1))), vec![MAX_WRITE_BATCH_SIZE, 1]);
+        assert_eq!(lengths(Operation::update("c", statements(3))), vec![3]);
+        let documents: Vec<Document> = (0..MAX_WRITE_BATCH_SIZE * 2).map(|index| doc! { "_id": index as i64 }).collect();
+        assert_eq!(lengths(Operation::Insert { collection: "c".to_string(), documents }), vec![MAX_WRITE_BATCH_SIZE, MAX_WRITE_BATCH_SIZE]);
+    }
+
+    #[test]
+    fn sends_a_document_past_the_limit_alone() {
+        let large: String = "x".repeat(MAX_COMMAND_BYTES);
+        let documents: Vec<Document> = vec![doc! { "_id": 0 }, doc! { "_id": 1, "large": large }, doc! { "_id": 2 }];
+        let batches: Vec<Operation> = Operation::Insert { collection: "c".to_string(), documents }.into_batches();
+        assert_eq!(batches.len(), 3);
+    }
+
+    fn padded(count: usize) -> Vec<UpdateStatement> {
+        let padding: String = "x".repeat(MAX_COMMAND_BYTES / 4);
+        (0..count).map(|index| UpdateStatement::one(doc! { "i": index as i64 }, doc! { "$set": { "x": Bson::String(padding.clone()) } })).collect()
+    }
+
+    #[tokio::test]
+    async fn sums_the_counts_of_every_batch() {
+        let mongod: Mongod = Mongod::default();
+        let reply: Reply = mongod.run(Operation::update("c", padded(10))).await.expect("writes");
+        assert_eq!(reply, Reply::Update { matched: 0, modified: 0, upserted: 10 });
+        assert_eq!(mongod.sent.lock().expect("lock").len(), 4);
+    }
+
+    #[tokio::test]
+    async fn an_ordered_write_stops_at_the_batch_that_fails() {
+        let mongod: Mongod = Mongod { failing: vec![1], ..Mongod::default() };
+        let failed: Result<Reply, MongoError> = mongod.run(Operation::update("c", padded(10))).await;
+        assert!(matches!(failed, Err(MongoError::Write { code: 11000, .. })));
+        assert_eq!(mongod.sent.lock().expect("lock").len(), 2);
+    }
+
+    #[tokio::test]
+    async fn an_unordered_write_sends_every_batch_then_fails() {
+        let mongod: Mongod = Mongod { failing: vec![1], ..Mongod::default() };
+        let failed: Result<Reply, MongoError> = mongod.run(Operation::unordered_update("c", padded(10))).await;
+        assert!(matches!(failed, Err(MongoError::Write { code: 11000, .. })));
+        assert_eq!(mongod.sent.lock().expect("lock").len(), 4);
     }
 }

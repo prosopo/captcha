@@ -127,7 +127,7 @@ impl Database {
 }
 
 impl Executor for Database {
-    fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+    fn send(&self, operation: Operation) -> ReplyFuture<'_> {
         let command: Document = operation.command();
         self.sent.lock().expect("lock").push(command.clone());
         let failing: bool = self.failing.lock().expect("lock").iter().any(|name| command.contains_key(*name));
@@ -703,7 +703,7 @@ mod image_datasets {
     }
 
     impl Executor for Captchas {
-        fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+        fn send(&self, operation: Operation) -> ReplyFuture<'_> {
             let filter: Document = operation.command().get_document("filter").cloned().unwrap_or_default();
             let matched: bool = self.held.iter().any(|(dataset_id, solved)| {
                 filter.get_str("datasetId").ok() == Some(dataset_id.as_str()) && filter.get_bool("solved").ok() == Some(*solved)

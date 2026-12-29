@@ -124,7 +124,7 @@ impl Fixture {
 struct SpyExecutor(Arc<Fixture>);
 
 impl Executor for SpyExecutor {
-    fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+    fn send(&self, operation: Operation) -> ReplyFuture<'_> {
         Box::pin(async move {
             let fixture: &Fixture = &self.0;
             let inner: DriverExecutor = DriverExecutor::new(fixture.database.clone());

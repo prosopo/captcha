@@ -1605,7 +1605,7 @@ mod tests {
     }
 
     impl Executor for Sessions {
-        fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+        fn send(&self, operation: Operation) -> ReplyFuture<'_> {
             let reply: Reply = match operation {
                 Operation::Find { .. } => Reply::Documents(vec![self.stored.clone()]),
                 Operation::Update { statements, .. } => {

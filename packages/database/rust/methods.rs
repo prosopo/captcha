@@ -180,7 +180,7 @@ fn unrecorded(command: &Document) -> bool {
 }
 
 impl Executor for ReplayExecutor {
-    fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+    fn send(&self, operation: Operation) -> ReplyFuture<'_> {
         let sent: Document = operation.command();
         if unrecorded(&sent) {
             return Box::pin(async move { Ok(Reply::Value(None)) });
@@ -1298,7 +1298,7 @@ struct RecordingExecutor {
 }
 
 impl Executor for RecordingExecutor {
-    fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+    fn send(&self, operation: Operation) -> ReplyFuture<'_> {
         let sent: Document = operation.command();
         if !unrecorded(&sent) {
             self.sent.lock().expect("lock").push(sent);

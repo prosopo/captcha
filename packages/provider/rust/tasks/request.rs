@@ -273,7 +273,7 @@ mod tests {
     }
 
     impl Executor for Sessions {
-        fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+        fn send(&self, operation: Operation) -> ReplyFuture<'_> {
             let reply: Reply = match operation {
                 Operation::FindAndModify { query, .. } => {
                     let id: String = query.get_str("sessionId").unwrap_or_default().to_string();
