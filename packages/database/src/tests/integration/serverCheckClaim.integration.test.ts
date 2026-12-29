@@ -180,13 +180,10 @@ describe("server-check claims are single-use under concurrency", () => {
 			userSubmitted: true,
 		});
 
-		const stored = await db
-			.getTables()
-			.powcaptcha.findOne({ challenge })
-			.lean<{
-				result: { status: CaptchaStatus; reason?: string };
-				userSignature?: string;
-			}>();
+		const stored = await db.getTables().powcaptcha.findOne({ challenge }).lean<{
+			result: { status: CaptchaStatus; reason?: string };
+			userSignature?: string;
+		}>();
 		expect(stored?.result).toEqual({ status: CaptchaStatus.approved });
 		expect(stored?.userSignature).toBe("0xsig");
 	});
