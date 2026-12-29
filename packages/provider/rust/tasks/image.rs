@@ -772,8 +772,19 @@ mod ungraded_rounds {
         get_random_captchas_and_request_hash(&database(store), &provider(), &request).await.expect("a challenge")
     }
 
-    fn ids(challenge: &ImageChallenge) -> Vec<String> {
-        let mut ids: Vec<String> = challenge.captchas.iter().map(|captcha| captcha.get_str("captchaId").expect("an id").to_string()).collect();
+    /// The dataset ids behind the challenge, which only the stored commitment's `servedCaptchas` knows.
+    fn issued_ids(store: &Store) -> Vec<String> {
+        fn served(document: &Document) -> Option<Vec<String>> {
+            if let Ok(entries) = document.get_array("servedCaptchas") {
+                return Some(entries.iter().filter_map(|entry| entry.as_document()?.get_str("captchaId").ok().map(str::to_string)).collect());
+            }
+            document.values().find_map(|value| match value {
+                Bson::Document(inner) => served(inner),
+                Bson::Array(values) => values.iter().find_map(|value| value.as_document().and_then(served)),
+                _ => None,
+            })
+        }
+        let mut ids: Vec<String> = store.sent.lock().expect("unpoisoned").iter().find_map(served).expect("a stored commitment with served captchas");
         ids.sort();
         ids
     }
@@ -781,36 +792,39 @@ mod ungraded_rounds {
     #[tokio::test]
     async fn draws_the_ungraded_round_from_the_unlabelled_dataset_on_top_of_the_graded_ones() {
         let store: Arc<Store> = issuing_store();
-        let challenge: ImageChallenge = issue(&store, 1.0, Some(&unlabelled_dataset())).await;
-        assert_eq!(ids(&challenge), [hash("01"), hash("02"), hash("e1")]);
+        issue(&store, 1.0, Some(&unlabelled_dataset())).await;
+        assert_eq!(issued_ids(&store), [hash("01"), hash("02"), hash("e1")]);
     }
 
     #[tokio::test]
     async fn serves_the_ungraded_round_under_the_graded_datasets_ids() {
         let store: Arc<Store> = issuing_store();
         let challenge: ImageChallenge = issue(&store, 1.0, Some(&unlabelled_dataset())).await;
-        for captcha in &challenge.captchas {
-            assert_eq!(captcha.get_str("datasetId").ok(), Some(graded_dataset().as_str()));
-            assert_eq!(captcha.get_str("datasetContentId").ok(), Some(format!("{}-content", graded_dataset()).as_str()));
-        }
+        let served_dataset_ids: std::collections::HashSet<&str> = challenge.captchas.iter().map(|captcha| captcha.get_str("datasetId").expect("a dataset id")).collect();
+        assert_eq!(served_dataset_ids.len(), 1);
+        assert!(!served_dataset_ids.contains(unlabelled_dataset().as_str()));
+        assert!(challenge.captchas.iter().all(|captcha| !captcha.contains_key("datasetContentId")));
     }
 
     #[tokio::test]
     async fn draws_ungraded_rounds_from_the_challenges_dataset_without_an_unlabelled_one() {
         let store: Arc<Store> = issuing_store();
-        assert_eq!(ids(&issue(&store, 1.0, None).await), [hash("01"), hash("02"), hash("03")]);
+        issue(&store, 1.0, None).await;
+        assert_eq!(issued_ids(&store), [hash("01"), hash("02"), hash("03")]);
     }
 
     #[tokio::test]
     async fn serves_the_graded_rounds_only_when_there_are_no_unsolved_captchas() {
         let store: Arc<Store> = issuing_store();
-        assert_eq!(ids(&issue(&store, 1.0, Some(&hash("ff"))).await), [hash("01"), hash("02")]);
+        issue(&store, 1.0, Some(&hash("ff"))).await;
+        assert_eq!(issued_ids(&store), [hash("01"), hash("02")]);
     }
 
     #[tokio::test]
     async fn does_not_look_for_unsolved_captchas_when_none_are_wanted() {
         let store: Arc<Store> = issuing_store();
-        assert_eq!(ids(&issue(&store, 0.0, Some(&unlabelled_dataset())).await), [hash("01"), hash("02")]);
+        issue(&store, 0.0, Some(&unlabelled_dataset())).await;
+        assert_eq!(issued_ids(&store), [hash("01"), hash("02")]);
         let unsolved_draws: usize = store.sent("find", "captchas").iter().filter(|find| find.get_document("filter").is_ok_and(|filter| filter.get_bool("solved").ok() == Some(false))).count();
         assert_eq!(unsolved_draws, 0);
     }
