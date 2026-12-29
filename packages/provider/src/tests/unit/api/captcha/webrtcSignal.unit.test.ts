@@ -211,13 +211,40 @@ describe("evaluateWebRtc", () => {
 		expect(signal?.leaked).toEqual({ ip: REAL_IP });
 	});
 
-	it("does not record an address on a match", async () => {
+	it("records the address the STUN request came from on a match, without calling it leaked", async () => {
 		const signal = await evaluate(
 			report([mdnsHost, srflx(REAL_IP, 49637)]),
 			REAL_IP,
 		);
 		expect(signal?.outcome).toBe(WebRtcOutcome.match);
+		expect(signal?.seenIps).toEqual([REAL_IP]);
 		expect(signal?.leaked).toBeUndefined();
+	});
+
+	it("records the seen address on a mismatch alongside the leak", async () => {
+		const signal = await evaluate(
+			report([mdnsHost, srflx(REAL_IP, 49637)]),
+			PROXY_IP,
+		);
+		expect(signal?.seenIps).toEqual([REAL_IP]);
+	});
+
+	it("records the seen address when it is of the other family", async () => {
+		const signal = await evaluate(
+			report([srflx("2001:db8:1:2::99", 50000)]),
+			REAL_IP,
+		);
+		expect(signal?.outcome).toBe(WebRtcOutcome.otherFamilyOnly);
+		expect(signal?.seenIps).toEqual(["2001:db8:1:2::99"]);
+	});
+
+	it("records no seen address when no STUN request matches", async () => {
+		const signal = await evaluate(
+			report([srflx("198.51.100.7", 1234)]),
+			REAL_IP,
+		);
+		expect(signal?.outcome).toBe(WebRtcOutcome.claimedNotSeen);
+		expect(signal?.seenIps).toBeUndefined();
 	});
 
 	it("flags a candidate no STUN request matches", async () => {

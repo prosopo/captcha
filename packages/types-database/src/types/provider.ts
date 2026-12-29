@@ -962,6 +962,7 @@ const WebRtcSignalRecordSchema = new Schema<WebRtcSignal>(
 		hostMdnsCount: { type: Number, required: true },
 		hostRawCount: { type: Number, required: true },
 		requestIpSeen: { type: Boolean, required: false },
+		seenIps: { type: [String], required: false, default: undefined },
 		leaked: {
 			type: new Schema(
 				{
