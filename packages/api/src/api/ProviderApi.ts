@@ -32,6 +32,7 @@ import {
 	type DecisionMachineLanguage,
 	type DecisionMachineRuntime,
 	type DecisionMachineScope,
+	type DetectorLoadFailure,
 	type GetAudioCaptchaResponse,
 	type GetFrictionlessCaptchaChallengeRequestBodyOutput,
 	type GetFrictionlessCaptchaResponse,
@@ -638,6 +639,7 @@ export default class ProviderApi
 		bypassKey?: string,
 		behavioralData?: string,
 		webrtc?: WebRtcProbeReport,
+		detectorLoadFailure?: DetectorLoadFailure,
 	): Promise<GetFrictionlessCaptchaResponse> {
 		const body: GetFrictionlessCaptchaChallengeRequestBodyOutput = {
 			[ApiParams.dapp]: dapp,
@@ -669,6 +671,9 @@ export default class ProviderApi
 			...(bypassKey && { [ApiParams.bypassKey]: bypassKey }),
 			...(behavioralData && { [ApiParams.behavioralData]: behavioralData }),
 			...(webrtc && { [ApiParams.webrtc]: webrtc }),
+			...(detectorLoadFailure && {
+				[ApiParams.detectorLoadFailure]: detectorLoadFailure,
+			}),
 		};
 		const { data, headers } = await this.postWithHeaders<
 			GetFrictionlessCaptchaResponse,

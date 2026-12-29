@@ -17,6 +17,8 @@ import {
 	ClientSettingsSchema,
 	DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT,
 	type DetectorData,
+	type DetectorLoadFailure,
+	DetectorLoadStage,
 	FrictionlessPenalties,
 	type IIPValidationRules,
 	IPValidationRulesSchema,
@@ -210,6 +212,37 @@ describe("Frictionless Task Manager", () => {
 			// called with — the ipInfo we set must be on it.
 			expect(db.storeSessionRecord).toHaveBeenCalledWith(
 				expect.objectContaining({ ipInfo: stubIpInfo }),
+			);
+		});
+
+		it("threads a detector load failure from setSessionParams through to the stored session record", async () => {
+			// biome-ignore lint/suspicious/noExplicitAny: tests
+			(db.storeSessionRecord as any).mockResolvedValue(undefined);
+			const detectorLoadFailure: DetectorLoadFailure = {
+				stage: DetectorLoadStage.import,
+				error: "TypeError: Failed to fetch dynamically imported module",
+				cspDirectives: ["script-src-elem"],
+			};
+
+			frictionlessTaskManager.setSessionParams({
+				token: "notoken-load-failure",
+				score: 0,
+				threshold: 0,
+				scoreComponents: { baseScore: 0 },
+				ipAddress: getCompositeIpAddress("1.2.3.4"),
+				webView: false,
+				iFrame: false,
+				decryptedHeadHash: "",
+				siteKey: "siteKey-load-failure",
+				detectorLoadFailure,
+			});
+
+			await frictionlessTaskManager.sendImageCaptcha({
+				solvedImagesCount: 3,
+			});
+
+			expect(db.storeSessionRecord).toHaveBeenCalledWith(
+				expect.objectContaining({ detectorLoadFailure }),
 			);
 		});
 
