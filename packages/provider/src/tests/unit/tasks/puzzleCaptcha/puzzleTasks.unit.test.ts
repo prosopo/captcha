@@ -34,7 +34,6 @@ import {
 	WebRtcOutcome,
 	type WebRtcSignal,
 	encodeCounterKey,
-	puzzleDistance,
 } from "@prosopo/types";
 import type {
 	IProviderDatabase,
@@ -42,7 +41,12 @@ import type {
 } from "@prosopo/types-database";
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import type { AccessRulesStorage } from "@prosopo/user-access-policy";
-import { embedData, getIPAddress, verifyRecency } from "@prosopo/util";
+import {
+	embedData,
+	getIPAddress,
+	puzzleDistance,
+	verifyRecency,
+} from "@prosopo/util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCompositeIpAddress } from "../../../../compositeIpAddress.js";
 import type { DecisionMachineRunner } from "../../../../tasks/decisionMachine/decisionMachineRunner.js";

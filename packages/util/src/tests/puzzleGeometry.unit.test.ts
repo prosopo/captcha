@@ -19,7 +19,7 @@ import {
 	displayedPuzzlePoint,
 	distanceToDrawnTarget,
 	puzzleDistance,
-} from "./puzzleBoard.js";
+} from "../puzzleGeometry.js";
 
 const CENTRE: PuzzlePoint = PUZZLE_BOARD_CENTRE;
 

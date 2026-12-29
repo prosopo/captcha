@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { distanceToDrawnTarget, puzzleDistance } from "@prosopo/types";
+import { distanceToDrawnTarget, puzzleDistance } from "@prosopo/util";
 
 /** Euclidean distance from where the piece was dropped to the target. */
 export const puzzleDropDistance = (
