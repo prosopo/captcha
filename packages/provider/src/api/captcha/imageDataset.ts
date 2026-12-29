@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { randomInt } from "node:crypto";
 import { isHex } from "@polkadot/util/is";
 import { isProsopoError } from "@prosopo/common";
 import type { Logger } from "@prosopo/logger";
@@ -75,14 +76,10 @@ export const resolveSiteDatasetId = async ({
 export const pickRotationDatasetId = (
 	rotation: readonly string[] | undefined,
 	defaultDatasetId: string | undefined,
-	random: () => number = Math.random,
+	pickIndex: (count: number) => number = randomInt,
 ): string | undefined => {
 	if (!rotation || rotation.length === 0) {
 		return defaultDatasetId;
 	}
-	const index = Math.min(
-		Math.floor(random() * rotation.length),
-		rotation.length - 1,
-	);
-	return rotation[index] ?? defaultDatasetId;
+	return rotation[pickIndex(rotation.length)] ?? defaultDatasetId;
 };

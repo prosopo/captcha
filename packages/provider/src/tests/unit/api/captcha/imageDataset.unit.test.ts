@@ -101,16 +101,20 @@ describe("pickRotationDatasetId", () => {
 		expect(pickRotationDatasetId([], DEFAULT_DATASET)).toBe(DEFAULT_DATASET);
 	});
 
-	it("picks every dataset in the rotation across the random range", () => {
-		const picks = [0, 0.34, 0.67, 0.999999].map((r: number) =>
-			pickRotationDatasetId(ROTATION, undefined, (): number => r),
+	it("picks the dataset at the index it draws", () => {
+		const picks = [0, 1, 2].map((index: number) =>
+			pickRotationDatasetId(ROTATION, undefined, (): number => index),
 		);
-		expect(picks).toEqual([
-			DEFAULT_DATASET,
-			DEMO_DATASET,
-			ABSENT_DATASET,
-			ABSENT_DATASET,
-		]);
+		expect(picks).toEqual([DEFAULT_DATASET, DEMO_DATASET, ABSENT_DATASET]);
+	});
+
+	it("draws an index below the rotation's length", () => {
+		const counts: number[] = [];
+		pickRotationDatasetId(ROTATION, undefined, (count: number): number => {
+			counts.push(count);
+			return 0;
+		});
+		expect(counts).toEqual([ROTATION.length]);
 	});
 
 	it("never picks the default when the rotation leaves it out", () => {
@@ -119,11 +123,5 @@ describe("pickRotationDatasetId", () => {
 			picks.add(pickRotationDatasetId([DEMO_DATASET], DEFAULT_DATASET));
 		}
 		expect([...picks]).toEqual([DEMO_DATASET]);
-	});
-
-	it("stays in range when the random source returns 1", () => {
-		expect(pickRotationDatasetId(ROTATION, undefined, (): number => 1)).toBe(
-			ABSENT_DATASET,
-		);
 	});
 });
