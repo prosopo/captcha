@@ -394,6 +394,47 @@ pub struct PendingImageCaptchaRequest {
     #[serde(default)]
     pub session_id: Option<String>,
     pub threshold: f64,
+    /// Absent on challenges issued before served ids existed.
+    #[serde(default)]
+    pub served_captchas: Option<Vec<ServedImageCaptcha>>,
+}
+
+/// `ServedImageCaptcha`: the ids one captcha of an image challenge was served under, beside
+/// the dataset ids they stand for.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServedImageCaptcha {
+    pub served_captcha_id: String,
+    pub served_captcha_content_id: String,
+    pub captcha_id: String,
+    pub captcha_content_id: String,
+    pub items: Vec<ServedImageCaptchaItem>,
+}
+
+/// `ServedImageCaptchaItem`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServedImageCaptchaItem {
+    pub served_hash: String,
+    pub hash: String,
+}
+
+impl ServedImageCaptcha {
+    /// The document `storePendingImageCommitment` writes, in the TS's key order.
+    pub fn to_document(&self) -> Document {
+        let items: Vec<Bson> = self
+            .items
+            .iter()
+            .map(|item| Bson::Document(bson::doc! { "servedHash": item.served_hash.as_str(), "hash": item.hash.as_str() }))
+            .collect();
+        bson::doc! {
+            "servedCaptchaId": self.served_captcha_id.as_str(),
+            "servedCaptchaContentId": self.served_captcha_content_id.as_str(),
+            "captchaId": self.captcha_id.as_str(),
+            "captchaContentId": self.captcha_content_id.as_str(),
+            "items": items,
+        }
+    }
 }
 
 /// A commitment as the verify path's projection returns it.

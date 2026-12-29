@@ -500,7 +500,14 @@ pub fn replace_detector_pool_body() -> Schema {
             },
             Some("bundles must contain at least one bundle".to_string()),
         ),
-    )])
+    ),
+    // The key for the caller → bundle mapping, made once per push so every provider agrees.
+    ("assignSecret", string().regex(is_assign_secret).optional())])
+}
+
+/// `/^[0-9a-f]{64}$/`.
+fn is_assign_secret(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// `PuzzleEventSchema`, also `IconOrderEventSchema`.

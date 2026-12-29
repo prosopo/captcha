@@ -55,7 +55,7 @@ fn check_spam_email_body() -> Schema {
         ("email", safe_line(InputLimits::EMAIL)),
         ("siteKey", safe_line(InputLimits::ID).optional()),
         ("dapp", safe_line(InputLimits::ID).optional()),
-        ("secret", bounded_string(InputLimits::TEXT).optional()),
+        ("secret", bounded_string(InputLimits::TEXT)),
     ])
 }
 
@@ -63,7 +63,7 @@ fn check_spam_email_body() -> Schema {
 struct SpamCheck {
     email: String,
     site_key: String,
-    secret: Option<String>,
+    secret: String,
 }
 
 /// `CheckSpamEmailRequestBody.parse`: `siteKey` and `dapp` must agree, and one is required.
@@ -80,7 +80,7 @@ fn parse_spam_check(raw: &Value) -> Result<SpamCheck, JsError> {
     let Some(site_key) = site_key.or(dapp) else {
         return Err(issue("siteKey", "siteKey is required"));
     };
-    Ok(SpamCheck { email: text("email").unwrap_or_default(), site_key, secret: text("secret") })
+    Ok(SpamCheck { email: text("email").unwrap_or_default(), site_key, secret: text("secret").unwrap_or_default() })
 }
 
 /// What the spam check decides, before it is answered.
@@ -141,15 +141,11 @@ async fn check_spam_email_route(state: &CaptchaState, request: Request) -> Respo
             return handle_errors_with(&requested, error, Some(&logger));
         }
     };
-    match check.secret.as_deref() {
-        None => logger.warn(|| LogRecord::msg("Spam email check called without a secret key").with_data(json!({ "siteKey": check.site_key }))),
-        Some(secret) if pair_for_site_key(secret, &check.site_key).is_none() => {
-            let error: CodedError = CodedError::new(ErrorCode::SiteKeyInvalid, ErrorSite::new("PROV-103"))
-                .with_message("Secret does not belong to the site key")
-                .with_context(ErrorRecord::new().with("siteKey", check.site_key.as_str()));
-            return handle_errors_with(&requested, error, Some(&logger));
-        }
-        Some(_) => {}
+    if pair_for_site_key(&check.secret, &check.site_key).is_none() {
+        let error: CodedError = CodedError::new(ErrorCode::SiteKeyInvalid, ErrorSite::new("PROV-103"))
+            .with_message("Secret does not belong to the site key")
+            .with_context(ErrorRecord::new().with("siteKey", check.site_key.as_str()));
+        return handle_errors_with(&requested, error, Some(&logger));
     }
     match spam_outcome(state, &check, request.uri().path(), &logger).await {
         SpamOutcome::Checked { is_spam, email_domain } => send_json(&requested, StatusCode::OK, Vec::new(), &spam_body(is_spam, email_domain)),

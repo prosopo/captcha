@@ -213,9 +213,17 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
                 dns_servers: config.dns_servers.clone(),
             })
         });
+    let assign_secret: Arc<prosopo_provider::api::detector::AssignSecret> = Arc::default();
     let admin: Arc<AdminState> = Arc::new(AdminState {
         context: services.clone().map(|services| {
-            Arc::new(AdminContext { services, maintenance: maintenance.clone(), metrics: metrics.clone(), pool: shared_pool.clone(), pool_dir: std::path::PathBuf::from(&pool_dir) })
+            Arc::new(AdminContext {
+                services,
+                maintenance: maintenance.clone(),
+                metrics: metrics.clone(),
+                pool: shared_pool.clone(),
+                pool_dir: std::path::PathBuf::from(&pool_dir),
+                assign_secret: assign_secret.clone(),
+            })
         }),
         log_level,
         router: std::sync::OnceLock::new(),
@@ -256,7 +264,7 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
         env: env.clone(),
         session_id_prefix: prosopo_provider::tasks::frictionless::session_id_prefix(Some(&config.host)),
         pool_dir: pool_dir.clone(),
-        assign_secret: prosopo_provider::api::detector::AssignSecret::default(),
+        assign_secret,
         frictionless: prosopo_provider::api::frictionless::FrictionlessConfig {
             penalties: config.penalties.clone(),
             l_rules: config.l_rules.as_ref().map(|rules| rules.iter().map(|(language, penalty)| (language.clone(), serde_json::json!(penalty.get()))).collect()),

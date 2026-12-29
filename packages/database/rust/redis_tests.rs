@@ -15,7 +15,7 @@
 //! The Redis cache against an in-memory Redis: the replay of rust/equivalence/redis.json, written
 //! by redis.ts from the TS `RedisWriteQueue`, and redisCacheEscalation.unit.test.ts.
 
-use crate::redis_cache::{tag_bigint, tagged_bigint, RedisWriteQueue, DETECTOR_BUNDLE_TTL_SECONDS};
+use crate::redis_cache::{tag_bigint, tagged_bigint, DetectorBundleBinding, RedisWriteQueue, DETECTOR_BUNDLE_TTL_SECONDS};
 use crate::source::Source;
 use crate::testing::FakeRedis;
 use bson::oid::ObjectId;
@@ -122,8 +122,21 @@ async fn the_cache_writes_and_reads_what_the_ts_writes_and_reads() {
             }
             "cacheSessionByHash" => Value::Bool(queue.cache_session_by_hash(text(0), text(1), ttl(a, 2)).await),
             "getCachedSessionByHash" => queue.get_cached_session_by_hash(text(0)).await.map(Value::String).unwrap_or(Value::Null),
-            "cacheDetectorBundle" => Value::Bool(queue.cache_detector_bundle(text(0), text(1), ttl(a, 2)).await),
-            "getDetectorBundle" => queue.get_detector_bundle(text(0)).await.map(Value::String).unwrap_or(Value::Null),
+            "cacheDetectorBundle" => {
+                let binding: DetectorBundleBinding = DetectorBundleBinding {
+                    bundle_id: a[1]["bundleId"].as_str().expect("a bundle id").to_string(),
+                    ip: a[1].get("ip").and_then(Value::as_str).map(str::to_string),
+                };
+                Value::Bool(queue.cache_detector_bundle(text(0), &binding, ttl(a, 2)).await)
+            }
+            "getDetectorBundle" => queue.get_detector_bundle(text(0)).await.map_or(Value::Null, |binding| {
+                let mut out: Map<String, Value> = Map::new();
+                out.insert("bundleId".to_string(), Value::String(binding.bundle_id));
+                if let Some(ip) = binding.ip {
+                    out.insert("ip".to_string(), Value::String(ip));
+                }
+                Value::Object(out)
+            }),
             "cacheSessionEscalation" => Value::Bool(queue.cache_session_escalation(text(0), text(1), ttl(a, 2)).await),
             "getCachedSessionEscalation" => queue.get_cached_session_escalation(text(0)).await.map(Value::String).unwrap_or(Value::Null),
             "invalidateCachedSessionEscalation" => {

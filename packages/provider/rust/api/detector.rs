@@ -18,12 +18,14 @@
 use crate::api::challenge::{logger_of, ChallengeState};
 use crate::api::express::{send_json, Requested};
 use crate::api::pipeline::RequestSignals;
+use crate::composite_ip::{get_unmapped_composite_ip_address, is_same_ip_origin};
 use crate::tasks::detection::DetectorBundlePool;
 use axum::extract::Request;
 use axum::response::Response;
 use hmac::{Hmac, Mac};
 use http::StatusCode;
 use prosopo_api_router::RequestBody;
+use prosopo_database::redis_cache::DetectorBundleBinding;
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::provider_api::assign_detector_bundle_request_body;
 use rand_core::{OsRng, RngCore};
@@ -32,7 +34,7 @@ use sha2::Sha256;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-const SECRET_BYTES: usize = 32;
+pub const SECRET_BYTES: usize = 32;
 
 /// Dot-prefixed so a pool replace, which only touches `.js` and `.json`, leaves it alone.
 const SECRET_FILENAME: &str = ".assign-secret";
@@ -57,18 +59,52 @@ impl AssignSecret {
             }
             logger.warn(|| LogRecord::msg("assign secret has unexpected length, regenerating").with_data(json!({ "bytes": existing.len() })));
         }
-        let mut secret: Vec<u8> = vec![0; SECRET_BYTES];
-        OsRng.fill_bytes(&mut secret);
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let temp: PathBuf = PathBuf::from(format!("{}.tmp", path.display()));
-        write_private(&temp, &secret)?;
-        std::fs::rename(&temp, &path)?;
+        let secret: Vec<u8> = random_secret();
+        write_assign_secret(pool_dir, &secret)?;
         logger.info(|| LogRecord::msg("generated a new assign secret").with_data(json!({ "path": path.display().to_string() })));
         *cached = Some((path, secret.clone()));
         Ok(secret)
     }
+
+    /// `rotateAssignSecret`: switch to the secret a pool push carried, or a random one when it
+    /// carried none. It takes effect in this process even when it cannot be written; the error
+    /// comes back so the caller can report that a restart would bring back the previous one.
+    pub fn rotate(&self, pool_dir: &Path, pushed: Option<Vec<u8>>) -> Rotated {
+        let generated: bool = pushed.is_none();
+        let secret: Vec<u8> = pushed.unwrap_or_else(random_secret);
+        let mut cached = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        *cached = Some((pool_dir.join(SECRET_FILENAME), secret.clone()));
+        Rotated { generated, persist_error: write_assign_secret(pool_dir, &secret).err() }
+    }
+}
+
+/// What `rotateAssignSecret` did.
+pub struct Rotated {
+    pub generated: bool,
+    pub persist_error: Option<std::io::Error>,
+}
+
+/// The secret a push carried, as `Buffer.from(assignSecret, "hex")`; the schema has already
+/// held it to 64 hex characters.
+pub fn pushed_assign_secret(pushed: Option<&str>) -> Option<Vec<u8>> {
+    pushed.and_then(|secret| hex::decode(secret).ok())
+}
+
+pub fn random_secret() -> Vec<u8> {
+    let mut secret: Vec<u8> = vec![0; SECRET_BYTES];
+    OsRng.fill_bytes(&mut secret);
+    secret
+}
+
+/// `writeAssignSecret`: `secret` as `pool_dir`'s assign secret, 0600, replacing any other.
+pub fn write_assign_secret(pool_dir: &Path, secret: &[u8]) -> std::io::Result<()> {
+    let path: PathBuf = pool_dir.join(SECRET_FILENAME);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let temp: PathBuf = PathBuf::from(format!("{}.tmp", path.display()));
+    write_private(&temp, secret)?;
+    std::fs::rename(&temp, &path)
 }
 
 fn write_private(path: &Path, contents: &[u8]) -> std::io::Result<()> {
@@ -81,6 +117,13 @@ fn write_private(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     #[cfg(unix)]
     std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
     Ok(())
+}
+
+/// Whether a binding may be used from `request_ip`: the network it was assigned to, by
+/// `isSameIpOrigin` on both addresses unmapped. A binding the previous release wrote has no
+/// address and is accepted.
+pub fn is_binding_for(binding: &DetectorBundleBinding, request_ip: &str) -> bool {
+    binding.ip.as_deref().is_none_or(|assigned_ip| is_same_ip_origin(&get_unmapped_composite_ip_address(assigned_ip), &get_unmapped_composite_ip_address(request_ip)))
 }
 
 /// `clientIndex`: the first six bytes of HMAC-SHA256(secret, ip), big-endian.
@@ -161,7 +204,8 @@ pub async fn assign_detector_bundle_route(state: &ChallengeState, request: Reque
     let Some(queue) = services.write_queue() else {
         return no_bundle(state, &requested);
     };
-    if !queue.cache_detector_bundle(&detector_session_id, bundle_id, None).await {
+    let binding: DetectorBundleBinding = DetectorBundleBinding { bundle_id: bundle_id.to_string(), ip: Some(ip.clone()) };
+    if !queue.cache_detector_bundle(&detector_session_id, &binding, None).await {
         return no_bundle(state, &requested);
     }
     logger.info(|| LogRecord::msg("Detector bundle assigned").with_data(json!({ "bundleId": bundle_id, "release": bundle.release, "detectorSessionId": detector_session_id })));
@@ -191,6 +235,69 @@ mod tests {
         let regenerated: Vec<u8> = AssignSecret::default().get(dir.path(), &logger).expect("remade");
         assert_eq!(regenerated.len(), SECRET_BYTES);
         assert_ne!(regenerated, first);
+    }
+
+    fn bound_to(ip: Option<&str>) -> DetectorBundleBinding {
+        DetectorBundleBinding { bundle_id: "bundle-1".to_string(), ip: ip.map(str::to_string) }
+    }
+
+    // captchaManager.unit.test.ts, resolveBundleByDetectorSession.
+    #[test]
+    fn a_binding_is_good_on_the_network_it_was_assigned_to() {
+        for (assigned, requesting) in [
+            ("203.0.113.7", "203.0.113.7"),
+            ("203.0.113.7", "203.0.113.250"),
+            ("2001:db8:1:2::1", "2001:db8:1:2:abcd:ef01:2345:6789"),
+            ("203.0.113.7", "::ffff:203.0.113.7"),
+            ("::ffff:203.0.113.7", "203.0.113.9"),
+        ] {
+            assert!(is_binding_for(&bound_to(Some(assigned)), requesting), "{assigned} from {requesting}");
+        }
+    }
+
+    #[test]
+    fn a_binding_is_refused_from_another_network() {
+        for (assigned, requesting) in [("203.0.113.7", "198.51.100.7"), ("2001:db8:1:2::1", "2001:db8:1:3::1"), ("2001:db8:1:2::1", "203.0.113.7")] {
+            assert!(!is_binding_for(&bound_to(Some(assigned)), requesting), "{assigned} from {requesting}");
+        }
+    }
+
+    #[test]
+    fn a_binding_the_previous_release_wrote_is_accepted_from_anywhere() {
+        assert!(is_binding_for(&bound_to(None), "198.51.100.7"));
+    }
+
+    // assignDetectorBundle.unit.test.ts, "after a pool push".
+    #[test]
+    fn a_rotation_replaces_the_secret_on_disk_and_in_the_process() {
+        let dir = tempfile::TempDir::new().expect("a dir");
+        let logger: Logger = get_logger(LogLevel::Error, "test");
+        let secret: AssignSecret = AssignSecret::default();
+        let first: Vec<u8> = secret.get(dir.path(), &logger).expect("made");
+
+        let rotated: Rotated = secret.rotate(dir.path(), None);
+        assert!(rotated.generated && rotated.persist_error.is_none());
+        let second: Vec<u8> = secret.get(dir.path(), &logger).expect("read");
+        assert_ne!(second, first);
+        assert_eq!(AssignSecret::default().get(dir.path(), &logger).expect("after a restart"), second);
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(dir.path().join(SECRET_FILENAME)).expect("stat").permissions()) & 0o777, 0o600);
+
+        let pushed: Vec<u8> = vec![7; SECRET_BYTES];
+        let rotated: Rotated = secret.rotate(dir.path(), Some(pushed.clone()));
+        assert!(!rotated.generated);
+        assert_eq!(secret.get(dir.path(), &logger).expect("read"), pushed);
+        assert_eq!(std::fs::read(dir.path().join(SECRET_FILENAME)).expect("reads"), pushed);
+    }
+
+    #[test]
+    fn a_rotation_moves_callers_onto_other_bundles() {
+        let callers: Vec<String> = (1..=40).map(|i| format!("198.51.100.{i}")).collect();
+        let mapping = |secret: &[u8]| -> Vec<usize> { callers.iter().map(|ip| client_index(ip, secret) % 50).collect() };
+        let before: Vec<usize> = mapping(&[1; SECRET_BYTES]);
+        let after: Vec<usize> = mapping(&[2; SECRET_BYTES]);
+        assert!(before.iter().zip(&after).filter(|(a, b)| a != b).count() > callers.len() / 2);
+        assert_eq!(mapping(&[2; SECRET_BYTES]), after);
     }
 
     #[test]

@@ -123,6 +123,7 @@ const steps: Step[] = [
 	assign("203.0.113.8", { dapp: CONFIGURED.address }),
 	assign("198.51.100.20", { dapp: PLAIN.address }),
 	assign("2001:db8::1", { dapp: CONFIGURED.address }),
+	assign("::ffff:203.0.113.9", { dapp: CONFIGURED.address }),
 	assign("192.0.2.200", { dapp: "not-registered" }),
 	assign("192.0.2.201", { dapp: 7 }),
 	assign("192.0.2.202", {}),

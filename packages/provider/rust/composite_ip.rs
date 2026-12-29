@@ -19,6 +19,16 @@ pub use prosopo_database::composite_ip::{composite_of, get_composite_ip_address,
 use prosopo_database::records::CompositeIpAddress;
 use prosopo_types::stored::IpAddressType;
 
+/// `getUnmappedCompositeIpAddress`: `getCompositeIpAddress`, except that an IPv4-mapped IPv6
+/// address is read as the IPv4 address it carries, so a dual-stack listener and a v4 one agree
+/// about the same client.
+pub fn get_unmapped_composite_ip_address(ip: &str) -> CompositeIpAddress {
+    match prosopo_util::get_ip_address(ip) {
+        Ok(address) => composite_of(&crate::ip_validation::as_v4_where_embedded(address)),
+        Err(_) => get_composite_ip_address(ip),
+    }
+}
+
 /// The part of a v4 address treated as the host rather than the network: a /24.
 const V4_HOST_BITS: u32 = 8;
 

@@ -339,14 +339,14 @@ fn rust_update(schema: &Schema, method: &str, upsert: bool, filter: &Document, u
 }
 
 /// mongoose applies an IP half's setter to an equality but not to an operand such as `$lte`, so a
-/// JS bigint there cannot be cast and the query throws. The vectors hand the Rust a bigint as the
+/// JS bigint (or a BSON Long) there cannot be cast and the query throws. The vectors hand the Rust a bigint as the
 /// Decimal128 it is stored as (the Rust has no bigint: an IP half is that Decimal128), which casts.
 /// No caller is affected: the one range query on IP halves (captchaSearch in captcha-private)
 /// builds the Decimal128 itself. Logged as a DEVIATION; only this exact refusal is accepted here.
 fn is_bigint_operand_on_an_ip_half(outcome: &Value) -> bool {
     outcome["error"].as_str().is_some_and(|error| {
         error.starts_with("CastError: Cast to Decimal128 failed for value")
-            && error.contains("n\" (type bigint) at path \"ipAddress.")
+            && (error.contains("n\" (type bigint) at path \"ipAddress.") || error.contains("\" (type Long) at path \"ipAddress."))
     })
 }
 

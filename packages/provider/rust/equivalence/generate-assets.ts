@@ -17,7 +17,9 @@
 // carries the random IV it was sealed under, which the Rust takes back out to reproduce it);
 // the sealed and signed resolvers built from the environment, as the route builds them per
 // request, over URLs with and without paths, extensions, queries and non-http schemes; and
-// which of the two the route uses.
+// which of the two the route uses. Seals carrying an image transform (format version 2), the
+// transform check, and the variants the resolver picks from, with and without a variant count
+// configured (the variant a URL carries is random; the Rust reads it back out of the blob).
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { sealAssetPath } from "../../src/api/captcha/assetSeal.js";
@@ -25,9 +27,11 @@ import {
 	encodePayload,
 	fromBase64Url,
 	isSafeAssetPath,
+	isSafeAssetTransform,
 	parseSealKeys,
 	toBase64Url,
 } from "../../src/api/captcha/assetSealFormat.js";
+import { imageVariantTransform } from "../../src/api/captcha/imageVariants.js";
 import { getSealedAssetsResolver } from "../../src/api/captcha/sealedAssetsResolver.js";
 import { getSignedAssetsResolver } from "../../src/api/captcha/signedAssetsResolver.js";
 
@@ -181,6 +185,76 @@ const seals = sealInputs.map(([key, keyId, path, expiresAtSeconds]) => ({
 	sealed: outcome(() => sealAssetPath({ path, key, keyId, expiresAtSeconds })),
 }));
 
+const transformInputs: [Buffer, number, string, number, string][] = [
+	[KEY_A, 1, "/datasets/a/0.jpg", 1_792_663_558, "crop=240,238,4,6&brightness=-3&contrast=5&quality=86"],
+	[KEY_B, 0, "/x", 0, ""],
+	[KEY_B, 255, "/é/😀.png", 4_294_967_295, "sharpen=true&crop_gravity=north"],
+	[KEY_A, 7, "/a.jpg", 1, "token=abc"],
+	[KEY_A, 7, "/a.jpg", 1, "width=1&width=2"],
+	[KEY_A, 7, "/a/../b", 1, "quality=80"],
+];
+const transformSeals = transformInputs.map(
+	([key, keyId, path, expiresAtSeconds, transform]) => ({
+		key: hex(key),
+		keyId,
+		path,
+		expiresAtSeconds,
+		transform,
+		sealed: outcome(() =>
+			sealAssetPath({ path, key, keyId, expiresAtSeconds, transform }),
+		),
+	}),
+);
+const transformPayloads = transformInputs.map(
+	([, , path, expiresAtSeconds, transform]) => ({
+		path,
+		expiresAtSeconds,
+		transform,
+		encoded: hex(encodePayload({ expiresAtSeconds, path, transform })),
+	}),
+);
+const transformChecks: string[] = [
+	"",
+	"crop=240,238,4,6&brightness=-3&contrast=5&quality=86",
+	"crop=1,2",
+	"crop=1,2,3,4,5",
+	"crop=123456,1",
+	"crop=1",
+	"crop_gravity=north&sharpen=false",
+	"crop_gravity=up",
+	"width=0&height=99999",
+	"width=100000",
+	"brightness=-100&contrast=100&saturation=-0",
+	"brightness=--1",
+	"brightness=1000",
+	"quality=100",
+	"quality=1000",
+	"sharpen=yes",
+	"quality=80&quality=90",
+	"&quality=80",
+	"quality=80&",
+	"quality",
+	"=80",
+	"quality=8=0",
+	"Quality=80",
+	"quality=٨",
+	"token=abc",
+	`quality=1${"&brightness=1".repeat(19)}`,
+	`quality=1${"&brightness=1".repeat(20)}`,
+	`sharpen=true&${"x".repeat(250)}`,
+];
+const safeTransforms = transformChecks.map((transform) => ({
+	transform,
+	safe: isSafeAssetTransform(transform),
+}));
+const variants = [250, 100, 1, 1000].flatMap((sourcePx) =>
+	Array.from({ length: 64 }, (_, index) => ({
+		index,
+		sourcePx,
+		transform: imageVariantTransform(index, sourcePx),
+	})),
+);
+
 const uris: string[] = [
 	"https://cdn.example.com/datasets/a/0.jpg",
 	"https://cdn.example.com/datasets/a/0",
@@ -248,6 +322,29 @@ const sealedEnvs: Record<string, string>[] = [
 	},
 	{ PROSOPO_ASSET_SEAL_KEYS: "1:short" },
 	{ PROSOPO_ASSET_SEAL_KEYS: " , " },
+	{
+		PROSOPO_ASSET_SEAL_KEYS: `1:${b64(KEY_A)}`,
+		PROSOPO_ASSET_SEAL_VARIANTS: "16",
+	},
+	{
+		PROSOPO_ASSET_SEAL_KEYS: `1:${b64(KEY_A)}`,
+		PROSOPO_ASSET_SEAL_VARIANTS: "64",
+		PROSOPO_ASSET_SEAL_VARIANT_SOURCE_PX: "500",
+	},
+	{
+		PROSOPO_ASSET_SEAL_KEYS: `1:${b64(KEY_A)}`,
+		PROSOPO_ASSET_SEAL_VARIANTS: "65",
+	},
+	{
+		PROSOPO_ASSET_SEAL_KEYS: `1:${b64(KEY_A)}`,
+		PROSOPO_ASSET_SEAL_VARIANTS: "-1",
+		PROSOPO_ASSET_SEAL_VARIANT_SOURCE_PX: "0",
+	},
+	{
+		PROSOPO_ASSET_SEAL_KEYS: `1:${b64(KEY_A)}`,
+		PROSOPO_ASSET_SEAL_VARIANTS: "3",
+		PROSOPO_ASSET_SEAL_VARIANT_SOURCE_PX: "x",
+	},
 ];
 const signedEnvs: Record<string, string>[] = [
 	{},
@@ -274,6 +371,8 @@ const ENV_KEYS = [
 	"PROSOPO_ASSET_SEAL_ACTIVE_KEY_ID",
 	"PROSOPO_ASSET_SEAL_TTL_SECONDS",
 	"PROSOPO_ASSET_SEAL_URL_PREFIX",
+	"PROSOPO_ASSET_SEAL_VARIANTS",
+	"PROSOPO_ASSET_SEAL_VARIANT_SOURCE_PX",
 	"PROSOPO_ASSET_TOKEN_KEY",
 	"PROSOPO_ASSET_TOKEN_TTL_SECONDS",
 	"PROSOPO_ASSET_TOKEN_BIND_IP",
@@ -315,7 +414,7 @@ for (const sealedEnv of sealedEnvs) {
 const out = fileURLToPath(new URL("assets-vectors.json", import.meta.url));
 writeFileSync(
 	out,
-	`${JSON.stringify({ nowMs: NOW_MS, uris, base64, encoded, safePaths, keys, payloads, seals, resolved })}\n`,
+	`${JSON.stringify({ nowMs: NOW_MS, uris, base64, encoded, safePaths, keys, payloads, seals, transformSeals, transformPayloads, safeTransforms, variants, resolved })}\n`,
 );
 console.log(
 	`wrote ${resolved.length} resolver configurations over ${uris.length} URLs to ${out}`,

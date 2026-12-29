@@ -467,6 +467,7 @@
 			"stderr": [],
 			"exit": 0,
 			"files": [
+				".assign-secret",
 				"b1.js",
 				"b1.json"
 			]
@@ -497,6 +498,7 @@
 			],
 			"exit": 0,
 			"files": [
+				".assign-secret",
 				"b1.js",
 				"b1.json"
 			]
@@ -517,6 +519,7 @@
 			"stderr": [],
 			"exit": 0,
 			"files": [
+				".assign-secret",
 				"b1.js",
 				"b1.json"
 			]
@@ -533,6 +536,54 @@
 					"errData": {
 						"message": "Unexpected non-whitespace character after JSON at position 67 (line 1 column 68)",
 						"name": "SyntaxError"
+					}
+				}
+			],
+			"exit": 1,
+			"files": []
+		},
+		{
+			"input": "{\"bundles\":{\"b1\":{\"js\":\"a()\",\"privateKey\":\"k\",\"innerConfig\":\"c\"}},\"assignSecret\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\"}",
+			"stdout": [
+				{
+					"scope": "cli",
+					"level": "info",
+					"data": {
+						"count": 1,
+						"dir": "<pool dir>"
+					},
+					"msg": "Detector pool written. Restart the provider to load it."
+				}
+			],
+			"stderr": [],
+			"exit": 0,
+			"files": [
+				".assign-secret",
+				"b1.js",
+				"b1.json"
+			]
+		},
+		{
+			"input": "{\"bundles\":{\"b1\":{\"js\":\"a()\",\"privateKey\":\"k\",\"innerConfig\":\"c\"}},\"assignSecret\":\"not hex\"}",
+			"stdout": [],
+			"stderr": [
+				{
+					"scope": "cli",
+					"level": "error",
+					"msg": "Error writing detector pool",
+					"err": "[\n  {\n    \"validation\": \"regex\",\n    \"code\": \"invalid_string\",\n    \"message\": \"Invalid\",\n    \"path\": [\n      \"assignSecret\"\n    ]\n  }\n]",
+					"errData": {
+						"issues": [
+							{
+								"validation": "regex",
+								"code": "invalid_string",
+								"message": "Invalid",
+								"path": [
+									"assignSecret"
+								]
+							}
+						],
+						"name": "ZodError"
 					}
 				}
 			],

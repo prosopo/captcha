@@ -22,8 +22,8 @@ use crate::operation::{Operation, Reply, UpdateStatement};
 use crate::errors::{db_error, mongoose, raw, ErrorCode, ErrorRecord, Thrown};
 use crate::provider::{collections, decode, ProviderDatabase};
 use crate::records::{
-    coords_bson, CommitmentRecord, CompositeIpAddress, PendingImageCaptchaRequest, StoredResult, UserCommitment,
-    UserSolutionRecord,
+    coords_bson, CommitmentRecord, CompositeIpAddress, PendingImageCaptchaRequest, ServedImageCaptcha, StoredResult,
+    UserCommitment, UserSolutionRecord,
 };
 use bson::{doc, Bson, DateTime, Document};
 use prosopo_types::api_types::CaptchaSolution;
@@ -75,6 +75,7 @@ pub struct StorePendingImageCommitment<'a> {
     pub threshold: f64,
     pub session_id: Option<&'a str>,
     pub ip_info: Option<&'a Bson>,
+    pub served_captchas: Option<&'a [ServedImageCaptcha]>,
 }
 
 /// A JS `undefined` in a pipeline update: the driver writes it as `null`.
@@ -355,11 +356,12 @@ impl ProviderDatabase {
             threshold,
             session_id,
             ip_info,
+            served_captchas,
         } = *args;
         if !is_hex(request_hash) {
             return Err(self.invalid_request_hash(36, "storePendingImageCommitment", request_hash));
         }
-        let pending: Document = doc! {
+        let mut pending: Document = doc! {
             "userAccount": user_account,
             "pending": true,
             "salt": salt,
@@ -370,6 +372,11 @@ impl ProviderDatabase {
             "sessionId": session_id.map(Bson::from).unwrap_or(Bson::Undefined),
             "threshold": js_number(threshold),
             "ipInfo": ip_info.cloned().unwrap_or(Bson::Undefined),
+        };
+        if let Some(served) = served_captchas {
+            pending.insert("servedCaptchas", served.iter().map(|captcha| Bson::Document(captcha.to_document())).collect::<Vec<Bson>>());
+        }
+        pending.extend(doc! {
             "dappAccount": dapp_account,
             "providerAccount": "",
             "datasetId": "",
@@ -380,7 +387,7 @@ impl ProviderDatabase {
             "userSignature": "",
             "userSubmitted": false,
             "serverChecked": false,
-        };
+        });
         let statement: UpdateStatement = self
             .statement(&USER_COMMITMENT_RECORD, UpdateMethod::UpdateOne, doc! { "requestHash": request_hash }, doc! { "$set": pending }, true)
             .map_err(raw)?;
