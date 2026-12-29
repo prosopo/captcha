@@ -58,10 +58,13 @@ export const decryptIncomingSolveDevice = async (
 	>,
 	encrypted: string | undefined,
 	detectorSessionId: string | undefined,
+	requestIp: string,
 ): Promise<SolveDeviceSignals | undefined> => {
 	if (!encrypted) return undefined;
-	const bundle =
-		await manager.resolveBundleByDetectorSession(detectorSessionId);
+	const bundle = await manager.resolveBundleByDetectorSession(
+		detectorSessionId,
+		requestIp,
+	);
 	const decrypted: IncomingBehaviour | null =
 		await manager.decryptBehavioralData(encrypted, bundle);
 	if (!decrypted) return undefined;

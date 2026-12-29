@@ -1079,7 +1079,10 @@ export class FrictionlessManager extends CaptchaManager {
 	 * binding. There is no legacy key pool: if the binding can't be resolved the
 	 * caller fails closed (score treated as bot ⇒ PoW).
 	 */
-	async resolveDecryptAttempts(detectorSessionId?: string): Promise<{
+	async resolveDecryptAttempts(
+		detectorSessionId: string | undefined,
+		requestIp: string,
+	): Promise<{
 		attempts: {
 			key: string;
 			format?: OpenDetectorFormat;
@@ -1089,7 +1092,10 @@ export class FrictionlessManager extends CaptchaManager {
 		}[];
 		bundleId?: string;
 	}> {
-		const bundle = await this.resolveBundleByDetectorSession(detectorSessionId);
+		const bundle = await this.resolveBundleByDetectorSession(
+			detectorSessionId,
+			requestIp,
+		);
 		if (bundle) {
 			return {
 				attempts: [
@@ -1110,10 +1116,11 @@ export class FrictionlessManager extends CaptchaManager {
 	async decryptPayload(
 		token: string,
 		headHash: string,
-		detectorSessionId?: string,
+		detectorSessionId: string | undefined,
+		requestIp: string,
 	) {
 		const { attempts: decryptKeys, bundleId } =
-			await this.resolveDecryptAttempts(detectorSessionId);
+			await this.resolveDecryptAttempts(detectorSessionId, requestIp);
 
 		this.logger.debug(() => {
 			return {

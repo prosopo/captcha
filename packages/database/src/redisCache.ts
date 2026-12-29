@@ -60,6 +60,43 @@ const SESSION_KEY_PATTERNS = ["cache:session:*", "cache:detector:*"] as const;
 export const DETECTOR_BUNDLE_TTL_SECONDS = DEFAULT_MAX_TIMESTAMP_AGE / 1000;
 
 /**
+ * What `/detector/assign` handed out: the bundle, and the address it was
+ * handed to. `ip` is absent on bindings written before it was recorded.
+ */
+export interface DetectorBundleBinding {
+	bundleId: string;
+	ip?: string;
+}
+
+/**
+ * Bindings written before the address was recorded hold the bare bundle id.
+ * Bundle ids never start with "{", so the two formats cannot be confused.
+ */
+export const parseDetectorBundleBinding = (
+	raw: string,
+): DetectorBundleBinding | null => {
+	if (!raw.startsWith("{")) {
+		return { bundleId: raw };
+	}
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		if (
+			typeof parsed !== "object" ||
+			parsed === null ||
+			!("bundleId" in parsed) ||
+			typeof parsed.bundleId !== "string"
+		) {
+			return null;
+		}
+		const ip =
+			"ip" in parsed && typeof parsed.ip === "string" ? parsed.ip : undefined;
+		return { bundleId: parsed.bundleId, ...(ip !== undefined && { ip }) };
+	} catch {
+		return null;
+	}
+};
+
+/**
  * Redis-backed session read cache for reducing MongoDB load.
  *
  * Provides:
@@ -350,14 +387,14 @@ export class RedisWriteQueue {
 	// ── Detector bundle assignment (ephemeral mapping) ───────────────────
 
 	/**
-	 * Bind a detector session id to the precomputed bundle assigned to it. Lives
-	 * as long as a detector payload is still accepted (see
-	 * {@link DETECTOR_BUNDLE_TTL_SECONDS}). Returns false if Redis is unavailable
-	 * so the caller can fail closed.
+	 * Bind a detector session id to the precomputed bundle assigned to it and
+	 * the address that asked for it. Lives as long as a detector payload is
+	 * still accepted (see {@link DETECTOR_BUNDLE_TTL_SECONDS}). Returns false if
+	 * Redis is unavailable so the caller can fail closed.
 	 */
 	async cacheDetectorBundle(
 		detectorSessionId: string,
-		bundleId: string,
+		binding: DetectorBundleBinding,
 		ttlSeconds: number = DETECTOR_BUNDLE_TTL_SECONDS,
 	): Promise<boolean> {
 		const client = await this.getClient();
@@ -365,9 +402,11 @@ export class RedisWriteQueue {
 			return false;
 		}
 		try {
-			await client.set(`cache:detector:${detectorSessionId}`, bundleId, {
-				EX: ttlSeconds,
-			});
+			await client.set(
+				`cache:detector:${detectorSessionId}`,
+				JSON.stringify(binding),
+				{ EX: ttlSeconds },
+			);
 			return true;
 		} catch (error) {
 			this.logger.warn(() => ({
@@ -380,19 +419,23 @@ export class RedisWriteQueue {
 	}
 
 	/**
-	 * Resolve the bundle id assigned to a detector session id, or null if the
-	 * mapping is absent/expired (⇒ caller treats the payload as invalid).
+	 * Read and delete the binding for a detector session id in one step, so a
+	 * binding is good for one frictionless request. Null if it is absent,
+	 * expired or already used (⇒ caller treats the payload as invalid).
 	 */
-	async getDetectorBundle(detectorSessionId: string): Promise<string | null> {
+	async consumeDetectorBundle(
+		detectorSessionId: string,
+	): Promise<DetectorBundleBinding | null> {
 		const client = await this.getClient();
 		if (!client) {
 			return null;
 		}
 		try {
-			return await client.get(`cache:detector:${detectorSessionId}`);
+			const raw = await client.getDel(`cache:detector:${detectorSessionId}`);
+			return raw === null ? null : parseDetectorBundleBinding(raw);
 		} catch (error) {
 			this.logger.warn(() => ({
-				msg: "Failed to get detector bundle assignment from Redis",
+				msg: "Failed to consume detector bundle assignment from Redis",
 				err: error,
 				data: { detectorSessionId },
 			}));

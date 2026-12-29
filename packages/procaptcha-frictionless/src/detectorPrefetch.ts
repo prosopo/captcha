@@ -29,10 +29,10 @@
  * and `customDetectBot` picks up the in-flight promise instead of starting its
  * own.
  *
- * Every widget on the page for the same key claims the same assignment, so a
- * page with one widget per form costs one assign rather than one per widget.
- * That is safe because `detectorSessionId` only tells the provider which
- * bundle's keys decrypt the readings, and every claimant runs that bundle. A
+ * Every widget on the page for the same key shares the resolved provider, but
+ * only the first claimant gets the assignment. The provider accepts a
+ * `detectorSessionId` for one frictionless request, so a second widget, or the
+ * same widget restarting after a refresh or a failed solve, assigns again. A
  * retry never claims (see `customDetectBot`), a failed prefetch drops itself,
  * and an entry older than PREFETCH_TTL_MS is replaced, so no claimant inherits
  * a failed or aged provider pin.
@@ -59,12 +59,14 @@ type IpModeParam = Parameters<typeof getProcaptchaRandomActiveProvider>[1];
 
 export interface PrefetchedDetector {
 	provider: RandomProvider;
-	assigned: AssignDetectorBundleResponse;
+	// Absent for every claimant after the first.
+	assigned?: AssignDetectorBundleResponse;
 }
 
 interface PrefetchEntry {
 	promise: Promise<PrefetchedDetector>;
 	startedAt: number;
+	assignmentClaimed: boolean;
 }
 
 const inFlight = new Map<string, PrefetchEntry>();
@@ -132,20 +134,28 @@ export const prefetchDetector = (
 	promise.catch(() => {
 		if (inFlight.get(key)?.promise === promise) inFlight.delete(key);
 	});
-	inFlight.set(key, { promise, startedAt });
+	inFlight.set(key, { promise, startedAt, assignmentClaimed: false });
 };
 
 /**
- * Claim the prefetched assignment for this exact key, if one is still fresh.
- * The entry stays in place so every widget on the page shares it.
+ * Claim the prefetched work for this exact key, if it is still fresh. The
+ * entry stays in place so every widget on the page shares the provider; the
+ * assignment goes to the first claimant only.
  */
 export const takePrefetchedDetector = (
 	environment: EnvironmentTypes,
 	ipMode: IpModeParam,
 	siteKey: string,
 	region?: ProviderRegion,
-): Promise<PrefetchedDetector> | undefined =>
-	freshEntry(keyOf(environment, ipMode, siteKey, region))?.promise;
+): Promise<PrefetchedDetector> | undefined => {
+	const entry = freshEntry(keyOf(environment, ipMode, siteKey, region));
+	if (!entry) return undefined;
+	if (!entry.assignmentClaimed) {
+		entry.assignmentClaimed = true;
+		return entry.promise;
+	}
+	return entry.promise.then(({ provider }) => ({ provider }));
+};
 
 /** Test seam — drops any in-flight prefetches. */
 export const clearPrefetchedDetectors = (): void => {
