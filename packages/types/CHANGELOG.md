@@ -1,5 +1,19 @@
 # @prosopo/types
 
+## 5.42.5
+### Patch Changes
+
+- 7b8e109: When the widget cannot start its bot detector, it now says why. The frictionless request that goes out with an empty token carries the step that failed (the bundle request, a response with no bundle, or the page refusing to run the bundle), the error message, and any Content-Security-Policy directive the page reported blocking it. The provider stores this on the session.
+  
+  Before this, a site whose page stopped the detector loading looked the same as a client that skipped it on purpose. Its visitors got an image captcha on every visit with no behaviour data, and the only trace of the cause was in each visitor's browser console.
+- 355efd3: Puzzle board geometry now lives in `@prosopo/util` (`puzzleGeometry`) instead of `@prosopo/types`, which is meant for types only. It gains two helpers so every consumer measures a puzzle drop the same way: `puzzleDistance` (straight-line distance between two points) and `distanceToDrawnTarget` (distance from the dropped piece to the target hole where the widget actually drew it, after the background slid and zoomed during the drag). The board centre is now exported as `PUZZLE_BOARD_CENTRE`.
+  
+  The widget and the provider import the geometry from `@prosopo/util`, and the provider's puzzle grading uses the new helpers instead of its own copy of the maths. Grading is unchanged. `@prosopo/types` still re-exports the geometry, marked deprecated, so existing imports keep working.
+- 070a7ed: The WebRTC check now keeps the addresses the STUN probe saw, on every outcome, in a new `seenIps` field on the session. Before, it saved an address only when it differed from the HTTP request's address, so a match, or a STUN request of the other IP family, left no record of where the traffic came from.
+- Updated dependencies [355efd3]
+  - @prosopo/util@3.8.3
+  - @prosopo/locale@3.14.9
+
 ## 5.42.4
 ### Patch Changes
 

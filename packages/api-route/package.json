@@ -1,6 +1,6 @@
 {
 	"name": "@prosopo/api-route",
-	"version": "2.6.76",
+	"version": "2.6.77",
 	"main": "dist/esm/index.js",
 	"types": "dist/types/index.d.ts",
 	"type": "module",

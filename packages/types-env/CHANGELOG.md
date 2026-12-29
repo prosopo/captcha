@@ -1,5 +1,16 @@
 # @prosopo/types-env
 
+## 2.12.32
+### Patch Changes
+
+- Updated dependencies [7b8e109]
+- Updated dependencies [355efd3]
+- Updated dependencies [070a7ed]
+  - @prosopo/types@5.42.5
+  - @prosopo/types-database@5.26.8
+  - @prosopo/keyring@2.10.53
+  - @prosopo/logger@2.1.17
+
 ## 2.12.31
 ### Patch Changes
 
