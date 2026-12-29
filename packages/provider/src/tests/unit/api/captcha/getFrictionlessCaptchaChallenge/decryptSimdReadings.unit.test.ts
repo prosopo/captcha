@@ -15,6 +15,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { decryptIncomingSimdReadings } from "../../../../../api/captcha/getFrictionlessCaptchaChallenge/decryptSimdReadings.js";
 
+const REQUEST_IP = "203.0.113.7";
+
 type FrictionlessManagerLike = {
 	resolveBundleByDetectorSession: ReturnType<typeof vi.fn>;
 	decryptSimdReadings: ReturnType<typeof vi.fn>;
@@ -39,6 +41,7 @@ describe("decryptIncomingSimdReadings", () => {
 			manager as never,
 			undefined,
 			"det-1",
+			REQUEST_IP,
 		);
 		expect(r).toBeUndefined();
 		expect(manager.decryptSimdReadings).not.toHaveBeenCalled();
@@ -50,6 +53,7 @@ describe("decryptIncomingSimdReadings", () => {
 			manager as never,
 			"blob",
 			"det-1",
+			REQUEST_IP,
 		);
 		expect(r).toBeUndefined();
 	});
@@ -64,6 +68,7 @@ describe("decryptIncomingSimdReadings", () => {
 			manager as never,
 			"blob",
 			"det-1",
+			REQUEST_IP,
 		);
 		expect(r).toEqual({
 			supported: true,
@@ -76,9 +81,15 @@ describe("decryptIncomingSimdReadings", () => {
 		const bundle = { key: "pk", innerConfig: "c" };
 		manager.resolveBundleByDetectorSession.mockResolvedValueOnce(bundle);
 		manager.decryptSimdReadings.mockResolvedValueOnce({ supported: true });
-		await decryptIncomingSimdReadings(manager as never, "blob", "det-1");
+		await decryptIncomingSimdReadings(
+			manager as never,
+			"blob",
+			"det-1",
+			REQUEST_IP,
+		);
 		expect(manager.resolveBundleByDetectorSession).toHaveBeenCalledWith(
 			"det-1",
+			REQUEST_IP,
 		);
 		expect(manager.decryptSimdReadings).toHaveBeenCalledWith("blob", bundle);
 	});

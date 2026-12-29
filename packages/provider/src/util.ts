@@ -76,7 +76,7 @@ export const getIPAddress = (ipAddressString: string): IPAddress => {
 
 // Unwraps an IPv4-mapped IPv6 address (::ffff:a.b.c.d) to its IPv4 form, so
 // both sides of a comparison are judged in the same family.
-const unmapIpv4 = (address: IPAddress): IPAddress =>
+export const unmapIpv4 = (address: IPAddress): IPAddress =>
 	"address4" in address && address.address4 ? address.address4 : address;
 
 /**

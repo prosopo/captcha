@@ -45,6 +45,7 @@ import {
 } from "node:fs";
 import { extname, join } from "node:path";
 import { OPEN_DETECTOR_FORMAT, type OpenDetectorFormat } from "@prosopo/types";
+import { rotateAssignSecret } from "./assignSecret.js";
 
 /**
  * Default on-disk location of the pool inside the provider container. Backed by
@@ -397,10 +398,16 @@ export function getDetectorBundlePoolDir(): string {
  * serving the new pool is the point of the push, and it is strictly better than
  * a provider serving the old one. A failed persist is reported so the caller can
  * warn — the pool is live but will be lost on the next restart.
+ *
+ * Every replace also rotates the assign secret, to the one the push carried or
+ * else a random one, so no caller keeps the bundle it was mapped to before.
+ * Bindings already handed out name their bundle by id, so the rotation does
+ * not change whether they still decrypt.
  */
 export function replaceDetectorBundlePool(
 	bundles: Map<string, PoolBundle>,
 	logger: LoadLogger = {},
+	assignSecret?: Buffer,
 ): { count: number; persisted: boolean } {
 	if (!globalPool) {
 		globalPool = new DetectorBundlePool();
@@ -418,6 +425,18 @@ export function replaceDetectorBundlePool(
 			error: error instanceof Error ? error.message : String(error),
 		});
 	}
+
+	const rotated = rotateAssignSecret(globalPoolDir, assignSecret);
+	if (rotated.persistError) {
+		persisted = false;
+		logger.warn?.("failed to persist the rotated assign secret", {
+			dir: globalPoolDir,
+			error: rotated.persistError.message,
+		});
+	}
+	logger.info?.("assign secret rotated", {
+		source: rotated.generated ? "generated" : "pushed",
+	});
 
 	return { count: globalPool.size(), persisted };
 }
