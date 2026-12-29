@@ -1,5 +1,18 @@
 # @prosopo/cypress-shared
 
+## 2.8.200
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+
+## 2.8.199
+### Patch Changes
+
+- Updated dependencies [0d40796]
+  - @prosopo/types@5.42.2
+
 ## 2.8.198
 ### Patch Changes
 

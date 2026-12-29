@@ -64,6 +64,7 @@ import { summariseRequestBody } from "./requestBodySummary.js";
 import {
 	SITEVERIFY_PATH,
 	isSiteverifyEnabled,
+	siteverifyForwardBudget,
 	siteverifyHandlers,
 } from "./siteverify.js";
 import {
@@ -153,6 +154,54 @@ const dappSignatureError = (
 };
 
 /**
+ * Node-wide maintenance mode approves without a database, so the dapp
+ * signature is the only check left. Without it a forged token naming this node
+ * would verify for every site while the node is in maintenance. Returns true
+ * once the request has been answered.
+ */
+const respondIfNodeInMaintenance = ({
+	env,
+	req,
+	res,
+	next,
+	dapp,
+	user,
+	dappSignature,
+	timestamp,
+}: {
+	env: ProviderEnvironment;
+	req: Request;
+	res: Response;
+	next: NextFunction;
+	dapp: string;
+	user: string;
+	dappSignature: string;
+	timestamp: string;
+}): boolean => {
+	if (!getMaintenanceMode()) return false;
+	validateAddress(dapp, false, 42);
+	validateAddress(user, false, 42);
+	const signatureError = dappSignatureError(
+		dappSignature,
+		timestamp,
+		env.keyring.addFromAddress(dapp),
+		req,
+	);
+	if (signatureError) {
+		next(signatureError);
+		return true;
+	}
+	req.logger.info(() => ({
+		msg: "Maintenance mode active - returning verified",
+		data: { siteKey: dapp },
+	}));
+	const verificationResponse: VerificationResponse =
+		buildMaintenanceVerificationResponse(req.i18n.t);
+	res.json(verificationResponse);
+	return true;
+};
+
+/**
  * Verifies a dapp's token for an interactive captcha type as approved or not.
  * The body carries the token, the dapp's signature over it, and optional
  * `ip`, `email` and `clientSessionId`.
@@ -181,18 +230,6 @@ const interactiveVerifyHandler =
 		) => PuzzleCaptchaManager | IconOrderCaptchaManager | AudioCaptchaManager;
 	}) =>
 	async (req: Request, res: Response, next: NextFunction) => {
-		// Maintenance-mode short-circuit must run before `new Tasks(env, ...)`
-		// because the Tasks constructor calls `env.getDb()`, which throws when
-		// `env.db` is undefined (the maintenance-mode case).
-		if (getMaintenanceMode()) {
-			req.logger.info(() => ({
-				msg: `Maintenance mode active - returning verified for ${label} captcha verification`,
-			}));
-			const verificationResponse: VerificationResponse =
-				buildMaintenanceVerificationResponse(req.i18n.t);
-			return res.json(verificationResponse);
-		}
-
 		let parsed: ServerPuzzleCaptchaVerifyRequestBodyOutput;
 
 		// We can be helpful and provide a more detailed error message when there are missing fields
@@ -232,6 +269,21 @@ const interactiveVerifyHandler =
 				return res.json(testSiteKeyVerificationResponse(testVerdict));
 			}
 
+			if (
+				respondIfNodeInMaintenance({
+					env,
+					req,
+					res,
+					next,
+					dapp,
+					user,
+					dappSignature,
+					timestamp,
+				})
+			) {
+				return;
+			}
+
 			// A client can verify against any pronode: if this node did not
 			// issue the token, forward the request to the provider that did
 			// and return its result. Only this provider can verify its own
@@ -245,6 +297,7 @@ const interactiveVerifyHandler =
 				user,
 				body: parsed,
 				alreadyForwarded: req.headers[VERIFY_FORWARDED_HEADER] !== undefined,
+				siteverifyBudget: siteverifyForwardBudget(req),
 			});
 			if (forwarded) {
 				return res.json(forwarded);
@@ -291,11 +344,9 @@ const interactiveVerifyHandler =
 			if (signatureError) return next(signatureError);
 
 			// Scoped maintenance mode: this customer has been taken out of
-			// scoring, so approve without running it. Checked here rather than
-			// alongside the node-wide short-circuit at the top of the handler
-			// because `dapp` is only trustworthy once its signature has been
-			// verified — deciding a forced approval from an unverified site key
-			// would hand a free pass to anyone who names a key in maintenance.
+			// scoring, so approve without running it. Like the node-wide check,
+			// it waits for the signature: `dapp` is only trustworthy once that
+			// has been verified.
 			if (isSiteKeyInMaintenanceMode(dapp)) {
 				req.logger.info(() => ({
 					msg: "Site key in maintenance mode - returning verified",
@@ -424,18 +475,6 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 	router.post(
 		ClientApiPaths.VerifyImageCaptchaSolutionDapp,
 		async (req, res, next) => {
-			// Maintenance-mode short-circuit must run before `new Tasks(env, ...)`
-			// because the Tasks constructor calls `env.getDb()`, which throws when
-			// `env.db` is undefined (the maintenance-mode case).
-			if (getMaintenanceMode()) {
-				req.logger.info(() => ({
-					msg: "Maintenance mode active - returning verified for image captcha verification",
-				}));
-				const verificationResponse: ImageVerificationResponse =
-					buildMaintenanceVerificationResponse(req.i18n.t);
-				return res.json(verificationResponse);
-			}
-
 			// We can be helpful and provide a more detailed error message when there are missing fields
 			let parsed: VerifySolutionBodyTypeOutput;
 			try {
@@ -480,6 +519,21 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 					return res.json(testSiteKeyVerificationResponse(testVerdict));
 				}
 
+				if (
+					respondIfNodeInMaintenance({
+						env,
+						req,
+						res,
+						next,
+						dapp,
+						user,
+						dappSignature,
+						timestamp,
+					})
+				) {
+					return;
+				}
+
 				// A client can verify against any pronode: if this node did not
 				// issue the token, forward the request to the provider that did
 				// and return its result. Only this provider can verify its own
@@ -493,6 +547,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 					user,
 					body: parsed,
 					alreadyForwarded: req.headers[VERIFY_FORWARDED_HEADER] !== undefined,
+					siteverifyBudget: siteverifyForwardBudget(req),
 				});
 				if (forwarded) {
 					return res.json(forwarded);
@@ -531,11 +586,9 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				if (signatureError) return next(signatureError);
 
 				// Scoped maintenance mode: this customer has been taken out of
-				// scoring, so approve without running it. Checked here rather than
-				// alongside the node-wide short-circuit at the top of the handler
-				// because `dapp` is only trustworthy once its signature has been
-				// verified — deciding a forced approval from an unverified site key
-				// would hand a free pass to anyone who names a key in maintenance.
+				// scoring, so approve without running it. Like the node-wide check,
+				// it waits for the signature: `dapp` is only trustworthy once that
+				// has been verified.
 				if (isSiteKeyInMaintenanceMode(dapp)) {
 					req.logger.info(() => ({
 						msg: "Site key in maintenance mode - returning verified",
@@ -611,18 +664,6 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 	router.post(
 		ClientApiPaths.VerifyPowCaptchaSolution,
 		async (req, res, next) => {
-			// Maintenance-mode short-circuit must run before `new Tasks(env, ...)`
-			// because the Tasks constructor calls `env.getDb()`, which throws when
-			// `env.db` is undefined (the maintenance-mode case).
-			if (getMaintenanceMode()) {
-				req.logger.info(() => ({
-					msg: "Maintenance mode active - returning verified for PoW captcha verification",
-				}));
-				const verificationResponse: VerificationResponse =
-					buildMaintenanceVerificationResponse(req.i18n.t);
-				return res.json(verificationResponse);
-			}
-
 			let parsed: ServerPowCaptchaVerifyRequestBodyOutput;
 
 			// We can be helpful and provide a more detailed error message when there are missing fields
@@ -662,6 +703,21 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 					return res.json(testSiteKeyVerificationResponse(testVerdict));
 				}
 
+				if (
+					respondIfNodeInMaintenance({
+						env,
+						req,
+						res,
+						next,
+						dapp,
+						user,
+						dappSignature,
+						timestamp,
+					})
+				) {
+					return;
+				}
+
 				// A client can verify against any pronode: if this node did not
 				// issue the token, forward the request to the provider that did
 				// and return its result. Only this provider can verify its own
@@ -675,6 +731,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 					user,
 					body: parsed,
 					alreadyForwarded: req.headers[VERIFY_FORWARDED_HEADER] !== undefined,
+					siteverifyBudget: siteverifyForwardBudget(req),
 				});
 				if (forwarded) {
 					return res.json(forwarded);
@@ -721,11 +778,9 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				if (signatureError) return next(signatureError);
 
 				// Scoped maintenance mode: this customer has been taken out of
-				// scoring, so approve without running it. Checked here rather than
-				// alongside the node-wide short-circuit at the top of the handler
-				// because `dapp` is only trustworthy once its signature has been
-				// verified — deciding a forced approval from an unverified site key
-				// would hand a free pass to anyone who names a key in maintenance.
+				// scoring, so approve without running it. Like the node-wide check,
+				// it waits for the signature: `dapp` is only trustworthy once that
+				// has been verified.
 				if (isSiteKeyInMaintenanceMode(dapp)) {
 					req.logger.info(() => ({
 						msg: "Site key in maintenance mode - returning verified",
@@ -835,12 +890,6 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 	router.post(
 		ClientApiPaths.VerifyAuthenticatedSession,
 		async (req, res, next) => {
-			if (getMaintenanceMode()) {
-				const verificationResponse: VerificationResponse =
-					buildMaintenanceVerificationResponse(req.i18n.t);
-				return res.json(verificationResponse);
-			}
-
 			let parsed: VerifySolutionBodyTypeOutput;
 			try {
 				parsed = VerifySolutionBody.parse(req.body);
@@ -883,6 +932,21 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 					return res.json(testSiteKeyVerificationResponse(testVerdict));
 				}
 
+				if (
+					respondIfNodeInMaintenance({
+						env,
+						req,
+						res,
+						next,
+						dapp,
+						user,
+						dappSignature,
+						timestamp,
+					})
+				) {
+					return;
+				}
+
 				const forwarded = await forwardVerifyIfNotIssuer({
 					env,
 					logger: req.logger,
@@ -892,6 +956,7 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 					user,
 					body: parsed,
 					alreadyForwarded: req.headers[VERIFY_FORWARDED_HEADER] !== undefined,
+					siteverifyBudget: siteverifyForwardBudget(req),
 				});
 				if (forwarded) return res.json(forwarded);
 
@@ -920,11 +985,9 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 				if (signatureError) return next(signatureError);
 
 				// Scoped maintenance mode: this customer has been taken out of
-				// scoring, so approve without running it. Checked here rather than
-				// alongside the node-wide short-circuit at the top of the handler
-				// because `dapp` is only trustworthy once its signature has been
-				// verified — deciding a forced approval from an unverified site key
-				// would hand a free pass to anyone who names a key in maintenance.
+				// scoring, so approve without running it. Like the node-wide check,
+				// it waits for the signature: `dapp` is only trustworthy once that
+				// has been verified.
 				if (isSiteKeyInMaintenanceMode(dapp)) {
 					req.logger.info(() => ({
 						msg: "Site key in maintenance mode - returning verified",
@@ -946,10 +1009,12 @@ export function prosopoVerifyRouter(env: ProviderEnvironment): Router {
 					await tasks.frictionlessManager.verifyAuthenticatedSession({
 						sessionId,
 						siteKey: dapp,
+						userAccount: user,
 						ip,
 						clientSessionId,
 						ipValidationRules: clientRecord.settings?.ipValidationRules,
 						ipInfoService: env.ipInfoService,
+						userAccessRulesStorage,
 					});
 				if (!outcome.verified) {
 					req.logger.info(() => ({

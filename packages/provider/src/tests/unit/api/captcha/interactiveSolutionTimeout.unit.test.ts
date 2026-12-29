@@ -53,12 +53,15 @@ vi.mock("../../../../tasks/tasks.js", () => ({
 
 import { interactiveSolutionHandler } from "../../../../api/captcha/interactiveCaptchaSolution.js";
 
-type Body = { dapp: string; user: string };
+type Body = { challenge: string; dapp: string; user: string };
 
 const keyring = new Keyring({ type: "sr25519", ss58Format: 42 });
+const dapp = keyring.addFromUri("//Alice").address;
+const user = keyring.addFromUri("//Bob").address;
 const body: Body = {
-	dapp: keyring.addFromUri("//Alice").address,
-	user: keyring.addFromUri("//Bob").address,
+	challenge: `${Date.now()}___${user}___${dapp}___1`,
+	dapp,
+	user,
 };
 
 const submitWindowFor = async (

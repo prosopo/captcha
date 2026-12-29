@@ -13,10 +13,19 @@
 // limitations under the License.
 
 import type { Logger } from "@prosopo/logger";
-import { ClientApiPaths } from "@prosopo/types";
+import {
+	ClientApiPaths,
+	SiteverifyTimeoutAction,
+	type VerificationResponse,
+	timedOutVerificationResponse,
+} from "@prosopo/types";
 import type { ProviderEnvironment } from "@prosopo/types-env";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { forwardVerifyIfNotIssuer } from "../../../api/forwardVerify.js";
+import { type Mock, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	SITEVERIFY_FORWARD_MARGIN_MS,
+	type SiteverifyForwardBudget,
+	forwardVerifyIfNotIssuer,
+} from "../../../api/forwardVerify.js";
 
 const SELF_ADDRESS = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
 const SELF_URL = "https://self.provider";
@@ -35,7 +44,15 @@ vi.mock("@prosopo/load-balancer", () => ({
 }));
 
 // Mock the forwarding HTTP client.
-const forwardVerify = vi.fn();
+const forwardVerify =
+	vi.fn<
+		(
+			path: ClientApiPaths,
+			body: object,
+			user: string,
+			signal?: AbortSignal,
+		) => Promise<VerificationResponse>
+	>();
 vi.mock("@prosopo/api", () => ({
 	ProviderApi: vi.fn().mockImplementation(function () {
 		return { forwardVerify };
@@ -243,5 +260,69 @@ describe("forwardVerifyIfNotIssuer", () => {
 
 		expect(result).toBeNull();
 		expect(forwardVerify).not.toHaveBeenCalled();
+	});
+
+	describe("inside a siteverify budget", () => {
+		const budget = (
+			msLeft: number,
+		): SiteverifyForwardBudget & { markForwarding: Mock<() => void> } => ({
+			deadlineAt: Date.now() + msLeft,
+			markForwarding: vi.fn<() => void>(),
+		});
+
+		const forward = (
+			siteverifyBudget: SiteverifyForwardBudget,
+		): Promise<VerificationResponse | null> =>
+			forwardVerifyIfNotIssuer({
+				env: mockEnv(),
+				logger,
+				path: ClientApiPaths.VerifyPowCaptchaSolution,
+				providerUrl: OTHER_URL,
+				dapp: "dapp",
+				user: "user",
+				body: {},
+				siteverifyBudget,
+			});
+
+		it("marks the request as forwarded and hands the forward a signal", async () => {
+			const response: VerificationResponse = { status: "ok", verified: true };
+			forwardVerify.mockResolvedValue(response);
+			const siteverifyBudget = budget(5_000);
+
+			expect(await forward(siteverifyBudget)).toBe(response);
+			expect(siteverifyBudget.markForwarding).toHaveBeenCalledOnce();
+			const signal = forwardVerify.mock.calls[0]?.[3];
+			expect(signal).toBeInstanceOf(AbortSignal);
+			expect(signal?.aborted).toBe(false);
+		});
+
+		it("answers not verified when the issuer does not answer before the deadline", async () => {
+			forwardVerify.mockImplementation(
+				(_path, _body, _user, signal) =>
+					new Promise<VerificationResponse>((_resolve, reject) => {
+						signal?.addEventListener("abort", () =>
+							reject(new Error("aborted")),
+						);
+					}),
+			);
+			const startedAt = Date.now();
+
+			const result = await forward(budget(SITEVERIFY_FORWARD_MARGIN_MS + 100));
+
+			expect(result).toEqual(
+				timedOutVerificationResponse(SiteverifyTimeoutAction.Reject),
+			);
+			expect(Date.now() - startedAt).toBeLessThan(
+				SITEVERIFY_FORWARD_MARGIN_MS + 100,
+			);
+		});
+
+		it("still surfaces a forward that failed for another reason", async () => {
+			forwardVerify.mockRejectedValue(new Error("connection refused"));
+
+			await expect(forward(budget(5_000))).rejects.toThrow(
+				"connection refused",
+			);
+		});
 	});
 });

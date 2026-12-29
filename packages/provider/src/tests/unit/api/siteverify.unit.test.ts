@@ -50,6 +50,25 @@ vi.mock("../../../api/admin/apiToggleMaintenanceModeEndpoint.js", () => ({
 	isSiteKeyInMaintenanceMode: (): boolean => false,
 }));
 
+type ForwardVerify =
+	typeof import("../../../api/forwardVerify.js")["forwardVerifyIfNotIssuer"];
+
+const forwardState = vi.hoisted((): { forward: ForwardVerify | undefined } => ({
+	forward: undefined,
+}));
+
+vi.mock("../../../api/forwardVerify.js", async (importOriginal) => {
+	const actual =
+		await importOriginal<typeof import("../../../api/forwardVerify.js")>();
+	return {
+		...actual,
+		forwardVerifyIfNotIssuer: (
+			...args: Parameters<ForwardVerify>
+		): ReturnType<ForwardVerify> =>
+			(forwardState.forward ?? actual.forwardVerifyIfNotIssuer)(...args),
+	};
+});
+
 type ServerVerifyArgs = {
 	dappAccount: string;
 	challenge: string;
@@ -238,6 +257,7 @@ afterAll(async () => {
 });
 
 afterEach(() => {
+	forwardState.forward = undefined;
 	powVerify.mockReset();
 	puzzleVerify.mockReset();
 	imageVerify.mockReset();
@@ -519,6 +539,55 @@ describe("POST /siteverify", () => {
 				secret: SITE_SECRET,
 			});
 			siteState.policy = undefined;
+		},
+		siteverifyPolicyDefault.budgetMs + 5000,
+	);
+});
+
+describe("POST /siteverify forwarding to the issuing provider", () => {
+	it("hands the forward a deadline inside the siteverify budget", async () => {
+		let deadlineAt: number | undefined;
+		forwardState.forward = async ({ siteverifyBudget }) => {
+			deadlineAt = siteverifyBudget?.deadlineAt;
+			return { status: "ok", verified: true };
+		};
+		const startedAt = Date.now();
+		const { body } = await postJson(enabled.baseUrl, {
+			token: makeToken({ captchaType: CaptchaType.pow }),
+			secret: SITE_SECRET,
+		});
+		expect(body).toEqual({ status: "ok", verified: true });
+		expect(deadlineAt).toBeGreaterThanOrEqual(
+			startedAt + siteverifyPolicyDefault.budgetMs - 1000,
+		);
+		expect(deadlineAt).toBeLessThanOrEqual(
+			Date.now() + siteverifyPolicyDefault.budgetMs,
+		);
+	});
+
+	it(
+		"answers not verified when the deadline passes while the token is with another provider",
+		async () => {
+			let release: () => void = () => {};
+			forwardState.forward = ({ siteverifyBudget }) => {
+				siteverifyBudget?.markForwarding();
+				return new Promise((resolve) => {
+					release = () => resolve({ status: "ok", verified: false });
+				});
+			};
+			const { status, body } = await postJson(enabled.baseUrl, {
+				token: makeToken({ captchaType: CaptchaType.pow }),
+				secret: SITE_SECRET,
+			});
+			expect(status).toBe(200);
+			expect(body).toEqual({
+				status: "ok",
+				verified: false,
+				score: 0,
+				timedOut: true,
+			});
+			expect(powVerify).not.toHaveBeenCalled();
+			release();
 		},
 		siteverifyPolicyDefault.budgetMs + 5000,
 	);

@@ -649,5 +649,7 @@ export const DEFAULT_MAX_VERIFIED_TIME_CONTRACT = 900000;
  * accept payloads it has already thrown away the means to decrypt.
  */
 export const DEFAULT_MAX_TIMESTAMP_AGE = 600000;
+/** How long after it is minted an authenticated session can be verified (10 minutes) */
+export const DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT = 600000;
 /** How long @prosopo/server waits for a provider to answer a verify call (10 seconds) */
 export const DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS = 10000;

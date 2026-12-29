@@ -41,7 +41,7 @@ pub const DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT: u64 = ONE_MINUTE * 10;
 pub const DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS: u64 = 10 * 1000;
 
 /// Every timeout by its TS name.
-pub const TIMEOUTS: [(&str, u64); 19] = [
+pub const TIMEOUTS: [(&str, u64); 20] = [
     (
         "DEFAULT_IMAGE_CAPTCHA_TIMEOUT",
         DEFAULT_IMAGE_CAPTCHA_TIMEOUT,
@@ -112,13 +112,17 @@ pub const TIMEOUTS: [(&str, u64); 19] = [
     ),
     ("DEFAULT_MAX_TIMESTAMP_AGE", DEFAULT_MAX_TIMESTAMP_AGE),
     (
+        "DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT",
+        DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT,
+    ),
+    (
         "DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS",
         DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
     ),
 ];
 
 /// The comment the TS gives a timeout, for the generated TypeScript.
-pub const TIMEOUT_DOCS: [(&str, &str); 17] = [
+pub const TIMEOUT_DOCS: [(&str, &str); 18] = [
     (
         "DEFAULT_IMAGE_CAPTCHA_TIMEOUT",
         "The timeframe in which a user must complete an image captcha (1 minute)",
@@ -182,6 +186,10 @@ pub const TIMEOUT_DOCS: [(&str, &str); 17] = [
     (
         "DEFAULT_MAX_TIMESTAMP_AGE",
         "How old a detector payload may be before the frictionless flow penalises it\nas stale (10 minutes). This is the window in which a payload is still worth\nreading, so it is also the window in which the provider must keep the key\nthat reads it — see `DETECTOR_BUNDLE_TTL_SECONDS`, which is derived from this\nrather than set independently. A binding shorter than this makes the provider\naccept payloads it has already thrown away the means to decrypt.",
+    ),
+    (
+        "DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT",
+        "How long after it is minted an authenticated session can be verified (10 minutes)",
     ),
     (
         "DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS",

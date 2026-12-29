@@ -31,25 +31,41 @@ const ID_PATTERN = /^[A-Za-z0-9]{1,64}$/;
 const probeId = (raw: unknown): string =>
 	"string" === typeof raw && ID_PATTERN.test(raw) ? raw : "";
 
-const innerUrl = (raw: unknown): string | undefined => {
+// Plain host names only, so the origin is safe to place in a CSP header.
+const FRAMABLE_ORIGIN_PATTERN = /^https?:\/\/[a-z0-9.-]+(:\d+)?$/;
+
+const innerUrl = (raw: unknown): URL | undefined => {
 	if ("string" !== typeof raw || 0 === raw.length) {
 		return undefined;
 	}
 	try {
 		const url = new URL(raw);
-		return "http:" === url.protocol || "https:" === url.protocol
-			? url.href
+		return ("http:" === url.protocol || "https:" === url.protocol) &&
+			FRAMABLE_ORIGIN_PATTERN.test(url.origin)
+			? url
 			: undefined;
 	} catch {
 		return undefined;
 	}
 };
 
+/**
+ * Serves a document that nests the page named by `u`. Callers nest a page of
+ * their own site, so only that page's origin may frame the document, and it is
+ * only served as a frame: it cannot be used to show another site's content
+ * under the provider's address. Browsers too old to send Sec-Fetch-Dest are
+ * still served, so they keep the probe.
+ */
 export function assetDocumentRouter(): Router {
 	const router = express.Router();
 
 	router.get(/.*/, (req, res, next) => {
 		if ("n" !== req.query.m) {
+			return next();
+		}
+
+		const fetchDest = req.get("sec-fetch-dest");
+		if (fetchDest && "iframe" !== fetchDest) {
 			return next();
 		}
 
@@ -64,9 +80,9 @@ export function assetDocumentRouter(): Router {
 		res.set({
 			"Content-Type": "text/html; charset=utf-8",
 			"Cache-Control": "no-store",
-			"Content-Security-Policy": "frame-ancestors *",
+			"Content-Security-Policy": `frame-ancestors ${inner.origin}`,
 		});
-		return res.status(200).send(page(inner, id));
+		return res.status(200).send(page(inner.href, id));
 	});
 
 	return router;

@@ -1,5 +1,26 @@
 # @prosopo/procaptcha-puzzle
 
+## 2.18.37
+### Patch Changes
+
+- Updated dependencies [aef11df]
+- Updated dependencies [a0a331a]
+  - @prosopo/types@5.42.3
+  - @prosopo/api@4.13.5
+  - @prosopo/common@3.3.2
+  - @prosopo/procaptcha-common@2.25.4
+  - @prosopo/widget-skeleton@2.11.12
+
+## 2.18.36
+### Patch Changes
+
+- Updated dependencies [0d40796]
+  - @prosopo/types@5.42.2
+  - @prosopo/api@4.13.4
+  - @prosopo/common@3.3.2
+  - @prosopo/procaptcha-common@2.25.3
+  - @prosopo/widget-skeleton@2.11.11
+
 ## 2.18.35
 ### Patch Changes
 

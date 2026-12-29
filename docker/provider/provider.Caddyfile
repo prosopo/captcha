@@ -280,13 +280,15 @@ http://:9090 {
 		rate_limit {
 			distributed
 
-			# Per-site-key rate limit for client requests (requests with Prosopo-Site-Key header).
-			# This is a coarse outer limit - Express handles fine-grained per-route limits.
+			# Per-site-key, per-IP rate limit for client requests (requests with
+			# Prosopo-Site-Key header). The site key is public, so keying on it
+			# alone would let anyone use up a site's allowance. This is a coarse
+			# outer limit - Express handles fine-grained per-route limits.
 			zone client_rate_limit {
 				match {
 					header Prosopo-Site-Key *
 				}
-				key {http.request.header.Prosopo-Site-Key}
+				key {http.request.header.Prosopo-Site-Key}_{remote_host}
 				events {$CADDY_CLIENT_RATE_LIMIT_EVENTS}
 				window {$CADDY_CLIENT_RATE_LIMIT_WINDOW}
 			}
