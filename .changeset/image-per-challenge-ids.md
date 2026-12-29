@@ -3,6 +3,7 @@
 "@prosopo/types": patch
 "@prosopo/types-database": patch
 "@prosopo/database": patch
+"@prosopo/cli": patch
 ---
 
 Serve every image captcha under ids made for that one challenge.
