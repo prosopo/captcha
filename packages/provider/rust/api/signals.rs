@@ -61,7 +61,13 @@ pub fn get_ja4(headers: &HeaderMap, node_env: Option<&str>) -> String {
         let random: String = prosopo_util_crypto::random_as_hex(32);
         return format!("{DEFAULT_JA4}{}", random.get(28..32).unwrap_or_default());
     }
-    let client_hello: Vec<u8> = node_base64_decode(&header(headers, "x-tls-clienthello").unwrap_or_default());
+    let encoded: String = header(headers, "x-tls-clienthello").unwrap_or_default();
+    // Repeated headers are joined with ", ", which base64 never contains, so a comma means
+    // more than one ClientHello was sent.
+    if encoded.contains(',') {
+        return DEFAULT_JA4.to_string();
+    }
+    let client_hello: Vec<u8> = node_base64_decode(&encoded);
     if client_hello.get(5) != Some(&0x01) {
         return DEFAULT_JA4.to_string();
     }

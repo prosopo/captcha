@@ -557,6 +557,7 @@ async fn run_challenge_scenario(db: &ProviderDatabase, scenario: &Value, live: b
             )
         }
         "getPowCaptchaRecordByChallenge" => check(scenario, db.get_pow_captcha_record_by_challenge(bson_str(&b[0])).await),
+        "claimPowCaptchaSubmission" => check(scenario, db.claim_pow_captcha_submission(bson_str(&b[0])).await),
         "updatePowCaptchaRecordResult" => {
             let a: &Bson = &b[0];
             check_unit(
@@ -718,6 +719,7 @@ async fn run_image_scenario(db: &ProviderDatabase, scenario: &Value, live: bool)
             let address: CompositeIpAddress = ip_address(field(a, "ipAddress").expect("ip"));
             let args: StorePendingImageCommitment = StorePendingImageCommitment {
                 user_account: bson_str(field(a, "userAccount").expect("user")),
+                dapp_account: bson_str(field(a, "dappAccount").expect("dapp")),
                 request_hash: bson_str(field(a, "requestHash").expect("hash")),
                 salt: bson_str(field(a, "salt").expect("salt")),
                 deadline_timestamp: date(field(a, "deadlineTimestamp")).expect("deadline"),

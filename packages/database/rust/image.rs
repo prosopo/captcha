@@ -66,6 +66,7 @@ fn commitment_projection() -> Document {
 #[derive(Clone, Copy, Debug)]
 pub struct StorePendingImageCommitment<'a> {
     pub user_account: &'a str,
+    pub dapp_account: &'a str,
     pub request_hash: &'a str,
     pub salt: &'a str,
     pub deadline_timestamp: DateTime,
@@ -345,6 +346,7 @@ impl ProviderDatabase {
     pub async fn store_pending_image_commitment(&self, args: &StorePendingImageCommitment<'_>) -> Result<(), Thrown> {
         let StorePendingImageCommitment {
             user_account,
+            dapp_account,
             request_hash,
             salt,
             deadline_timestamp,
@@ -368,7 +370,7 @@ impl ProviderDatabase {
             "sessionId": session_id.map(Bson::from).unwrap_or(Bson::Undefined),
             "threshold": js_number(threshold),
             "ipInfo": ip_info.cloned().unwrap_or(Bson::Undefined),
-            "dappAccount": "",
+            "dappAccount": dapp_account,
             "providerAccount": "",
             "datasetId": "",
             "id": "",

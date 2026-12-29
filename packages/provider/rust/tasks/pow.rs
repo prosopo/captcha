@@ -135,12 +135,21 @@ pub struct PowVerified {
     pub verified: bool,
     pub routed: Option<RoutingOutput>,
     pub device: Option<Platform>,
+    /// The solve was stored as escalated; the caller stands it with `stand_escalated_solve` if
+    /// no escalation is served.
+    pub escalation_recorded: bool,
 }
 
 impl PowVerified {
     fn unverified() -> PowVerified {
-        PowVerified { verified: false, routed: None, device: None }
+        PowVerified { verified: false, routed: None, device: None, escalation_recorded: false }
     }
+}
+
+/// postSolveRouting.ts's `ESCALATED_RESULT`: a correct solve the routing machine escalated, so
+/// its token can never verify.
+pub(crate) fn escalated_result() -> StoredResult {
+    StoredResult::new(CaptchaStatus::Disapproved, Some(ResultReason::CaptchaDecisionMachineDenied.as_str()))
 }
 
 /// What a PoW solution submission carries.
@@ -165,6 +174,16 @@ impl From<ProsopoError> for PowSolutionError {
     fn from(error: ProsopoError) -> PowSolutionError {
         PowSolutionError::Failed(error.message().to_string())
     }
+}
+
+/// Where a PoW result is written: the record, its linked session, and what the record keeps of
+/// the submission.
+struct PowResultWrite<'a> {
+    challenge: &'a str,
+    session_id: Option<&'a str>,
+    user_signature: Option<&'a str>,
+    coords: Option<&'a Coords>,
+    client_meta_data: Option<&'a ClientMetaData>,
 }
 
 /// What the PoW verify needs of the provider.
@@ -246,7 +265,7 @@ impl PowSolutionServices<'_> {
             self.logger.debug(|| LogRecord::msg(format!("No record of this challenge: {}", submission.challenge)));
             return Ok(PowVerified::unverified());
         };
-        if record.user_submitted == Some(true) {
+        if record.user_submitted == Some(true) || !db.claim_pow_captcha_submission(submission.challenge).await? {
             self.logger.debug(|| LogRecord::msg(format!("Challenge already submitted: {}", submission.challenge)));
             return Ok(PowVerified::unverified());
         }
@@ -332,22 +351,24 @@ impl PowSolutionServices<'_> {
         if !record_updates.is_empty() {
             db.update_pow_captcha_record(submission.challenge, &record_updates).await?;
         }
-        let record_write = db.update_pow_captcha_record_result(submission.challenge, &result, false, true, Some(submission.user_signature), coords.as_ref());
-        let session_writes = async {
-            if let Some(session_id) = record.session_id.as_deref().filter(|id| !id.is_empty()) {
-                let simd = async {
-                    if let Some(readings) = decoded.simd.clone() {
-                        self.detection.record_session_simd_readings_if_absent_with_cache(session_id, readings, SimdReadingsStage::Submit).await;
-                    }
-                };
-                futures_util::join!(self.services.update_session_record_with_cache(session_id, submitted_session(CaptchaType::Pow, &result, stored_meta.as_ref()), false, self.logger), simd);
+        let written = PowResultWrite {
+            challenge: submission.challenge,
+            session_id: record.session_id.as_deref(),
+            user_signature: Some(submission.user_signature),
+            coords: coords.as_ref(),
+            client_meta_data: stored_meta.as_ref(),
+        };
+        let simd_write = async {
+            if let (Some(session_id), Some(readings)) = (record.session_id.as_deref().filter(|id| !id.is_empty()), decoded.simd.clone()) {
+                self.detection.record_session_simd_readings_if_absent_with_cache(session_id, readings, SimdReadingsStage::Submit).await;
             }
         };
-        let (written, ()) = futures_util::join!(record_write, session_writes);
-        written?;
         if !correct {
+            let (recorded, ()) = futures_util::join!(self.record_pow_result(&written, &result, false), simd_write);
+            recorded?;
             return Ok(PowVerified::unverified());
         }
+        simd_write.await;
         let linked: bool = record.session_id.as_deref().is_some_and(|id| !id.is_empty());
         let escalate_for_missing_coords: bool = coords.is_none() && linked;
         let solve_ip = get_composite_ip_address(submission.ip);
@@ -372,7 +393,39 @@ impl PowSolutionServices<'_> {
             let reason: FrictionlessReason = if escalate_for_missing_coords { FrictionlessReason::MissingCoordinates } else { FrictionlessReason::IpChanged };
             routed = Some(RoutingOutput { reason: Some(reason.as_str().to_string()), ..RoutingOutput::baseline(CaptchaType::Image, None, None) });
         }
-        Ok(PowVerified { verified: true, routed, device })
+        let escalation_recorded: bool = routed.as_ref().is_some_and(|routed| is_interactive_captcha_type(routed.captcha_type));
+        let recorded: StoredResult = if escalation_recorded { escalated_result() } else { result };
+        self.record_pow_result(&written, &recorded, escalation_recorded).await?;
+        Ok(PowVerified { verified: true, routed, device, escalation_recorded })
+    }
+
+    /// `standEscalatedSolve`: stands a solve `verify` recorded as escalated when no escalation
+    /// was served after all, so its token verifies as it would have had routing not fired.
+    pub async fn stand_escalated_solve(&self, challenge: &str) -> Result<(), PowSolutionError> {
+        let Some(record) = self.services.db.get_pow_captcha_record_by_challenge(challenge).await? else {
+            return Ok(());
+        };
+        let written = PowResultWrite { challenge, session_id: record.session_id.as_deref(), user_signature: None, coords: record.coords.as_ref(), client_meta_data: None };
+        self.record_pow_result(&written, &StoredResult::new(CaptchaStatus::Approved, None), false).await
+    }
+
+    /// `recordPowResult`: the record's result and the session's, the session not blocked by an
+    /// escalation, which is not a block: the user is still being challenged.
+    async fn record_pow_result(&self, written: &PowResultWrite<'_>, result: &StoredResult, escalated: bool) -> Result<(), PowSolutionError> {
+        let record_write = self.services.db.update_pow_captcha_record_result(written.challenge, result, false, true, written.user_signature, written.coords);
+        let session_write = async {
+            if let Some(session_id) = written.session_id.filter(|id| !id.is_empty()) {
+                let (mut cached, mut stored) = submitted_session(CaptchaType::Pow, result, written.client_meta_data);
+                if escalated {
+                    cached.remove("blocked");
+                    stored.remove("blocked");
+                }
+                self.services.update_session_record_with_cache(session_id, (cached, stored), false, self.logger).await;
+            }
+        };
+        let (recorded, ()) = futures_util::join!(record_write, session_write);
+        recorded?;
+        Ok(())
     }
 
     /// `runPostPowRouting`: the post-PoW router's output over the originating session's

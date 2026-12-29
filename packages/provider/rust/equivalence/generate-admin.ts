@@ -23,7 +23,8 @@ import type { AddressInfo, Server } from "node:net";
 import { fileURLToPath } from "node:url";
 import { RedisWriteQueue } from "@prosopo/database";
 import { getPair } from "@prosopo/keyring";
-import { CaptchaType, type IUserDataSlim, type Session, Tier } from "@prosopo/types";
+import { CaptchaType, type IUserDataSlim, type Session, Tier, encodeProcaptchaOutput } from "@prosopo/types";
+import { u8aToHex } from "@prosopo/util";
 import { startProviderApi } from "../../src/api/startProviderApi.js";
 import { getCompositeIpAddress } from "../../src/compositeIpAddress.js";
 import { UsageCounters } from "../../src/util/usageCounters.js";
@@ -82,6 +83,21 @@ const json: [string, string] = ["Content-Type", "application/json"];
 const MODULES = JSON.parse(readFileSync(fileURLToPath(new URL("./decision-machine-modules.json", import.meta.url)), "utf8")) as Record<string, string>;
 const MACHINES = JSON.parse(readFileSync(fileURLToPath(new URL("./decision-machine-wasm-modules.json", import.meta.url)), "utf8")) as Record<string, string>;
 const auth: [string, string] = ["Authorization", "Bearer {{ADMIN_JWT}}"];
+const MAINTENANCE_SITE = getPair("//Alice");
+const maintenanceToken = encodeProcaptchaOutput({
+	dapp: MAINTENANCE_SITE.address,
+	user: SITE_B,
+	challenge: "x",
+	commitmentId: "s-plain",
+	timestamp: "1700000000000",
+	signature: { provider: { challenge: "0xprovider" }, user: { timestamp: "0xuser" } },
+});
+const verifyInMaintenance = (route: string, signer: string): Step => ({
+	method: "POST",
+	path: `/v1/prosopo/provider/client/${route}`,
+	headers: [json],
+	body: JSON.stringify({ token: maintenanceToken, dappSignature: u8aToHex(getPair(signer).sign("1700000000000")) }),
+});
 const admin = (route: string, body: unknown, headers: [string, string][] = [json, auth]): Step => ({
 	method: "POST",
 	path: `${ADMIN}/${route}`,
@@ -188,6 +204,10 @@ const steps: Step[] = [
 	admin("maintenance/toggle", { enabled: false, siteKeys: [SITE_B] }),
 	admin("maintenance/toggle", { enabled: true }),
 	{ method: "POST", path: "/v1/prosopo/provider/client/pow/verify", headers: [json], body: JSON.stringify({ token: "0x00", dappSignature: "0x00" }) },
+	verifyInMaintenance("pow/verify", "//Alice"),
+	verifyInMaintenance("pow/verify", "//Bob"),
+	verifyInMaintenance("authenticated/verify", "//Alice"),
+	verifyInMaintenance("image/dapp/verify", "//Bob"),
 	admin("maintenance/toggle", { enabled: false }),
 	admin("maintenance/toggle", { enabled: false, siteKeys: [SITE] }),
 	admin("dns/event", {

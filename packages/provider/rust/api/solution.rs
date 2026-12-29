@@ -64,17 +64,27 @@ pub(crate) fn challenge_type_error(raw: Option<&Value>) -> Option<String> {
     }
 }
 
-/// A route's error sites: the parse, the unregistered site and the catch-all.
+/// A route's error sites: the parse, the unregistered site, the catch-all, and a challenge
+/// issued to another site key for the routes whose challenge names one.
 #[derive(Clone, Copy)]
 struct RouteSites {
     parse: &'static str,
     not_registered: &'static str,
     unexpected: &'static str,
+    other_site_challenge: Option<&'static str>,
 }
 
-const POW_SITES: RouteSites = RouteSites { parse: "PROV-27", not_registered: "PROV-28", unexpected: "PROV-29" };
-const INTERACTIVE_SITES: RouteSites = RouteSites { parse: "PROV-21", not_registered: "PROV-22", unexpected: "PROV-23" };
-const IMAGE_SITES: RouteSites = RouteSites { parse: "PROV-24", not_registered: "PROV-25", unexpected: "PROV-26" };
+const POW_SITES: RouteSites = RouteSites { parse: "PROV-27", not_registered: "PROV-28", unexpected: "PROV-29", other_site_challenge: Some("PROV-106") };
+const INTERACTIVE_SITES: RouteSites = RouteSites { parse: "PROV-21", not_registered: "PROV-22", unexpected: "PROV-23", other_site_challenge: Some("PROV-107") };
+const IMAGE_SITES: RouteSites = RouteSites { parse: "PROV-24", not_registered: "PROV-25", unexpected: "PROV-26", other_site_challenge: None };
+
+/// challengeSiteKey.ts's `challengeIssuedToSiteKey`: whether a provider-minted challenge
+/// (`timestamp___user___siteKey___nonce`) names this site key. Only the challenge's site key is
+/// covered by the provider signature, so the body's must agree with it before the body's is used
+/// to load the site's settings.
+pub(crate) fn challenge_issued_to_site_key(challenge: &str, site_key: &str) -> bool {
+    challenge.split(prosopo_types::datasets::POW_SEPARATOR).nth(2) == Some(site_key)
+}
 
 /// A submission past the checks every solution route shares.
 struct Admitted<'a> {
@@ -167,6 +177,14 @@ async fn admit<'a>(state: &'a ChallengeState, requested: &Requested, schema: Sch
     if let Some(mode) = get_test_site_key_mode(dapp) {
         logger.warn(|| LogRecord::msg("Reserved TEST site key - forcing deterministic captcha verdict").with_data(json!({ "siteKey": dapp, "mode": mode.as_str() })));
         return Err(short(&requested, mode == TestSiteKeyMode::Pass));
+    }
+    if let Some(site) = failure.sites.other_site_challenge {
+        if !challenge_issued_to_site_key(text("challenge"), dapp) {
+            let refused: CodedError = CodedError::new(ErrorCode::SolutionNotFound, ErrorSite::new(site))
+                .with_message("Challenge was not issued to this site key")
+                .with_context(ErrorRecord::new().with("siteKey", dapp));
+            return Err(handle_errors_with(&requested, refused, Some(logger)));
+        }
     }
     let Some(services) = state.services.as_ref() else {
         return Err(failure.answer(&requested, logger, Thrown::from(JsError::new("db not setup! Please call isReady() first"))));
@@ -275,6 +293,11 @@ pub async fn pow_solution_route(state: &ChallengeState, request: Request) -> Res
         });
     }
     if force_always_pass(&client, &logger, AlwaysPassStage::Submit, CaptchaType::Pow, verified.verified) {
+        if verified.escalation_recorded {
+            if let Err(error) = solution.stand_escalated_solve(challenge).await {
+                return failed(error.thrown());
+            }
+        }
         return verdict(&requested, true);
     }
     let per_connection: Map<String, Value> = connection_signals(signals.as_ref());
@@ -291,6 +314,11 @@ pub async fn pow_solution_route(state: &ChallengeState, request: Request) -> Res
         Ok(escalation) => escalation,
         Err(error) => return failed(error.thrown()),
     };
+    if escalation.is_none() && verified.escalation_recorded {
+        if let Err(error) = solution.stand_escalated_solve(challenge).await {
+            return failed(error.thrown());
+        }
+    }
     let body: Value = match escalation {
         Some(escalation) => json!({ "status": "ok", "verified": false, "escalation": { "captchaType": escalation.captcha_type.as_str(), "sessionId": escalation.session_id } }),
         None => json!({ "status": "ok", "verified": verified.verified }),

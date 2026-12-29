@@ -442,7 +442,16 @@ const challenges = {
 	escalate: await issue(ESC_PUZZLE.address, "s-esc-image"),
 	same: await issue(ESC_IMAGE.address, "s-same-image"),
 	fingerprint: await issue(FRICTIONLESS.address, "s-fingerprint-image"),
+	otherSite: await issue(IMAGE.address),
+	legacySite: await issue(IMAGE.address),
 };
+await env
+	.getDb()
+	.getTables()
+	.commitment.updateOne(
+		{ requestHash: challenges.legacySite.requestHash },
+		{ $set: { dappAccount: "" } },
+	);
 await env
 	.getDb()
 	.getTables()
@@ -582,6 +591,9 @@ const steps: Step[] = [
 	raw(ALWAYS_PASS_SITE_KEY, { ...rightBody, dapp: ALWAYS_PASS_SITE_KEY }),
 	raw(ALWAYS_FAIL_SITE_KEY, { ...rightBody, dapp: ALWAYS_FAIL_SITE_KEY }),
 	raw(UNREGISTERED.address, { ...rightBody, dapp: UNREGISTERED.address }),
+	submit({ ...challenges.otherSite, dapp: FRICTIONLESS.address }, "right"),
+	submit(challenges.otherSite, "right"),
+	submit({ ...challenges.legacySite, dapp: FRICTIONLESS.address }, "right"),
 	submit(challenges.tampered, "right", {
 		providerSignature: challenges.right.signature,
 	}),

@@ -19,9 +19,11 @@ use crate::challenges::Interactive;
 use crate::mongo::{MongoConnectionTimeouts, MongoDatabase};
 use crate::operation::Operation;
 use crate::provider::{collections, ProviderDatabase};
+use crate::records::StoredResult;
 use crate::source::{SourceIds, SystemSource};
 use bson::{doc, DateTime, Document};
 use prosopo_logger::{get_logger, LogLevel};
+use prosopo_types::datasets::CaptchaStatus;
 use prosopo_types_database::document::create;
 use prosopo_types_database::provider::{
     AUDIO_CAPTCHA_RECORD, ICON_ORDER_CAPTCHA_RECORD, POW_CAPTCHA_RECORD, PUZZLE_CAPTCHA_RECORD,
@@ -130,6 +132,52 @@ mod server_check_claims_are_single_use_under_concurrency {
         assert_eq!(wins, 1);
         let record = live.db.get_pow_captcha_record_by_challenge(challenge).await.expect("reads").expect("exists");
         assert_eq!(record.server_checked, Some(true));
+        live.finish().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn claims_a_pow_submission_for_exactly_one_of_n_concurrent_submits() {
+        let live: Live = Live::new("claim-pow-submit").await;
+        let challenge: &str = "1___user___dapp___pow-submit";
+        live.create(&POW_CAPTCHA_RECORD, collections::POW_CAPTCHA, with(base_challenge(challenge), doc! { "userSubmitted": false, "difficulty": 4 }))
+            .await;
+        let wins: usize = concurrent_wins(&live.db, move |db| async move { db.claim_pow_captcha_submission(challenge).await.expect("claims") }).await;
+        assert_eq!(wins, 1);
+        let record = live.db.get_pow_captcha_record_by_challenge(challenge).await.expect("reads").expect("exists");
+        assert_eq!(record.user_submitted, Some(true));
+        live.finish().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn never_un_checks_a_pow_record_when_a_submit_result_lands_after_the_verify() {
+        let live: Live = Live::new("pow-late-result").await;
+        let challenge: &str = "1___user___dapp___pow-late-result";
+        live.create(&POW_CAPTCHA_RECORD, collections::POW_CAPTCHA, with(base_challenge(challenge), doc! { "difficulty": 4 })).await;
+        assert_eq!(live.db.mark_dapp_user_pow_commitments_checked(&[challenge.to_string()]).await.expect("marks"), 1);
+        let approved: StoredResult = StoredResult::new(CaptchaStatus::Approved, None);
+        live.db.update_pow_captcha_record_result(challenge, &approved, false, true, Some("0xsig"), None).await.expect("writes");
+        let record = live.db.get_pow_captcha_record_by_challenge(challenge).await.expect("reads").expect("exists");
+        assert_eq!(record.server_checked, Some(true));
+        assert_eq!(live.db.mark_dapp_user_pow_commitments_checked(&[challenge.to_string()]).await.expect("marks"), 0);
+        live.finish().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a mongod at PROSOPO_TEST_MONGO_URL"]
+    async fn never_un_submits_a_pow_record() {
+        let live: Live = Live::new("pow-unsubmit").await;
+        let challenge: &str = "1___user___dapp___pow-unsubmit";
+        live.create(&POW_CAPTCHA_RECORD, collections::POW_CAPTCHA, with(base_challenge(challenge), doc! { "userSubmitted": false, "difficulty": 4 }))
+            .await;
+        assert!(live.db.claim_pow_captcha_submission(challenge).await.expect("claims"));
+        let disapproved: StoredResult = StoredResult::new(CaptchaStatus::Disapproved, None);
+        live.db.update_pow_captcha_record_result(challenge, &disapproved, false, false, None, None).await.expect("writes");
+        let record = live.db.get_pow_captcha_record_by_challenge(challenge).await.expect("reads").expect("exists");
+        assert_eq!(record.user_submitted, Some(true));
+        assert_eq!(record.server_checked, Some(false));
+        assert!(!live.db.claim_pow_captcha_submission(challenge).await.expect("claims"));
         live.finish().await;
     }
 

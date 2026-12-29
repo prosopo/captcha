@@ -16,7 +16,7 @@
 //! page any other GET with `?m=n&u=<url>` gets. What none of them takes falls through to
 //! express's 404.
 
-use crate::api::express::{client_ip, hostname, send, send_json, Requested};
+use crate::api::express::{client_ip, header, hostname, send, send_json, Requested};
 use crate::api::healthz_geo::{HealthzGeoDecision, HealthzGeoRouter};
 use crate::api::metrics::{metrics_response, route_label, ProviderMetrics};
 use crate::api::query::query_string;
@@ -262,10 +262,25 @@ fn page(inner: &str, id: &str) -> String {
     )
 }
 
-/// An http(s) URL, as `new URL(raw).href` writes it.
-fn inner_url(raw: &str) -> Option<String> {
+/// `FRAMABLE_ORIGIN_PATTERN`, `^https?://[a-z0-9.-]+(:\d+)?$`: plain host names only, so the
+/// origin is safe to place in a CSP header.
+fn is_framable_origin(origin: &str) -> bool {
+    let Some(rest) = origin.strip_prefix("https://").or_else(|| origin.strip_prefix("http://")) else {
+        return false;
+    };
+    let (host, port) = match rest.split_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (rest, None),
+    };
+    let host_ok: bool = !host.is_empty() && host.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.' || byte == b'-');
+    let port_ok: bool = port.is_none_or(|port| !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()));
+    host_ok && port_ok
+}
+
+/// An http(s) URL whose origin is a plain host name.
+fn inner_url(raw: &str) -> Option<url::Url> {
     let url: url::Url = url::Url::parse(raw).ok()?;
-    matches!(url.scheme(), "http" | "https").then(|| url.to_string())
+    (matches!(url.scheme(), "http" | "https") && is_framable_origin(&url.origin().ascii_serialization())).then_some(url)
 }
 
 fn probe_id(raw: Option<String>) -> String {
@@ -277,14 +292,20 @@ fn asset_document(request: &Request) -> Option<Response> {
     if query_string(query, "m").as_deref() != Some("n") {
         return None;
     }
-    let inner: String = query_string(query, "u").filter(|raw| !raw.is_empty()).and_then(|raw| inner_url(&raw))?;
+    // Callers nest a page of their own site, so only that page's origin may frame the document,
+    // and it is only served as a frame. Browsers too old to send Sec-Fetch-Dest still get it.
+    if header(request.headers(), "sec-fetch-dest").is_some_and(|dest| !dest.is_empty() && dest != "iframe") {
+        return None;
+    }
+    let inner: url::Url = query_string(query, "u").filter(|raw| !raw.is_empty()).and_then(|raw| inner_url(&raw))?;
     let id: String = probe_id(query_string(query, "i"));
+    let frame_ancestors: HeaderValue = HeaderValue::from_str(&format!("frame-ancestors {}", inner.origin().ascii_serialization())).ok()?;
     let headers: Vec<(HeaderName, HeaderValue)> = vec![
         (CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8")),
         (CACHE_CONTROL, HeaderValue::from_static("no-store")),
-        (HeaderName::from_static("content-security-policy"), HeaderValue::from_static("frame-ancestors *")),
+        (HeaderName::from_static("content-security-policy"), frame_ancestors),
     ];
-    Some(send(&Requested::of(request), StatusCode::OK, headers, page(&inner, &id).into_bytes()))
+    Some(send(&Requested::of(request), StatusCode::OK, headers, page(inner.as_str(), &id).into_bytes()))
 }
 
 /// The public router, then the request counter around what follows it (so far, express's 404).
@@ -346,6 +367,78 @@ mod tests {
         assert_eq!(source.0.load(Ordering::SeqCst), 1);
         let never: ExternalStoreCompletedAtReader = ExternalStoreCompletedAtReader::new(Arc::new(Counted(AtomicUsize::new(0), None)));
         assert_eq!(never.read().await, Ok(Value::Null));
+    }
+
+    /// assetDocument.unit.test.ts's `get`: the status, body and CSP the document answers with.
+    async fn asset(query: &str, dest: Option<&str>) -> (u16, String, Option<String>) {
+        let mut builder = http::Request::builder().method(Method::GET).uri(format!("/whatever-path{query}"));
+        if let Some(dest) = dest {
+            builder = builder.header("sec-fetch-dest", dest);
+        }
+        let request: Request = builder.body(axum::body::Body::empty()).expect("a request");
+        let Some(response) = asset_document(&request) else {
+            return (404, String::new(), None);
+        };
+        let status: u16 = response.status().as_u16();
+        let csp: Option<String> = response.headers().get("content-security-policy").and_then(|value| value.to_str().ok()).map(str::to_string);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.expect("a body");
+        (status, String::from_utf8(bytes.to_vec()).expect("text"), csp)
+    }
+
+    #[tokio::test]
+    async fn serves_the_document_on_any_path_when_the_query_matches() {
+        let (status, body, _) = asset("?m=n&u=https%3A%2F%2Fexample.com%2Fa&i=abc123", Some("iframe")).await;
+        assert_eq!(status, 200);
+        assert!(body.contains("f.src=\"https://example.com/a\""), "{body}");
+        assert!(body.contains("i:\"abc123\""), "{body}");
+    }
+
+    #[tokio::test]
+    async fn only_lets_the_inner_urls_own_origin_frame_the_document() {
+        let (status, _, csp) = asset("?m=n&u=https%3A%2F%2Fshop.example.com%3A8443%2Fa%3Fb%3D1&i=abc", Some("iframe")).await;
+        assert_eq!(status, 200);
+        assert_eq!(csp.as_deref(), Some("frame-ancestors https://shop.example.com:8443"));
+    }
+
+    #[tokio::test]
+    async fn is_not_served_as_a_top_level_page() {
+        assert_eq!(asset("?m=n&u=https%3A%2F%2Fexample.com%2Fa", Some("document")).await.0, 404);
+    }
+
+    #[tokio::test]
+    async fn is_served_to_browsers_that_do_not_send_sec_fetch_dest() {
+        assert_eq!(asset("?m=n&u=https%3A%2F%2Fexample.com%2Fa", None).await.0, 200);
+    }
+
+    #[tokio::test]
+    async fn refuses_an_inner_url_whose_host_cannot_sit_safely_in_a_csp_header() {
+        assert_eq!(asset("?m=n&u=https%3A%2F%2Fa%3Bscript-src%20*.example.com%2F", Some("iframe")).await.0, 404);
+        assert_eq!(asset("?m=n&u=https%3A%2F%2Fa%2Cb.example.com%2F", Some("iframe")).await.0, 404);
+        assert_eq!(asset("?m=n&u=http%3A%2F%2F%5B%3A%3A1%5D%2F", Some("iframe")).await.0, 404);
+    }
+
+    #[tokio::test]
+    async fn falls_through_when_the_query_does_not_match() {
+        assert_eq!(asset("", Some("iframe")).await.0, 404);
+        assert_eq!(asset("?m=n", Some("iframe")).await.0, 404);
+        assert_eq!(asset("?m=x&u=https%3A%2F%2Fexample.com%2Fa", Some("iframe")).await.0, 404);
+    }
+
+    #[tokio::test]
+    async fn refuses_a_non_http_inner_url() {
+        assert_eq!(asset("?m=n&u=javascript%3Aalert(1)", Some("iframe")).await.0, 404);
+        assert_eq!(asset("?m=n&u=data%3Atext%2Fhtml%2Chi", Some("iframe")).await.0, 404);
+    }
+
+    #[tokio::test]
+    async fn does_not_let_the_probe_id_or_inner_url_break_out_of_the_script() {
+        let (status, body, _) = asset("?m=n&u=https%3A%2F%2Fexample.com%2Fa&i=%3C%2Fscript%3E%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E", Some("iframe")).await;
+        assert_eq!(status, 200);
+        assert!(!body.contains("</script><img") && !body.contains("onerror") && body.contains("i:\"\""), "{body}");
+        let (status, body, _) = asset("?m=n&u=https%3A%2F%2Fexample.com%2F%3C%2Fscript%3E%3Cimg%20src%3Dx%3E&i=abc", Some("iframe")).await;
+        assert_eq!(status, 200);
+        assert!(!body.contains("</script><img"), "{body}");
+        assert_eq!(body.split("</script>").count(), 2);
     }
 
     #[test]

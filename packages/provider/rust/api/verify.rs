@@ -24,7 +24,7 @@ use crate::api::maintenance::MaintenanceMode;
 use crate::api::metrics::{ProviderMetrics, VerifySource};
 use crate::api::pipeline::handle_errors_with;
 use crate::api::public::route_matches;
-use crate::api::siteverify::{siteverify, SITEVERIFY_PATH};
+use crate::api::siteverify::{siteverify, SiteverifyForwardBudget, SITEVERIFY_PATH};
 use crate::tasks::email::SpamFilterView;
 use crate::tasks::request::settings_json;
 use crate::tasks::traffic::TrafficFilterView;
@@ -50,7 +50,8 @@ use prosopo_types::config::EnvironmentTypes;
 use prosopo_types::keyring::KeyringOptions;
 use prosopo_types::provider_api::{server_captcha_verify_request_body, verify_solution_body, ClientApiPaths};
 use prosopo_types::settings::resolve_verified_timeout;
-use prosopo_types::siteverify::SiteverifyPolicyCache;
+use prosopo_types::api_types::timed_out_verification_response;
+use prosopo_types::siteverify::{SiteverifyPolicyCache, SiteverifyTimeoutAction};
 use prosopo_types::timeouts::DEFAULT_POW_CAPTCHA_VERIFIED_TIMEOUT;
 use prosopo_types::{decode_procaptcha_output, ProcaptchaOutput};
 use prosopo_util_crypto::u8a::U8aLike;
@@ -151,6 +152,7 @@ async fn forward_verify_if_not_issuer(
     token: &ProcaptchaOutput,
     body: &Value,
     already_forwarded: bool,
+    siteverify_budget: Option<&SiteverifyForwardBudget>,
 ) -> Result<Option<Value>, Thrown> {
     if already_forwarded {
         return Ok(None);
@@ -184,7 +186,21 @@ async fn forward_verify_if_not_issuer(
         LogRecord::msg("Forwarding verify request to issuing provider").with_data(json!({ "providerUrl": provider_url, "path": path.as_str(), "dapp": token.dapp }))
     });
     let api: ProviderApi = ProviderApi::new(&issuer.url, &token.dapp, ClientOptions::default());
-    api.forward_verify(path, body, &token.user).await.map(Some).map_err(|error| Thrown::from(JsError::new(error.to_string())))
+    let forwarded = api.forward_verify(path, body, &token.user);
+    let Some(budget) = siteverify_budget else {
+        return forwarded.await.map(Some).map_err(|error| Thrown::from(JsError::new(error.to_string())));
+    };
+    budget.mark_forwarding();
+    match tokio::time::timeout(budget.forward_time_left(), forwarded).await {
+        Ok(answered) => answered.map(Some).map_err(|error| Thrown::from(JsError::new(error.to_string()))),
+        Err(_) => {
+            logger.warn(|| {
+                LogRecord::msg("Forwarded verify ran out of siteverify budget; answering not verified")
+                    .with_data(json!({ "providerUrl": provider_url, "path": path.as_str(), "dapp": token.dapp }))
+            });
+            Ok(Some(serde_json::to_value(timed_out_verification_response(SiteverifyTimeoutAction::Reject)).unwrap_or(Value::Null)))
+        }
+    }
 }
 
 /// `validateAddress(address, false, 42)` from util-crypto, which throws a plain error.
@@ -262,18 +278,6 @@ impl VerifyRoute {
         }
     }
 
-    /// The handler's `label`.
-    fn label(self) -> &'static str {
-        match self {
-            VerifyRoute::Authenticated => "authenticated",
-            VerifyRoute::Image => "image",
-            VerifyRoute::Pow => "PoW",
-            VerifyRoute::Interactive(Interactive::Puzzle) => "puzzle",
-            VerifyRoute::Interactive(Interactive::Audio) => "audio",
-            VerifyRoute::Interactive(Interactive::IconOrder) => "icon-order",
-        }
-    }
-
     /// The handler's name, as its error log gives it.
     fn handler_name(self) -> &'static str {
         match self {
@@ -323,6 +327,8 @@ enum Answer {
 struct Asked {
     i18n: Option<RequestI18n>,
     already_forwarded: bool,
+    /// Set when the request came through self-hosted siteverify.
+    siteverify_budget: Option<SiteverifyForwardBudget>,
 }
 
 fn not_registered(route: VerifyRoute, token: &ProcaptchaOutput) -> CodedError {
@@ -357,7 +363,20 @@ async fn verify(state: &VerifyState, route: VerifyRoute, asked: &Asked, body: &V
         let verified: bool = crate::api::maintenance::test_site_key_verify_verdict(mode, presents_site_credential, &token.dapp, logger);
         return Ok(Answer::Json(crate::api::maintenance::test_site_key_verification_response(verified)));
     }
-    if let Some(forwarded) = forward_verify_if_not_issuer(state, logger, route.path(), token, body, asked.already_forwarded).await? {
+    // Node-wide maintenance mode approves without a database, so the dapp signature is the only
+    // check left: without it a forged token naming this node would verify for every site.
+    if state.maintenance.get() {
+        validate_address(&token.dapp)?;
+        validate_address(&token.user)?;
+        let pair: KeyringPair = pair_from_address(&token.dapp)?;
+        let signature: &str = body.get("dappSignature").and_then(Value::as_str).unwrap_or_default();
+        if let Some(error) = dapp_signature_error(signature, &token.timestamp, &pair) {
+            return Ok(Answer::Error(error));
+        }
+        logger.info(|| LogRecord::msg("Maintenance mode active - returning verified").with_data(json!({ "siteKey": token.dapp })));
+        return Ok(Answer::Json(maintenance_response(i18n)));
+    }
+    if let Some(forwarded) = forward_verify_if_not_issuer(state, logger, route.path(), token, body, asked.already_forwarded, asked.siteverify_budget.as_ref()).await? {
         return Ok(Answer::Json(forwarded));
     }
     let services: &Arc<VerifyServices> = state.services.as_ref().ok_or_else(|| Thrown::from(JsError::new("db not setup! Please call isReady() first")))?;
@@ -386,7 +405,7 @@ async fn verify(state: &VerifyState, route: VerifyRoute, asked: &Asked, body: &V
             return Ok(Answer::Json(json!({ "status": "API.USER_NOT_VERIFIED_NO_SOLUTION", "verified": false })));
         };
         let rules: Option<&Value> = settings.as_ref().and_then(|settings| settings.get("ipValidationRules"));
-        let outcome: AuthenticatedOutcome = verify_authenticated_session(services, session_id, &token.dapp, text("ip"), text("clientSessionId"), rules, logger).await?;
+        let outcome: AuthenticatedOutcome = verify_authenticated_session(services, session_id, &token.dapp, &token.user, text("ip"), text("clientSessionId"), rules, logger).await?;
         if !outcome.verified {
             logger.info(|| LogRecord::msg("Authenticated session not verified").with_data(json!({ "sessionId": session_id, "siteKey": token.dapp, "status": outcome.status })));
         }
@@ -455,16 +474,10 @@ async fn verify_route(state: &VerifyState, route: VerifyRoute, request: Request)
     let asked: Asked = Asked {
         i18n: request.extensions().get::<RequestI18n>().cloned(),
         already_forwarded: request.headers().contains_key(VERIFY_FORWARDED_HEADER),
+        siteverify_budget: request.extensions().get::<SiteverifyForwardBudget>().cloned(),
     };
-    let i18n: Option<&RequestI18n> = asked.i18n.as_ref();
     let requested: Requested = Requested::of(&request);
     let answered = |answer: Value, always_pass: bool| (send_json(&requested, StatusCode::OK, Vec::new(), &answer), Some(answer), always_pass);
-    if state.maintenance.get() {
-        if route != VerifyRoute::Authenticated {
-            logger.info(|| LogRecord::msg(format!("Maintenance mode active - returning verified for {} captcha verification", route.label())));
-        }
-        return answered(maintenance_response(i18n), false);
-    }
     let raw: Value = request.extensions().get::<RequestBody>().map_or_else(|| json!({}), |body| body.0.clone());
     let content_length: Option<String> = header(request.headers(), "content-length");
     let summary = || summarise_request_body(Some(&raw), content_length.as_deref());
@@ -544,6 +557,7 @@ mod tests {
     use super::*;
     use prosopo_load_balancer::{HardcodedProvider, IpMode, LoadBalancerError, LoadFuture, LoadProviders};
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
 
     /// `getProviders`, counting its calls: the list, or a failure to load it.
     struct Providers {
@@ -596,7 +610,7 @@ mod tests {
     }
 
     async fn forward(state: &VerifyState, provider_url: Option<&str>, already_forwarded: bool) -> Option<Value> {
-        forward_verify_if_not_issuer(state, &logger(), ClientApiPaths::VerifyPowCaptchaSolution, &token(provider_url), &json!({ "token": "0xabc", "dappSignature": "0xsig" }), already_forwarded)
+        forward_verify_if_not_issuer(state, &logger(), ClientApiPaths::VerifyPowCaptchaSolution, &token(provider_url), &json!({ "token": "0xabc", "dappSignature": "0xsig" }), already_forwarded, None)
             .await
             .expect("forwards or not")
     }
@@ -696,5 +710,139 @@ mod tests {
         let providers: Arc<Providers> = listed("https://other.provider");
         assert_eq!(forward(&state("", &providers, None), Some("https://other.provider"), true).await, None);
         assert_eq!(providers.loads.load(Ordering::SeqCst), 0);
+    }
+
+    /// An issuing provider that answers after `delay`, or not at all when it refuses connections.
+    async fn slow_issuer(delay: Duration) -> String {
+        let app = axum::Router::new().fallback(move || async move {
+            tokio::time::sleep(delay).await;
+            axum::Json(json!({ "status": "ok", "verified": true }))
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("binds");
+        let url: String = format!("http://127.0.0.1:{}", listener.local_addr().expect("an address").port());
+        tokio::spawn(async move { axum::serve(listener, app).await.expect("serves") });
+        url
+    }
+
+    async fn forward_in_budget(other_url: &str, budget: &SiteverifyForwardBudget) -> Result<Option<Value>, Thrown> {
+        let providers: Arc<Providers> = listed(other_url);
+        let state: VerifyState = state("", &providers, Some("self"));
+        forward_verify_if_not_issuer(&state, &logger(), ClientApiPaths::VerifyPowCaptchaSolution, &token(Some(other_url)), &json!({ "token": "0xabc", "dappSignature": "0xsig" }), false, Some(budget)).await
+    }
+
+    fn rejected() -> Value {
+        serde_json::to_value(timed_out_verification_response(SiteverifyTimeoutAction::Reject)).expect("JSON")
+    }
+
+    // forwardVerify.unit.test.ts, "inside a siteverify budget".
+    #[tokio::test]
+    async fn marks_the_request_as_forwarded_and_answers_inside_the_budget() {
+        let other_url: String = slow_issuer(Duration::ZERO).await;
+        let budget: SiteverifyForwardBudget = SiteverifyForwardBudget::new(Duration::from_secs(5));
+        assert_eq!(forward_in_budget(&other_url, &budget).await.expect("answers"), Some(json!({ "status": "ok", "verified": true })));
+        assert!(budget.is_forwarding());
+    }
+
+    #[tokio::test]
+    async fn answers_not_verified_when_the_issuer_does_not_answer_before_the_deadline() {
+        let other_url: String = slow_issuer(Duration::from_secs(5)).await;
+        let budget: SiteverifyForwardBudget = SiteverifyForwardBudget::new(Duration::from_millis(600));
+        let started: std::time::Instant = std::time::Instant::now();
+        assert_eq!(forward_in_budget(&other_url, &budget).await.expect("answers"), Some(rejected()));
+        assert!(started.elapsed() < Duration::from_millis(600));
+    }
+
+    #[tokio::test]
+    async fn still_surfaces_a_forward_that_failed_for_another_reason() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("binds");
+        let closed: String = format!("http://127.0.0.1:{}", listener.local_addr().expect("an address").port());
+        drop(listener);
+        let budget: SiteverifyForwardBudget = SiteverifyForwardBudget::new(Duration::from_secs(5));
+        assert!(forward_in_budget(&closed, &budget).await.is_err());
+    }
+
+    // siteverify.unit.test.ts, "POST /siteverify forwarding to the issuing provider".
+    #[tokio::test]
+    async fn siteverify_never_approves_a_forward_that_runs_out_of_time() {
+        let other_url: String = slow_issuer(Duration::from_secs(5)).await;
+        let providers: Arc<Providers> = listed(&other_url);
+        let site: KeyringPair = prosopo_keyring::get_pair(Some(prosopo_keyring::Secret::Text("//Alice")), None, None, None).expect("a pair");
+        let dapp: String = site.address().expect("an address");
+        let mut verifying: VerifyState = state("", &providers, Some("self"));
+        verifying.siteverify_enabled = true;
+        verifying.siteverify_policies.lock().expect("unpoisoned").set(&dapp, Some(&json!({ "onTimeout": "approve", "budgetMs": 2000 })));
+        let now: String = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("after 1970").as_millis().to_string();
+        let output: ProcaptchaOutput = serde_json::from_value(json!({
+            "dapp": dapp, "user": BOB, "timestamp": now, "challenge": "x", "captchaType": "pow", "providerUrl": other_url,
+            "signature": { "provider": { "challenge": "0xprovider" }, "user": { "timestamp": "0xuser" } },
+        }))
+        .expect("a token");
+        let mut request: Request = Request::builder().method(Method::POST).uri(SITEVERIFY_PATH).body(axum::body::Body::empty()).expect("a request");
+        request.extensions_mut().insert(RequestBody(json!({ "token": prosopo_types::encode_procaptcha_output(&output), "secret": "//Alice" })));
+        let started: std::time::Instant = std::time::Instant::now();
+        let response: Response = siteverify(Arc::new(verifying), request).await;
+        assert!(started.elapsed() < Duration::from_millis(2000));
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.expect("a body");
+        let body: Value = serde_json::from_slice(&bytes).expect("JSON");
+        assert_eq!(body.get("verified"), Some(&json!(false)));
+    }
+
+    const BOB: &str = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
+
+    fn maintenance_state() -> VerifyState {
+        let verifying: VerifyState = state("", &failing(), Some("self"));
+        verifying.maintenance.set(true);
+        verifying
+    }
+
+    async fn verify_in_maintenance(route: VerifyRoute, body: Value) -> (StatusCode, Value) {
+        let mut request: Request = Request::builder().method(Method::POST).uri(route.path().as_str()).body(axum::body::Body::empty()).expect("a request");
+        request.extensions_mut().insert(RequestBody(body));
+        let (response, _) = answer_verify_route(&maintenance_state(), route, request, false).await;
+        let status: StatusCode = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.expect("a body");
+        (status, serde_json::from_slice(&bytes).expect("JSON"))
+    }
+
+    fn site_token(signer: &str) -> (String, String) {
+        let site: KeyringPair = prosopo_keyring::get_pair(Some(prosopo_keyring::Secret::Text("//Alice")), None, None, None).expect("a pair");
+        let output: ProcaptchaOutput = serde_json::from_value(json!({
+            "dapp": site.address().expect("an address"), "user": BOB, "timestamp": "1700000000000", "challenge": "x", "commitmentId": "session",
+            "signature": { "provider": { "challenge": "0xprovider" }, "user": { "timestamp": "0xuser" } },
+        }))
+        .expect("a token");
+        let signing: KeyringPair = prosopo_keyring::get_pair(Some(prosopo_keyring::Secret::Text(signer)), None, None, None).expect("a pair");
+        let signature: Vec<u8> = signing.sign(U8aLike::Str("1700000000000"), false).expect("signs");
+        (prosopo_types::encode_procaptcha_output(&output), prosopo_util::u8a_to_hex(&signature))
+    }
+
+    // verifyMaintenanceMode.unit.test.ts.
+    #[tokio::test]
+    async fn maintenance_mode_answers_a_site_signed_request_as_a_real_verify_would() {
+        for route in VerifyRoute::ALL {
+            let (token, signature) = site_token("//Alice");
+            let (status, body) = verify_in_maintenance(route, json!({ "token": token, "dappSignature": signature })).await;
+            assert_eq!(status, StatusCode::OK, "{route:?}");
+            assert_eq!(body, json!({ "status": "API.USER_VERIFIED", "verified": true, "score": 0 }), "{route:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn maintenance_mode_refuses_a_token_not_signed_by_its_site_key() {
+        for route in VerifyRoute::ALL {
+            let (token, signature) = site_token("//Bob");
+            let (status, body) = verify_in_maintenance(route, json!({ "token": token, "dappSignature": signature })).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{route:?}");
+            assert_ne!(body.get("verified"), Some(&json!(true)), "{route:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn maintenance_mode_refuses_a_request_with_no_token() {
+        for route in VerifyRoute::ALL {
+            let (status, body) = verify_in_maintenance(route, json!({ "dappSignature": "0x00" })).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{route:?}");
+            assert_ne!(body.get("verified"), Some(&json!(true)), "{route:?}");
+        }
     }
 }

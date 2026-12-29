@@ -103,6 +103,26 @@ pub fn subscriber_network(address: &IpAddress) -> String {
     }
 }
 
+/// `rateLimitIpKey`: the address a per-IP rate limit counts against. An IPv6 subscriber is
+/// normally handed a whole /64 and can pick any address in it, so IPv6 addresses share their
+/// /64's bucket. IPv4-mapped addresses count as the IPv4 address they carry.
+pub fn rate_limit_ip_key(ip: &str) -> String {
+    if ip.is_empty() {
+        return "unknown".to_string();
+    }
+    let Ok(address) = get_ip_address(ip) else {
+        return ip.to_string();
+    };
+    match as_v4_where_embedded(address) {
+        IpAddress::V4(v4) => v4.correct_form(),
+        IpAddress::V6(v6) => {
+            let host_bits: u32 = 128 - SAME_NETWORK_PREFIX_V6 as u32;
+            let start: u128 = (v6.big_int() >> host_bits) << host_bits;
+            format!("{}/{SAME_NETWORK_PREFIX_V6}", prosopo_util::Address6::from_big_int(start).correct_form())
+        }
+    }
+}
+
 /// An address, as its embedded v4 address when it has one.
 fn as_v4_where_embedded(address: IpAddress) -> IpAddress {
     match &address {

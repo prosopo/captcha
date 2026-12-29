@@ -28,6 +28,7 @@ pub mod challenge_marks;
 pub mod input_batch;
 pub mod ipapi;
 mod js_regex;
+pub mod linear_regex;
 pub mod keyring;
 pub mod matched_access_rule;
 pub mod number;
@@ -86,6 +87,8 @@ mod equivalence;
 mod input_equivalence;
 #[cfg(test)]
 mod settings_equivalence;
+#[cfg(test)]
+mod linear_regex_equivalence;
 #[cfg(test)]
 mod settings_tests;
 #[cfg(test)]

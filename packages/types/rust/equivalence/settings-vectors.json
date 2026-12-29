@@ -196485,7 +196485,23 @@
 					},
 					{
 						"code": "custom",
+						"message": "Pattern is too complex to match safely",
+						"path": [
+							"customRegexBlocklist",
+							0
+						]
+					},
+					{
+						"code": "custom",
 						"message": "Invalid regular expression syntax",
+						"path": [
+							"customRegexBlocklist",
+							1
+						]
+					},
+					{
+						"code": "custom",
+						"message": "Pattern is too complex to match safely",
 						"path": [
 							"customRegexBlocklist",
 							1
@@ -196502,6 +196518,22 @@
 					{
 						"code": "custom",
 						"message": "Pattern uses disallowed features (lookahead, lookbehind, or large quantifiers)",
+						"path": [
+							"customRegexBlocklist",
+							2
+						]
+					},
+					{
+						"code": "custom",
+						"message": "Pattern uses disallowed features (backreferences, or repeat counts above 16)",
+						"path": [
+							"customRegexBlocklist",
+							2
+						]
+					},
+					{
+						"code": "custom",
+						"message": "Pattern is too complex to match safely",
 						"path": [
 							"customRegexBlocklist",
 							2

@@ -41,6 +41,7 @@ pub struct ImageChallenge {
 pub struct ImageChallengeRequest<'a> {
     pub dataset_id: &'a str,
     pub user: &'a str,
+    pub dapp: &'a str,
     pub ip_address: &'a CompositeIpAddress,
     pub solved_count: f64,
     pub unsolved_count: f64,
@@ -109,6 +110,7 @@ pub async fn get_random_captchas_and_request_hash(db: &ProviderDatabase, pair: &
     let deadline: DateTime = DateTime::from_millis(now.timestamp_millis() + capped as i64);
     db.store_pending_image_commitment(&StorePendingImageCommitment {
         user_account: request.user,
+        dapp_account: request.dapp,
         request_hash: &request_hash,
         salt: &salt,
         deadline_timestamp: deadline,
@@ -296,16 +298,26 @@ impl ImageSolutionServices<'_> {
             self.logger.info(|| LogRecord::msg("Request hash not found"));
             return Ok(ImageOutcome { verdict: response, escalation: None });
         };
+        // Records written before the issuing site was stored carry an empty dappAccount; they are
+        // accepted so challenges in flight at deploy still complete.
+        let issued_to_this_site: bool = pending.dapp_account.is_empty() || pending.dapp_account == submission.dapp;
+        let not_found = || {
+            if !issued_to_this_site {
+                self.logger.info(|| {
+                    LogRecord::msg("Image solution submitted for a different site than the challenge was issued to").with_data(json!({ "requestHash": submission.request_hash }))
+                });
+            }
+            self.logger.info(|| LogRecord::msg("Request hash not found"));
+            Ok(ImageOutcome { verdict: ImageVerdict { captchas: Vec::new(), verified: false }, escalation: None })
+        };
         if pending.deadline_timestamp < self.now {
             self.logger.info(|| LogRecord::msg("Deadline for responding to captcha has expired"));
-            self.logger.info(|| LogRecord::msg("Request hash not found"));
-            return Ok(ImageOutcome { verdict: response, escalation: None });
+            return not_found();
         }
         let mut sorted_ids: Vec<String> = unverified_ids.clone();
         let pending_hash: String = compute_pending_request_hash(&mut sorted_ids, JoinValue::from(submission.user), &pending.salt);
-        if pending_hash != submission.request_hash {
-            self.logger.info(|| LogRecord::msg("Request hash not found"));
-            return Ok(ImageOutcome { verdict: response, escalation: None });
+        if pending_hash != submission.request_hash || !issued_to_this_site {
+            return not_found();
         }
         let received: Vec<CaptchaSolution> = prosopo_datasets::parse_and_sort_captcha_solutions(submission.captchas).map_err(|error| ImageSolutionError::Plain(error.to_string()))?;
         let captcha_ids: Vec<String> = received.iter().map(|captcha| captcha.captcha_id.clone()).collect();

@@ -39,7 +39,7 @@ use prosopo_util_crypto::js::JsonValue;
 use prosopo_types::ipapi::{AccountSighting, IpInfoResponse};
 use prosopo_locale::I18n;
 use prosopo_logger::{LogObject, LogRecord, Logger};
-use prosopo_types::provider_api::{AdminApiPaths, ClientApiPaths, API_PREFIX};
+use prosopo_types::provider_api::{AdminApiPaths, ClientApiPaths};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::future::Future;
@@ -47,6 +47,8 @@ use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 use crate::api::rate_limit_store::{RateLimitInfo, RedisRateLimitStore, RedisSource};
+use crate::api::request_path::{is_api_route, is_healthz_route, routing_path};
+use crate::ip_validation::rate_limit_ip_key;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const ADMIN_PREFIX: &str = "/v1/prosopo/provider/admin";
@@ -153,7 +155,7 @@ pub fn verified_admin_subject(headers: &HeaderMap, keys: &[Arc<dyn AdminKey>]) -
 pub fn admin_rate_limit_key(headers: &HeaderMap, keys: &[Arc<dyn AdminKey>], ip: &str) -> String {
     match verified_admin_subject(headers, keys) {
         Some(Some(subject)) => format!("admin:{subject}"),
-        _ => format!("ip:{}", if ip.is_empty() { "unknown" } else { ip }),
+        _ => format!("ip:{}", rate_limit_ip_key(ip)),
     }
 }
 
@@ -181,7 +183,7 @@ pub fn verify_rate_limit_key(body: &Value, ip: &str) -> String {
 pub fn site_or_ip_rate_limit_key(authenticated_site_key: Option<&str>, ip: &str) -> String {
     match authenticated_site_key.filter(|site| !site.is_empty()) {
         Some(site) => format!("site:{site}"),
-        None => format!("ip:{}", if ip.is_empty() { "unknown" } else { ip }),
+        None => format!("ip:{}", rate_limit_ip_key(ip)),
     }
 }
 
@@ -241,7 +243,7 @@ async fn rate_limits(State(state): State<Arc<PipelineState>>, ConnectInfo(remote
     let mut headers: Vec<(&'static str, String)> = Vec::new();
     for limiter in state.limiters.iter().filter(|limiter| mounted(&path, &limiter.path)) {
         let key: String = match limiter.key {
-            RateLimitKey::Ip => ip.clone(),
+            RateLimitKey::Ip => rate_limit_ip_key(&ip),
             RateLimitKey::Admin => admin_rate_limit_key(request.headers(), &state.admin_keys, &ip),
             RateLimitKey::Verify => {
                 let body: Value = request.extensions().get::<RequestBody>().map_or(Value::Null, |body| body.0.clone());
@@ -304,12 +306,11 @@ async fn robots(request: Request, next: Next) -> Response {
     response
 }
 
-/// ignoreMiddleware: a URL without the API prefix is not found, unless it names `/healthz`
-/// anywhere or its path is one of the allowed paths.
+/// ignoreMiddleware: a path outside the API prefix is not found, unless it is `/healthz` or one
+/// of the allowed paths.
 async fn ignore(State(state): State<Arc<PipelineState>>, request: Request, next: Next) -> Response {
     let url: &str = request.uri().path_and_query().map_or("", |url| url.as_str());
-    let path: &str = url.split('?').next().unwrap_or_default();
-    if url.contains("/healthz") || state.allowed_paths.contains(path) || url.contains(API_PREFIX) {
+    if is_healthz_route(url) || state.allowed_paths.contains(&routing_path(url)) || is_api_route(url) {
         return next.run(request).await;
     }
     let html = vec![(CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"))];

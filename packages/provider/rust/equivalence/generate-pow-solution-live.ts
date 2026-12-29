@@ -376,6 +376,7 @@ const seedSession = async (
 await seedSession("s-plain");
 await seedSession("s-escalate-coords");
 await seedSession("s-escalate-ip");
+await seedSession("s-always-escalate", { siteKey: ALWAYS.address } as Partial<Session>);
 await seedSession("s-rounds", { solvedImagesCount: 7 } as Partial<Session>);
 await seedSession("s-no-image", {
 	siteKey: NO_IMAGE.address,
@@ -486,6 +487,7 @@ const challenges = {
 	fingerprint: await issue(FRICTIONLESS.address, "s-fingerprint"),
 	deep: await issue(FRICTIONLESS.address, "s-deep"),
 	shallow: await issue(FRICTIONLESS.address, "s-shallow"),
+	alwaysEscalate: await issue(ALWAYS.address, "s-always-escalate"),
 };
 const FINGERPRINT_PROOF = JSON.stringify(
 	buildFingerprintProofFromComponents({
@@ -622,6 +624,10 @@ const steps: Step[] = [
 		...JSON.parse(plainBody),
 		dapp: UNREGISTERED.address,
 	}),
+	raw(FRICTIONLESS.address, {
+		...JSON.parse(plainBody),
+		dapp: FRICTIONLESS.address,
+	}),
 	await submit({
 		issued: challenges.tamperedProvider,
 		dapp: POW.address,
@@ -652,6 +658,7 @@ const steps: Step[] = [
 	}),
 	await submit({ issued: challenges.alwaysWrong, dapp: ALWAYS.address, nonce: -7 }),
 	await submit({ issued: challenges.alwaysRight, dapp: ALWAYS.address }),
+	await submit({ issued: challenges.alwaysEscalate, dapp: ALWAYS.address, salt: null }),
 	await submit({ issued: challenges.typedExpired, dapp: TYPED.address }),
 	await submit({ issued: challenges.input, dapp: FRICTIONLESS.address, behavioralData: BEHAVIOUR_INPUT }),
 	await submit({ issued: challenges.fingerprint, dapp: FRICTIONLESS.address, fingerprintProof: FINGERPRINT_PROOF }),

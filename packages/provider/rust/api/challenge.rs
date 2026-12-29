@@ -1174,6 +1174,7 @@ async fn issue_image(
         &ImageChallengeRequest {
             dataset_id: &dataset_id,
             user: request.user,
+            dapp: request.dapp,
             ip_address: &gate.provenance.ip_address,
             solved_count: solved,
             unsolved_count: unsolved,

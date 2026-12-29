@@ -125,7 +125,7 @@ fn email_rules_and_normalisation_agree_with_the_ts() {
         assert_eq!(normalise_gmail_address(email), case["gmail"], "{email:?}");
         assert_eq!(normalise_email_for_matching(email), case["matching"], "{email:?}");
         for (index, rules) in rules.iter().enumerate() {
-            let actual: Value = email_json(evaluate_email_spam_rules(Some(email), rules.as_ref()));
+            let actual: Value = email_json(evaluate_email_spam_rules(Some(email), rules.as_ref(), None));
             assert_eq!(actual, case["results"][index], "{email:?} under rules {index}");
         }
     }

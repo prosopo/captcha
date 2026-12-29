@@ -28,6 +28,9 @@ const WEB_BOT_AUTH_TAG: &str = "web-bot-auth";
 const CLOCK_SKEW_LEEWAY_SECONDS: f64 = 5.0;
 /// The draft recommends signers keep expiry within 24 hours.
 const MAX_VALIDITY_SECONDS: f64 = 24.0 * 60.0 * 60.0;
+/// The draft requires the signature to cover `@authority`, so it cannot be replayed against
+/// another host. `@target-uri` carries the authority too, and some agents sign it instead.
+const AUTHORITY_COMPONENTS: [&str; 2] = ["@authority", "@target-uri"];
 
 /// Header lookup by lowercase name, so any HTTP framework's header type can
 /// be verified without conversion.
@@ -98,6 +101,7 @@ pub enum VerifyFailReason {
     NoMatchingKey,
     MalformedKey,
     UnsupportedComponent,
+    AuthorityNotCovered,
     BadSignature,
 }
 
@@ -119,6 +123,7 @@ impl VerifyFailReason {
             VerifyFailReason::NoMatchingKey => "no-matching-key",
             VerifyFailReason::MalformedKey => "malformed-key",
             VerifyFailReason::UnsupportedComponent => "unsupported-component",
+            VerifyFailReason::AuthorityNotCovered => "authority-not-covered",
             VerifyFailReason::BadSignature => "bad-signature",
         }
     }
@@ -233,6 +238,13 @@ impl JwksResolver {
         }
         if expires - created > MAX_VALIDITY_SECONDS {
             return fail(Reason::ValidityTooLong);
+        }
+        if !input_entry
+            .covered_components
+            .iter()
+            .any(|component| AUTHORITY_COMPONENTS.contains(&component.name.as_str()))
+        {
+            return fail(Reason::AuthorityNotCovered);
         }
 
         let keyid: String = match params.get("keyid") {

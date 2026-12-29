@@ -37,7 +37,7 @@ use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::captcha_type::CaptchaType;
 use prosopo_types::client::get_test_site_key_mode;
 use prosopo_types::sanitise::{bounded_string, InputLimits};
-use prosopo_types::siteverify::SiteverifyPolicy;
+use prosopo_types::siteverify::{SiteverifyPolicy, SiteverifyTimeoutAction};
 use prosopo_types::timeouts::{
     DEFAULT_AUDIO_CAPTCHA_CACHED_TIMEOUT, DEFAULT_ICON_ORDER_CAPTCHA_CACHED_TIMEOUT, DEFAULT_IMAGE_MAX_VERIFIED_TIME_CACHED, DEFAULT_POW_CAPTCHA_CACHED_TIMEOUT,
     DEFAULT_PUZZLE_CAPTCHA_CACHED_TIMEOUT,
@@ -45,10 +45,44 @@ use prosopo_types::timeouts::{
 use prosopo_types::{decode_procaptcha_output, ProcaptchaOutput};
 use prosopo_util::{parse_integer, NumericInput, ParseIntegerOptions};
 use serde_json::{json, Map, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 pub const SITEVERIFY_PATH: &str = "/siteverify";
+
+/// Kept back from the siteverify budget so a forward that is cut off can still answer before the
+/// deadline does.
+pub const SITEVERIFY_FORWARD_MARGIN: Duration = Duration::from_millis(250);
+
+/// `SiteverifyForwardBudget`: set on a verify request that arrived through self-hosted
+/// siteverify, which answers by `deadline_at` whatever happens. `mark_forwarding` tells it the
+/// request has been handed to another provider, so running out of time is answered as not
+/// verified rather than with the site's timeout action.
+#[derive(Debug, Clone)]
+pub struct SiteverifyForwardBudget {
+    deadline_at: tokio::time::Instant,
+    forwarding: Arc<AtomicBool>,
+}
+
+impl SiteverifyForwardBudget {
+    pub fn new(budget: Duration) -> SiteverifyForwardBudget {
+        SiteverifyForwardBudget { deadline_at: tokio::time::Instant::now() + budget, forwarding: Arc::new(AtomicBool::new(false)) }
+    }
+
+    pub fn mark_forwarding(&self) {
+        self.forwarding.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_forwarding(&self) -> bool {
+        self.forwarding.load(Ordering::SeqCst)
+    }
+
+    /// How long a forward may take and still leave the margin before the deadline.
+    pub fn forward_time_left(&self) -> Duration {
+        self.deadline_at.saturating_duration_since(tokio::time::Instant::now()).saturating_sub(SITEVERIFY_FORWARD_MARGIN)
+    }
+}
 
 /// `isSiteverifyEnabled`: self-hosted nodes have no hosted siteverify API in front of them, so
 /// they can opt in to answering it themselves.
@@ -249,8 +283,11 @@ pub async fn siteverify(state: Arc<VerifyState>, request: Request) -> Response {
         parts.uri = uri;
     }
     parts.extensions.insert(RequestBody(dispatch.body));
-    let inner: Request = Request::from_parts(parts, axum::body::Body::empty());
     let policy: SiteverifyPolicy = policy_for(&state, &dispatch.dapp);
+    let budget: Duration = Duration::from_millis(policy.budget_ms.get().max(0.0) as u64);
+    let forward_budget: SiteverifyForwardBudget = SiteverifyForwardBudget::new(budget);
+    parts.extensions.insert(forward_budget.clone());
+    let inner: Request = Request::from_parts(parts, axum::body::Body::empty());
     let verifying: Arc<VerifyState> = state.clone();
     let dapp: String = dispatch.dapp.clone();
     let route: VerifyRoute = dispatch.route;
@@ -264,7 +301,9 @@ pub async fn siteverify(state: Arc<VerifyState>, request: Request) -> Response {
             None => Ok(response),
         }
     });
-    let budget: Duration = Duration::from_millis(policy.budget_ms.get().max(0.0) as u64);
+    // Approving on timeout covers this node being slow. Once the token is with another provider,
+    // the hold-up is somewhere a caller can stall on purpose, so it is never approved.
+    let on_timeout = || if forward_budget.is_forwarding() { SiteverifyTimeoutAction::Reject } else { policy.on_timeout };
     match tokio::time::timeout(budget, verify).await {
         Ok(Ok(Ok(response))) => response,
         Ok(Ok(Err(answer))) => reply(&requested, &public_verification_response(&answer)),
@@ -273,8 +312,9 @@ pub async fn siteverify(state: Arc<VerifyState>, request: Request) -> Response {
             reply(&requested, &serde_json::to_value(prosopo_types::api_types::timed_out_verification_response(policy.on_timeout)).unwrap_or(Value::Null))
         }
         Err(_) => {
-            logger.error(|| LogRecord::msg("siteverify timed out").with_data(json!({ "siteKey": dispatch.dapp, "policy": policy })));
-            reply(&requested, &serde_json::to_value(prosopo_types::api_types::timed_out_verification_response(policy.on_timeout)).unwrap_or(Value::Null))
+            let forwarding: bool = forward_budget.is_forwarding();
+            logger.error(|| LogRecord::msg("siteverify timed out").with_data(json!({ "siteKey": dispatch.dapp, "policy": policy, "forwarding": forwarding })));
+            reply(&requested, &serde_json::to_value(prosopo_types::api_types::timed_out_verification_response(on_timeout())).unwrap_or(Value::Null))
         }
     }
 }

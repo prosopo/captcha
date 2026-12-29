@@ -524,6 +524,10 @@ await seedSession("s-auth-ipv", { captchaType: CaptchaType.authenticated } as Pa
 await seedSession("s-auth-ipv-far", { captchaType: CaptchaType.authenticated } as Partial<Session>);
 await seedSession("s-auth-host", { captchaType: CaptchaType.authenticated, currentUrl: "https://Agent.Example.com/" } as Partial<Session>);
 await seedSession("s-auth-sv", { captchaType: CaptchaType.authenticated } as Partial<Session>);
+await seedSession("s-auth-site", { captchaType: CaptchaType.authenticated, siteKey: FREE.address } as Partial<Session>);
+await seedSession("s-auth-old", { captchaType: CaptchaType.authenticated, siteKey: FREE.address, createdAt: new Date(Date.now() - 11 * 60 * 1000) } as Partial<Session>);
+await seedSession("s-auth-future", { captchaType: CaptchaType.authenticated, siteKey: FREE.address, createdAt: new Date(Date.now() + 60 * 1000) } as Partial<Session>);
+await seedSession("s-auth-blocked", { captchaType: CaptchaType.authenticated, siteKey: FREE.address } as Partial<Session>);
 
 const database = await dumpDatabase(DATABASE);
 const redis = await dumpRedisHashes();
@@ -745,6 +749,10 @@ const steps: Step[] = [
 	authenticated("s-auth-ipv", { ip: "203.0.113.8" }, [], { dapp: TRAFFIC.address }),
 	authenticated("s-auth-ipv-far", { ip: "198.51.100.20" }, [], { dapp: TRAFFIC.address }),
 	authenticated("s-auth-host"),
+	authenticated("s-auth-site"),
+	authenticated("s-auth-old"),
+	authenticated("s-auth-future"),
+	authenticated("s-auth-blocked", {}, [], { user: BLOCKED_USER }),
 	siteverify({ token: svPow("sv-pow"), secret: "//Bob", ip: "203.0.113.7", email: "sv-user@clean.eqv.zz", clientSessionId: "widget-sv" }),
 	siteverify({ token: svPow("sv-pow-legacy"), secret: "//Bob//1", ip: null }),
 	siteverifyForm(new URLSearchParams({ token: svPow("sv-pow-form"), secret: "//Bob" }).toString()),

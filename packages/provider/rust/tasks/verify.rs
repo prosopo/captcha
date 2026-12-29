@@ -20,6 +20,8 @@ use crate::api::block::{
 };
 use crate::api::pipeline::IpInfoLookup;
 use crate::client_meta_data::is_client_session_mismatch;
+use prosopo_database::session::Session;
+use prosopo_types::timeouts::DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT;
 use crate::composite_ip::{get_composite_ip_address, get_ip_address_from_composite};
 use crate::ip_comparison::LookupFuture;
 use crate::ip_validation::{deep_validate_ip_address, IpCheck};
@@ -606,7 +608,7 @@ pub async fn server_verify_pow_captcha_solution(services: &Arc<VerifyServices>, 
 
     let email_rules = request.spam_filter.as_ref().and_then(SpamFilterView::active_email_rules);
     if let (None, Some(rules), Some(email)) = (&failure, email_rules, email) {
-        if let Some(spam) = evaluate_email_spam_rules(Some(email), Some(rules)) {
+        if let Some(spam) = evaluate_email_spam_rules(Some(email), Some(rules), Some(&logger)) {
             logger.info(|| LogRecord::msg("Spam filter rejected email in PoW verification").with_data(json!({ "reason": spam.reason.as_str() })));
             failure = Some(Failure::new(ResultReason::SpamEmailRule, "API.SPAM_EMAIL_RULE"));
         }
@@ -1191,7 +1193,7 @@ pub async fn verify_image_captcha_solution(services: &VerifyServices, request: &
     }
     let email_rules = shared.spam_filter.as_ref().and_then(SpamFilterView::active_email_rules);
     if let (None, Some(rules), Some(email)) = (&fail_status, email_rules, email) {
-        if let Some(spam) = evaluate_email_spam_rules(Some(email), Some(rules)) {
+        if let Some(spam) = evaluate_email_spam_rules(Some(email), Some(rules), Some(&logger)) {
             logger.info(|| LogRecord::msg("Spam filter rejected email in image verification").with_data(json!({ "reason": spam.reason.as_str() })));
             fail_status = fail(ResultReason::SpamEmailRule.as_str(), &mut result_update);
         }
@@ -1407,10 +1409,12 @@ fn authenticated_refusal(status: &'static str) -> AuthenticatedOutcome {
 
 /// `verifyAuthenticatedSession`: a Web Bot Auth session verifies once, for the site it was
 /// issued to, and, when the site validates IPs, from the IP it was issued to.
+#[allow(clippy::too_many_arguments)]
 pub async fn verify_authenticated_session(
     services: &VerifyServices,
     session_id: &str,
     site_key: &str,
+    user_account: &str,
     ip: Option<&str>,
     client_session_id: Option<&str>,
     ip_validation_rules: Option<&Value>,
@@ -1440,6 +1444,13 @@ pub async fn verify_authenticated_session(
     if session.server_checked == Some(true) {
         return Ok(authenticated_refusal("API.USER_ALREADY_VERIFIED"));
     }
+    // The token's own timestamp is not signed by the provider, so age is measured from when this
+    // provider minted the session.
+    let session_age_ms: i64 = services.db.source().now().timestamp_millis() - session.created_at.timestamp_millis();
+    if !(0..=DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT as i64).contains(&session_age_ms) {
+        logger.info(|| LogRecord::msg("Authenticated session too old to verify").with_data(json!({ "sessionId": session_id, "sessionAgeMs": session_age_ms })));
+        return Ok(authenticated_refusal("API.TIMESTAMP_TOO_OLD"));
+    }
     if let (Some(ip), true) = (ip.filter(|ip| !ip.is_empty()), ip_validation_rules.and_then(|rules| rules.get("enabled")) == Some(&json!(true))) {
         let challenge_ip = get_ip_address_from_composite(&session.ip_address).map_err(|error| Thrown::from(JsError::new(error.to_string())))?;
         let rules: Option<IPValidationRules> = ip_validation_rules.and_then(|rules| serde_json::from_value(rules.clone()).ok());
@@ -1459,9 +1470,58 @@ pub async fn verify_authenticated_session(
     if !services.db.claim_session_server_check(session_id, site_key).await? {
         return Ok(authenticated_refusal("API.USER_ALREADY_VERIFIED"));
     }
+    if services.db.get_user_access_rules_storage().is_ok() && authenticated_session_blocked_at_verify(services, &session, site_key, user_account, logger).await {
+        return Ok(authenticated_refusal("API.ACCESS_POLICY_BLOCK"));
+    }
     let headers: Option<Bson> = session.headers.clone().map(Bson::Document);
     let hostname: Option<String> = solved_on_hostname(session.current_url.as_deref(), headers.as_ref());
     Ok(AuthenticatedOutcome { verified: true, status: "API.USER_VERIFIED", hostname })
+}
+
+/// `blockedAtVerify`: the block-at-verify (`deferToVerify`) rules the other token types run in
+/// their server verify. An authenticated session stores no JA4, so rules scoped to one cannot
+/// match here. A failed rule lookup lets the session through, as it does for the other types.
+async fn authenticated_session_blocked_at_verify(services: &VerifyServices, session: &Session, site_key: &str, user_account: &str, logger: &Logger) -> bool {
+    let headers: Bson = Bson::Document(session.headers.clone().unwrap_or_default());
+    let record: HardBlockRecordView<'_> = HardBlockRecordView {
+        dapp_account: site_key,
+        user_account,
+        ip_address: &session.ip_address,
+        ja4: Some(""),
+        session_id: Some(&session.session_id),
+        headers: Some(&headers),
+        coords: None,
+    };
+    let ip_info: Option<IpInfoResponse> = record_ip_info(session.ip_info.as_ref());
+    let rule: AccessRule = match services.check_for_hard_block(&record, ip_info.as_ref(), Some(&session.decrypted_head_hash)).await {
+        Ok(Some(rule)) => rule,
+        Ok(None) => return false,
+        Err(error) => {
+            logger.warn(|| LogRecord::msg("Failed to check user access policies in authenticated session verification").with_data(json!({ "error": error })));
+            return false;
+        }
+    };
+    logger.info(|| {
+        LogRecord::msg("Authenticated session blocked by access policy at verify")
+            .with_data(json!({ "sessionId": session.session_id, "policy": serde_json::to_value(&rule).unwrap_or(Value::Null) }))
+    });
+    record_authenticated_access_policy_block(services, &session.session_id, &rule, logger).await;
+    true
+}
+
+/// The block on the session: disapproved, blocked, and the rule that matched.
+async fn record_authenticated_access_policy_block(services: &VerifyServices, session_id: &str, rule: &AccessRule, logger: &Logger) {
+    let result: StoredResult = StoredResult::new(CaptchaStatus::Disapproved, Some(ResultReason::AccessPolicyBlock.as_str()));
+    let matched: MatchedAccessRule = describe_matched_rule(rule);
+    let mut cached: Map<String, Value> = Map::new();
+    let mut stored: Document = Document::new();
+    cached.insert("result".to_string(), result_json(&result));
+    stored.insert("result", result.to_document());
+    cached.insert("blocked".to_string(), json!(true));
+    stored.insert("blocked", true);
+    cached.insert("matchedRule".to_string(), serde_json::to_value(&matched).unwrap_or(Value::Null));
+    stored.insert("matchedRule", bson::serialize_to_bson(&matched).unwrap_or(Bson::Null));
+    services.update_session_record_with_cache(session_id, (cached, stored), false, logger).await;
 }
 
 fn ip_of(info: &IpInfoResponse) -> String {
@@ -1559,10 +1619,10 @@ mod tests {
         }
     }
 
-    fn authenticated_session(site_key: Option<&str>) -> Document {
+    fn authenticated_session(site_key: Option<&str>, age_ms: i64) -> Document {
         let mut stored: Document = doc! {
             "sessionId": "session",
-            "createdAt": DateTime::from_millis(1_700_000_000_000),
+            "createdAt": DateTime::from_millis(DateTime::now().timestamp_millis() - age_ms),
             "token": "token",
             "score": 0.0,
             "threshold": 0.5,
@@ -1595,13 +1655,56 @@ mod tests {
         }
     }
 
-    async fn verify(session_site_key: Option<&str>, site_key: &str) -> (AuthenticatedOutcome, Written) {
-        let sessions: Arc<Sessions> = Arc::new(Sessions { stored: authenticated_session(session_site_key), updates: Mutex::new(Vec::new()) });
+    const USER: &str = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
+
+    async fn verify_aged(session_site_key: Option<&str>, site_key: &str, age_ms: i64) -> (AuthenticatedOutcome, Written) {
+        let sessions: Arc<Sessions> = Arc::new(Sessions { stored: authenticated_session(session_site_key, age_ms), updates: Mutex::new(Vec::new()) });
         let services: VerifyServices = services(sessions.clone());
         let logger: Logger = services.logger.clone();
-        let outcome: AuthenticatedOutcome = verify_authenticated_session(&services, "session", site_key, None, None, None, &logger).await.expect("no database error");
+        let outcome: AuthenticatedOutcome = verify_authenticated_session(&services, "session", site_key, USER, None, None, None, &logger).await.expect("no database error");
         let written: Written = written(&sessions.updates.lock().expect("unpoisoned"));
         (outcome, written)
+    }
+
+    async fn verify(session_site_key: Option<&str>, site_key: &str) -> (AuthenticatedOutcome, Written) {
+        verify_aged(session_site_key, site_key, 5_000).await
+    }
+
+    const NOT_WRITTEN: Written = Written { server_checked_site_key: None, rejected_verify_site_keys: Vec::new() };
+
+    #[tokio::test]
+    async fn refuses_a_session_older_than_the_authenticated_verify_window_without_claiming_it() {
+        let (outcome, written): (AuthenticatedOutcome, Written) = verify_aged(Some(SITE_KEY), SITE_KEY, DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT as i64 + 60_000).await;
+        assert_eq!(outcome, authenticated_refusal("API.TIMESTAMP_TOO_OLD"));
+        assert_eq!(written, NOT_WRITTEN);
+    }
+
+    #[tokio::test]
+    async fn refuses_a_session_minted_in_the_future() {
+        let (outcome, written): (AuthenticatedOutcome, Written) = verify_aged(Some(SITE_KEY), SITE_KEY, -60_000).await;
+        assert_eq!(outcome, authenticated_refusal("API.TIMESTAMP_TOO_OLD"));
+        assert_eq!(written, NOT_WRITTEN);
+    }
+
+    #[tokio::test]
+    async fn verifies_a_session_inside_the_authenticated_verify_window() {
+        let (outcome, _): (AuthenticatedOutcome, Written) = verify_aged(Some(SITE_KEY), SITE_KEY, DEFAULT_AUTHENTICATED_SESSION_VERIFIED_TIMEOUT as i64 - 60_000).await;
+        assert!(outcome.verified);
+    }
+
+    #[tokio::test]
+    async fn records_an_access_policy_block_on_the_session_and_names_the_rule() {
+        let sessions: Arc<Sessions> = Arc::new(Sessions { stored: authenticated_session(Some(SITE_KEY), 5_000), updates: Mutex::new(Vec::new()) });
+        let services: VerifyServices = services(sessions.clone());
+        let rule: AccessRule = serde_json::from_value(json!({ "type": "block", "userId": USER, "clientId": SITE_KEY, "deferToVerify": true, "description": "a deferred user block" })).expect("a rule");
+        record_authenticated_access_policy_block(&services, "session", &rule, &services.logger).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let updates: Vec<Document> = sessions.updates.lock().expect("unpoisoned").clone();
+        let set: &Document = updates.iter().find_map(|update| update.get_document("$set").ok()).expect("a $set");
+        assert_eq!(set.get_document("result").expect("a result"), &doc! { "status": "Disapproved", "reason": "API.ACCESS_POLICY_BLOCK" });
+        assert!(set.get_bool("blocked").expect("blocked"));
+        let matched: &Document = set.get_document("matchedRule").expect("the matched rule");
+        assert_eq!(matched.get_str("description").expect("a description"), "a deferred user block");
     }
 
     #[tokio::test]

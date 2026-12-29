@@ -92,6 +92,8 @@ const ja4Headers: IncomingHttpHeaders[] = [
 	{ "x-tls-clienthello": hellos[0]?.toString("base64url") },
 	{ "x-tls-clienthello": `  ${hellos[0]?.toString("base64")}\t` },
 	{ "x-tls-clienthello": hellos[0]?.subarray(0, 40).toString("base64") },
+	{ "x-tls-clienthello": `${hellos[0]?.toString("base64")}, ${hellos[0]?.toString("base64")}` },
+	{ "x-tls-clienthello": `${hellos[0]?.toString("base64")},` },
 ];
 const ja4: Json[] = [];
 for (const headers of ja4Headers) ja4.push({ headers: headers as Json, ja4: (await getJA4(headers, quiet)).ja4PlusFingerprint });
@@ -227,6 +229,12 @@ const productionSteps: Step[] = [
 	{ method: "GET", path: "/HEALTHZ/x" },
 	{ method: "GET", path: "/healthz/x" },
 	{ method: "GET", path: "/x?a=/healthz" },
+	{ method: "GET", path: "/healthz" },
+	{ method: "GET", path: "/HEALTHZ" },
+	{ method: "GET", path: "/healthz/" },
+	{ method: "GET", path: "/healthz?probe=1" },
+	{ method: "GET", path: "/x/healthz" },
+	{ method: "GET", path: "/V1/PROSOPO/unknown" },
 	{ method: "GET", path: "/v1/prosopo" },
 	{ method: "GET", path: "/v1/prosopox" },
 	{ method: "GET", path: "/x?q=/v1/prosopo" },
@@ -249,6 +257,10 @@ const productionSteps: Step[] = [
 	{ method: "POST", path: client("captcha/pow") },
 	{ method: "HEAD", path: client("captcha/pow") },
 	{ method: "POST", path: client("captcha/pow"), headers: [["X-Forwarded-For", "203.0.113.50"]] },
+	{ method: "POST", path: client("captcha/pow"), headers: [["X-Forwarded-For", "2001:db8:1:2::1"]] },
+	{ method: "POST", path: client("captcha/pow"), headers: [["X-Forwarded-For", "2001:db8:1:2::2"]] },
+	{ method: "POST", path: client("captcha/pow"), headers: [["X-Forwarded-For", "2001:db8:1:3::1"]] },
+	{ method: "POST", path: client("captcha/pow"), headers: [["X-Forwarded-For", "::ffff:203.0.113.50"]] },
 	{ method: "POST", path: client("spam/email"), headers: [json, siteKey], body: "{}", compare: false },
 	{ method: "POST", path: client("spam/email"), headers: [json, siteKey], body: "{}" },
 	{ method: "POST", path: client("pow/verify"), headers: [json, siteKey], body: "{}", compare: false },

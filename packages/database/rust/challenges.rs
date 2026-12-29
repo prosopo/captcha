@@ -22,6 +22,7 @@ use crate::captcha::StoredKind;
 use crate::source::SourceIds;
 use crate::streamer::MarkStored;
 use bson::{doc, Bson, DateTime, Document};
+use prosopo_logger::LogRecord;
 use prosopo_types::captcha_type::CaptchaType;
 use prosopo_types::datasets::{CaptchaStatus, PoWChallengeComponents};
 use prosopo_types::reasons::ResultReason;
@@ -368,8 +369,9 @@ impl ProviderDatabase {
         let timestamp: DateTime = self.source().now();
         let mut set_stage: Document = doc! {
             "result": result.to_document(),
-            "serverChecked": server_checked,
-            "userSubmitted": user_submitted,
+            // Re-arming either flag would let one solve verify twice.
+            "serverChecked": { "$or": ["$serverChecked", server_checked] },
+            "userSubmitted": { "$or": ["$userSubmitted", user_submitted] },
             "userSignature": user_signature.map(Bson::from).unwrap_or(Bson::Null),
             "lastUpdatedTimestamp": timestamp,
             "pendingStage": true,
@@ -401,6 +403,39 @@ impl ProviderDatabase {
         match reply {
             Reply::Update { matched: 0, upserted: 0, .. } => Err(update_failed(failed, get_failed(missing, None, challenge).into(), challenge)),
             _ => Ok(()),
+        }
+    }
+
+    /// `claimPowCaptchaSubmission`: true only for the one caller whose update set
+    /// `userSubmitted`.
+    pub async fn claim_pow_captcha_submission(&self, challenge: &str) -> Result<bool, Thrown> {
+        let claimed: Result<bool, Thrown> = async {
+            let statement: UpdateStatement = self
+                .statement(
+                    &POW_CAPTCHA_RECORD,
+                    UpdateMethod::UpdateOne,
+                    doc! { "challenge": challenge, "userSubmitted": { "$ne": true } },
+                    doc! { "$set": { "userSubmitted": true, "submittedAtTimestamp": self.source().now() } },
+                    false,
+                )
+                .map_err(raw)?;
+            let reply: Reply = self.run(Operation::update(collections::POW_CAPTCHA, vec![statement])).await?;
+            Ok(matches!(reply, Reply::Update { modified: 1, .. }))
+        }
+        .await;
+        match claimed {
+            Ok(won) => {
+                self.logger().info(|| {
+                    LogRecord::msg(if won { "PowCaptcha submission claimed" } else { "PowCaptcha submission already claimed" })
+                        .with_data(serde_json::json!({ "challenge": challenge, "won": won }))
+                });
+                Ok(won)
+            }
+            Err(error) => {
+                let error: Thrown = update_failed(54, error, challenge);
+                self.logger().error(|| LogRecord::msg("Failed to claim PowCaptcha submission").with_err(error.to_json()));
+                Err(error)
+            }
         }
     }
 

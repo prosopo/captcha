@@ -720,6 +720,10 @@ const steps: Step[] = [
 		...rightPuzzle,
 		dapp: UNREGISTERED.address,
 	}),
+	raw("puzzle", ICON.address, {
+		...rightPuzzle,
+		dapp: ICON.address,
+	}),
 	submit(puzzles.tampered, { providerSignature: puzzles.right.signature }),
 	submit(puzzles.otherUser, { user: OTHER_USER }),
 	submit(unknown),

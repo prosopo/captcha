@@ -286,3 +286,50 @@ fn scores_a_language_that_names_an_inherited_object_property_as_unknown() {
         assert_eq!(check_lang_rules(Some(&rules), header), LangScore::Number(expected), "{header}");
     }
 }
+
+mod rate_limit_ip_key {
+    //! rateLimitIpKey.unit.test.ts.
+    use crate::api::pipeline::{admin_rate_limit_key, site_or_ip_rate_limit_key};
+    use crate::ip_validation::rate_limit_ip_key;
+    use http::HeaderMap;
+
+    #[test]
+    fn keeps_an_ipv4_address_as_it_is() {
+        assert_eq!(rate_limit_ip_key("203.0.113.7"), "203.0.113.7");
+    }
+
+    #[test]
+    fn counts_an_ipv4_mapped_ipv6_address_as_the_ipv4_address() {
+        assert_eq!(rate_limit_ip_key("::ffff:203.0.113.7"), "203.0.113.7");
+    }
+
+    #[test]
+    fn puts_every_address_in_one_ipv6_64_in_the_same_bucket() {
+        let first: String = rate_limit_ip_key("2001:db8:1:2:aaaa:bbbb:cccc:dddd");
+        assert_eq!(first, "2001:db8:1:2::/64");
+        assert_eq!(rate_limit_ip_key("2001:db8:1:2::1"), first);
+    }
+
+    #[test]
+    fn keeps_different_ipv6_64s_apart() {
+        assert_ne!(rate_limit_ip_key("2001:db8:1:2::1"), rate_limit_ip_key("2001:db8:1:3::1"));
+    }
+
+    #[test]
+    fn treats_different_spellings_of_one_ipv6_address_alike() {
+        assert_eq!(rate_limit_ip_key("2001:0DB8:0001:0002:0000:0000:0000:0001"), "2001:db8:1:2::/64");
+    }
+
+    #[test]
+    fn handles_a_missing_or_unparseable_address() {
+        assert_eq!(rate_limit_ip_key(""), "unknown");
+        assert_eq!(rate_limit_ip_key("not-an-ip"), "not-an-ip");
+    }
+
+    #[test]
+    fn per_ip_rate_limit_keys_use_the_64_for_ipv6() {
+        assert_eq!(rate_limit_ip_key("2001:db8:1:2::abcd"), "2001:db8:1:2::/64");
+        assert_eq!(site_or_ip_rate_limit_key(None, "2001:db8:1:2::abcd"), "ip:2001:db8:1:2::/64");
+        assert_eq!(admin_rate_limit_key(&HeaderMap::new(), &[], "2001:db8:1:2::abcd"), "ip:2001:db8:1:2::/64");
+    }
+}

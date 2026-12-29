@@ -172,6 +172,11 @@ const EMAILS = [
 	"é@example.com",
 	"a b@example.com",
 	"buy.now.cheap@spam.ru",
+	"SPAM42@Mail.Ru",
+	"x@mail.example",
+	"nospam@example.com",
+	`${"a".repeat(60)}!@example.com`,
+	`${"a".repeat(60)}@example.com`,
 ];
 const RULES: (IEmailSpamRules | undefined)[] = [
 	undefined,
@@ -194,6 +199,8 @@ const RULES: (IEmailSpamRules | undefined)[] = [
 	{ enabled: true, normaliseGmail: false, useDefaultPatterns: false, customRegexBlocklist: ["𝒜{2}"] },
 	{ enabled: true, normaliseGmail: false, useDefaultPatterns: false, customRegexBlocklist: ["\\u{2}"] },
 	{ enabled: true, normaliseGmail: false, useDefaultPatterns: false, customRegexBlocklist: ["[\\u{61}]"] },
+	{ enabled: true, normaliseGmail: false, useDefaultPatterns: false, customRegexBlocklist: ["(?i:spam)", "(a)\\1", "a{17}", "(?=x)", "^[A-Z]+\\d+@", "\\u0053"] },
+	{ enabled: true, normaliseGmail: false, useDefaultPatterns: false, customRegexBlocklist: ["(?<=@)mail\\.", "(?<!no)spam", "(a+)+$", "(?m:^x$)", "MAIL\\.RU$"] },
 	{ enabled: true, normaliseGmail: false, useDefaultPatterns: false, customRegexBlocklist: ["\\\\u{61}"] },
 	{ enabled: true, normaliseGmail: false, useDefaultPatterns: false, customRegexBlocklist: ["\\u00e9|\\u0130"] },
 	{ enabled: true, normaliseGmail: false, useDefaultPatterns: false, customRegexBlocklist: ["\\u{zz}"] },

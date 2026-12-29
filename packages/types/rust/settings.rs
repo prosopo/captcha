@@ -467,6 +467,24 @@ static DANGEROUS_REGEX_TOKENS: LazyLock<regex::Regex> = LazyLock::new(|| {
 });
 
 pub use crate::js_regex::{is_valid_js_regex, JsRegex};
+pub use crate::linear_regex::{compile_linear_email_pattern, fold_regex_pattern_case, LinearRegex};
+
+/// Custom email patterns run on V8's linear-time engine, which has no backreferences and only
+/// small bounded repeats.
+static BACKREFERENCE_TOKEN: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"\\([1-9]|k<)").expect("pattern compiles"));
+const MAX_LINEAR_REPEAT_COUNT: f64 = 16.0;
+static REPEAT_COUNTS: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"\{([0-9]+)(?:,([0-9]*))?\}").expect("pattern compiles"));
+
+/// `hasLargeRepeatCount`: a `{n}`, `{n,}` or `{n,m}` with a bound past the linear limit, read
+/// as `Number` reads the digits.
+fn has_large_repeat_count(raw: &str) -> bool {
+    let number = |digits: &str| digits.parse::<f64>().unwrap_or(0.0);
+    REPEAT_COUNTS.captures_iter(raw).any(|counts| {
+        let min: f64 = counts.get(1).map_or(0.0, |min| number(min.as_str()));
+        let max: f64 = counts.get(2).map_or(0.0, |max| number(max.as_str()));
+        min > MAX_LINEAR_REPEAT_COUNT || max > MAX_LINEAR_REPEAT_COUNT
+    })
+}
 
 fn safe_regex_pattern() -> Schema {
     string()
@@ -490,6 +508,24 @@ fn safe_regex_pattern() -> Schema {
             refine_message(
                 "Pattern uses disallowed features (lookahead, lookbehind, or large quantifiers)",
             ),
+        )
+        .refine(
+            |value: &Data| {
+                value
+                    .as_ref()
+                    .and_then(Value::as_str)
+                    .is_some_and(|raw| !BACKREFERENCE_TOKEN.is_match(raw) && !has_large_repeat_count(raw))
+            },
+            refine_message("Pattern uses disallowed features (backreferences, or repeat counts above 16)"),
+        )
+        .refine(
+            |value: &Data| {
+                value
+                    .as_ref()
+                    .and_then(Value::as_str)
+                    .is_some_and(|raw| compile_linear_email_pattern(raw).is_some())
+            },
+            refine_message("Pattern is too complex to match safely"),
         )
 }
 

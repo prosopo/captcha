@@ -38,6 +38,7 @@ pub mod public;
 pub mod verify;
 pub mod query;
 pub mod rate_limit_store;
+pub mod request_path;
 pub mod rules;
 pub mod signals;
 pub mod site_secret;

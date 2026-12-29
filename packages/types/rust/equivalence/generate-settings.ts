@@ -18,6 +18,7 @@
 
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { setFlagsFromString } from "node:v8";
 import type { ZodTypeAny } from "zod";
 import { CaptchaType } from "../../src/client/captchaType/captchaType.js";
 import * as settings from "../../src/client/settings.js";
@@ -30,6 +31,10 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Input = { value?: Json };
 
 type Result = { ok: Json } | { okUndefined: true } | { issues: Json };
+
+// The provider turns on V8's linear-time regex engine, which the email rules schema checks
+// custom patterns against.
+setFlagsFromString("--enable-experimental-regexp-engine");
 
 // Regex syntax and user-agent matching are V8 behaviour, and production runs Node 24.
 if (!process.version.startsWith("v24.")) {

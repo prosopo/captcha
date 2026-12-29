@@ -15,7 +15,8 @@
 //! tasks/spam/evaluateEmailSpamRules.ts: a site's own rules on the emails it is sent.
 
 use prosopo_types::reasons::ResultReason;
-use prosopo_types::settings::JsRegex;
+use prosopo_types::settings::{compile_linear_email_pattern, JsRegex, LinearRegex};
+use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::JsNumber;
 use prosopo_util::js_trim;
 use serde::Deserialize;
@@ -73,12 +74,26 @@ static DEFAULT_EMAIL_SPAM_PATTERNS: LazyLock<[(&str, JsRegex); 2]> = LazyLock::n
     ]
 });
 
-/// `regexCache`: every pattern compiled once per process, failures included.
-static REGEX_CACHE: LazyLock<Mutex<HashMap<String, Option<Arc<JsRegex>>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+/// `regexCache`: every pattern compiled once per process on the linear-time engine, so it
+/// cannot backtrack, failures included.
+static REGEX_CACHE: LazyLock<Mutex<HashMap<String, Option<Arc<LinearRegex>>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn compiled_regex(raw: &str) -> Option<Arc<JsRegex>> {
+fn compiled_regex(raw: &str, logger: Option<&Logger>) -> Option<Arc<LinearRegex>> {
     let mut cache = REGEX_CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    cache.entry(raw.to_string()).or_insert_with(|| JsRegex::new(raw, "i").map(Arc::new)).clone()
+    cache
+        .entry(raw.to_string())
+        .or_insert_with(|| {
+            let compiled: Option<Arc<LinearRegex>> = compile_linear_email_pattern(raw).map(Arc::new);
+            if compiled.is_none() {
+                if let Some(logger) = logger {
+                    logger.warn(|| {
+                        LogRecord::msg("Custom email spam pattern cannot run on the linear-time regex engine; ignoring it").with_data(serde_json::json!({ "pattern": raw }))
+                    });
+                }
+            }
+            compiled
+        })
+        .clone()
 }
 
 fn normalise(email: &str) -> String {
@@ -127,8 +142,9 @@ pub fn normalise_email_for_matching(email: &str) -> String {
     format!("{without_plus_tag}@{domain}")
 }
 
-/// `evaluateEmailSpamRules`: the first rule the email breaks.
-pub fn evaluate_email_spam_rules(email: Option<&str>, rules: Option<&EmailSpamRulesView>) -> Option<EmailSpam> {
+/// `evaluateEmailSpamRules`: the first rule the email breaks. A custom pattern that cannot be
+/// compiled never matches.
+pub fn evaluate_email_spam_rules(email: Option<&str>, rules: Option<&EmailSpamRulesView>, logger: Option<&Logger>) -> Option<EmailSpam> {
     let rules: &EmailSpamRulesView = rules.filter(|rules| rules.enabled == Some(true))?;
     let email: &str = email.filter(|email| !email.is_empty())?;
     let Some((local, domain)) = split_email(email) else {
@@ -146,7 +162,7 @@ pub fn evaluate_email_spam_rules(email: Option<&str>, rules: Option<&EmailSpamRu
             return Some(EmailSpam { reason: ResultReason::EmailMatchedDefaultPattern, pattern: Some(name.to_string()) });
         }
     }
-    rules.custom_regex_blocklist.iter().flatten().find(|raw| compiled_regex(raw).is_some_and(|regex| regex.test(&target))).map(|raw| EmailSpam {
+    rules.custom_regex_blocklist.iter().flatten().find(|raw| compiled_regex(raw, logger).is_some_and(|regex| regex.test(&target))).map(|raw| EmailSpam {
         reason: ResultReason::EmailMatchedCustomPattern,
         pattern: Some(raw.clone()),
     })

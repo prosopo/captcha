@@ -374,6 +374,9 @@ await record("challenges", "store a PoW record without extras", "storePowCaptcha
 await record("challenges", "store a PoW record twice", "storePowCaptchaRecord", [powArgs(3, 1, "0xsig3", ip4, headers, "ja4")]);
 await record("challenges", "a PoW record", "getPowCaptchaRecordByChallenge", [challenge(1)]);
 await record("challenges", "a missing PoW record", "getPowCaptchaRecordByChallenge", ["missing"]);
+await record("challenges", "claim a PoW submission", "claimPowCaptchaSubmission", [challenge(1)]);
+await record("challenges", "claim a PoW submission again", "claimPowCaptchaSubmission", [challenge(1)]);
+await record("challenges", "claim a missing PoW submission", "claimPowCaptchaSubmission", ["missing"]);
 await record("challenges", "approve a PoW record with unsafe coordinates", "updatePowCaptchaRecordResult", [{ challenge: challenge(1), result: result("Approved"), serverChecked: true, userSubmitted: true, userSignature: "0xusersig", coords: [[[1, 2], [3.5, 4]]] }]);
 await record("challenges", "approve a PoW record", "updatePowCaptchaRecordResult", [{ challenge: challenge(1), result: result("Approved"), serverChecked: true, userSubmitted: true, userSignature: "0xusersig", coords: [[[1, 2], [3, 4]]] }]);
 await record("challenges", "disapprove a PoW record", "updatePowCaptchaRecordResult", [{ challenge: challenge(2), result: result("Disapproved", "CAPTCHA.INVALID_TIMESTAMP"), userSubmitted: true }]);
@@ -381,6 +384,10 @@ await record("challenges", "update a missing PoW record", "updatePowCaptchaRecor
 // A wrong solution still blocks a PoW, unlike the other types.
 await record("challenges", "disapprove a PoW record as a wrong solution", "updatePowCaptchaRecordResult", [{ challenge: challenge(3), result: result("Disapproved", "CAPTCHA.INVALID_SOLUTION"), serverChecked: false, userSubmitted: true }]);
 await record("challenges", "a PoW record after its result", "getPowCaptchaRecordByChallenge", [challenge(1)]);
+await record("challenges", "a late PoW result after its verify", "updatePowCaptchaRecordResult", [{ challenge: challenge(1), result: result("Approved"), serverChecked: false, userSubmitted: true, userSignature: "0xusersig" }]);
+await record("challenges", "a PoW record after a late result", "getPowCaptchaRecordByChallenge", [challenge(1)]);
+await record("challenges", "a PoW result that does not resubmit", "updatePowCaptchaRecordResult", [{ challenge: challenge(2), result: result("Disapproved", "CAPTCHA.INVALID_SOLUTION"), serverChecked: false, userSubmitted: false }]);
+await record("challenges", "a PoW record after a result that does not resubmit", "getPowCaptchaRecordByChallenge", [challenge(2)]);
 await record("challenges", "patch a PoW record", "updatePowCaptchaRecord", [challenge(3), { serverChecked: true, ipInfo, coords: [[[5, 6]]] }]);
 await record("challenges", "unstored PoW records", "getUnstoredDappUserPoWCommitments", []);
 await record("challenges", "unstored PoW records, a page", "getUnstoredDappUserPoWCommitments", [{ limit: 1 }]);
@@ -461,6 +468,7 @@ await record("challenges", "count by email for another dapp", "countCommitmentsB
 const requestHash = (n: number): string => hex(0xaa00 + n);
 const pendingRequest = (userAccount: string, hash: string, salt: string, deadline: number, requested: number, ipAddress: unknown, threshold: number, extra: Record<string, unknown> = {}) => ({
 	userAccount,
+	dappAccount: "site-1",
 	requestHash: hash,
 	salt,
 	deadlineTimestamp: new Date(deadline),

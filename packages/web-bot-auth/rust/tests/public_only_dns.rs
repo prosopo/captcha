@@ -27,7 +27,7 @@ fn ip(address: &str) -> IpAddr {
 
 #[test]
 fn refuses_every_non_public_range() {
-    let non_public: [&str; 34] = [
+    let non_public: [&str; 38] = [
         "0.0.0.0",
         "0.255.255.255",
         "10.1.2.3",
@@ -61,6 +61,10 @@ fn refuses_every_non_public_range() {
         "2002:7f00:1::",
         "fd00::1",
         "fe80::1",
+        "fec0::1",
+        "feff::1",
+        "2001::1",
+        "2001:0:4136:e378:8000:63bf:3fff:fdd2",
         "ff02::1",
     ];
     for address in non_public {
@@ -70,7 +74,7 @@ fn refuses_every_non_public_range() {
 
 #[test]
 fn allows_public_addresses_next_to_the_ranges() {
-    let public: [&str; 13] = [
+    let public: [&str; 14] = [
         "1.1.1.1",
         "8.8.8.8",
         "11.0.0.1",
@@ -83,6 +87,7 @@ fn allows_public_addresses_next_to_the_ranges() {
         "223.255.255.255",
         "::ffff:8.8.8.8",
         "2606:4700:4700::1111",
+        "2001:4860:4860::8888",
         "64:ff9b:2::1",
     ];
     for address in public {

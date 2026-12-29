@@ -9312,14 +9312,11 @@
 			},
 			"result": {
 				"ok": {
-					"verified": true,
-					"signerUrl": "https://signer.example.com",
-					"keyid": "test-key-1"
+					"verified": false,
+					"reason": "authority-not-covered"
 				}
 			},
-			"fetchedUrls": [
-				"https://signer.example.com/.well-known/http-message-signatures-directory"
-			]
+			"fetchedUrls": []
 		},
 		{
 			"name": "unparseable url",
@@ -10216,14 +10213,11 @@
 			},
 			"result": {
 				"ok": {
-					"verified": true,
-					"signerUrl": "https://signer.example.com",
-					"keyid": "test-key-1"
+					"verified": false,
+					"reason": "authority-not-covered"
 				}
 			},
-			"fetchedUrls": [
-				"https://signer.example.com/.well-known/http-message-signatures-directory"
-			]
+			"fetchedUrls": []
 		},
 		{
 			"name": "keyed signature-agent member",

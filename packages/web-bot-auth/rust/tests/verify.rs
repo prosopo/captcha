@@ -394,6 +394,52 @@ async fn skips_null_and_scalar_jwks_entries_listed_before_the_matching_key() {
 }
 
 #[tokio::test]
+async fn rejects_a_signature_replayed_against_another_host() {
+    let mut signed: SignedRequest = build_signed_request(&signing_key(10), NOW_SECONDS + 60, None);
+    let mut other_host: url::Url = url::Url::parse(&signed.request.url).expect("a URL");
+    other_host.set_host(Some("other.example")).expect("a host");
+    signed.request.url = other_host.to_string();
+    let result = resolver()
+        .verify_web_bot_auth(&signed.request, &options(&signed.fetch))
+        .await;
+    assert_eq!(
+        result,
+        Ok(VerifyResult::Failed(VerifyFailReason::BadSignature))
+    );
+}
+
+#[tokio::test]
+async fn rejects_a_signature_covering_neither_authority_nor_target_uri() {
+    let now: i64 = NOW_SECONDS;
+    assert_rejected_without_fetch(
+        format!("(\"signature-agent\");created={now};expires={};{};tag=\"web-bot-auth\"", now + 60, tail()),
+        VerifyFailReason::AuthorityNotCovered,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn rejects_a_signature_covering_only_path_and_method() {
+    let now: i64 = NOW_SECONDS;
+    assert_rejected_without_fetch(
+        format!("(\"@path\" \"@method\" \"signature-agent\");created={now};expires={};{};tag=\"web-bot-auth\"", now + 60, tail()),
+        VerifyFailReason::AuthorityNotCovered,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn accepts_a_signature_covering_target_uri_instead_of_authority() {
+    let key: SigningKey = signing_key(11);
+    let params: String = format!("(\"@target-uri\" \"signature-agent\");created={NOW_SECONDS};expires={};keyid=\"{KEY_ID}\";alg=\"ed25519\";tag=\"web-bot-auth\"", NOW_SECONDS + 60);
+    let signed: SignedRequest = build_signed_request(&key, NOW_SECONDS + 60, Some(params));
+    let result = resolver()
+        .verify_web_bot_auth(&signed.request, &options(&signed.fetch))
+        .await;
+    assert!(matches!(result, Ok(VerifyResult::Verified { .. })), "{result:?}");
+}
+
+#[tokio::test]
 async fn rejects_a_signature_covering_a_component_it_cannot_reconstruct() {
     let mut signed: SignedRequest = build_signed_request(&signing_key(9), NOW_SECONDS + 60, None);
     signed.request.headers.insert(

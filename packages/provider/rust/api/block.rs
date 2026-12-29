@@ -40,7 +40,7 @@ use prosopo_database::provider::ProviderDatabase;
 use prosopo_database::session::Session;
 use prosopo_logger::{LogRecord, Logger};
 use prosopo_types::ipapi::IpInfoResponse;
-use prosopo_types::provider_api::API_PREFIX;
+use crate::api::request_path::is_api_route;
 use prosopo_user_access_policy::{
     access_rule_header_matches, classify_browser, classify_os, describe_matched_rule, make_access_rule_hash, user_scope_input, AccessPolicyType, AccessRule,
     AccessRulesFilter, AccessRulesReader, FilterScopeMatch, PolicyScope, UserScope, HEADER_RULE_MARKER,
@@ -190,7 +190,7 @@ pub fn hard_block_cache_key(client_id: Option<&str>, scope: &UserScope, block_on
     let flags: String = format!("{}{}", if block_only { "1" } else { "0" }, if include_deferred { "d" } else { "" });
     let big = |value: &Option<BigInt>| value.as_ref().map(BigInt::to_string).unwrap_or_default();
     let text = |value: &Option<String>| value.clone().unwrap_or_default();
-    let parts: [String; 12] = [
+    let parts: [String; 14] = [
         client_id.unwrap_or_default().to_string(),
         big(&scope.numeric_ip),
         big(&scope.numeric_ip_mask_min),
@@ -203,6 +203,8 @@ pub fn hard_block_cache_key(client_id: Option<&str>, scope: &UserScope, block_on
         text(&scope.coords),
         text(&scope.country_code),
         scope.asn.map(|asn| prosopo_util::number_to_string(asn.get())).unwrap_or_default(),
+        text(&scope.web_bot_auth_agent),
+        text(&scope.bypass_key_hash),
     ];
     format!("{flags}|{}", parts.join("|"))
 }
@@ -462,7 +464,7 @@ impl BlacklistRequestInspector {
 
     /// `shouldAbortRequest`.
     pub async fn should_abort_request(&self, request: &InspectedRequest<'_>, logger: &Logger, outcome: &mut BlockOutcome) -> bool {
-        if !request.url.contains(API_PREFIX) {
+        if !is_api_route(request.url) {
             return false;
         }
         if request.ip.is_empty() {
@@ -871,8 +873,23 @@ mod tests {
         assert_ne!(key(Some("c"), Some(1), true, false), key(None, Some(1), true, false));
         assert_ne!(key(None, Some(1), true, false), key(None, Some(2), true, false));
         assert_ne!(key(None, Some(1), true, false), key(None, Some(1), false, false));
-        assert_eq!(key(None, None, true, false), "1||||||||||||");
+        assert_eq!(key(None, None, true, false), "1||||||||||||||");
         let empty_user = UserScope { user_id: Some(String::new()), ..UserScope::default() };
         assert_eq!(hard_block_cache_key(None, &empty_user, true, false), key(None, None, true, false));
+    }
+
+    #[test]
+    fn distinguishes_a_request_with_a_web_bot_auth_agent_or_bypass_key_from_one_without() {
+        let scope: UserScope = UserScope { ja4_hash: Some("abc".to_string()), ..UserScope::default() };
+        let agent: UserScope = UserScope { web_bot_auth_agent: Some("https://agent.example".to_string()), ..scope.clone() };
+        let bypass: UserScope = UserScope { bypass_key_hash: Some("a".repeat(64)), ..scope.clone() };
+        assert_ne!(hard_block_cache_key(Some("client-A"), &agent, true, false), hard_block_cache_key(Some("client-A"), &scope, true, false));
+        assert_ne!(hard_block_cache_key(Some("client-A"), &bypass, true, false), hard_block_cache_key(Some("client-A"), &scope, true, false));
+    }
+
+    #[test]
+    fn distinguishes_different_web_bot_auth_agents() {
+        let agent = |url: &str| UserScope { web_bot_auth_agent: Some(url.to_string()), ..UserScope::default() };
+        assert_ne!(hard_block_cache_key(Some("client-A"), &agent("https://a.example"), true, false), hard_block_cache_key(Some("client-A"), &agent("https://b.example"), true, false));
     }
 }
