@@ -12,10 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { randomInt } from "node:crypto";
 import type { Asset, AssetsResolver } from "@prosopo/types";
 import { parseInteger } from "@prosopo/util";
 import { sealAssetPath } from "./assetSeal.js";
 import { parseSealKeys } from "./assetSealFormat.js";
+import {
+	DEFAULT_IMAGE_VARIANT_SOURCE_PX,
+	MAX_IMAGE_VARIANTS,
+	imageVariantTransform,
+} from "./imageVariants.js";
 
 export const DEFAULT_ASSET_SEAL_TTL_SECONDS = 300;
 
@@ -27,6 +33,10 @@ export interface SealedAssetsResolverOptions {
 	readonly ttlSeconds?: number;
 	readonly urlPrefix?: string;
 	readonly now?: () => number;
+	/** How many variants of each image to serve. 0 seals plain paths, which an edge script without transform support can still open. */
+	readonly variants?: number;
+	readonly variantSourcePx?: number;
+	readonly pickVariant?: (count: number) => number;
 }
 
 export class SealedAssetsResolver implements AssetsResolver {
@@ -35,6 +45,9 @@ export class SealedAssetsResolver implements AssetsResolver {
 	private readonly ttlSeconds: number;
 	private readonly urlPrefix: string;
 	private readonly now: () => number;
+	private readonly variants: number;
+	private readonly variantSourcePx: number;
+	private readonly pickVariant: (count: number) => number;
 
 	constructor(options: SealedAssetsResolverOptions) {
 		this.key = options.key;
@@ -42,6 +55,19 @@ export class SealedAssetsResolver implements AssetsResolver {
 		this.ttlSeconds = options.ttlSeconds ?? DEFAULT_ASSET_SEAL_TTL_SECONDS;
 		this.urlPrefix = options.urlPrefix ?? DEFAULT_ASSET_SEAL_URL_PREFIX;
 		this.now = options.now ?? (() => Date.now());
+		this.variants = options.variants ?? 0;
+		this.variantSourcePx =
+			options.variantSourcePx ?? DEFAULT_IMAGE_VARIANT_SOURCE_PX;
+		this.pickVariant = options.pickVariant ?? randomInt;
+		if (
+			!Number.isInteger(this.variants) ||
+			this.variants < 0 ||
+			this.variants > MAX_IMAGE_VARIANTS
+		) {
+			throw new Error(
+				`Image variants must be an integer in [0, ${MAX_IMAGE_VARIANTS}]`,
+			);
+		}
 	}
 
 	resolveAsset(assetURI: string): Asset {
@@ -62,6 +88,12 @@ export class SealedAssetsResolver implements AssetsResolver {
 			key: this.key,
 			keyId: this.keyId,
 			expiresAtSeconds: Math.floor(this.now() / 1000) + this.ttlSeconds,
+			...(this.variants > 0 && {
+				transform: imageVariantTransform(
+					this.pickVariant(this.variants),
+					this.variantSourcePx,
+				),
+			}),
 		});
 
 		const sealed = `${url.origin}/${this.urlPrefix}/${blob}${extensionOf(url.pathname)}`;
@@ -110,10 +142,21 @@ export function getSealedAssetsResolver(): AssetsResolver | undefined {
 		min: 1,
 	}).unwrapOr(DEFAULT_ASSET_SEAL_TTL_SECONDS);
 
+	const variants = parseInteger(process.env.PROSOPO_ASSET_SEAL_VARIANTS, {
+		min: 0,
+		max: MAX_IMAGE_VARIANTS,
+	}).unwrapOr(0);
+	const variantSourcePx = parseInteger(
+		process.env.PROSOPO_ASSET_SEAL_VARIANT_SOURCE_PX,
+		{ min: 1 },
+	).unwrapOr(DEFAULT_IMAGE_VARIANT_SOURCE_PX);
+
 	return new SealedAssetsResolver({
 		key,
 		keyId,
 		ttlSeconds,
+		variants,
+		variantSourcePx,
 		urlPrefix:
 			process.env.PROSOPO_ASSET_SEAL_URL_PREFIX ||
 			DEFAULT_ASSET_SEAL_URL_PREFIX,

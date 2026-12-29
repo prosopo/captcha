@@ -150,24 +150,49 @@ describe("Image Captcha Integration Tests", () => {
 	 * Build a solution body for a challenge. "correct" picks the images in the
 	 * dataset solution; "incorrect" deliberately picks every image that is NOT
 	 * in the solution, which guarantees 0% correctness and so a disapproval.
+	 *
+	 * The provider serves every challenge under fresh ids, so the dataset
+	 * captcha behind each served one is read from the pending challenge record,
+	 * and the chosen images are sent under the hashes they were served with.
 	 */
-	const buildSolution = (
+	const buildSolution = async (
 		challenge: CaptchaResponseBody,
 		siteKey: string,
 		user: string,
 		userPair: KeyringPair,
 		answer: "correct" | "incorrect",
-	): CaptchaSolutionBodyType => {
+	): Promise<CaptchaSolutionBodyType> => {
 		const captchaInfo = getCaptchaInfo();
+		const pending = await env
+			.getDb()
+			.getPendingImageCommitment(challenge.requestHash);
+		const servedCaptchas = pending?.servedCaptchas;
+		if (!servedCaptchas) {
+			throw new Error(`No served ids stored for ${challenge.requestHash}`);
+		}
 
 		return {
 			[ApiParams.captchas]: challenge.captchas.map((captcha, index) => {
-				const info = captchaInfo.get(captcha.captchaContentId);
-				if (!info) {
+				const served = servedCaptchas.find(
+					(entry) => entry.servedCaptchaId === captcha.captchaId,
+				);
+				const info = served && captchaInfo.get(served.captchaContentId);
+				if (!served || !info) {
 					throw new Error(
-						`Captcha info not found for captchaContentId: ${captcha.captchaContentId}`,
+						`Captcha info not found for served captcha ${captcha.captchaId}`,
 					);
 				}
+				const chosen =
+					answer === "correct"
+						? info.solution
+						: info.itemHashes.filter((hash) => !info.solution.includes(hash));
+				const servedHashOf = (hash: string): string => {
+					const item = served.items.find((entry) => entry.hash === hash);
+					if (!item) {
+						throw new Error(`Image ${hash} was not served`);
+					}
+					return item.servedHash;
+				};
 
 				return {
 					captchaContentId: captcha.captchaContentId,
@@ -178,10 +203,7 @@ describe("Image Captcha Integration Tests", () => {
 						3 + index,
 						4 + index,
 					]),
-					solution:
-						answer === "correct"
-							? info.solution
-							: info.itemHashes.filter((hash) => !info.solution.includes(hash)),
+					solution: chosen.map(servedHashOf),
 				};
 			}),
 			[ApiParams.dapp]: siteKey,
@@ -710,7 +732,13 @@ describe("Image Captcha Integration Tests", () => {
 			const challenge = await requestChallenge(dappAccount, userAccount);
 
 			const res = await submitSolution(
-				buildSolution(challenge, dappAccount, userAccount, pair, "correct"),
+				await buildSolution(
+					challenge,
+					dappAccount,
+					userAccount,
+					pair,
+					"correct",
+				),
 				dappAccount,
 				userAccount,
 			);
@@ -721,7 +749,7 @@ describe("Image Captcha Integration Tests", () => {
 		it("stores how each selection was made with the commitment", async () => {
 			const { pair, userAccount } = getUser();
 			const challenge = await requestChallenge(dappAccount, userAccount);
-			const built = buildSolution(
+			const built = await buildSolution(
 				challenge,
 				dappAccount,
 				userAccount,
@@ -756,7 +784,7 @@ describe("Image Captcha Integration Tests", () => {
 		it("stores no input methods for a widget that does not send them", async () => {
 			const { pair, userAccount } = getUser();
 			const challenge = await requestChallenge(dappAccount, userAccount);
-			const solution = buildSolution(
+			const solution = await buildSolution(
 				challenge,
 				dappAccount,
 				userAccount,
@@ -778,7 +806,7 @@ describe("Image Captcha Integration Tests", () => {
 			const challenge = await requestChallenge(dappAccount, userAccount);
 
 			// Select the wrong images and submit within the time limit.
-			const solution = buildSolution(
+			const solution = await buildSolution(
 				challenge,
 				dappAccount,
 				userAccount,
@@ -809,7 +837,7 @@ describe("Image Captcha Integration Tests", () => {
 			// Fail a challenge first.
 			const failedChallenge = await requestChallenge(dappAccount, userAccount);
 			const failedRes = await submitSolution(
-				buildSolution(
+				await buildSolution(
 					failedChallenge,
 					dappAccount,
 					userAccount,
@@ -824,7 +852,7 @@ describe("Image Captcha Integration Tests", () => {
 			// Nothing is left in a broken state: the same user can request a fresh
 			// challenge, solve it, and have the dapp verify it as approved.
 			const challenge = await requestChallenge(dappAccount, userAccount);
-			const solution = buildSolution(
+			const solution = await buildSolution(
 				challenge,
 				dappAccount,
 				userAccount,
@@ -865,7 +893,7 @@ describe("Image Captcha Integration Tests", () => {
 
 			// The provider disapproves the correct solution because the time limit
 			// has been exceeded.
-			const solution = buildSolution(
+			const solution = await buildSolution(
 				challenge,
 				dappAccount,
 				userAccount,
