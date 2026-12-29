@@ -2747,6 +2747,7 @@ export class ProviderDatabase
 		threshold,
 		sessionId,
 		ipInfo,
+		servedCaptchas,
 	}: StorePendingImageCommitmentArgs): Promise<void> {
 		if (!isHex(requestHash)) {
 			throw new ProsopoError({
@@ -2770,6 +2771,7 @@ export class ProviderDatabase
 			sessionId,
 			threshold,
 			ipInfo,
+			...(servedCaptchas && { servedCaptchas }),
 			// Deliberately NOT setting pendingStage here. Placeholder
 			// records have id: "" until the user submits a solution; if we
 			// flag them, the sweep picks them up via the partial index but
@@ -2835,6 +2837,7 @@ export class ProviderDatabase
 				ipAddress: doc.ipAddress,
 				sessionId: doc.sessionId,
 				threshold: doc.threshold,
+				...(doc.servedCaptchas && { servedCaptchas: doc.servedCaptchas }),
 			};
 		}
 
