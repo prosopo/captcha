@@ -18,6 +18,7 @@ import {
 	decodeEnvelope,
 	decodePayload,
 	isSafeAssetPath,
+	isSafeAssetTransform,
 } from "../api/captcha/assetSealFormat.js";
 
 const TAG_BYTES = 16;
@@ -69,7 +70,7 @@ export const createAssetSealHandler = (
 		return promise;
 	};
 
-	const open = async (blob: string): Promise<string | undefined> => {
+	const open = async (blob: string): Promise<SealedPayload | undefined> => {
 		const envelope = decodeEnvelope(blob);
 		if (!envelope || envelope.sealed.length <= TAG_BYTES) {
 			return undefined;
@@ -85,13 +86,13 @@ export const createAssetSealHandler = (
 				{
 					name: "AES-GCM",
 					iv: envelope.iv,
-					additionalData: additionalData(envelope.keyId),
+					additionalData: additionalData(envelope.version, envelope.keyId),
 					tagLength: TAG_BYTES * 8,
 				},
 				await key,
 				envelope.sealed,
 			);
-			payload = decodePayload(new Uint8Array(plaintext));
+			payload = decodePayload(new Uint8Array(plaintext), envelope.version);
 		} catch {
 			return undefined;
 		}
@@ -99,8 +100,12 @@ export const createAssetSealHandler = (
 		if (!payload || payload.expiresAtSeconds <= Math.floor(now() / 1000)) {
 			return undefined;
 		}
-		return isSafeAssetPath(payload.path, options.requiredPathPrefix)
-			? payload.path
+		if (!isSafeAssetPath(payload.path, options.requiredPathPrefix)) {
+			return undefined;
+		}
+		return undefined === payload.transform ||
+			isSafeAssetTransform(payload.transform)
+			? payload
 			: undefined;
 	};
 
@@ -111,14 +116,47 @@ export const createAssetSealHandler = (
 			return request;
 		}
 
-		const path = await open(stripExtension(url.pathname.slice(marker.length)));
-		if (!path) {
+		const payload = await open(
+			stripExtension(url.pathname.slice(marker.length)),
+		);
+		if (!payload) {
 			return notFound();
 		}
 
-		url.pathname = path;
-		url.search = "";
+		// Whatever query the client sent is replaced, so the only image
+		// processing that runs is the one sealed into the blob. With the zone's
+		// optimizer off the storage origin ignores these parameters and serves
+		// the stored image unchanged.
+		url.pathname = payload.path;
+		url.search = payload.transform ?? "";
 		return new Request(url, request);
+	};
+};
+
+/**
+ * Refuses every request that did not arrive under the seal prefix, unless its
+ * path starts with one of `allow`. Must run where the URL is still the one the
+ * client sent, before `handler` rewrites it.
+ *
+ * Closing the zone used to be a bunny edge rule, which relied on bunny
+ * evaluating rules before the script's rewrite. On 2026-12-22 that order
+ * changed and the rule refused every rewritten sealed URL, so the check lives
+ * here, where the order is ours.
+ */
+export const serveOnlySealed = (
+	handler: AssetSealHandler,
+	options: { readonly urlPrefix: string; readonly allow: readonly string[] },
+): AssetSealHandler => {
+	const marker = `/${options.urlPrefix}/`;
+	return async (request: Request): Promise<Request | Response> => {
+		const { pathname } = new URL(request.url);
+		if (
+			pathname.startsWith(marker) ||
+			options.allow.some((prefix) => pathname.startsWith(prefix))
+		) {
+			return handler(request);
+		}
+		return notFound();
 	};
 };
 

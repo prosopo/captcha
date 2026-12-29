@@ -52,6 +52,7 @@ const buildInput = (
 			token: "tok",
 			dapp: "dapp",
 			ipAddress: { lower: 0n, type: "v4" } as never,
+			requestIp: "203.0.113.7",
 			ipInfo: undefined,
 			flatHeaders: {},
 			sessionMode: ModeEnum.visible,
@@ -162,7 +163,7 @@ describe("runConfiguredCaptchaTypeShortCircuit", () => {
 			await runConfiguredCaptchaTypeShortCircuit(input as never, res as never);
 			expect(
 				tasks.frictionlessManager.resolveBundleByDetectorSession,
-			).toHaveBeenCalledWith("det-abc");
+			).toHaveBeenCalledWith("det-abc", "203.0.113.7");
 			const args = tasks.frictionlessManager.sendPowCaptcha.mock.calls[0]?.[0];
 			expect(args.bundleId).toBe("bundle-7");
 		});

@@ -13,11 +13,19 @@
 // limitations under the License.
 
 import { afterEach, describe, expect, test } from "vitest";
-import { unsealAssetPath } from "../../../../api/captcha/assetSeal.js";
+import {
+	unsealAsset,
+	unsealAssetPath,
+} from "../../../../api/captcha/assetSeal.js";
 import {
 	SEAL_KEY_BYTES,
+	isSafeAssetTransform,
 	toBase64Url,
 } from "../../../../api/captcha/assetSealFormat.js";
+import {
+	MAX_IMAGE_VARIANTS,
+	imageVariantTransform,
+} from "../../../../api/captcha/imageVariants.js";
 import {
 	DEFAULT_ASSET_SEAL_TTL_SECONDS,
 	SealedAssetsResolver,
@@ -32,7 +40,12 @@ const PATH = "/v5_dataset_flat/images/abc.webp";
 const IMAGE = `${ORIGIN}${PATH}`;
 
 const resolver = (
-	options: { ttlSeconds?: number; urlPrefix?: string } = {},
+	options: {
+		ttlSeconds?: number;
+		urlPrefix?: string;
+		variants?: number;
+		pickVariant?: (count: number) => number;
+	} = {},
 ): SealedAssetsResolver =>
 	new SealedAssetsResolver({
 		key: KEY,
@@ -78,6 +91,105 @@ const withEnv = (
 		}
 	}
 };
+
+const transformOf = (sealedUrl: string): string | undefined => {
+	const segments = new URL(sealedUrl).pathname.split("/");
+	const blob = segments[segments.length - 1]?.replace(/\.[a-z0-9]+$/, "") ?? "";
+	return unsealAsset({
+		blob,
+		keys: new Map([[KEY_ID, KEY]]),
+		nowSeconds: NOW_MS / 1000,
+	})?.transform;
+};
+
+describe("image variants", () => {
+	test("are off unless asked for, so the blob stays version 1", () => {
+		expect(
+			transformOf(resolver().resolveAsset(IMAGE).getURL()),
+		).toBeUndefined();
+	});
+
+	test("seal a transform the edge will apply, alongside the same path", () => {
+		const url = resolver({ variants: 16 }).resolveAsset(IMAGE).getURL();
+
+		expect(opened(url)).toBe(PATH);
+		const transform = transformOf(url) ?? "";
+		expect(isSafeAssetTransform(transform)).toBe(true);
+		expect(transform).toMatch(
+			/^crop=\d+,\d+,\d+,\d+&brightness=-?\d+&contrast=-?\d+&quality=\d+$/,
+		);
+	});
+
+	test("are picked from no more than the configured count", () => {
+		const asked: number[] = [];
+		const instance = resolver({
+			variants: 4,
+			pickVariant: (count: number): number => {
+				asked.push(count);
+				return asked.length % count;
+			},
+		});
+		const seen = new Set<string | undefined>();
+		for (let index = 0; index < 40; index += 1) {
+			seen.add(transformOf(instance.resolveAsset(IMAGE).getURL()));
+		}
+
+		expect(asked.every((count) => count === 4)).toBe(true);
+		expect(seen.size).toBe(4);
+	});
+
+	test("stay bounded when picked at random", () => {
+		const instance = resolver({ variants: 3 });
+		const seen = new Set<string | undefined>();
+		for (let index = 0; index < 200; index += 1) {
+			seen.add(transformOf(instance.resolveAsset(IMAGE).getURL()));
+		}
+
+		expect(seen.size).toBeLessThanOrEqual(3);
+		expect(seen.size).toBeGreaterThan(1);
+	});
+
+	test("are the same on every provider, so the CDN caches each once", () => {
+		expect(imageVariantTransform(5, 250)).toBe(imageVariantTransform(5, 250));
+		expect(imageVariantTransform(5, 250)).not.toBe(
+			imageVariantTransform(6, 250),
+		);
+	});
+
+	test("crop at most 6% from each side and shift tone by at most 8", () => {
+		for (let index = 0; index < MAX_IMAGE_VARIANTS; index += 1) {
+			const params = new URLSearchParams(imageVariantTransform(index, 250));
+			const [width, height, left, top] = (params.get("crop") ?? "")
+				.split(",")
+				.map(Number);
+			expect(left).toBeLessThanOrEqual(15);
+			expect(top).toBeLessThanOrEqual(15);
+			expect(250 - (width ?? 0) - (left ?? 0)).toBeLessThanOrEqual(15);
+			expect(250 - (height ?? 0) - (top ?? 0)).toBeLessThanOrEqual(15);
+			expect(Math.abs(Number(params.get("brightness")))).toBeLessThanOrEqual(8);
+			expect(Math.abs(Number(params.get("contrast")))).toBeLessThanOrEqual(8);
+		}
+	});
+
+	test("refuses a count outside the supported range", () => {
+		expect(() => resolver({ variants: -1 })).toThrow();
+		expect(() => resolver({ variants: MAX_IMAGE_VARIANTS + 1 })).toThrow();
+	});
+
+	test("are read from PROSOPO_ASSET_SEAL_VARIANTS", () => {
+		withEnv(
+			{
+				PROSOPO_ASSET_SEAL_KEYS: `${KEY_ID}:${Buffer.from(KEY).toString("base64")}`,
+				PROSOPO_ASSET_SEAL_ACTIVE_KEY_ID: undefined,
+				PROSOPO_ASSET_SEAL_VARIANTS: "16",
+			},
+			() => {
+				const url = getSealedAssetsResolver()?.resolveAsset(IMAGE).getURL();
+				expect(transformOf(url ?? "")).toBeDefined();
+			},
+		);
+	});
+});
 
 describe("SealedAssetsResolver", () => {
 	test("keeps the image on the same zone", () => {

@@ -310,6 +310,33 @@ const policyForIp = (
 	return exceptionPolicy;
 };
 
+// Carrier addresses are shared by many users, so a proxy flag on one is
+// challenged rather than blocked unless the operator wrote an exception that
+// blocks proxies on mobile networks by name.
+const softenMobileProxyBlock = (
+	category: TrafficCategory,
+	policy: ITrafficCategoryPolicy,
+	resolved: ITrafficCategoryPolicy,
+	ipInfo: IPInfoResult,
+	trafficFilter: Partial<ITrafficFilter>,
+): ITrafficCategoryPolicy => {
+	if (
+		category !== "proxy" ||
+		!ipInfo.isMobile ||
+		resolved.action !== TrafficFilterAction.Block
+	) {
+		return resolved;
+	}
+	const blocksMobileExplicitly = (policy.exceptions ?? []).some(
+		(exception) =>
+			exception.mobile === true &&
+			exception.action === TrafficFilterAction.Block &&
+			exceptionApplies(exception, ipInfo, trafficFilter),
+	);
+	if (blocksMobileExplicitly) return resolved;
+	return { ...resolved, action: TrafficFilterAction.Challenge };
+};
+
 // The first flag, in precedence order, whose category applies owns the IP.
 // Only that category's policy is consulted; lower flags are ignored, even
 // when active. An IP that's fundamentally a Tor exit or a VPN is that
@@ -353,7 +380,13 @@ const evaluateIpInfo = (
 	const [category] = owner;
 	const policy = trafficFilter[category];
 	if (!policy) return [];
-	const resolved = policyForIp(policy, ipInfo, trafficFilter);
+	const resolved = softenMobileProxyBlock(
+		category,
+		policy,
+		policyForIp(policy, ipInfo, trafficFilter),
+		ipInfo,
+		trafficFilter,
+	);
 	// `pass` decides nothing: the IP is treated as if the owning category had
 	// no policy. Lower flags are still not consulted, exactly as for no policy.
 	if (resolved.action === TrafficFilterAction.Pass) return [];
@@ -372,6 +405,9 @@ const evaluateIpInfo = (
  * mobile. If the operator hasn't configured a policy for that flag, the IP
  * passes cleanly — lower flags are not consulted. So an IP that's flagged
  * as both VPN and proxy is only acted on if the operator has a VPN policy.
+ *
+ * A proxy block on a mobile carrier address is applied as a challenge, unless
+ * a matching exception conditioned on `mobile: true` blocks it.
  *
  * Exceptions: once a category owns the IP, its `exceptions` whose conditions
  * (country, in or out of the account's market, minimum reputation score) the IP

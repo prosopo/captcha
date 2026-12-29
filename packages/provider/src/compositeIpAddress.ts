@@ -16,6 +16,7 @@ import type { IPAddress } from "@prosopo/types";
 import { type CompositeIpAddress, IpAddressType } from "@prosopo/types";
 import { getIPAddress, parseBigInt } from "@prosopo/util";
 import { Address4, Address6 } from "ip-address";
+import { unmapIpv4 } from "./util.js";
 
 const V6_SHIFT = 64n;
 const v6_LOWER_MASK = (1n << V6_SHIFT) - 1n;
@@ -41,6 +42,24 @@ export const getCompositeIpAddress = (
 	}
 
 	return getCompositeFromIpAddress(ipAddress);
+};
+
+/**
+ * `getCompositeIpAddress`, except that an IPv4-mapped IPv6 address
+ * (::ffff:a.b.c.d) is read as the IPv4 address it carries. A dual-stack
+ * listener reports a v4 client in the mapped form, so without this the same
+ * client compares as a different family depending on which socket it reached.
+ */
+export const getUnmappedCompositeIpAddress = (
+	ip: string,
+): CompositeIpAddress => {
+	let ipAddress: IPAddress;
+	try {
+		ipAddress = getIPAddress(ip);
+	} catch {
+		return getCompositeIpAddress(ip);
+	}
+	return getCompositeFromIpAddress(unmapIpv4(ipAddress));
 };
 
 const getCompositeFromIpAddress = (

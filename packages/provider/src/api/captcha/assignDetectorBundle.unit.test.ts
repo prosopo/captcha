@@ -21,16 +21,25 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { DetectorBundleBinding } from "@prosopo/database";
 import type { ProviderEnvironment } from "@prosopo/types-env";
 import type { NextFunction, Request, Response } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AugmentedRequest } from "../../express.js";
 import { resetAssignSecretCache } from "../../tasks/detection/assignSecret.js";
-import { initDetectorBundlePool } from "../../tasks/detection/bundlePool.js";
+import {
+	type PoolBundle,
+	initDetectorBundlePool,
+	replaceDetectorBundlePool,
+} from "../../tasks/detection/bundlePool.js";
 import assignDetectorBundle from "./assignDetectorBundle.js";
 
 const cacheDetectorBundle = vi.fn(
-	async (_detectorSessionId: string, _bundleId: string) => true,
+	async (
+		_detectorSessionId: string,
+		_binding: DetectorBundleBinding,
+		_ttlSeconds?: number,
+	) => true,
 );
 
 // A class rather than `vi.fn().mockImplementation`: the afterEach
@@ -68,8 +77,9 @@ const writePool = (dir: string, count: number): string[] => {
 };
 
 /** The bundle id handed to the session binding by the most recent assign. */
-const assignedBundleId = (): string =>
-	cacheDetectorBundle.mock.calls.at(-1)?.[1] as string;
+const assignedBinding = (): DetectorBundleBinding | undefined =>
+	cacheDetectorBundle.mock.calls.at(-1)?.[1];
+const assignedBundleId = (): string | undefined => assignedBinding()?.bundleId;
 
 const assignOnceWith = async (
 	ip?: string,
@@ -164,11 +174,8 @@ describe("assignDetectorBundle", () => {
 		await assignDetectorBundle(env)(makeReq(), res, next);
 
 		expect(cacheDetectorBundle).toHaveBeenCalledTimes(1);
-		const [detSessionId, bundleId] = cacheDetectorBundle.mock.calls[0] as [
-			string,
-			string,
-		];
-		expect(bundleId).toBe("bundle-0");
+		const [detSessionId, binding] = cacheDetectorBundle.mock.calls[0] ?? [];
+		expect(binding).toEqual({ bundleId: "bundle-0", ip: "203.0.113.1" });
 		expect(detSessionId).toMatch(/^det-/);
 		const body = json.mock.calls[0]?.[0] as {
 			useProviderBundle: boolean;
@@ -241,7 +248,7 @@ describe("assignDetectorBundle", () => {
 		writePool(dir, 50);
 		initDetectorBundlePool({ dir });
 
-		const served = new Set<string>();
+		const served = new Set<string | undefined>();
 		for (let i = 0; i < 200; i++) {
 			await assignOnce();
 			served.add(assignedBundleId());
@@ -271,7 +278,7 @@ describe("assignDetectorBundle", () => {
 		const { json } = await assignOnceWith();
 		const body = json.mock.calls[0]?.[0] as { detectorScript: string };
 		expect(body.detectorScript).toBe(
-			`export default ${assignedBundleId().replace("bundle-", "")};`,
+			`export default ${assignedBundleId()?.replace("bundle-", "")};`,
 		);
 	});
 
@@ -279,7 +286,7 @@ describe("assignDetectorBundle", () => {
 		writePool(dir, 50);
 		initDetectorBundlePool({ dir });
 
-		const served = new Set<string>();
+		const served = new Set<string | undefined>();
 		for (let i = 0; i < 60; i++) {
 			await assignOnce(`203.0.113.${i}`);
 			served.add(assignedBundleId());
@@ -312,5 +319,75 @@ describe("assignDetectorBundle", () => {
 		resetAssignSecretCache();
 		await assignOnce();
 		expect(readFileSync(secretPath)).toEqual(first);
+	});
+	describe("after a pool push", () => {
+		const CALLERS = Array.from({ length: 40 }, (_, i) => `198.51.100.${i + 1}`);
+
+		const poolBundles = (count: number): Map<string, PoolBundle> =>
+			new Map(
+				Array.from({ length: count }, (_, i): [string, PoolBundle] => [
+					`bundle-${i}`,
+					{
+						js: `export default ${i};`,
+						privateKey: `PK${i}`,
+						innerConfig: `C${i}`,
+					},
+				]),
+			);
+
+		const mapping = async (): Promise<(string | undefined)[]> => {
+			const served: (string | undefined)[] = [];
+			for (const ip of CALLERS) {
+				await assignOnce(ip);
+				served.push(assignedBundleId());
+			}
+			return served;
+		};
+
+		const moved = (
+			before: (string | undefined)[],
+			after: (string | undefined)[],
+		): number => before.filter((id, i) => id !== after[i]).length;
+
+		beforeEach(() => {
+			writePool(dir, 50);
+			initDetectorBundlePool({ dir });
+		});
+
+		it("moves callers onto other bundles even when the bundles are unchanged", async () => {
+			const before = await mapping();
+			replaceDetectorBundlePool(poolBundles(50));
+			const after = await mapping();
+
+			expect(moved(before, after)).toBeGreaterThan(CALLERS.length / 2);
+		});
+
+		it("replaces the stored secret, so a restart keeps the new mapping", async () => {
+			await assignOnce();
+			const secretPath = join(dir, ".assign-secret");
+			const first = readFileSync(secretPath);
+
+			replaceDetectorBundlePool(poolBundles(50));
+			const after = await mapping();
+			resetAssignSecretCache();
+
+			expect(readFileSync(secretPath)).not.toEqual(first);
+			expect(statSync(secretPath).mode & 0o777).toBe(0o600);
+			expect(await mapping()).toEqual(after);
+		});
+
+		it("maps callers by the secret the push carried", async () => {
+			const pushed = Buffer.alloc(32, 7);
+			replaceDetectorBundlePool(poolBundles(50), {}, pushed);
+			const firstContainer = await mapping();
+
+			replaceDetectorBundlePool(poolBundles(50));
+			const unrelated = await mapping();
+			replaceDetectorBundlePool(poolBundles(50), {}, pushed);
+
+			expect(readFileSync(join(dir, ".assign-secret"))).toEqual(pushed);
+			expect(await mapping()).toEqual(firstContainer);
+			expect(moved(firstContainer, unrelated)).toBeGreaterThan(0);
+		});
 	});
 });

@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { randomInt } from "node:crypto";
 import { hexToU8a } from "@polkadot/util/hex";
 import { isHex } from "@polkadot/util/is";
 import { ProsopoError } from "@prosopo/common";
@@ -48,7 +49,7 @@ export function encodeStringAddress(address: string) {
 
 export function shuffleArray<T>(array: T[]): T[] {
 	for (let arrayIndex = array.length - 1; arrayIndex > 0; arrayIndex--) {
-		const randIndex = Math.floor(Math.random() * (arrayIndex + 1));
+		const randIndex = randomInt(arrayIndex + 1);
 		const tmp = at(array, randIndex);
 		array[randIndex] = at(array, arrayIndex);
 		array[arrayIndex] = tmp;
@@ -76,7 +77,7 @@ export const getIPAddress = (ipAddressString: string): IPAddress => {
 
 // Unwraps an IPv4-mapped IPv6 address (::ffff:a.b.c.d) to its IPv4 form, so
 // both sides of a comparison are judged in the same family.
-const unmapIpv4 = (address: IPAddress): IPAddress =>
+export const unmapIpv4 = (address: IPAddress): IPAddress =>
 	"address4" in address && address.address4 ? address.address4 : address;
 
 /**

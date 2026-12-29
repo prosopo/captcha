@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { randomInt } from "node:crypto";
 import { isHex } from "@polkadot/util/is";
 import { isProsopoError } from "@prosopo/common";
 import type { Logger } from "@prosopo/logger";
@@ -67,4 +68,18 @@ export const resolveSiteDatasetId = async ({
 		data: { siteKey, siteDatasetId, defaultDatasetId },
 	}));
 	return defaultDatasetId;
+};
+
+// The provider's rotation lists the datasets a challenge may be drawn from, so
+// images are not all served from one dataset. An empty rotation serves the
+// default, as before rotation existed.
+export const pickRotationDatasetId = (
+	rotation: readonly string[] | undefined,
+	defaultDatasetId: string | undefined,
+	pickIndex: (count: number) => number = randomInt,
+): string | undefined => {
+	if (!rotation || rotation.length === 0) {
+		return defaultDatasetId;
+	}
+	return rotation[pickIndex(rotation.length)] ?? defaultDatasetId;
 };

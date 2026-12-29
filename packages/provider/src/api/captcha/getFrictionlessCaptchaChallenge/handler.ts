@@ -264,12 +264,14 @@ export default (
 					tasks.frictionlessManager,
 					simdReadings,
 					detectorSessionId,
+					normalizedIp,
 				),
 				// Behavioural data must never fail the request.
 				decryptIncomingSolveDevice(
 					tasks.frictionlessManager,
 					behavioralData,
 					detectorSessionId,
+					normalizedIp,
 				).catch((err: unknown) => {
 					req.logger.warn(() => ({
 						err,
@@ -562,6 +564,7 @@ export default (
 					const incoming =
 						await tasks.frictionlessManager.resolveBundleByDetectorSession(
 							detectorSessionId,
+							normalizedIp,
 						);
 					dedupIncomingBundleId = incoming?.bundleId;
 					if (
@@ -722,6 +725,7 @@ export default (
 				token,
 				dapp,
 				ipAddress,
+				requestIp: normalizedIp,
 				ipInfo: req.ipInfo,
 				flatHeaders,
 				sessionMode,
@@ -914,6 +918,7 @@ export default (
 					token,
 					headHash,
 					detectorSessionId,
+					normalizedIp,
 				),
 				tasks.frictionlessManager.isValidRequest({
 					clientSettings: clientRecord,

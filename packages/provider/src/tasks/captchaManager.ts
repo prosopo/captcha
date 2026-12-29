@@ -57,7 +57,11 @@ import {
 	getRequestUserScope,
 	normalizeHeadersForMatching,
 } from "../api/blacklistRequestInspector.js";
-import { getIpAddressFromComposite } from "../compositeIpAddress.js";
+import {
+	getIpAddressFromComposite,
+	getUnmappedCompositeIpAddress,
+	isSameIpOrigin,
+} from "../compositeIpAddress.js";
 import {
 	isAudioAlternativeAllowed,
 	isAudioAlternativeEnabled,
@@ -942,40 +946,56 @@ export class CaptchaManager {
 	 * `detectorSessionId → bundleId` Redis binding (used at the frictionless hop,
 	 * before the binding is promoted onto the durable session record). Returns
 	 * the bundleId too so the caller can promote it onto the session.
+	 *
+	 * The binding only resolves from the network it was assigned to. It is not
+	 * single-use: every widget on a page shares one assignment, and a caller on
+	 * the same network can always assign again and get the same bundle.
 	 */
 	async resolveBundleByDetectorSession(
-		detectorSessionId?: string,
+		detectorSessionId: string | undefined,
+		requestIp: string,
 	): Promise<(PoolBundleDecrypt & { bundleId: string }) | undefined> {
 		if (!detectorSessionId || !this.writeQueue) {
 			this.logUnresolvedDetectorBundle("noDetectorSession");
 			return undefined;
 		}
-		const bundleId = await this.writeQueue.getDetectorBundle(detectorSessionId);
-		if (!bundleId) {
+		const binding = await this.writeQueue.getDetectorBundle(detectorSessionId);
+		if (!binding) {
 			this.logUnresolvedDetectorBundle("noBinding");
 			return undefined;
 		}
-		const decrypt = this.resolveBundleById(bundleId);
-		if (!decrypt) {
-			this.logUnresolvedDetectorBundle("bundleNotInPool", bundleId);
+		if (
+			binding.ip !== undefined &&
+			!isSameIpOrigin(
+				getUnmappedCompositeIpAddress(binding.ip),
+				getUnmappedCompositeIpAddress(requestIp),
+			)
+		) {
+			this.logUnresolvedDetectorBundle("ipMismatch", binding.bundleId);
 			return undefined;
 		}
-		return { ...decrypt, bundleId };
+		const decrypt = this.resolveBundleById(binding.bundleId);
+		if (!decrypt) {
+			this.logUnresolvedDetectorBundle("bundleNotInPool", binding.bundleId);
+			return undefined;
+		}
+		return { ...decrypt, bundleId: binding.bundleId };
 	}
 
 	/**
 	 * Returning undefined here leaves the frictionless decrypt with no keys to
 	 * try, which fails closed: the score is forced to 1 and the caller is
-	 * challenged despite nothing having been measured about it. The three causes
-	 * need different fixes — a caller that sent no detector session, a binding
-	 * that was absent or had expired (see `DETECTOR_BUNDLE_TTL_SECONDS`), and a
+	 * challenged despite nothing having been measured about it. The causes need
+	 * different fixes — a caller that sent no detector session, a binding that
+	 * was absent or had expired (see `DETECTOR_BUNDLE_TTL_SECONDS`), a binding
+	 * presented from a different network than the one it was assigned to, and a
 	 * bundle this provider no longer holds — but they are indistinguishable
-	 * downstream, where all three surface as the same decrypt failure. Logged at
-	 * info because that is the level aggregated log search runs at, and only on
-	 * the failure path, so this costs nothing on the hot path.
+	 * downstream, where all of them surface as the same decrypt failure. Logged at info because that is the level aggregated log
+	 * search runs at, and only on the failure path, so this costs nothing on the
+	 * hot path.
 	 */
 	private logUnresolvedDetectorBundle(
-		cause: "noDetectorSession" | "noBinding" | "bundleNotInPool",
+		cause: "noDetectorSession" | "noBinding" | "ipMismatch" | "bundleNotInPool",
 		bundleId?: string,
 	): void {
 		this.logger?.info(() => ({

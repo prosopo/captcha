@@ -11,11 +11,14 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+import { randomBytes } from "node:crypto";
 import { LogLevel, type Logger, getLogger } from "@prosopo/logger";
 import {
+	ASSIGN_SECRET_BYTES,
 	DEFAULT_DETECTOR_POOL_DIR,
 	filterPoolBundles,
 	persistDetectorBundlePool,
+	writeAssignSecret,
 } from "@prosopo/provider";
 import {
 	type KeyringPair,
@@ -66,6 +69,12 @@ export default (
 				const dir =
 					process.env.PROSOPO_DETECTOR_POOL_DIR ?? DEFAULT_DETECTOR_POOL_DIR;
 				persistDetectorBundlePool(bundles, dir);
+				writeAssignSecret(
+					dir,
+					body.assignSecret === undefined
+						? randomBytes(ASSIGN_SECRET_BYTES)
+						: Buffer.from(body.assignSecret, "hex"),
+				);
 				logger.info(() => ({
 					data: { count: bundles.size, dir },
 					msg: "Detector pool written. Restart the provider to load it.",

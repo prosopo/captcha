@@ -971,6 +971,12 @@ export const ReplaceDetectorPoolBody = object({
 		.refine((bundles) => Object.keys(bundles).length > 0, {
 			message: "bundles must contain at least one bundle",
 		}),
+	// Hex key for the caller → bundle mapping, generated once per push so every
+	// provider sends a caller to the same bundle. A provider given none
+	// generates its own.
+	assignSecret: string()
+		.regex(/^[0-9a-f]{64}$/)
+		.optional(),
 });
 
 export type ReplaceDetectorPoolBodyType = output<

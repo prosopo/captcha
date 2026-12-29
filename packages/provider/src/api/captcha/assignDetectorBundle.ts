@@ -75,10 +75,11 @@ const siteConfig = async (
  *
  * The bundle is derived from the caller's address and this provider's secret,
  * so a repeat caller keeps getting the same one with nothing stored and nothing
- * to expire. Any bundle detects equally well, so this is not visible to users.
+ * to expire, until the next pool push replaces the secret. Any bundle detects
+ * equally well, so this is not visible to users.
  *
- * The `detectorSessionId → bundleId` binding is still written to Redis; the
- * decrypt side resolves the session's bundle from it on the next hop.
+ * The `detectorSessionId → { bundleId, ip }` binding is still written to
+ * Redis; the frictionless hop consumes it, and only from the same network.
  *
  * Returns `useProviderBundle: false` when there is no pool, no secret, or Redis
  * could not store that binding. There is NO bundled detector to fall back to —
@@ -112,9 +113,8 @@ export default (env: ProviderEnvironment) =>
 				warn: (msg, data) => req.logger.warn(() => ({ msg, data })),
 			});
 
-			const { bundleId, bundle } = pool.at(
-				clientIndex(normalizeRequestIp(req.ip, req.logger), secret),
-			);
+			const ip = normalizeRequestIp(req.ip, req.logger);
+			const { bundleId, bundle } = pool.at(clientIndex(ip, secret));
 			const detectorSessionId = `det-${uuidv4()}`;
 
 			// Persist the ephemeral session→bundle binding. If Redis is
@@ -126,10 +126,10 @@ export default (env: ProviderEnvironment) =>
 			if (!writeQueue) {
 				return res.json(noBundle);
 			}
-			const cached = await writeQueue.cacheDetectorBundle(
-				detectorSessionId,
+			const cached = await writeQueue.cacheDetectorBundle(detectorSessionId, {
 				bundleId,
-			);
+				ip,
+			});
 			if (!cached) {
 				return res.json(noBundle);
 			}
