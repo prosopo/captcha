@@ -122,6 +122,33 @@ export const createAssetSealHandler = (
 	};
 };
 
+/**
+ * Refuses every request that did not arrive under the seal prefix, unless its
+ * path starts with one of `allow`. Must run where the URL is still the one the
+ * client sent, before `handler` rewrites it.
+ *
+ * Closing the zone used to be a bunny edge rule, which relied on bunny
+ * evaluating rules before the script's rewrite. On 2026-12-22 that order
+ * changed and the rule refused every rewritten sealed URL, so the check lives
+ * here, where the order is ours.
+ */
+export const serveOnlySealed = (
+	handler: AssetSealHandler,
+	options: { readonly urlPrefix: string; readonly allow: readonly string[] },
+): AssetSealHandler => {
+	const marker = `/${options.urlPrefix}/`;
+	return async (request: Request): Promise<Request | Response> => {
+		const { pathname } = new URL(request.url);
+		if (
+			pathname.startsWith(marker) ||
+			options.allow.some((prefix) => pathname.startsWith(prefix))
+		) {
+			return handler(request);
+		}
+		return notFound();
+	};
+};
+
 const stripExtension = (segment: string): string => {
 	const dot = segment.indexOf(".");
 	return dot === -1 ? segment : segment.slice(0, dot);

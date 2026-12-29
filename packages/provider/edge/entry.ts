@@ -13,11 +13,12 @@
 // limitations under the License.
 
 // @ts-expect-error resolved by the bunny runtime, not by tsc or node
-import * as BunnySDK from "https://esm.sh/@bunny.net/edgescript-sdk@0.13.0-rc.0";
+import * as BunnySDK from "https://esm.sh/@bunny.net/edgescript-sdk@0.13.0";
 import { parseSealKeys } from "../src/api/captcha/assetSealFormat.js";
 import {
 	type AssetSealHandler,
 	createAssetSealHandler,
+	serveOnlySealed,
 } from "../src/edge/assetSealHandler.js";
 
 interface PullZoneHandler {
@@ -45,18 +46,31 @@ const required = (name: string): string => {
 	return value;
 };
 
+const urlPrefix = process.env.PROSOPO_ASSET_SEAL_URL_PREFIX || "s";
+
 const handler: AssetSealHandler = createAssetSealHandler({
 	keys: parseSealKeys(required("PROSOPO_ASSET_SEAL_KEYS")),
-	urlPrefix: process.env.PROSOPO_ASSET_SEAL_URL_PREFIX || "s",
+	urlPrefix,
 	...(process.env.PROSOPO_ASSET_SEAL_PATH_PREFIX
 		? { requiredPathPrefix: process.env.PROSOPO_ASSET_SEAL_PATH_PREFIX }
 		: {}),
 });
+
+const clientHandler: AssetSealHandler =
+	process.env.PROSOPO_ASSET_SEAL_CLOSED === "true"
+		? serveOnlySealed(handler, {
+				urlPrefix,
+				allow: (process.env.PROSOPO_ASSET_SEAL_ALLOW ?? "")
+					.split(",")
+					.map((prefix) => prefix.trim())
+					.filter((prefix) => prefix.length > 0),
+			})
+		: handler;
 
 const pullZone = sdk.net.http.servePullZone({
 	url: process.env.PROSOPO_ASSET_ORIGIN_URL || "https://localhost",
 });
 
 pullZone
-	.onClientRequest((ctx: { request: Request }) => handler(ctx.request))
+	.onClientRequest((ctx: { request: Request }) => clientHandler(ctx.request))
 	.onOriginRequest((ctx: { request: Request }) => handler(ctx.request));
