@@ -95,7 +95,7 @@ describe("decryptPayload", () => {
 
 		// Redis binding resolves detectorSessionId → bundle-0.
 		const writeQueue = {
-			consumeDetectorBundle: vi
+			getDetectorBundle: vi
 				.fn()
 				.mockResolvedValue({ bundleId: "bundle-0", ip: REQUEST_IP }),
 		} as unknown as RedisWriteQueue;
@@ -142,7 +142,7 @@ describe("decryptPayload", () => {
 			await import("../../../../tasks/frictionless/frictionlessTasks.js")
 		).FrictionlessManager;
 		const writeQueue = {
-			consumeDetectorBundle: vi
+			getDetectorBundle: vi
 				.fn()
 				.mockResolvedValue({ bundleId: "bundle-0", ip: "198.51.100.7" }),
 		} as unknown as RedisWriteQueue;
@@ -200,7 +200,7 @@ describe("decryptPayload", () => {
 		).FrictionlessManager;
 
 		const writeQueue = {
-			consumeDetectorBundle: vi
+			getDetectorBundle: vi
 				.fn()
 				.mockResolvedValue({ bundleId: "bundle-0", ip: REQUEST_IP }),
 		} as unknown as RedisWriteQueue;
@@ -249,7 +249,7 @@ describe("decryptPayload", () => {
 		).FrictionlessManager;
 
 		const writeQueue = {
-			consumeDetectorBundle: vi
+			getDetectorBundle: vi
 				.fn()
 				.mockResolvedValue({ bundleId: "bundle-0", ip: REQUEST_IP }),
 		} as unknown as RedisWriteQueue;

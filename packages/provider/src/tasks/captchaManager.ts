@@ -941,49 +941,25 @@ export class CaptchaManager {
 			: undefined;
 	}
 
-	private readonly detectorSessionBundles = new Map<
-		string,
-		Promise<(PoolBundleDecrypt & { bundleId: string }) | undefined>
-	>();
-
 	/**
 	 * Resolve the detector pool bundle for a session via its short-lived
 	 * `detectorSessionId → bundleId` Redis binding (used at the frictionless hop,
 	 * before the binding is promoted onto the durable session record). Returns
 	 * the bundleId too so the caller can promote it onto the session.
 	 *
-	 * The binding is consumed, so a detector session id is good for one
-	 * frictionless request, and only from the network it was assigned to.
-	 * Several parts of that one request need the bundle, so the outcome is kept
-	 * for the life of this manager, which is one request.
+	 * The binding only resolves from the network it was assigned to. It is not
+	 * single-use: every widget on a page shares one assignment, and a caller on
+	 * the same network can always assign again and get the same bundle.
 	 */
-	resolveBundleByDetectorSession(
+	async resolveBundleByDetectorSession(
 		detectorSessionId: string | undefined,
 		requestIp: string,
 	): Promise<(PoolBundleDecrypt & { bundleId: string }) | undefined> {
 		if (!detectorSessionId || !this.writeQueue) {
 			this.logUnresolvedDetectorBundle("noDetectorSession");
-			return Promise.resolve(undefined);
+			return undefined;
 		}
-		const known = this.detectorSessionBundles.get(detectorSessionId);
-		if (known) {
-			return known;
-		}
-		const resolved = this.consumeDetectorBinding(
-			this.writeQueue,
-			detectorSessionId,
-			requestIp,
-		);
-		this.detectorSessionBundles.set(detectorSessionId, resolved);
-		return resolved;
-	}
-
-	private async consumeDetectorBinding(
-		writeQueue: RedisWriteQueue,
-		detectorSessionId: string,
-		requestIp: string,
-	): Promise<(PoolBundleDecrypt & { bundleId: string }) | undefined> {
-		const binding = await writeQueue.consumeDetectorBundle(detectorSessionId);
+		const binding = await this.writeQueue.getDetectorBundle(detectorSessionId);
 		if (!binding) {
 			this.logUnresolvedDetectorBundle("noBinding");
 			return undefined;
@@ -1011,11 +987,10 @@ export class CaptchaManager {
 	 * try, which fails closed: the score is forced to 1 and the caller is
 	 * challenged despite nothing having been measured about it. The causes need
 	 * different fixes — a caller that sent no detector session, a binding that
-	 * was absent, expired (see `DETECTOR_BUNDLE_TTL_SECONDS`) or already used, a
-	 * binding presented from a different network than the one it was assigned
-	 * to, and a bundle this provider no longer holds — but they are
-	 * indistinguishable downstream, where all of them surface as the same
-	 * decrypt failure. Logged at info because that is the level aggregated log
+	 * was absent or had expired (see `DETECTOR_BUNDLE_TTL_SECONDS`), a binding
+	 * presented from a different network than the one it was assigned to, and a
+	 * bundle this provider no longer holds — but they are indistinguishable
+	 * downstream, where all of them surface as the same decrypt failure. Logged at info because that is the level aggregated log
 	 * search runs at, and only on the failure path, so this costs nothing on the
 	 * hot path.
 	 */

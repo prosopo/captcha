@@ -94,21 +94,15 @@ describe("detectorPrefetch", () => {
 		);
 	});
 
-	it("hands the assignment to one widget and the provider to every widget", async () => {
+	it("hands every widget on the page the same assignment", async () => {
 		getProcaptchaRandomActiveProvider.mockResolvedValue(provider);
 		assignDetectorBundle.mockResolvedValue({ useProviderBundle: true });
 
 		prefetchDetector(ENV, undefined, SITE_KEY);
-		const first = await takePrefetchedDetector(ENV, undefined, SITE_KEY);
-		const second = await takePrefetchedDetector(ENV, undefined, SITE_KEY);
-		const third = await takePrefetchedDetector(ENV, undefined, SITE_KEY);
+		const first = takePrefetchedDetector(ENV, undefined, SITE_KEY);
+		await (first as Promise<unknown>);
 
-		expect(first).toStrictEqual({
-			provider,
-			assigned: { useProviderBundle: true },
-		});
-		expect(second).toStrictEqual({ provider });
-		expect(third).toStrictEqual({ provider });
+		expect(takePrefetchedDetector(ENV, undefined, SITE_KEY)).toBe(first);
 		expect(getProcaptchaRandomActiveProvider).toHaveBeenCalledTimes(1);
 		expect(assignDetectorBundle).toHaveBeenCalledTimes(1);
 	});

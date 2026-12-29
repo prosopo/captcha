@@ -31,10 +31,8 @@ const makeFakeClient = () => {
 			store.set(key, value);
 			return "OK";
 		}),
-		getDel: vi.fn(async (key: string): Promise<string | null> => {
-			const value = store.get(key) ?? null;
-			store.delete(key);
-			return value;
+		get: vi.fn(async (key: string): Promise<string | null> => {
+			return store.get(key) ?? null;
 		}),
 	};
 };
@@ -75,28 +73,29 @@ describe("detector bundle binding", () => {
 			JSON.stringify(binding),
 			{ EX: DETECTOR_BUNDLE_TTL_SECONDS },
 		);
-		expect(await queue.consumeDetectorBundle("det-1")).toEqual(binding);
+		expect(await queue.getDetectorBundle("det-1")).toEqual(binding);
 	});
 
-	it("hands a binding out once", async () => {
-		await queue.cacheDetectorBundle("det-1", {
+	it("keeps the binding after it is read, so widgets on one page can share it", async () => {
+		const binding: DetectorBundleBinding = {
 			bundleId: "bundle-3",
 			ip: "203.0.113.7",
-		});
-		expect(await queue.consumeDetectorBundle("det-1")).not.toBeNull();
-		expect(await queue.consumeDetectorBundle("det-1")).toBeNull();
+		};
+		await queue.cacheDetectorBundle("det-1", binding);
+		expect(await queue.getDetectorBundle("det-1")).toEqual(binding);
+		expect(await queue.getDetectorBundle("det-1")).toEqual(binding);
 	});
 
 	it("reads a binding written as a bare bundle id as unbound", async () => {
 		client.store.set("cache:detector:det-old", "bundle-3");
-		expect(await queue.consumeDetectorBundle("det-old")).toEqual({
+		expect(await queue.getDetectorBundle("det-old")).toEqual({
 			bundleId: "bundle-3",
 		});
 	});
 
 	it("returns null when Redis fails", async () => {
-		client.getDel.mockRejectedValueOnce(new Error("down"));
-		expect(await queue.consumeDetectorBundle("det-1")).toBeNull();
+		client.get.mockRejectedValueOnce(new Error("down"));
+		expect(await queue.getDetectorBundle("det-1")).toBeNull();
 	});
 });
 

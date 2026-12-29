@@ -119,7 +119,7 @@ describe("CaptchaManager", () => {
 			cacheSessionEscalation: vi.fn().mockResolvedValue(true),
 			getCachedSessionEscalation: vi.fn().mockResolvedValue(null),
 			invalidateCachedSessionEscalation: vi.fn().mockResolvedValue(undefined),
-			consumeDetectorBundle: vi.fn().mockResolvedValue(null),
+			getDetectorBundle: vi.fn().mockResolvedValue(null),
 		} as unknown as RedisWriteQueue;
 
 		captchaManager = new CaptchaManager({
@@ -2821,22 +2821,19 @@ describe("CaptchaManager", () => {
 		const REQUEST_IP = "203.0.113.7";
 
 		const bindings = new Map<string, DetectorBundleBinding>();
-		const consumeFromBindings = async (
+		const readFromBindings = async (
 			detectorSessionId: string,
-		): Promise<DetectorBundleBinding | null> => {
-			const binding = bindings.get(detectorSessionId) ?? null;
-			bindings.delete(detectorSessionId);
-			return binding;
-		};
+		): Promise<DetectorBundleBinding | null> =>
+			bindings.get(detectorSessionId) ?? null;
 		const bind = (binding: DetectorBundleBinding): void => {
 			bindings.set("detector-1", binding);
 		};
-		const consume = (): ReturnType<typeof vi.fn> =>
-			mockWriteQueue.consumeDetectorBundle as ReturnType<typeof vi.fn>;
+		const getBinding = (): ReturnType<typeof vi.fn> =>
+			mockWriteQueue.getDetectorBundle as ReturnType<typeof vi.fn>;
 
 		beforeEach(() => {
 			bindings.clear();
-			consume().mockImplementation(consumeFromBindings);
+			getBinding().mockImplementation(readFromBindings);
 			vi.spyOn(captchaManager, "resolveBundleById").mockReturnValue({
 				key: "private-key",
 				innerConfig: "inner-config",
@@ -2943,32 +2940,16 @@ describe("CaptchaManager", () => {
 			expect(result).toEqual(resolved);
 		});
 
-		it("consumes the binding once however many parts of the request ask", async () => {
+		it("resolves the same detector session for every widget on the page", async () => {
 			bind({ bundleId: "bundle-1", ip: REQUEST_IP });
-			const [first, second] = await Promise.all([
-				captchaManager.resolveBundleByDetectorSession("detector-1", REQUEST_IP),
-				captchaManager.resolveBundleByDetectorSession("detector-1", REQUEST_IP),
-			]);
-			const third = await captchaManager.resolveBundleByDetectorSession(
-				"detector-1",
-				REQUEST_IP,
-			);
-			expect(first).toEqual(resolved);
-			expect(second).toEqual(resolved);
-			expect(third).toEqual(resolved);
-			expect(consume()).toHaveBeenCalledTimes(1);
-		});
-
-		it("does not resolve the same detector session for a second request", async () => {
-			bind({ bundleId: "bundle-1", ip: REQUEST_IP });
-			const nextRequest = new CaptchaManager({
+			const secondWidget = new CaptchaManager({
 				db,
 				pair,
 				config: mockEnv.config,
 				logger,
 				writeQueue: mockWriteQueue,
 			});
-			vi.spyOn(nextRequest, "resolveBundleById").mockReturnValue({
+			vi.spyOn(secondWidget, "resolveBundleById").mockReturnValue({
 				key: "private-key",
 				innerConfig: "inner-config",
 			});
@@ -2980,12 +2961,12 @@ describe("CaptchaManager", () => {
 				),
 			).toEqual(resolved);
 			expect(
-				await nextRequest.resolveBundleByDetectorSession(
+				await secondWidget.resolveBundleByDetectorSession(
 					"detector-1",
 					REQUEST_IP,
 				),
-			).toBeUndefined();
-			expect(causeOf()).toBe("noBinding");
+			).toEqual(resolved);
+			expect(causeOf()).toBeUndefined();
 		});
 	});
 });

@@ -419,11 +419,10 @@ export class RedisWriteQueue {
 	}
 
 	/**
-	 * Read and delete the binding for a detector session id in one step, so a
-	 * binding is good for one frictionless request. Null if it is absent,
-	 * expired or already used (⇒ caller treats the payload as invalid).
+	 * Resolve the binding for a detector session id, or null if it is
+	 * absent/expired (⇒ caller treats the payload as invalid).
 	 */
-	async consumeDetectorBundle(
+	async getDetectorBundle(
 		detectorSessionId: string,
 	): Promise<DetectorBundleBinding | null> {
 		const client = await this.getClient();
@@ -431,11 +430,11 @@ export class RedisWriteQueue {
 			return null;
 		}
 		try {
-			const raw = await client.getDel(`cache:detector:${detectorSessionId}`);
+			const raw = await client.get(`cache:detector:${detectorSessionId}`);
 			return raw === null ? null : parseDetectorBundleBinding(raw);
 		} catch (error) {
 			this.logger.warn(() => ({
-				msg: "Failed to consume detector bundle assignment from Redis",
+				msg: "Failed to get detector bundle assignment from Redis",
 				err: error,
 				data: { detectorSessionId },
 			}));
