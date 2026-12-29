@@ -29,7 +29,7 @@ use crate::api::public::EnvReader;
 use crate::api::pipeline::{handle_errors, validate_addr, validate_site_key, RequestSignals};
 use crate::api::error_code_for_reason::error_code_for_reason;
 use prosopo_api_route::ValidationError;
-use crate::api::image_dataset::{is_stored_dataset, resolve_site_dataset_id};
+use crate::api::image_dataset::{is_stored_dataset, pick_rotation_dataset_id, resolve_site_dataset_id};
 use crate::tasks::captcha_type_selection::PUZZLE_REFRESHES_BEFORE_IMAGE;
 use prosopo_types::reasons::FrictionlessReason;
 use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, JsError, ProsopoError as CodedError, Thrown};
@@ -63,6 +63,7 @@ use prosopo_captcha_severity::{ease_piece_scale_for_touch, ease_tolerance_for_to
 use prosopo_database::challenges::{Interactive, InteractiveAnswer, NewChallenge};
 use prosopo_database::records::{CompositeIpAddress, StoredIconTarget};
 use prosopo_database::session::Session;
+use prosopo_database::source::{Source, SystemSource};
 use prosopo_icon_order_assets::{render_icon_order, IconOrderRenderSettings, RenderedIconOrder};
 use prosopo_keyring::KeyringPair;
 use prosopo_logger::{LogRecord, Logger};
@@ -119,6 +120,11 @@ pub struct ChallengeState {
     pub puzzle: PuzzleAssets,
     /// `env.datasetId`: the dataset an image challenge draws from unless it names one.
     pub dataset_id: Option<String>,
+    /// `env.imageDatasetIds`: when set, an image challenge that names no dataset draws from one
+    /// of these instead of the default.
+    pub image_dataset_ids: Vec<String>,
+    /// `env.unlabelledDatasetId`: where ungraded rounds come from.
+    pub unlabelled_dataset_id: Option<String>,
     /// `env.config.captchas`: the image rounds when nothing else sets them.
     pub captcha_counts: CaptchaCountConfig,
     /// The process environment, which the image route reads its asset URL keys from per
@@ -1173,6 +1179,7 @@ async fn issue_image(
         pair,
         &ImageChallengeRequest {
             dataset_id: &dataset_id,
+            unlabelled_dataset_id: state.unlabelled_dataset_id.as_deref(),
             user: request.user,
             dapp: request.dapp,
             ip_address: &gate.provenance.ip_address,
@@ -1182,6 +1189,7 @@ async fn issue_image(
             session_id: gate.provenance.session_id.as_deref(),
             ip_info: gate.provenance.ip_info.as_ref(),
             solution_timeout,
+            logger,
         },
     )
     .await?;
@@ -1224,7 +1232,9 @@ pub async fn image_challenge_route(state: &ChallengeState, request: Request) -> 
     let text = |key: &str| parsed.get(key).and_then(Value::as_str);
     let (user, dapp) = (text("user").unwrap_or_default(), text("dapp").unwrap_or_default());
     let client_dataset: Option<&Value> = parsed.get("datasetId").filter(|id| !id.is_null());
-    let fallback: Option<Value> = client_dataset.cloned().or_else(|| state.dataset_id.clone().map(Value::String));
+    let random = || state.services.as_ref().map_or_else(|| SystemSource.random(), |services| services.db.source().random());
+    let fallback: Option<Value> =
+        client_dataset.cloned().or_else(|| pick_rotation_dataset_id(&state.image_dataset_ids, state.dataset_id.as_deref(), random).map(Value::String));
     let Some(fallback) = fallback.filter(|id| id.as_str() != Some("")) else {
         let error: CodedError = CodedError::new(ErrorCode::InvalidRequest, ErrorSite::new("PROV-10"))
             .with_message("BadRequest")

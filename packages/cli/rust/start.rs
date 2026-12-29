@@ -132,12 +132,16 @@ pub struct AppParts {
     pub seeds: Arc<dyn SeedSource>,
     /// `env.datasetId`, which image challenges draw from unless they name a dataset.
     pub dataset_id: Option<String>,
+    /// `env.imageDatasetIds`, which image challenges draw from, when set, instead of the default.
+    pub image_dataset_ids: Vec<String>,
+    /// `env.unlabelledDatasetId`, where ungraded rounds come from.
+    pub unlabelled_dataset_id: Option<String>,
 }
 
 /// startProviderApi's app for the routes ported so far, and its healthz geo router, which the
 /// caller starts and stops.
 pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
-    let AppParts { config, pair, auth_account, logger, db, countries, ip_info, probe, env, i18n, version, decoder, seeds, dataset_id } = parts;
+    let AppParts { config, pair, auth_account, logger, db, countries, ip_info, probe, env, i18n, version, decoder, seeds, dataset_id, image_dataset_ids, unlabelled_dataset_id } = parts;
     let geo: Arc<HealthzGeoRouter> =
         Arc::new(HealthzGeoRouter::with_probe(read_healthz_geo_config(env.as_ref(), Some(&logger)), countries, probe, Some(logger.clone())));
     let metrics: Option<Arc<ProviderMetrics>> =
@@ -246,6 +250,8 @@ pub fn provider_router(parts: AppParts) -> (Router, Arc<HealthzGeoRouter>) {
         audio: std::sync::OnceLock::new(),
         puzzle: prosopo_provider::tasks::puzzle::PuzzleAssets::default(),
         dataset_id,
+        image_dataset_ids,
+        unlabelled_dataset_id,
         captcha_counts: config.captchas.clone(),
         env: env.clone(),
         session_id_prefix: prosopo_provider::tasks::frictionless::session_id_prefix(Some(&config.host)),
@@ -342,6 +348,8 @@ pub fn app_parts(env: Arc<ProviderEnvironment>) -> AppParts {
         decoder: None,
         seeds: Arc::new(FreshSeeds),
         dataset_id: env.dataset_id.clone(),
+        image_dataset_ids: env.image_dataset_ids.clone(),
+        unlabelled_dataset_id: env.unlabelled_dataset_id.clone(),
     }
 }
 
@@ -444,6 +452,8 @@ pub async fn start(env: ProviderEnvironment, port: Option<u16>, sole: bool) -> R
 /// [`start`], the API decoding detector payloads with `decoder`: the hook through which the
 /// private build, whose decoders are not public source, runs the provider.
 pub async fn start_with(mut env: ProviderEnvironment, port: Option<u16>, sole: bool, decoder: Option<Arc<dyn PayloadDecoder>>) -> Result<(), String> {
+    let unsolved: f64 = crate::config::image_unsolved_count(&crate::Environment::from_process()).map_err(|error| error.to_string())?;
+    env.config.captchas.unsolved.count = prosopo_types::number::JsNumber(unsolved);
     crate::retry::wait_for_environment(&mut env).await;
     let logger: Logger = env.logger.clone();
     logger.info(|| LogRecord::msg("Starting Prosopo API"));

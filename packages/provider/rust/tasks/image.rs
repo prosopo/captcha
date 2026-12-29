@@ -19,7 +19,7 @@ use bson::{Bson, DateTime, Document};
 use prosopo_common::coded::{ErrorCode, ErrorRecord, ErrorSite, ProsopoError as CodedError};
 use prosopo_common::{ErrorClass, ErrorOptions, ErrorSource, ProsopoError};
 use prosopo_database::image::StorePendingImageCommitment;
-use prosopo_database::provider::ProviderDatabase;
+use prosopo_database::provider::{CaptchaItems, ProviderDatabase};
 use prosopo_database::records::CompositeIpAddress;
 use prosopo_datasets::compute_pending_request_hash;
 use prosopo_keyring::KeyringPair;
@@ -40,6 +40,8 @@ pub struct ImageChallenge {
 /// What `getRandomCaptchasAndRequestHash` is asked for.
 pub struct ImageChallengeRequest<'a> {
     pub dataset_id: &'a str,
+    /// Where ungraded rounds come from; without one they come from `dataset_id`.
+    pub unlabelled_dataset_id: Option<&'a str>,
     pub user: &'a str,
     pub dapp: &'a str,
     pub ip_address: &'a CompositeIpAddress,
@@ -50,6 +52,7 @@ pub struct ImageChallengeRequest<'a> {
     pub ip_info: Option<&'a Bson>,
     /// The site's image `solutionTimeout`, which caps the summed per-image limits.
     pub solution_timeout: Option<f64>,
+    pub logger: &'a prosopo_logger::Logger,
 }
 
 /// `shuffleArray`, drawing from `Math.random`.
@@ -83,6 +86,34 @@ fn time_limit_ms(captcha: &Document) -> f64 {
     }
 }
 
+/// `getUngradedCaptchas`: ungraded rounds only collect answers, so a challenge without them is
+/// still a complete test and is served rather than failed.
+async fn get_ungraded_captchas(db: &ProviderDatabase, dataset_id: &str, count: usize, logger: &prosopo_logger::Logger) -> Vec<Document> {
+    match db.get_random_captcha(false, dataset_id, Some(count as f64)).await {
+        Ok(captchas) => captchas,
+        Err(error) => {
+            logger.warn(|| {
+                prosopo_logger::LogRecord::msg("No unsolved captchas to mix in, serving graded rounds only")
+                    .with_err(error.to_json())
+                    .with_data(serde_json::json!({ "datasetId": dataset_id, "count": count }))
+            });
+            Vec::new()
+        }
+    }
+}
+
+/// Submission grades from the stored captchas, so an ungraded round can carry the graded
+/// dataset's ids and look like every other round.
+fn as_graded_dataset(mut captcha: Document, graded: Option<&Document>) -> Document {
+    for key in ["datasetId", "datasetContentId"] {
+        match graded.and_then(|graded| graded.get(key)) {
+            Some(value) => captcha.insert(key, value.clone()),
+            None => captcha.remove(key),
+        };
+    }
+    captcha
+}
+
 /// `getRandomCaptchasAndRequestHash`: the solved and unsolved captchas drawn from the dataset
 /// and shuffled together, a fresh salt, and the pending request stored with its deadline.
 pub async fn get_random_captchas_and_request_hash(db: &ProviderDatabase, pair: &KeyringPair, request: &ImageChallengeRequest<'_>) -> Result<ImageChallenge, ProsopoError> {
@@ -94,7 +125,9 @@ pub async fn get_random_captchas_and_request_hash(db: &ProviderDatabase, pair: &
     }
     let mut captchas: Vec<Document> = db.get_random_captcha(true, request.dataset_id, Some(solved_count as f64)).await.map_err(crate::legacy_bridge::legacy)?;
     if unsolved_count > 0 {
-        captchas.extend(db.get_random_captcha(false, request.dataset_id, Some(unsolved_count as f64)).await.map_err(crate::legacy_bridge::legacy)?);
+        let ungraded: Vec<Document> = get_ungraded_captchas(db, request.unlabelled_dataset_id.unwrap_or(request.dataset_id), unsolved_count, request.logger).await;
+        let graded: Option<Document> = captchas.first().cloned();
+        captchas.extend(ungraded.into_iter().map(|captcha| as_graded_dataset(captcha, graded.as_ref())));
     }
     let source = db.source();
     shuffle(&mut captchas, || source.random());
@@ -227,6 +260,15 @@ fn coded(code: ErrorCode, site: &'static str, message: Option<&str>, context: Er
     }
 }
 
+/// Captchas stored before `solved` was recorded are all solved ones.
+fn is_graded(captcha: &CaptchaItems) -> bool {
+    captcha.solved != Some(false)
+}
+
+fn shares_one_dataset(captchas: &[&CaptchaItems]) -> bool {
+    captchas.iter().all(|captcha| Some(&captcha.dataset_id) == captchas.first().map(|first| &first.dataset_id))
+}
+
 /// `DappUserSolutionResult`'s escalation as well as its verdict.
 pub struct ImageOutcome {
     pub verdict: ImageVerdict,
@@ -331,8 +373,9 @@ impl ImageSolutionServices<'_> {
             )
             .into());
         }
-        let first_dataset: &str = stored.first().map_or("", |captcha| captcha.dataset_id.as_str());
-        if !stored.iter().all(|captcha| captcha.dataset_id == first_dataset) {
+        let (graded, ungraded): (Vec<&CaptchaItems>, Vec<&CaptchaItems>) = stored.iter().partition(|captcha| is_graded(captcha));
+        let first_dataset: &str = graded.first().map_or("", |captcha| captcha.dataset_id.as_str());
+        if graded.is_empty() || !shares_one_dataset(&graded) || !shares_one_dataset(&ungraded) {
             return Err(coded(
                 ErrorCode::InvalidData,
                 "PROV-67",
@@ -455,7 +498,7 @@ impl ImageSolutionServices<'_> {
         };
         let central_copy = db.store_user_image_captcha_solution_held(&received, &commit).await?;
         let mut solutions: Vec<SolutionRecord> = Vec::new();
-        for captcha in &stored {
+        for captcha in &graded {
             let Some(found) = db.get_solution_by_captcha_id(&captcha.captcha_id).await? else {
                 return Err(coded(ErrorCode::SolutionNotFound, "PROV-65", None, ErrorRecord::new().with("failedFuncName", "dappUserSolution")).into());
             };
@@ -465,10 +508,12 @@ impl ImageSolutionServices<'_> {
                 dataset_content_id: found.dataset_content_id,
             });
         }
-        let total_images: f64 = stored.first().map_or(0.0, |captcha| captcha.items.len() as f64);
+        let total_images: f64 = graded.first().map_or(0.0, |captcha| captcha.items.len() as f64);
+        let mut received_graded: Vec<CaptchaSolution> =
+            received.iter().filter(|captcha| graded.iter().any(|stored| stored.captcha_id == captcha.captcha_id)).cloned().collect();
         let coords: Vec<Vec<Vec<f64>>> = pairs.iter().map(|list| list.iter().map(|pair| pair.to_vec()).collect()).collect();
         let scripted: bool = !self.node_env_test && selections_look_scripted(&pairs, input_methods.as_deref());
-        let correct: bool = !scripted && prosopo_datasets::compare_captcha_solutions(&mut received.clone(), &mut solutions, total_images, pending.threshold);
+        let correct: bool = !scripted && prosopo_datasets::compare_captcha_solutions(&mut received_graded, &mut solutions, total_images, pending.threshold);
         let escalation: Option<crate::tasks::escalation::Escalation> = match post_solve.filter(|_| correct) {
             Some(post_solve) => {
                 let mut raw: serde_json::Map<String, Value> = serde_json::Map::new();
@@ -531,5 +576,386 @@ impl ImageSolutionServices<'_> {
             captcha_ids.iter().map(|id| (id.clone(), vec![Vec::new()])).collect()
         };
         Ok(ImageOutcome { verdict: response, escalation })
+    }
+}
+
+#[cfg(test)]
+mod ungraded_rounds {
+    //! tests/unit/tasks/imgCaptcha/imgCaptchaUngradedRounds.unit.test.ts, over an in-memory
+    //! store of captchas, solutions and commitments that keeps every command sent to it.
+    use super::*;
+    use crate::api::block::HardBlockVerdictCache;
+    use crate::tasks::decision::{DecisionMachineRunner, RunnerLimits};
+    use crate::tasks::detection::DetectionServices;
+    use crate::tasks::verify::VerifyServices;
+    use bson::doc;
+    use prosopo_database::operation::{Executor, Operation, Reply, ReplyFuture};
+    use prosopo_database::source::SystemSource;
+    use prosopo_keyring::{get_pair, Secret};
+    use prosopo_logger::{get_logger, LogLevel, Logger};
+    use serde_json::{json, Value};
+    use std::sync::{Arc, Mutex, OnceLock};
+    use std::time::Duration;
+
+    const USER: &str = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
+    const DAPP: &str = "5C7bfXYwachNuvmasEFtWi9BMS41uBvo6KpYHVSQmad4nWzw";
+    const SALT: &str = "0x00";
+
+    fn hash(byte: &str) -> String {
+        format!("0x{}", byte.repeat(32))
+    }
+
+    fn graded_dataset() -> String {
+        hash("d1")
+    }
+
+    fn unlabelled_dataset() -> String {
+        hash("e1")
+    }
+
+    fn item(byte: &str) -> Document {
+        doc! { "hash": hash(byte), "data": format!("https://example.com/{byte}.png"), "type": "image" }
+    }
+
+    fn captcha(id: &str, dataset_id: &str, solved: Option<bool>) -> Document {
+        let mut captcha: Document = doc! {
+            "captchaId": hash(id),
+            "captchaContentId": hash(&format!("c{}", &id[1..])),
+            "datasetId": dataset_id,
+            "datasetContentId": format!("{dataset_id}-content"),
+            "salt": SALT,
+            "target": "dog",
+            "items": [item("a1"), item("a2"), item("a3")],
+        };
+        if let Some(solved) = solved {
+            captcha.insert("solved", solved);
+        }
+        captcha
+    }
+
+    fn solution(id: &str, dataset_id: &str, selected: &[&str]) -> Document {
+        doc! {
+            "captchaId": hash(id),
+            "captchaContentId": hash(&format!("c{}", &id[1..])),
+            "datasetId": dataset_id,
+            "datasetContentId": format!("{dataset_id}-content"),
+            "salt": SALT,
+            "solution": selected.iter().map(|byte| hash(byte)).collect::<Vec<String>>(),
+        }
+    }
+
+    #[derive(Default)]
+    struct Store {
+        datasets: Vec<Document>,
+        captchas: Vec<Document>,
+        solutions: Vec<Document>,
+        pending: Mutex<Option<Document>>,
+        sent: Mutex<Vec<Document>>,
+    }
+
+    impl Store {
+        fn sent(&self, command: &str, collection: &str) -> Vec<Document> {
+            self.sent.lock().expect("unpoisoned").iter().filter(|sent| sent.get_str(command).ok() == Some(collection)).cloned().collect()
+        }
+
+        fn updates(&self, collection: &str) -> Vec<Document> {
+            self.sent("update", collection)
+                .iter()
+                .flat_map(|sent| sent.get_array("updates").cloned().unwrap_or_default())
+                .filter_map(|statement| statement.as_document().and_then(|statement| statement.get_document("u").ok()).cloned())
+                .collect()
+        }
+
+        fn find(&self, collection: &str, filter: &Document) -> Vec<Document> {
+            let id_in = |key: &str| -> Option<Vec<String>> {
+                let ids: &Vec<Bson> = filter.get_document(key).ok()?.get_array("$in").ok()?;
+                Some(ids.iter().filter_map(|id| id.as_str().map(str::to_string)).collect())
+            };
+            let same = |document: &Document, key: &str| filter.get(key).is_none_or(|wanted| document.get(key) == Some(wanted));
+            match collection {
+                "datasets" => self.datasets.iter().filter(|dataset| same(dataset, "datasetId")).cloned().collect(),
+                "solutions" => self.solutions.iter().filter(|solution| same(solution, "captchaId")).cloned().collect(),
+                "usercommitments" => self.pending.lock().expect("unpoisoned").iter().cloned().collect(),
+                "captchas" => match id_in("captchaId") {
+                    Some(ids) => self.captchas.iter().filter(|captcha| captcha.get_str("captchaId").is_ok_and(|id| ids.iter().any(|wanted| wanted == id))).cloned().collect(),
+                    None if filter.get_document("randomKey").is_ok_and(|range| range.contains_key("$gte")) => {
+                        self.captchas.iter().filter(|captcha| same(captcha, "datasetId") && same(captcha, "solved")).cloned().collect()
+                    }
+                    None => Vec::new(),
+                },
+                _ => Vec::new(),
+            }
+        }
+    }
+
+    impl Executor for Store {
+        fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+            let command: Document = operation.command();
+            self.sent.lock().expect("unpoisoned").push(command.clone());
+            let reply: Reply = match &operation {
+                Operation::Find { collection, filter, limit, .. } => {
+                    let mut found: Vec<Document> = self.find(collection, filter);
+                    if let Some(limit) = limit.filter(|limit| *limit > 0) {
+                        found.truncate(limit as usize);
+                    }
+                    Reply::Documents(found)
+                }
+                Operation::Update { .. } => Reply::Update { matched: 1, modified: 1, upserted: 0 },
+                Operation::Insert { documents, .. } => Reply::Insert { inserted: documents.len() as u64 },
+                _ => Reply::Documents(Vec::new()),
+            };
+            Box::pin(async move { Ok(reply) })
+        }
+    }
+
+    fn logger() -> Logger {
+        get_logger(LogLevel::Fatal, "imgCaptchaUngradedRounds.test")
+    }
+
+    fn database(store: &Arc<Store>) -> Arc<ProviderDatabase> {
+        Arc::new(ProviderDatabase::new(store.clone(), Arc::new(SystemSource), logger()))
+    }
+
+    fn provider() -> KeyringPair {
+        get_pair(Some(Secret::Text("//Alice")), None, None, None).expect("the provider pair")
+    }
+
+    fn issuing_store() -> Arc<Store> {
+        Arc::new(Store {
+            datasets: vec![doc! { "datasetId": graded_dataset(), "datasetContentId": "content", "format": "SelectAll", "contentTree": [], "solutionTree": [] }],
+            captchas: vec![
+                captcha("01", &graded_dataset(), Some(true)),
+                captcha("02", &graded_dataset(), Some(true)),
+                captcha("03", &graded_dataset(), Some(false)),
+                captcha("e1", &unlabelled_dataset(), Some(false)),
+            ],
+            ..Store::default()
+        })
+    }
+
+    async fn issue(store: &Arc<Store>, unsolved_count: f64, unlabelled_dataset_id: Option<&str>) -> ImageChallenge {
+        let ip_address: CompositeIpAddress = prosopo_database::composite_ip::get_composite_ip_address("127.0.0.1");
+        let dataset_id: String = graded_dataset();
+        let logger: Logger = logger();
+        let request: ImageChallengeRequest<'_> = ImageChallengeRequest {
+            dataset_id: &dataset_id,
+            unlabelled_dataset_id,
+            user: USER,
+            dapp: DAPP,
+            ip_address: &ip_address,
+            solved_count: 2.0,
+            unsolved_count,
+            threshold: 0.8,
+            session_id: None,
+            ip_info: None,
+            solution_timeout: None,
+            logger: &logger,
+        };
+        get_random_captchas_and_request_hash(&database(store), &provider(), &request).await.expect("a challenge")
+    }
+
+    fn ids(challenge: &ImageChallenge) -> Vec<String> {
+        let mut ids: Vec<String> = challenge.captchas.iter().map(|captcha| captcha.get_str("captchaId").expect("an id").to_string()).collect();
+        ids.sort();
+        ids
+    }
+
+    #[tokio::test]
+    async fn draws_the_ungraded_round_from_the_unlabelled_dataset_on_top_of_the_graded_ones() {
+        let store: Arc<Store> = issuing_store();
+        let challenge: ImageChallenge = issue(&store, 1.0, Some(&unlabelled_dataset())).await;
+        assert_eq!(ids(&challenge), [hash("01"), hash("02"), hash("e1")]);
+    }
+
+    #[tokio::test]
+    async fn serves_the_ungraded_round_under_the_graded_datasets_ids() {
+        let store: Arc<Store> = issuing_store();
+        let challenge: ImageChallenge = issue(&store, 1.0, Some(&unlabelled_dataset())).await;
+        for captcha in &challenge.captchas {
+            assert_eq!(captcha.get_str("datasetId").ok(), Some(graded_dataset().as_str()));
+            assert_eq!(captcha.get_str("datasetContentId").ok(), Some(format!("{}-content", graded_dataset()).as_str()));
+        }
+    }
+
+    #[tokio::test]
+    async fn draws_ungraded_rounds_from_the_challenges_dataset_without_an_unlabelled_one() {
+        let store: Arc<Store> = issuing_store();
+        assert_eq!(ids(&issue(&store, 1.0, None).await), [hash("01"), hash("02"), hash("03")]);
+    }
+
+    #[tokio::test]
+    async fn serves_the_graded_rounds_only_when_there_are_no_unsolved_captchas() {
+        let store: Arc<Store> = issuing_store();
+        assert_eq!(ids(&issue(&store, 1.0, Some(&hash("ff"))).await), [hash("01"), hash("02")]);
+    }
+
+    #[tokio::test]
+    async fn does_not_look_for_unsolved_captchas_when_none_are_wanted() {
+        let store: Arc<Store> = issuing_store();
+        assert_eq!(ids(&issue(&store, 0.0, Some(&unlabelled_dataset())).await), [hash("01"), hash("02")]);
+        let unsolved_draws: usize = store.sent("find", "captchas").iter().filter(|find| find.get_document("filter").is_ok_and(|filter| filter.get_bool("solved").ok() == Some(false))).count();
+        assert_eq!(unsolved_draws, 0);
+    }
+
+    /// A store holding the captchas, their solutions and a pending request, whose hash
+    /// [`submit`] sets once it knows the user.
+    fn submitting_store(captchas: Vec<Document>, solutions: Vec<Document>) -> Arc<Store> {
+        let pending: Document = doc! {
+            "dappAccount": DAPP,
+            "pending": true,
+            "salt": SALT,
+            "deadlineTimestamp": DateTime::from_millis(DateTime::now().timestamp_millis() + 60_000),
+            "requestedAtTimestamp": DateTime::now(),
+            "ipAddress": { "lower": 2_130_706_433_i64, "type": "v4" },
+            "threshold": 1.0,
+        };
+        Arc::new(Store { captchas, solutions, pending: Mutex::new(Some(pending)), ..Store::default() })
+    }
+
+    fn mixed_captchas() -> Vec<Document> {
+        vec![captcha("01", &graded_dataset(), Some(true)), captcha("02", &graded_dataset(), Some(true)), captcha("e1", &unlabelled_dataset(), Some(false))]
+    }
+
+    fn mixed_solutions() -> Vec<Document> {
+        vec![solution("01", &graded_dataset(), &["a1"]), solution("02", &graded_dataset(), &["a2", "a3"])]
+    }
+
+    fn answers_json(answers: &[(&str, &[&str])]) -> Value {
+        Value::Array(
+            answers
+                .iter()
+                .map(|(id, selected)| {
+                    json!({
+                        "captchaId": hash(id),
+                        "captchaContentId": hash(&format!("c{}", &id[1..])),
+                        "solution": selected.iter().map(|byte| hash(byte)).collect::<Vec<String>>(),
+                        "salt": SALT,
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    async fn submit(store: &Arc<Store>, answers: &[(&str, &[&str])]) -> Result<ImageOutcome, ImageSolutionError> {
+        let logger: Logger = logger();
+        let db: Arc<ProviderDatabase> = database(store);
+        let limits: RunnerLimits = RunnerLimits { exec_timeout: Duration::from_secs(2), load_timeout_ms: 1000, cache_ttl: Duration::from_secs(300), wasm_max_pages: 1024 };
+        let services: VerifyServices = VerifyServices {
+            decisions: Arc::new(DecisionMachineRunner::new(db.clone(), None, limits)),
+            db,
+            write_queue: OnceLock::new(),
+            usage_counters: OnceLock::new(),
+            logger: logger.clone(),
+            ip_info: None,
+            verdict_cache: Arc::new(HardBlockVerdictCache::new(1000.0, 10)),
+            dns_servers: None,
+        };
+        let user: KeyringPair = get_pair(Some(Secret::Text("//Bob")), None, None, None).expect("the user pair");
+        let provider: KeyringPair = provider();
+        let timestamp: f64 = DateTime::now().timestamp_millis() as f64;
+        let user_signature: String = u8a_to_hex(&user.sign(U8aLike::Bytes(prosopo_util::number_to_string(timestamp).as_bytes()), false).expect("signs"));
+        let user_address: String = user.address().expect("an address");
+        let provider_address: String = provider.address().expect("an address");
+        let captchas: Value = answers_json(answers);
+        let image: ImageSolutionServices<'_> = ImageSolutionServices {
+            services: &services,
+            detection: DetectionServices { db: &services.db, write_queue: None, pool: None, decoder: None, logger: &logger },
+            provider_address: &provider_address,
+            now: DateTime::now(),
+            logger: &logger,
+            node_env_test: true,
+        };
+        let mut ids: Vec<String> = answers.iter().map(|(id, _)| hash(id)).collect();
+        let request_hash: String = compute_pending_request_hash(&mut ids, JoinValue::from(user_address.as_str()), SALT);
+        store.pending.lock().expect("unpoisoned").as_mut().expect("a pending request").insert("requestHash", request_hash.as_str());
+        let provider_signature: String = u8a_to_hex(&provider.sign(U8aLike::Bytes(request_hash.as_bytes()), false).expect("signs"));
+        let submission: ImageSubmission<'_> = ImageSubmission {
+            user: &user_address,
+            dapp: DAPP,
+            request_hash: &request_hash,
+            captchas: &captchas,
+            user_signature: &user_signature,
+            timestamp,
+            provider_signature: &provider_signature,
+            ip: "127.0.0.1",
+            headers: Document::new(),
+            ja4: String::new(),
+            behavioral_data: None,
+            ip_info: None,
+            simd_readings: None,
+            client_meta_data: None,
+        };
+        image.dapp_user_solution(&submission, None).await
+    }
+
+    const RIGHT_GRADED: [(&str, &[&str]); 2] = [("01", &["a1"]), ("02", &["a2", "a3"])];
+
+    #[tokio::test]
+    async fn passes_whatever_the_answer_to_the_ungraded_round() {
+        for ungraded in [&[][..], &["a1", "a2", "a3"][..]] {
+            let answers: Vec<(&str, &[&str])> = vec![RIGHT_GRADED[0], RIGHT_GRADED[1], ("e1", ungraded)];
+            let store: Arc<Store> = submitting_store(mixed_captchas(), mixed_solutions());
+            let outcome: ImageOutcome = submit(&store, &answers).await.expect("judged");
+            assert!(outcome.verdict.verified, "{ungraded:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn fails_a_wrong_graded_round() {
+        let answers: Vec<(&str, &[&str])> = vec![("01", &["a2"]), RIGHT_GRADED[1], ("e1", &["a1"])];
+        let store: Arc<Store> = submitting_store(mixed_captchas(), mixed_solutions());
+        assert!(!submit(&store, &answers).await.expect("judged").verdict.verified);
+    }
+
+    #[tokio::test]
+    async fn commits_against_the_graded_dataset_and_stores_the_ungraded_answer() {
+        let answers: Vec<(&str, &[&str])> = vec![RIGHT_GRADED[0], RIGHT_GRADED[1], ("e1", &["a3"])];
+        let store: Arc<Store> = submitting_store(mixed_captchas(), mixed_solutions());
+        submit(&store, &answers).await.expect("judged");
+        let committed: Vec<String> = store
+            .updates("usercommitments")
+            .iter()
+            .filter_map(|update| update.get_document("$set").ok().and_then(|set| set.get_str("datasetId").ok()).map(str::to_string))
+            .collect();
+        assert_eq!(committed, [graded_dataset()]);
+        let stored_ungraded: Vec<Document> = store
+            .updates("usersolutions")
+            .into_iter()
+            .filter(|update| update.get_document("$set").is_ok_and(|set| set.get_str("captchaId").ok() == Some(hash("e1").as_str())))
+            .collect();
+        assert_eq!(stored_ungraded.len(), 1);
+        let selected: &Vec<Bson> = stored_ungraded[0].get_document("$set").expect("a $set").get_array("solution").expect("the answer");
+        assert_eq!(selected, &vec![Bson::String(hash("a3"))]);
+    }
+
+    fn refusal(result: Result<ImageOutcome, ImageSolutionError>) -> String {
+        match result {
+            Err(ImageSolutionError::Coded(error)) => error.error_id(),
+            Err(other) => panic!("not a coded refusal: {}", other.thrown().to_json()),
+            Ok(_) => panic!("judged"),
+        }
+    }
+
+    #[tokio::test]
+    async fn refuses_a_challenge_with_no_graded_round() {
+        let answers: Vec<(&str, &[&str])> = vec![("e1", &["a1"])];
+        let store: Arc<Store> = submitting_store(mixed_captchas(), mixed_solutions());
+        assert_eq!(refusal(submit(&store, &answers).await), "INVALID_DATA:PROV-67");
+    }
+
+    #[tokio::test]
+    async fn refuses_graded_rounds_from_two_datasets() {
+        let captchas: Vec<Document> = vec![captcha("01", &graded_dataset(), Some(true)), captcha("02", &hash("d2"), Some(true))];
+        let answers: Vec<(&str, &[&str])> = RIGHT_GRADED.to_vec();
+        let store: Arc<Store> = submitting_store(captchas, mixed_solutions());
+        assert_eq!(refusal(submit(&store, &answers).await), "INVALID_DATA:PROV-67");
+    }
+
+    #[tokio::test]
+    async fn grades_a_captcha_stored_before_solved_was_recorded() {
+        let captchas: Vec<Document> = vec![captcha("01", &graded_dataset(), None), captcha("02", &graded_dataset(), None)];
+        let answers: Vec<(&str, &[&str])> = vec![("01", &["a3"]), RIGHT_GRADED[1]];
+        let store: Arc<Store> = submitting_store(captchas, mixed_solutions());
+        assert!(!submit(&store, &answers).await.expect("judged").verdict.verified);
     }
 }

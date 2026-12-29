@@ -20,8 +20,8 @@ mod env;
 mod provider;
 
 pub use env::{
-    db_not_set_up, default_database_builder, is_maintenance_mode, resolve_default_dataset_id, DatabaseBuilder, DatabaseSettings, Environment,
-    DEFAULT_DATASET_ID_ENV,
+    db_not_set_up, default_database_builder, is_maintenance_mode, parse_dataset_id_list, resolve_default_dataset_id, resolve_usable_dataset_ids,
+    DatabaseBuilder, DatabaseSettings, Environment, DEFAULT_DATASET_ID_ENV, IMAGE_DATASET_IDS_ENV, UNLABELLED_DATASET_ID_ENV,
 };
 pub use provider::ProviderEnvironment;
 

@@ -65,6 +65,16 @@ pub async fn resolve_site_dataset_id(db: &impl DatasetLookup, site_dataset_id: O
     Ok(default_dataset_id.clone())
 }
 
+/// `pickRotationDatasetId`: one of the provider's rotation datasets, so images are not all
+/// served from one dataset, or the default when it has no rotation.
+pub fn pick_rotation_dataset_id(rotation: &[String], default_dataset_id: Option<&str>, random: impl FnOnce() -> f64) -> Option<String> {
+    if rotation.is_empty() {
+        return default_dataset_id.map(str::to_string);
+    }
+    let index: usize = ((random() * rotation.len() as f64).floor() as usize).min(rotation.len() - 1);
+    rotation.get(index).cloned().or_else(|| default_dataset_id.map(str::to_string))
+}
+
 #[cfg(test)]
 mod tests {
     //! tests/unit/api/captcha/imageDataset.unit.test.ts
@@ -142,5 +152,31 @@ mod tests {
         assert!(!is_stored_dataset(&db, &json!([1, 2, 3])).await.expect("checks"));
         assert!(!is_stored_dataset(&db, &json!("not-hex")).await.expect("checks"));
         assert!(db.calls.lock().expect("unpoisoned").is_empty());
+    }
+
+    #[test]
+    fn serves_the_default_when_there_is_no_rotation() {
+        assert_eq!(pick_rotation_dataset_id(&[], Some(&dataset("aa")), || 0.5), Some(dataset("aa")));
+        assert_eq!(pick_rotation_dataset_id(&[], None, || 0.5), None);
+    }
+
+    #[test]
+    fn picks_each_rotation_dataset_by_the_random_draw() {
+        let rotation: Vec<String> = vec![dataset("bb"), dataset("cc"), dataset("dd")];
+        assert_eq!(pick_rotation_dataset_id(&rotation, Some(&dataset("aa")), || 0.0), Some(dataset("bb")));
+        assert_eq!(pick_rotation_dataset_id(&rotation, Some(&dataset("aa")), || 0.5), Some(dataset("cc")));
+        assert_eq!(pick_rotation_dataset_id(&rotation, Some(&dataset("aa")), || 0.99), Some(dataset("dd")));
+    }
+
+    #[test]
+    fn stays_in_the_rotation_for_a_draw_of_one() {
+        let rotation: Vec<String> = vec![dataset("bb"), dataset("cc")];
+        assert_eq!(pick_rotation_dataset_id(&rotation, None, || 1.0), Some(dataset("cc")));
+    }
+
+    #[test]
+    fn never_picks_the_default_when_a_rotation_is_set() {
+        let rotation: Vec<String> = vec![dataset("bb")];
+        assert_eq!(pick_rotation_dataset_id(&rotation, Some(&dataset("aa")), || 0.3), Some(dataset("bb")));
     }
 }

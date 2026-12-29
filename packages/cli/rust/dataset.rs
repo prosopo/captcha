@@ -30,14 +30,16 @@ fn invalid(site: &'static str, message: &str) -> ProsopoError {
 }
 
 /// `providerValidateDataset`'s counts: enough captchas in all, enough solved and enough
-/// unsolved. A captcha with an empty solution counts as unsolved.
+/// unsolved. A captcha with an empty solution counts as unsolved. A dataset with no solved
+/// captchas at all is an unlabelled one, never graded, only mixed in as ungraded rounds.
 fn validate_counts(raw: &DatasetRaw<String>, solved: f64, unsolved: f64) -> Result<(), ProsopoError> {
     let total: f64 = raw.captchas.len() as f64;
     if total < solved + unsolved {
         return Err(invalid("PROV-55", FEWER_CAPTCHAS));
     }
     let solutions: f64 = raw.captchas.iter().filter(|captcha| captcha.solution.as_ref().is_some_and(|solution| !solution.is_empty())).count() as f64;
-    if solutions < solved {
+    let unlabelled: bool = solutions == 0.0;
+    if !unlabelled && solutions < solved {
         return Err(invalid("PROV-56", "Number of solutions in dataset is less than configured number of solutions"));
     }
     if total - solutions < unsolved {
@@ -101,7 +103,7 @@ mod tests {
 
     #[test]
     fn refuses_fewer_solved_captchas_than_configured() {
-        let refused: ProsopoError = validate_counts(&raw(vec![None, None, None]), 2.0, 1.0).expect_err("refused");
+        let refused: ProsopoError = validate_counts(&raw(vec![Some(vec!["a"]), None, None]), 2.0, 1.0).expect_err("refused");
         assert_eq!(refused.error_id(), "DATASET_INVALID:PROV-56");
         assert_eq!(refused.message(), "Number of solutions in dataset is less than configured number of solutions");
     }
@@ -119,7 +121,12 @@ mod tests {
 
     #[test]
     fn does_not_count_an_empty_solution_as_solved() {
-        assert_eq!(error_id(validate_counts(&raw(vec![Some(vec![]), Some(vec![]), Some(vec![])]), 2.0, 0.0)), "DATASET_INVALID:PROV-56");
+        assert_eq!(error_id(validate_counts(&raw(vec![Some(vec!["a"]), Some(vec![]), Some(vec![])]), 2.0, 0.0)), "DATASET_INVALID:PROV-56");
+    }
+
+    #[test]
+    fn accepts_a_dataset_of_only_unsolved_captchas_as_an_unlabelled_one() {
+        assert!(validate_counts(&raw(vec![Some(vec![]), None, Some(vec![])]), 2.0, 0.0).is_ok());
     }
 
     #[test]

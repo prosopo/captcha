@@ -96,6 +96,9 @@ pub struct CaptchaItems {
     pub captcha_id: String,
     pub dataset_id: String,
     pub items: Vec<CaptchaItem>,
+    /// Absent on captchas stored before it was recorded, which are all solved ones.
+    #[serde(default)]
+    pub solved: Option<bool>,
 }
 
 /// A stored dataset (`DatasetRecordSchema`), as `getDatasetDetails` returns it.
@@ -801,7 +804,7 @@ impl ProviderDatabase {
         let documents: Vec<Document> = self
             .find(
                 Operation::find(collections::CAPTCHA, filter)
-                    .with_projection(doc! { "_id": 0, "captchaId": 1, "datasetId": 1, "items": 1 }),
+                    .with_projection(doc! { "_id": 0, "captchaId": 1, "datasetId": 1, "items": 1, "solved": 1 }),
             )
             .await?;
         if documents.is_empty() {

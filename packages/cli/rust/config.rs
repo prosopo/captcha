@@ -100,6 +100,12 @@ fn integer_from_env(env: &Environment, name: &str, fallback: f64, bounds: Number
     parse_integer(NumericInput::Str(&text), options).map(|value| json!(value)).map_err(|_| ConfigError::Malformed(name.to_string()))
 }
 
+/// start.ts's unsolved count: how many ungraded rounds an image challenge adds.
+pub(crate) fn image_unsolved_count(env: &Environment) -> Result<f64, ConfigError> {
+    let count: Value = integer_from_env(env, "PROSOPO_IMAGE_UNSOLVED_COUNT", 0.0, NumberBounds { min: Some(0.0), max: Some(5.0) })?;
+    Ok(count.as_f64().unwrap_or(0.0))
+}
+
 /// `getMongoURI`.
 fn mongo_uri(env: &Environment) -> String {
     let protocol: String = env.truthy("PROSOPO_DATABASE_PROTOCOL").unwrap_or_else(|| "mongodb".to_string());
@@ -277,6 +283,24 @@ mod tests {
                 Err(ConfigError::Malformed(name)) => assert_eq!(name, NAME, "{value}"),
                 other => panic!("{value}: {other:?}"),
             }
+        }
+    }
+
+    fn unsolved_env(value: &str) -> Environment {
+        Environment::from_map([("PROSOPO_IMAGE_UNSOLVED_COUNT".to_string(), value.to_string())].into_iter().collect())
+    }
+
+    #[test]
+    fn image_unsolved_count_defaults_to_none_and_reads_up_to_five() {
+        assert_eq!(image_unsolved_count(&Environment::from_map(Default::default())).ok(), Some(0.0));
+        assert_eq!(image_unsolved_count(&unsolved_env("1")).ok(), Some(1.0));
+        assert_eq!(image_unsolved_count(&unsolved_env("5")).ok(), Some(5.0));
+    }
+
+    #[test]
+    fn image_unsolved_count_refuses_more_than_five_or_a_negative_count() {
+        for value in ["6", "-1", "one"] {
+            assert!(matches!(image_unsolved_count(&unsolved_env(value)), Err(ConfigError::Malformed(_))), "{value}");
         }
     }
 }

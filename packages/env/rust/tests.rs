@@ -682,3 +682,111 @@ fn no_settings() -> DatabaseSettings {
         redis: RedisSettings::default(),
     }
 }
+
+mod image_datasets {
+    use super::*;
+    use crate::{parse_dataset_id_list, resolve_usable_dataset_ids, IMAGE_DATASET_IDS_ENV, UNLABELLED_DATASET_ID_ENV};
+    use prosopo_common::coded::{ErrorCode, ErrorSite};
+    use std::future::{ready, Ready};
+
+    fn dataset(byte: &str) -> String {
+        format!("0x{}", byte.repeat(32))
+    }
+
+    fn failure(code: ErrorCode) -> Thrown {
+        ProsopoError::new(code, ErrorSite::new("DBSE-12")).into()
+    }
+
+    /// Answers a captcha draw with a captcha only for the (dataset, solved) pairs it holds.
+    struct Captchas {
+        held: Vec<(String, bool)>,
+    }
+
+    impl Executor for Captchas {
+        fn run(&self, operation: Operation) -> ReplyFuture<'_> {
+            let filter: Document = operation.command().get_document("filter").cloned().unwrap_or_default();
+            let matched: bool = self.held.iter().any(|(dataset_id, solved)| {
+                filter.get_str("datasetId").ok() == Some(dataset_id.as_str()) && filter.get_bool("solved").ok() == Some(*solved)
+            });
+            Box::pin(async move {
+                Ok(match operation {
+                    Operation::Find { .. } if matched => Reply::Documents(vec![doc! { "captchaId": "0xcaptcha" }]),
+                    Operation::Find { .. } => Reply::Documents(Vec::new()),
+                    _ => Reply::Value(None),
+                })
+            })
+        }
+    }
+
+    #[test]
+    fn parses_a_comma_separated_list_trimmed_without_blanks_or_repeats() {
+        assert_eq!(parse_dataset_id_list(Some(" 0xaa, ,0xbb,0xaa ,")), ["0xaa", "0xbb"]);
+        assert!(parse_dataset_id_list(None).is_empty());
+        assert!(parse_dataset_id_list(Some("")).is_empty());
+    }
+
+    #[tokio::test]
+    async fn leaves_out_a_dataset_without_captchas_and_warns() {
+        let lines: Arc<Lines> = Arc::new(Lines::default());
+        let probe = |dataset_id: String| -> Ready<Result<(), Thrown>> {
+            ready(if dataset_id == "0xaa" { Ok(()) } else { Err(failure(ErrorCode::DbQueryFailed)) })
+        };
+        let ids: Vec<String> = vec!["0xaa".to_string(), "0xbb".to_string()];
+        assert_eq!(resolve_usable_dataset_ids(&ids, true, probe, &capturing(&lines)).await.expect("resolves"), ["0xaa"]);
+        assert_eq!(lines.count(ConsoleMethod::Warn), 1);
+    }
+
+    #[tokio::test]
+    async fn leaves_out_a_malformed_dataset_id() {
+        let probe = |_dataset_id: String| -> Ready<Result<(), Thrown>> { ready(Err(failure(ErrorCode::InvalidData))) };
+        let ids: Vec<String> = vec!["nope".to_string()];
+        assert!(resolve_usable_dataset_ids(&ids, true, probe, &get_logger(LogLevel::Fatal, "test")).await.expect("resolves").is_empty());
+    }
+
+    #[tokio::test]
+    async fn passes_on_any_other_failure() {
+        let probe = |_dataset_id: String| -> Ready<Result<(), Thrown>> { ready(Err(failure(ErrorCode::Unexpected))) };
+        let ids: Vec<String> = vec!["0xaa".to_string()];
+        assert!(resolve_usable_dataset_ids(&ids, true, probe, &get_logger(LogLevel::Fatal, "test")).await.is_err());
+    }
+
+    async fn ready_with(held: Vec<(String, bool)>, rotation: &str, unlabelled: &str) -> Environment {
+        let _guard = maintenance_mode(false).await;
+        std::env::set_var(IMAGE_DATASET_IDS_ENV, rotation);
+        std::env::set_var(UNLABELLED_DATASET_ID_ENV, unlabelled);
+        let mut fixture: Fixture = default_fixture();
+        let database: ProviderDatabase = ProviderDatabase::new(Arc::new(Captchas { held }), Arc::new(SystemSource), get_logger(LogLevel::Error, "test"));
+        fixture.env.db = Some(Arc::new(database));
+        fixture.env.dataset_id = Some(dataset("aa"));
+        let readied = fixture.env.is_ready().await;
+        std::env::remove_var(IMAGE_DATASET_IDS_ENV);
+        std::env::remove_var(UNLABELLED_DATASET_ID_ENV);
+        readied.expect("ready");
+        fixture.env
+    }
+
+    #[tokio::test]
+    async fn keeps_the_rotation_datasets_with_solved_captchas_and_the_unlabelled_one_with_unsolved() {
+        let held: Vec<(String, bool)> = vec![(dataset("aa"), true), (dataset("bb"), true), (dataset("ee"), false)];
+        let rotation: String = [dataset("aa"), dataset("bb"), dataset("cc")].join(",");
+        let env: Environment = ready_with(held, &rotation, &dataset("ee")).await;
+        assert_eq!(env.image_dataset_ids, [dataset("aa"), dataset("bb")]);
+        assert_eq!(env.unlabelled_dataset_id, Some(dataset("ee")));
+    }
+
+    #[tokio::test]
+    async fn never_rotates_onto_the_unlabelled_dataset() {
+        let held: Vec<(String, bool)> = vec![(dataset("aa"), true), (dataset("ee"), true), (dataset("ee"), false)];
+        let rotation: String = [dataset("aa"), dataset("ee")].join(",");
+        let env: Environment = ready_with(held, &rotation, &dataset("ee")).await;
+        assert_eq!(env.image_dataset_ids, [dataset("aa")]);
+    }
+
+    #[tokio::test]
+    async fn has_no_unlabelled_dataset_when_it_holds_no_unsolved_captchas() {
+        let held: Vec<(String, bool)> = vec![(dataset("ee"), true)];
+        let env: Environment = ready_with(held, "", &dataset("ee")).await;
+        assert_eq!(env.unlabelled_dataset_id, None);
+        assert!(env.image_dataset_ids.is_empty());
+    }
+}

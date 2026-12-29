@@ -104,6 +104,45 @@ pub async fn resolve_default_dataset_id(db: &ProviderDatabase, pinned: Option<&s
     }
 }
 
+/// The comma-separated datasets an image challenge is drawn from, one picked per challenge.
+pub const IMAGE_DATASET_IDS_ENV: &str = "PROSOPO_IMAGE_DATASET_IDS";
+
+/// The dataset of unsolved captchas that ungraded rounds come from.
+pub const UNLABELLED_DATASET_ID_ENV: &str = "PROSOPO_UNLABELLED_DATASET_ID";
+
+/// `parseDatasetIdList`: the ids of a comma-separated list, trimmed, without blanks or repeats.
+pub fn parse_dataset_id_list(raw: Option<&str>) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
+    for id in raw.unwrap_or_default().split(',').map(str::trim).filter(|id| !id.is_empty()) {
+        if !ids.iter().any(|seen| seen == id) {
+            ids.push(id.to_string());
+        }
+    }
+    ids
+}
+
+/// `resolveUsableDatasetIds`: the datasets `probe` finds captchas of the wanted kind in. A
+/// configured dataset this provider cannot serve from is left out rather than failing every
+/// challenge that picks it, so a dataset can be named before every pronode has loaded it.
+pub async fn resolve_usable_dataset_ids<F, Fut>(dataset_ids: &[String], solved: bool, probe: F, logger: &Logger) -> Result<Vec<String>, Thrown>
+where
+    F: Fn(String) -> Fut,
+    Fut: std::future::Future<Output = Result<(), Thrown>>,
+{
+    let mut usable: Vec<String> = Vec::new();
+    for dataset_id in dataset_ids {
+        match probe(dataset_id.clone()).await {
+            Ok(()) => usable.push(dataset_id.clone()),
+            Err(error) if is_prosopo_error(&error, &[ErrorCode::DbQueryFailed, ErrorCode::InvalidData]) => logger.warn(|| {
+                LogRecord::msg("Configured image dataset has no usable captchas on this provider, leaving it out")
+                    .with_data(json!({ "datasetId": dataset_id, "solved": solved }))
+            }),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(usable)
+}
+
 pub struct Environment {
     pub config: ProsopoConfig,
     pub db: Option<Arc<ProviderDatabase>>,
@@ -116,6 +155,9 @@ pub struct Environment {
     pub ip_info_service: IpInfoService,
     pub ready: bool,
     pub dataset_id: Option<String>,
+    /// `env.imageDatasetIds`: empty serves the default dataset.
+    pub image_dataset_ids: Vec<String>,
+    pub unlabelled_dataset_id: Option<String>,
     pub database_builder: DatabaseBuilder,
     pub source: Arc<dyn Source>,
 }
@@ -165,6 +207,8 @@ impl Environment {
             ip_info_service,
             ready: false,
             dataset_id: None,
+            image_dataset_ids: Vec::new(),
+            unlabelled_dataset_id: None,
             database_builder: default_database_builder(),
             source: Arc::new(SystemSource),
         })
@@ -246,8 +290,43 @@ impl Environment {
                 }),
             }
         }
+        if let (false, Some(db)) = (maintenance_mode, self.db.clone()) {
+            self.resolve_image_datasets(&db).await;
+        }
         self.ip_info_service.initialize().map_err(|error| raw(error.to_string()))?;
         Ok(())
+    }
+
+    /// `resolveImageDatasets`: the unlabelled dataset must hold unsolved captchas and each
+    /// rotation dataset solved ones. A failed lookup leaves the default dataset serving.
+    async fn resolve_image_datasets(&mut self, db: &Arc<ProviderDatabase>) {
+        let probe = |solved: bool| {
+            move |dataset_id: String| {
+                let db: Arc<ProviderDatabase> = db.clone();
+                async move { db.get_random_captcha(solved, &dataset_id, Some(1.0)).await.map(|_| ()) }
+            }
+        };
+        let configured = |name: &str| parse_dataset_id_list(std::env::var(name).ok().as_deref());
+        let resolved: Result<(Option<String>, Vec<String>), Thrown> = async {
+            let unlabelled: Option<String> =
+                resolve_usable_dataset_ids(&configured(UNLABELLED_DATASET_ID_ENV), false, probe(false), &self.logger).await?.into_iter().next();
+            let rotation: Vec<String> =
+                configured(IMAGE_DATASET_IDS_ENV).into_iter().filter(|dataset_id| Some(dataset_id) != unlabelled.as_ref()).collect();
+            Ok((unlabelled.clone(), resolve_usable_dataset_ids(&rotation, true, probe(true), &self.logger).await?))
+        }
+        .await;
+        match resolved {
+            Ok((unlabelled, rotation)) => {
+                self.logger.info(|| {
+                    LogRecord::msg("Image datasets resolved").with_data(json!({ "imageDatasetIds": rotation, "unlabelledDatasetId": unlabelled }))
+                });
+                self.unlabelled_dataset_id = unlabelled;
+                self.image_dataset_ids = rotation;
+            }
+            Err(error) => self.logger.warn(|| {
+                LogRecord::msg("Failed to resolve the image dataset rotation; serving the default dataset").with_data(json!({ "error": thrown_message(&error) }))
+            }),
+        }
     }
 
     /// `buildDatabase`: the database of the current environment, not connected, or none when
