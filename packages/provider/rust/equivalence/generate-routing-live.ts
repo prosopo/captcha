@@ -586,8 +586,8 @@ type Ask = {
 	connection?: boolean;
 	extra?: Record<string, unknown>;
 };
-// A detector session is good for one request from the network it was assigned to, so each
-// request gets its own, bound to bundle-a for the address it comes from.
+// A detector session resolves only from the network it was assigned to, so each request gets
+// its own, bound to bundle-a for the address it comes from.
 const detectorBindings: [string, string][] = [];
 const detectorSession = (ip: string): string => {
 	const id = `det-a-${detectorBindings.length}`;

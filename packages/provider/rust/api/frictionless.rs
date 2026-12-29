@@ -268,9 +268,6 @@ struct Manager<'a> {
     image_switch: bool,
     refresh_limit_switch: bool,
     now: DateTime,
-    /// The detector session's binding as this request consumed it: several parts of the one
-    /// request need the bundle, and the binding can be read only once.
-    detector_bundle: tokio::sync::OnceCell<(String, Option<(String, PoolBundleDecrypt)>)>,
 }
 
 impl Manager<'_> {
@@ -458,26 +455,14 @@ impl Manager<'_> {
         DetectionServices { db: &self.services.db, write_queue: self.services.write_queue(), pool: Some(pool), decoder: self.state.decoder.as_deref(), logger: self.logger }
     }
 
-    /// `resolveBundleByDetectorSession`: the binding is consumed, so a detector session is good
-    /// for one frictionless request, and only from the network it was assigned to.
+    /// `resolveBundleByDetectorSession`: the binding resolves only from the network it was
+    /// assigned to. It is not single-use: every widget on a page shares one assignment.
     async fn resolve_bundle_by_detector_session(&self, pool: &DetectorBundlePool, detector_session_id: Option<&str>, request_ip: &str) -> Option<(String, PoolBundleDecrypt)> {
-        let (Some(detector_session_id), Some(_)) = (detector_session_id.filter(|id| !id.is_empty()), self.services.write_queue()) else {
+        let (Some(detector_session_id), Some(queue)) = (detector_session_id.filter(|id| !id.is_empty()), self.services.write_queue()) else {
             self.unresolved_detector_bundle("noDetectorSession", None);
             return None;
         };
-        let (consumed_for, resolved) = self
-            .detector_bundle
-            .get_or_init(|| async { (detector_session_id.to_string(), self.consume_detector_binding(pool, detector_session_id, request_ip).await) })
-            .await;
-        if consumed_for != detector_session_id {
-            return self.consume_detector_binding(pool, detector_session_id, request_ip).await;
-        }
-        resolved.clone()
-    }
-
-    async fn consume_detector_binding(&self, pool: &DetectorBundlePool, detector_session_id: &str, request_ip: &str) -> Option<(String, PoolBundleDecrypt)> {
-        let queue = self.services.write_queue()?;
-        let Some(binding) = queue.consume_detector_bundle(detector_session_id).await else {
+        let Some(binding) = queue.get_detector_bundle(detector_session_id).await else {
             self.unresolved_detector_bundle("noBinding", None);
             return None;
         };
@@ -1232,7 +1217,6 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
         image_switch: false,
         refresh_limit_switch: true,
         now,
-        detector_bundle: tokio::sync::OnceCell::new(),
     };
     let simd_readings = async {
         let encrypted: &str = text("simdReadings").filter(|readings| !readings.is_empty())?;

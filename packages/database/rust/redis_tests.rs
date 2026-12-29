@@ -129,7 +129,7 @@ async fn the_cache_writes_and_reads_what_the_ts_writes_and_reads() {
                 };
                 Value::Bool(queue.cache_detector_bundle(text(0), &binding, ttl(a, 2)).await)
             }
-            "consumeDetectorBundle" => queue.consume_detector_bundle(text(0)).await.map_or(Value::Null, |binding| {
+            "getDetectorBundle" => queue.get_detector_bundle(text(0)).await.map_or(Value::Null, |binding| {
                 let mut out: Map<String, Value> = Map::new();
                 out.insert("bundleId".to_string(), Value::String(binding.bundle_id));
                 if let Some(ip) = binding.ip {

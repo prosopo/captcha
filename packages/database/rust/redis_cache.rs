@@ -347,19 +347,13 @@ where
         .await
     }
 
-    /// `consumeDetectorBundle`: the binding read and deleted in one GETDEL, so it is good for
-    /// one frictionless request.
-    pub async fn consume_detector_bundle(&self, detector_session_id: &str) -> Option<DetectorBundleBinding> {
-        let data: Value = json!({ "detectorSessionId": detector_session_id });
-        let mut client: C = self.client().await?;
-        let got: redis::RedisResult<Option<String>> = redis::cmd("GETDEL").arg(detector_key(detector_session_id)).query_async(&mut client).await;
-        match got {
-            Ok(raw) => raw.as_deref().and_then(parse_detector_bundle_binding),
-            Err(error) => {
-                self.warn_about("Failed to consume detector bundle assignment from Redis", error, &data);
-                None
-            }
-        }
+    /// `getDetectorBundle`: the binding for a detector session id, or None when it is absent or
+    /// expired.
+    pub async fn get_detector_bundle(&self, detector_session_id: &str) -> Option<DetectorBundleBinding> {
+        self.get(&detector_key(detector_session_id), "Failed to get detector bundle assignment from Redis", &json!({ "detectorSessionId": detector_session_id }))
+            .await
+            .as_deref()
+            .and_then(parse_detector_bundle_binding)
     }
 
     /// `cacheSessionEscalation`: where a session the post-PoW routing escalated went, for a

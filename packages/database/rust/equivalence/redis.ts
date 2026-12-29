@@ -48,12 +48,6 @@ const client = {
 		sent.push({ command: "GET", args: [key] });
 		return store.get(key) ?? null;
 	},
-	getDel: async (key: string): Promise<string | null> => {
-		sent.push({ command: "GETDEL", args: [key] });
-		const value = store.get(key) ?? null;
-		store.delete(key);
-		return value;
-	},
 	eval: async (script: string, options: { keys: string[]; arguments: string[] }): Promise<number> => {
 		sent.push({ command: "EVAL", args: [script, String(options.keys.length), ...options.keys, ...options.arguments] });
 		const [key] = options.keys;
@@ -114,16 +108,16 @@ await record("read the patched session", "getCachedSession", ["s1"]);
 await record("cache a session by hash", "cacheSessionByHash", ["hash-1", "s1"]);
 await record("read a session by hash", "getCachedSessionByHash", ["hash-1"]);
 await record("cache a detector bundle", "cacheDetectorBundle", ["detector-1", { bundleId: "bundle-7", ip: "203.0.113.7" }]);
-await record("consume a detector bundle", "consumeDetectorBundle", ["detector-1"]);
-await record("consume a detector bundle again", "consumeDetectorBundle", ["detector-1"]);
+await record("read a detector bundle", "getDetectorBundle", ["detector-1"]);
+await record("read a detector bundle again", "getDetectorBundle", ["detector-1"]);
 await record("cache a detector bundle for an IPv6 caller", "cacheDetectorBundle", ["detector-2", { bundleId: "bundle-\"quoted\"", ip: "2001:db8::1" }, 30]);
-await record("consume the IPv6 caller's bundle", "consumeDetectorBundle", ["detector-2"]);
+await record("read the IPv6 caller's bundle", "getDetectorBundle", ["detector-2"]);
 store.set("cache:detector:detector-old", "bundle-3");
-await record("consume a binding the previous release wrote", "consumeDetectorBundle", ["detector-old"]);
+await record("read a binding the previous release wrote", "getDetectorBundle", ["detector-old"]);
 store.set("cache:detector:detector-bad", '{"ip":"203.0.113.7"}');
-await record("consume a binding with no bundle id", "consumeDetectorBundle", ["detector-bad"]);
+await record("read a binding with no bundle id", "getDetectorBundle", ["detector-bad"]);
 store.set("cache:detector:detector-torn", "{");
-await record("consume a binding that is not JSON", "consumeDetectorBundle", ["detector-torn"]);
+await record("read a binding that is not JSON", "getDetectorBundle", ["detector-torn"]);
 await record("cache an escalation", "cacheSessionEscalation", ["origin-1", "escalated-1"]);
 await record("read an escalation", "getCachedSessionEscalation", ["origin-1"]);
 await record("invalidate an escalation", "invalidateCachedSessionEscalation", ["origin-1"]);

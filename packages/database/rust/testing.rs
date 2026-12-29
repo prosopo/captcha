@@ -63,11 +63,6 @@ impl FakeRedis {
                 Ok(RedisValue::Okay)
             }
             "GET" => Ok(self.live(&args[1]).map(|value| RedisValue::BulkString(value.into_bytes())).unwrap_or(RedisValue::Nil)),
-            "GETDEL" => {
-                let live: Option<String> = self.live(&args[1]);
-                self.store.lock().expect("lock").remove(&args[1]);
-                Ok(live.map(|value| RedisValue::BulkString(value.into_bytes())).unwrap_or(RedisValue::Nil))
-            }
             "DEL" => {
                 let mut store = self.store.lock().expect("lock");
                 Ok(RedisValue::Int(args[1..].iter().filter(|key| store.remove(*key).is_some()).count() as i64))
