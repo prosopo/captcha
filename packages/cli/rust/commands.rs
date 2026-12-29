@@ -734,6 +734,8 @@ pub fn detector_pool_set(input: &str, dir: &Path, logger: &Logger) -> Result<usi
         return Err(ErrorObject::new("Error", "none of the bundles can be loaded on this node"));
     }
     persist_detector_bundle_pool(&bundles, dir).map_err(|error| ErrorObject::new("Error", error.to_string()))?;
+    let secret: Vec<u8> = prosopo_provider::api::detector::pushed_assign_secret(body.assign_secret.as_deref()).unwrap_or_else(prosopo_provider::api::detector::random_secret);
+    prosopo_provider::api::detector::write_assign_secret(dir, &secret).map_err(|error| ErrorObject::new("Error", error.to_string()))?;
     let count: usize = bundles.len();
     logger.info(|| LogRecord::msg("Detector pool written. Restart the provider to load it.").with_data(json!({ "count": count, "dir": dir.display().to_string() })));
     Ok(count)

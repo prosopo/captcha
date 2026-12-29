@@ -469,7 +469,10 @@
 			"method": "cacheDetectorBundle",
 			"args": [
 				"detector-1",
-				"bundle-7"
+				{
+					"bundleId": "bundle-7",
+					"ip": "203.0.113.7"
+				}
 			],
 			"before": {
 				"cache:session:s1": "{\"1\":\"new integer-like key\",\"2\":\"and in numeric order\",\"10\":\"integer-like keys come first\",\"sessionId\":\"s1\",\"createdAt\":\"2023-11-14T22:13:20.123Z\",\"score\":0.75,\"threshold\":1e+21,\"tiny\":5e-7,\"negativeZero\":0,\"big\":1700000000000000000,\"ipAddress\":{\"lower\":\"__bigint__:3232235777\",\"upper\":\"__bigint__:18446744073709551615\",\"type\":\"v6\"},\"headers\":{\"origin\":\"https://example.com\"},\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t control \\u0001 line separator   emoji 😀\",\"nothing\":null,\"flags\":[true,false,0,-1.5],\"nested\":{\"deeper\":{\"deepest\":[{\"a\":1},[]]}},\"newField\":[1,2],\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\",\"simdReadings\":{\"v\":1,\"r\":[0.5,2]},\"simdReadingsStage\":\"frictionless\"}",
@@ -481,7 +484,7 @@
 					"command": "SET",
 					"args": [
 						"cache:detector:detector-1",
-						"bundle-7",
+						"{\"bundleId\":\"bundle-7\",\"ip\":\"203.0.113.7\"}",
 						"EX",
 						"600"
 					]
@@ -490,8 +493,8 @@
 			"result": true
 		},
 		{
-			"name": "read a detector bundle",
-			"method": "getDetectorBundle",
+			"name": "consume a detector bundle",
+			"method": "consumeDetectorBundle",
 			"args": [
 				"detector-1"
 			],
@@ -499,17 +502,163 @@
 				"cache:session:s1": "{\"1\":\"new integer-like key\",\"2\":\"and in numeric order\",\"10\":\"integer-like keys come first\",\"sessionId\":\"s1\",\"createdAt\":\"2023-11-14T22:13:20.123Z\",\"score\":0.75,\"threshold\":1e+21,\"tiny\":5e-7,\"negativeZero\":0,\"big\":1700000000000000000,\"ipAddress\":{\"lower\":\"__bigint__:3232235777\",\"upper\":\"__bigint__:18446744073709551615\",\"type\":\"v6\"},\"headers\":{\"origin\":\"https://example.com\"},\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t control \\u0001 line separator   emoji 😀\",\"nothing\":null,\"flags\":[true,false,0,-1.5],\"nested\":{\"deeper\":{\"deepest\":[{\"a\":1},[]]}},\"newField\":[1,2],\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\",\"simdReadings\":{\"v\":1,\"r\":[0.5,2]},\"simdReadingsStage\":\"frictionless\"}",
 				"cache:session:s2": "{\"sessionId\":\"s2\",\"blocked\":true,\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\"}",
 				"cache:session:hash:hash-1": "s1",
-				"cache:detector:detector-1": "bundle-7"
+				"cache:detector:detector-1": "{\"bundleId\":\"bundle-7\",\"ip\":\"203.0.113.7\"}"
 			},
 			"sent": [
 				{
-					"command": "GET",
+					"command": "GETDEL",
 					"args": [
 						"cache:detector:detector-1"
 					]
 				}
 			],
-			"result": "bundle-7"
+			"result": {
+				"bundleId": "bundle-7",
+				"ip": "203.0.113.7"
+			}
+		},
+		{
+			"name": "consume a detector bundle again",
+			"method": "consumeDetectorBundle",
+			"args": [
+				"detector-1"
+			],
+			"before": {
+				"cache:session:s1": "{\"1\":\"new integer-like key\",\"2\":\"and in numeric order\",\"10\":\"integer-like keys come first\",\"sessionId\":\"s1\",\"createdAt\":\"2023-11-14T22:13:20.123Z\",\"score\":0.75,\"threshold\":1e+21,\"tiny\":5e-7,\"negativeZero\":0,\"big\":1700000000000000000,\"ipAddress\":{\"lower\":\"__bigint__:3232235777\",\"upper\":\"__bigint__:18446744073709551615\",\"type\":\"v6\"},\"headers\":{\"origin\":\"https://example.com\"},\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t control \\u0001 line separator   emoji 😀\",\"nothing\":null,\"flags\":[true,false,0,-1.5],\"nested\":{\"deeper\":{\"deepest\":[{\"a\":1},[]]}},\"newField\":[1,2],\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\",\"simdReadings\":{\"v\":1,\"r\":[0.5,2]},\"simdReadingsStage\":\"frictionless\"}",
+				"cache:session:s2": "{\"sessionId\":\"s2\",\"blocked\":true,\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\"}",
+				"cache:session:hash:hash-1": "s1"
+			},
+			"sent": [
+				{
+					"command": "GETDEL",
+					"args": [
+						"cache:detector:detector-1"
+					]
+				}
+			],
+			"result": null
+		},
+		{
+			"name": "cache a detector bundle for an IPv6 caller",
+			"method": "cacheDetectorBundle",
+			"args": [
+				"detector-2",
+				{
+					"bundleId": "bundle-\"quoted\"",
+					"ip": "2001:db8::1"
+				},
+				30
+			],
+			"before": {
+				"cache:session:s1": "{\"1\":\"new integer-like key\",\"2\":\"and in numeric order\",\"10\":\"integer-like keys come first\",\"sessionId\":\"s1\",\"createdAt\":\"2023-11-14T22:13:20.123Z\",\"score\":0.75,\"threshold\":1e+21,\"tiny\":5e-7,\"negativeZero\":0,\"big\":1700000000000000000,\"ipAddress\":{\"lower\":\"__bigint__:3232235777\",\"upper\":\"__bigint__:18446744073709551615\",\"type\":\"v6\"},\"headers\":{\"origin\":\"https://example.com\"},\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t control \\u0001 line separator   emoji 😀\",\"nothing\":null,\"flags\":[true,false,0,-1.5],\"nested\":{\"deeper\":{\"deepest\":[{\"a\":1},[]]}},\"newField\":[1,2],\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\",\"simdReadings\":{\"v\":1,\"r\":[0.5,2]},\"simdReadingsStage\":\"frictionless\"}",
+				"cache:session:s2": "{\"sessionId\":\"s2\",\"blocked\":true,\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\"}",
+				"cache:session:hash:hash-1": "s1"
+			},
+			"sent": [
+				{
+					"command": "SET",
+					"args": [
+						"cache:detector:detector-2",
+						"{\"bundleId\":\"bundle-\\\"quoted\\\"\",\"ip\":\"2001:db8::1\"}",
+						"EX",
+						"30"
+					]
+				}
+			],
+			"result": true
+		},
+		{
+			"name": "consume the IPv6 caller's bundle",
+			"method": "consumeDetectorBundle",
+			"args": [
+				"detector-2"
+			],
+			"before": {
+				"cache:session:s1": "{\"1\":\"new integer-like key\",\"2\":\"and in numeric order\",\"10\":\"integer-like keys come first\",\"sessionId\":\"s1\",\"createdAt\":\"2023-11-14T22:13:20.123Z\",\"score\":0.75,\"threshold\":1e+21,\"tiny\":5e-7,\"negativeZero\":0,\"big\":1700000000000000000,\"ipAddress\":{\"lower\":\"__bigint__:3232235777\",\"upper\":\"__bigint__:18446744073709551615\",\"type\":\"v6\"},\"headers\":{\"origin\":\"https://example.com\"},\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t control \\u0001 line separator   emoji 😀\",\"nothing\":null,\"flags\":[true,false,0,-1.5],\"nested\":{\"deeper\":{\"deepest\":[{\"a\":1},[]]}},\"newField\":[1,2],\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\",\"simdReadings\":{\"v\":1,\"r\":[0.5,2]},\"simdReadingsStage\":\"frictionless\"}",
+				"cache:session:s2": "{\"sessionId\":\"s2\",\"blocked\":true,\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\"}",
+				"cache:session:hash:hash-1": "s1",
+				"cache:detector:detector-2": "{\"bundleId\":\"bundle-\\\"quoted\\\"\",\"ip\":\"2001:db8::1\"}"
+			},
+			"sent": [
+				{
+					"command": "GETDEL",
+					"args": [
+						"cache:detector:detector-2"
+					]
+				}
+			],
+			"result": {
+				"bundleId": "bundle-\"quoted\"",
+				"ip": "2001:db8::1"
+			}
+		},
+		{
+			"name": "consume a binding the previous release wrote",
+			"method": "consumeDetectorBundle",
+			"args": [
+				"detector-old"
+			],
+			"before": {
+				"cache:session:s1": "{\"1\":\"new integer-like key\",\"2\":\"and in numeric order\",\"10\":\"integer-like keys come first\",\"sessionId\":\"s1\",\"createdAt\":\"2023-11-14T22:13:20.123Z\",\"score\":0.75,\"threshold\":1e+21,\"tiny\":5e-7,\"negativeZero\":0,\"big\":1700000000000000000,\"ipAddress\":{\"lower\":\"__bigint__:3232235777\",\"upper\":\"__bigint__:18446744073709551615\",\"type\":\"v6\"},\"headers\":{\"origin\":\"https://example.com\"},\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t control \\u0001 line separator   emoji 😀\",\"nothing\":null,\"flags\":[true,false,0,-1.5],\"nested\":{\"deeper\":{\"deepest\":[{\"a\":1},[]]}},\"newField\":[1,2],\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\",\"simdReadings\":{\"v\":1,\"r\":[0.5,2]},\"simdReadingsStage\":\"frictionless\"}",
+				"cache:session:s2": "{\"sessionId\":\"s2\",\"blocked\":true,\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\"}",
+				"cache:session:hash:hash-1": "s1",
+				"cache:detector:detector-old": "bundle-3"
+			},
+			"sent": [
+				{
+					"command": "GETDEL",
+					"args": [
+						"cache:detector:detector-old"
+					]
+				}
+			],
+			"result": {
+				"bundleId": "bundle-3"
+			}
+		},
+		{
+			"name": "consume a binding with no bundle id",
+			"method": "consumeDetectorBundle",
+			"args": [
+				"detector-bad"
+			],
+			"before": {
+				"cache:session:s1": "{\"1\":\"new integer-like key\",\"2\":\"and in numeric order\",\"10\":\"integer-like keys come first\",\"sessionId\":\"s1\",\"createdAt\":\"2023-11-14T22:13:20.123Z\",\"score\":0.75,\"threshold\":1e+21,\"tiny\":5e-7,\"negativeZero\":0,\"big\":1700000000000000000,\"ipAddress\":{\"lower\":\"__bigint__:3232235777\",\"upper\":\"__bigint__:18446744073709551615\",\"type\":\"v6\"},\"headers\":{\"origin\":\"https://example.com\"},\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t control \\u0001 line separator   emoji 😀\",\"nothing\":null,\"flags\":[true,false,0,-1.5],\"nested\":{\"deeper\":{\"deepest\":[{\"a\":1},[]]}},\"newField\":[1,2],\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\",\"simdReadings\":{\"v\":1,\"r\":[0.5,2]},\"simdReadingsStage\":\"frictionless\"}",
+				"cache:session:s2": "{\"sessionId\":\"s2\",\"blocked\":true,\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\"}",
+				"cache:session:hash:hash-1": "s1",
+				"cache:detector:detector-bad": "{\"ip\":\"203.0.113.7\"}"
+			},
+			"sent": [
+				{
+					"command": "GETDEL",
+					"args": [
+						"cache:detector:detector-bad"
+					]
+				}
+			],
+			"result": null
+		},
+		{
+			"name": "consume a binding that is not JSON",
+			"method": "consumeDetectorBundle",
+			"args": [
+				"detector-torn"
+			],
+			"before": {
+				"cache:session:s1": "{\"1\":\"new integer-like key\",\"2\":\"and in numeric order\",\"10\":\"integer-like keys come first\",\"sessionId\":\"s1\",\"createdAt\":\"2023-11-14T22:13:20.123Z\",\"score\":0.75,\"threshold\":1e+21,\"tiny\":5e-7,\"negativeZero\":0,\"big\":1700000000000000000,\"ipAddress\":{\"lower\":\"__bigint__:3232235777\",\"upper\":\"__bigint__:18446744073709551615\",\"type\":\"v6\"},\"headers\":{\"origin\":\"https://example.com\"},\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t control \\u0001 line separator   emoji 😀\",\"nothing\":null,\"flags\":[true,false,0,-1.5],\"nested\":{\"deeper\":{\"deepest\":[{\"a\":1},[]]}},\"newField\":[1,2],\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\",\"simdReadings\":{\"v\":1,\"r\":[0.5,2]},\"simdReadingsStage\":\"frictionless\"}",
+				"cache:session:s2": "{\"sessionId\":\"s2\",\"blocked\":true,\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\"}",
+				"cache:session:hash:hash-1": "s1",
+				"cache:detector:detector-torn": "{"
+			},
+			"sent": [
+				{
+					"command": "GETDEL",
+					"args": [
+						"cache:detector:detector-torn"
+					]
+				}
+			],
+			"result": null
 		},
 		{
 			"name": "cache an escalation",
@@ -521,8 +670,7 @@
 			"before": {
 				"cache:session:s1": "{\"1\":\"new integer-like key\",\"2\":\"and in numeric order\",\"10\":\"integer-like keys come first\",\"sessionId\":\"s1\",\"createdAt\":\"2023-11-14T22:13:20.123Z\",\"score\":0.75,\"threshold\":1e+21,\"tiny\":5e-7,\"negativeZero\":0,\"big\":1700000000000000000,\"ipAddress\":{\"lower\":\"__bigint__:3232235777\",\"upper\":\"__bigint__:18446744073709551615\",\"type\":\"v6\"},\"headers\":{\"origin\":\"https://example.com\"},\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t control \\u0001 line separator   emoji 😀\",\"nothing\":null,\"flags\":[true,false,0,-1.5],\"nested\":{\"deeper\":{\"deepest\":[{\"a\":1},[]]}},\"newField\":[1,2],\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\",\"simdReadings\":{\"v\":1,\"r\":[0.5,2]},\"simdReadingsStage\":\"frictionless\"}",
 				"cache:session:s2": "{\"sessionId\":\"s2\",\"blocked\":true,\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\"}",
-				"cache:session:hash:hash-1": "s1",
-				"cache:detector:detector-1": "bundle-7"
+				"cache:session:hash:hash-1": "s1"
 			},
 			"sent": [
 				{
@@ -547,7 +695,6 @@
 				"cache:session:s1": "{\"1\":\"new integer-like key\",\"2\":\"and in numeric order\",\"10\":\"integer-like keys come first\",\"sessionId\":\"s1\",\"createdAt\":\"2023-11-14T22:13:20.123Z\",\"score\":0.75,\"threshold\":1e+21,\"tiny\":5e-7,\"negativeZero\":0,\"big\":1700000000000000000,\"ipAddress\":{\"lower\":\"__bigint__:3232235777\",\"upper\":\"__bigint__:18446744073709551615\",\"type\":\"v6\"},\"headers\":{\"origin\":\"https://example.com\"},\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t control \\u0001 line separator   emoji 😀\",\"nothing\":null,\"flags\":[true,false,0,-1.5],\"nested\":{\"deeper\":{\"deepest\":[{\"a\":1},[]]}},\"newField\":[1,2],\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\",\"simdReadings\":{\"v\":1,\"r\":[0.5,2]},\"simdReadingsStage\":\"frictionless\"}",
 				"cache:session:s2": "{\"sessionId\":\"s2\",\"blocked\":true,\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\"}",
 				"cache:session:hash:hash-1": "s1",
-				"cache:detector:detector-1": "bundle-7",
 				"cache:session:escalation:origin-1": "escalated-1"
 			},
 			"sent": [
@@ -570,7 +717,6 @@
 				"cache:session:s1": "{\"1\":\"new integer-like key\",\"2\":\"and in numeric order\",\"10\":\"integer-like keys come first\",\"sessionId\":\"s1\",\"createdAt\":\"2023-11-14T22:13:20.123Z\",\"score\":0.75,\"threshold\":1e+21,\"tiny\":5e-7,\"negativeZero\":0,\"big\":1700000000000000000,\"ipAddress\":{\"lower\":\"__bigint__:3232235777\",\"upper\":\"__bigint__:18446744073709551615\",\"type\":\"v6\"},\"headers\":{\"origin\":\"https://example.com\"},\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t control \\u0001 line separator   emoji 😀\",\"nothing\":null,\"flags\":[true,false,0,-1.5],\"nested\":{\"deeper\":{\"deepest\":[{\"a\":1},[]]}},\"newField\":[1,2],\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\",\"simdReadings\":{\"v\":1,\"r\":[0.5,2]},\"simdReadingsStage\":\"frictionless\"}",
 				"cache:session:s2": "{\"sessionId\":\"s2\",\"blocked\":true,\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\"}",
 				"cache:session:hash:hash-1": "s1",
-				"cache:detector:detector-1": "bundle-7",
 				"cache:session:escalation:origin-1": "escalated-1"
 			},
 			"sent": [
@@ -592,8 +738,7 @@
 			"before": {
 				"cache:session:s1": "{\"1\":\"new integer-like key\",\"2\":\"and in numeric order\",\"10\":\"integer-like keys come first\",\"sessionId\":\"s1\",\"createdAt\":\"2023-11-14T22:13:20.123Z\",\"score\":0.75,\"threshold\":1e+21,\"tiny\":5e-7,\"negativeZero\":0,\"big\":1700000000000000000,\"ipAddress\":{\"lower\":\"__bigint__:3232235777\",\"upper\":\"__bigint__:18446744073709551615\",\"type\":\"v6\"},\"headers\":{\"origin\":\"https://example.com\"},\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t control \\u0001 line separator   emoji 😀\",\"nothing\":null,\"flags\":[true,false,0,-1.5],\"nested\":{\"deeper\":{\"deepest\":[{\"a\":1},[]]}},\"newField\":[1,2],\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\",\"simdReadings\":{\"v\":1,\"r\":[0.5,2]},\"simdReadingsStage\":\"frictionless\"}",
 				"cache:session:s2": "{\"sessionId\":\"s2\",\"blocked\":true,\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\"}",
-				"cache:session:hash:hash-1": "s1",
-				"cache:detector:detector-1": "bundle-7"
+				"cache:session:hash:hash-1": "s1"
 			},
 			"sent": [
 				{
@@ -613,8 +758,7 @@
 			],
 			"before": {
 				"cache:session:s1": "{\"1\":\"new integer-like key\",\"2\":\"and in numeric order\",\"10\":\"integer-like keys come first\",\"sessionId\":\"s1\",\"createdAt\":\"2023-11-14T22:13:20.123Z\",\"score\":0.75,\"threshold\":1e+21,\"tiny\":5e-7,\"negativeZero\":0,\"big\":1700000000000000000,\"ipAddress\":{\"lower\":\"__bigint__:3232235777\",\"upper\":\"__bigint__:18446744073709551615\",\"type\":\"v6\"},\"headers\":{\"origin\":\"https://example.com\"},\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t control \\u0001 line separator   emoji 😀\",\"nothing\":null,\"flags\":[true,false,0,-1.5],\"nested\":{\"deeper\":{\"deepest\":[{\"a\":1},[]]}},\"newField\":[1,2],\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\",\"simdReadings\":{\"v\":1,\"r\":[0.5,2]},\"simdReadingsStage\":\"frictionless\"}",
-				"cache:session:hash:hash-1": "s1",
-				"cache:detector:detector-1": "bundle-7"
+				"cache:session:hash:hash-1": "s1"
 			},
 			"sent": [
 				{
@@ -638,7 +782,6 @@
 			],
 			"before": {
 				"cache:session:s1": "{\"1\":\"new integer-like key\",\"2\":\"and in numeric order\",\"10\":\"integer-like keys come first\",\"sessionId\":\"s1\",\"createdAt\":\"2023-11-14T22:13:20.123Z\",\"score\":0.75,\"threshold\":1e+21,\"tiny\":5e-7,\"negativeZero\":0,\"big\":1700000000000000000,\"ipAddress\":{\"lower\":\"__bigint__:3232235777\",\"upper\":\"__bigint__:18446744073709551615\",\"type\":\"v6\"},\"headers\":{\"origin\":\"https://example.com\"},\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t control \\u0001 line separator   emoji 😀\",\"nothing\":null,\"flags\":[true,false,0,-1.5],\"nested\":{\"deeper\":{\"deepest\":[{\"a\":1},[]]}},\"newField\":[1,2],\"lastUpdatedTimestamp\":\"2024-03-09T16:01:00.123Z\",\"simdReadings\":{\"v\":1,\"r\":[0.5,2]},\"simdReadingsStage\":\"frictionless\"}",
-				"cache:detector:detector-1": "bundle-7",
 				"cache:session:falsy": "{\"sessionId\":\"falsy\",\"simdReadings\":0}"
 			},
 			"sent": [

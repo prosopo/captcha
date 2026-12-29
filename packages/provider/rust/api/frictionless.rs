@@ -268,6 +268,9 @@ struct Manager<'a> {
     image_switch: bool,
     refresh_limit_switch: bool,
     now: DateTime,
+    /// The detector session's binding as this request consumed it: several parts of the one
+    /// request need the bundle, and the binding can be read only once.
+    detector_bundle: tokio::sync::OnceCell<(String, Option<(String, PoolBundleDecrypt)>)>,
 }
 
 impl Manager<'_> {
@@ -455,31 +458,48 @@ impl Manager<'_> {
         DetectionServices { db: &self.services.db, write_queue: self.services.write_queue(), pool: Some(pool), decoder: self.state.decoder.as_deref(), logger: self.logger }
     }
 
-    /// `resolveBundleByDetectorSession`.
-    async fn resolve_bundle_by_detector_session(&self, pool: &DetectorBundlePool, detector_session_id: Option<&str>) -> Option<(String, PoolBundleDecrypt)> {
-        let unresolved = |reason: &str, bundle_id: Option<&str>| {
-            self.logger.info(|| {
-                LogRecord::msg("Could not resolve the detector bundle for this session").with_data(json!({ "reason": reason, "bundleId": bundle_id }))
-            });
-        };
-        let (Some(detector_session_id), Some(queue)) = (detector_session_id.filter(|id| !id.is_empty()), self.services.write_queue()) else {
-            unresolved("noDetectorSession", None);
+    /// `resolveBundleByDetectorSession`: the binding is consumed, so a detector session is good
+    /// for one frictionless request, and only from the network it was assigned to.
+    async fn resolve_bundle_by_detector_session(&self, pool: &DetectorBundlePool, detector_session_id: Option<&str>, request_ip: &str) -> Option<(String, PoolBundleDecrypt)> {
+        let (Some(detector_session_id), Some(_)) = (detector_session_id.filter(|id| !id.is_empty()), self.services.write_queue()) else {
+            self.unresolved_detector_bundle("noDetectorSession", None);
             return None;
         };
-        let Some(bundle_id) = queue.get_detector_bundle(detector_session_id).await else {
-            unresolved("noBinding", None);
+        let (consumed_for, resolved) = self
+            .detector_bundle
+            .get_or_init(|| async { (detector_session_id.to_string(), self.consume_detector_binding(pool, detector_session_id, request_ip).await) })
+            .await;
+        if consumed_for != detector_session_id {
+            return self.consume_detector_binding(pool, detector_session_id, request_ip).await;
+        }
+        resolved.clone()
+    }
+
+    async fn consume_detector_binding(&self, pool: &DetectorBundlePool, detector_session_id: &str, request_ip: &str) -> Option<(String, PoolBundleDecrypt)> {
+        let queue = self.services.write_queue()?;
+        let Some(binding) = queue.consume_detector_bundle(detector_session_id).await else {
+            self.unresolved_detector_bundle("noBinding", None);
             return None;
         };
-        let Some(decrypt) = resolve_bundle_by_id(Some(pool), Some(&bundle_id)) else {
-            unresolved("bundleNotInPool", Some(&bundle_id));
+        if !crate::api::detector::is_binding_for(&binding, request_ip) {
+            self.unresolved_detector_bundle("ipMismatch", Some(&binding.bundle_id));
+            return None;
+        }
+        let Some(decrypt) = resolve_bundle_by_id(Some(pool), Some(&binding.bundle_id)) else {
+            self.unresolved_detector_bundle("bundleNotInPool", Some(&binding.bundle_id));
             return None;
         };
-        Some((bundle_id, decrypt))
+        Some((binding.bundle_id, decrypt))
+    }
+
+    /// `logUnresolvedDetectorBundle`.
+    fn unresolved_detector_bundle(&self, reason: &str, bundle_id: Option<&str>) {
+        self.logger.info(|| LogRecord::msg("Could not resolve the detector bundle for this session").with_data(json!({ "reason": reason, "bundleId": bundle_id })));
     }
 
     /// `decryptPayload`: the detector's verdict, or a score of 1 marked as a failed decrypt.
-    async fn decrypt_payload(&self, pool: &DetectorBundlePool, token: &str, head_hash: &str, detector_session_id: Option<&str>) -> Decrypted {
-        let resolved = self.resolve_bundle_by_detector_session(pool, detector_session_id).await;
+    async fn decrypt_payload(&self, pool: &DetectorBundlePool, token: &str, head_hash: &str, detector_session_id: Option<&str>, request_ip: &str) -> Decrypted {
+        let resolved = self.resolve_bundle_by_detector_session(pool, detector_session_id, request_ip).await;
         let bundle_id: Option<String> = resolved.as_ref().map(|(id, _)| id.clone());
         let mut decrypted: Option<DecodedDetectorPayload> = None;
         if let (Some((_, bundle)), Some(decoder)) = (&resolved, self.state.decoder.as_deref()) {
@@ -1212,15 +1232,16 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
         image_switch: false,
         refresh_limit_switch: true,
         now,
+        detector_bundle: tokio::sync::OnceCell::new(),
     };
     let simd_readings = async {
         let encrypted: &str = text("simdReadings").filter(|readings| !readings.is_empty())?;
-        let bundle = manager.resolve_bundle_by_detector_session(&pool, detector_session_id).await.map(|(_, bundle)| bundle);
+        let bundle = manager.resolve_bundle_by_detector_session(&pool, detector_session_id, &normalized_ip).await.map(|(_, bundle)| bundle);
         manager.detection(&pool).decrypt_simd_readings_for_attach(encrypted, bundle.as_ref()).await
     };
     let solve_device = async {
         let encrypted: &str = behavioural_data?;
-        let bundle = manager.resolve_bundle_by_detector_session(&pool, detector_session_id).await.map(|(_, bundle)| bundle);
+        let bundle = manager.resolve_bundle_by_detector_session(&pool, detector_session_id, &normalized_ip).await.map(|(_, bundle)| bundle);
         let decrypted = manager.detection(&pool).decrypt_behavioral_data(encrypted, bundle.as_ref()).await?;
         Some(incoming_solve_device(&decrypted))
     };
@@ -1367,7 +1388,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
         let conflicts_with_allowed: bool = coerce_to_enabled_captcha_type(cached_type, Some(allowed), None) != cached_type;
         let mut bundle_conflict: Option<String> = None;
         if let (Some(_), Some(cached_bundle)) = (detector_session_id.filter(|id| !id.is_empty()), dedup.bundle_id.as_deref()) {
-            if let Some((incoming, _)) = manager.resolve_bundle_by_detector_session(&pool, detector_session_id).await {
+            if let Some((incoming, _)) = manager.resolve_bundle_by_detector_session(&pool, detector_session_id, &normalized_ip).await {
                 if incoming != cached_bundle {
                     bundle_conflict = Some(incoming);
                 }
@@ -1494,7 +1515,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     let configured: Option<&str> = settings.as_ref().and_then(|settings| settings.get("captchaType")).and_then(Value::as_str).filter(|value| !value.is_empty());
     let bypass = || async {
         let bundle_id: Option<String> = match detector_session_id.filter(|id| !id.is_empty()) {
-            Some(_) => manager.resolve_bundle_by_detector_session(&pool, detector_session_id).await.map(|(id, _)| id),
+            Some(_) => manager.resolve_bundle_by_detector_session(&pool, detector_session_id, &normalized_ip).await.map(|(id, _)| id),
             None => None,
         };
         let threshold: f64 = resolve_frictionless_threshold(settings.as_ref().and_then(|settings| settings.get("frictionlessThreshold"))).puzzle;
@@ -1561,7 +1582,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
             None => lookup().await,
         }
     };
-    let (decrypted, validation, rules) = futures_util::join!(manager.decrypt_payload(&pool, token, head_hash, detector_session_id), stores.is_valid_request(&client, CaptchaType::Frictionless, None, None), rules_future);
+    let (decrypted, validation, rules) = futures_util::join!(manager.decrypt_payload(&pool, token, head_hash, detector_session_id, &normalized_ip), stores.is_valid_request(&client, CaptchaType::Frictionless, None, None), rules_future);
     let rules: Vec<AccessRule> = rules?;
     if let Some(rule) = allowing(&rules) {
         return Ok(json_answer(manager.allow(&allow_inputs, &rule).await.map_err(thrown)?));

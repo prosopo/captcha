@@ -123,8 +123,8 @@ pub fn rate_limit_ip_key(ip: &str) -> String {
     }
 }
 
-/// An address, as its embedded v4 address when it has one.
-fn as_v4_where_embedded(address: IpAddress) -> IpAddress {
+/// `unmapIpv4`: an address, as its embedded v4 address when it has one.
+pub(crate) fn as_v4_where_embedded(address: IpAddress) -> IpAddress {
     match &address {
         IpAddress::V6(v6) => match v6.address4() {
             Some(v4) => IpAddress::V4(v4.clone()),
