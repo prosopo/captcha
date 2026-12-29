@@ -1,5 +1,39 @@
 # @prosopo/provider
 
+## 5.41.8
+### Patch Changes
+
+- 7b8e109: When the widget cannot start its bot detector, it now says why. The frictionless request that goes out with an empty token carries the step that failed (the bundle request, a response with no bundle, or the page refusing to run the bundle), the error message, and any Content-Security-Policy directive the page reported blocking it. The provider stores this on the session.
+  
+  Before this, a site whose page stopped the detector loading looked the same as a client that skipped it on purpose. Its visitors got an image captcha on every visit with no behaviour data, and the only trace of the cause was in each visitor's browser console.
+- 355efd3: Puzzle board geometry now lives in `@prosopo/util` (`puzzleGeometry`) instead of `@prosopo/types`, which is meant for types only. It gains two helpers so every consumer measures a puzzle drop the same way: `puzzleDistance` (straight-line distance between two points) and `distanceToDrawnTarget` (distance from the dropped piece to the target hole where the widget actually drew it, after the background slid and zoomed during the drag). The board centre is now exported as `PUZZLE_BOARD_CENTRE`.
+  
+  The widget and the provider import the geometry from `@prosopo/util`, and the provider's puzzle grading uses the new helpers instead of its own copy of the maths. Grading is unchanged. `@prosopo/types` still re-exports the geometry, marked deprecated, so existing imports keep working.
+- 070a7ed: The WebRTC check now keeps the addresses the STUN probe saw, on every outcome, in a new `seenIps` field on the session. Before, it saved an address only when it differed from the HTTP request's address, so a match, or a STUN request of the other IP family, left no record of where the traffic came from.
+- Updated dependencies [7b8e109]
+- Updated dependencies [355efd3]
+- Updated dependencies [070a7ed]
+  - @prosopo/types@5.42.5
+  - @prosopo/types-database@5.26.8
+  - @prosopo/api@4.13.7
+  - @prosopo/util@3.8.3
+  - @prosopo/api-express-router@3.3.47
+  - @prosopo/common@3.3.2
+  - @prosopo/database@4.8.10
+  - @prosopo/datasets@3.2.53
+  - @prosopo/env@3.7.24
+  - @prosopo/fingerprint@2.8.45
+  - @prosopo/ipinfo@0.7.31
+  - @prosopo/keyring@2.10.53
+  - @prosopo/load-balancer@2.13.9
+  - @prosopo/types-env@2.12.32
+  - @prosopo/user-access-policy@3.17.26
+  - @prosopo/locale@3.14.9
+  - @prosopo/logger@2.1.17
+  - @prosopo/web-bot-auth@0.1.18
+  - @prosopo/api-route@2.6.77
+  - @prosopo/redis-client@1.0.54
+
 ## 5.41.7
 ### Patch Changes
 

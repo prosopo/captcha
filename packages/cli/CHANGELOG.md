@@ -1,5 +1,23 @@
 # @prosopo/cli
 
+## 3.12.20
+### Patch Changes
+
+- Updated dependencies [7b8e109]
+- Updated dependencies [355efd3]
+- Updated dependencies [070a7ed]
+  - @prosopo/types@5.42.5
+  - @prosopo/types-database@5.26.8
+  - @prosopo/api@4.13.7
+  - @prosopo/provider@5.41.8
+  - @prosopo/util@3.8.3
+  - @prosopo/common@3.3.2
+  - @prosopo/env@3.7.24
+  - @prosopo/keyring@2.10.53
+  - @prosopo/locale@3.14.9
+  - @prosopo/logger@2.1.17
+  - @prosopo/dotenv@3.0.74
+
 ## 3.12.19
 ### Patch Changes
 
