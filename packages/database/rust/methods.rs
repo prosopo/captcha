@@ -27,7 +27,7 @@ use crate::challenges::{Coords, Interactive, InteractiveAnswer, NewChallenge};
 use crate::mongo::MongoError;
 use crate::operation::{Executor, Operation, Reply, ReplyFuture};
 use crate::provider::ProviderDatabase;
-use crate::records::{CompositeIpAddress, IpHalf, StoredResult, UserCommitment};
+use crate::records::{CompositeIpAddress, IpHalf, ServedImageCaptcha, StoredResult, UserCommitment};
 use crate::captcha::{CaptchaBatch, CaptchaDatabase, CaptchaRecords, StoredKind};
 use crate::client::ClientDatabase;
 use crate::client_record_cache::ClientRecordCache;
@@ -717,6 +717,8 @@ async fn run_image_scenario(db: &ProviderDatabase, scenario: &Value, live: bool)
         "storePendingImageCommitment" => {
             let a: &Bson = &b[0];
             let address: CompositeIpAddress = ip_address(field(a, "ipAddress").expect("ip"));
+            let served: Option<Vec<ServedImageCaptcha>> =
+                field(a, "servedCaptchas").map(|served| bson::deserialize_from_bson(served.clone()).expect("served captchas"));
             let args: StorePendingImageCommitment = StorePendingImageCommitment {
                 user_account: bson_str(field(a, "userAccount").expect("user")),
                 dapp_account: bson_str(field(a, "dappAccount").expect("dapp")),
@@ -728,6 +730,7 @@ async fn run_image_scenario(db: &ProviderDatabase, scenario: &Value, live: bool)
                 threshold: bson_f64(field(a, "threshold").expect("threshold")),
                 session_id: field(a, "sessionId").map(bson_str),
                 ip_info: field(a, "ipInfo"),
+                served_captchas: served.as_deref(),
             };
             check_unit(scenario, db.store_pending_image_commitment(&args).await)
         }

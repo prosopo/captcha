@@ -18,8 +18,13 @@
 //! the bytes the TS would make.
 //!
 //!   blob      = base64url( version(1) | keyId(1) | iv(12) | ciphertext | tag(16) )
-//!   plaintext = expiry(uint32be seconds) | utf8 path
 //!   AAD       = version(1) | keyId(1)
+//!   plaintext, version 1 = expiry(uint32be seconds) | utf8 path
+//!   plaintext, version 2 = expiry(uint32be seconds) | pathLength(uint16be) | utf8 path
+//!                          | utf8 transform
+//!
+//! The transform is the image-processing query string the edge puts on the request; a seal
+//! without one is made in version 1, which the edge still opens.
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
@@ -30,14 +35,24 @@ use base64::Engine;
 use indexmap::IndexMap;
 use prosopo_api_route::schema::string_to_number;
 use prosopo_datasets::{asset_token_base, encode_asset_token, AssetsResolver, DEFAULT_ASSET_TOKEN_TTL_SECONDS};
-use prosopo_util::{js_trim, number_to_string, parse_int, parse_integer, NumericInput, ParseIntegerOptions};
+use prosopo_util::{js_trim, number_to_string, parse_int, parse_integer, NumberBounds, NumericInput, ParseIntegerOptions};
 use prosopo_util_crypto::sha256_as_u8a;
 use rand_core::{OsRng, RngCore};
 use url::Url;
 
-pub const SEAL_VERSION: u8 = 1;
+pub const SEAL_VERSION_PATH: u8 = 1;
+pub const SEAL_VERSION_TRANSFORM: u8 = 2;
 pub const IV_BYTES: usize = 12;
 pub const MAX_ASSET_PATH_LENGTH: usize = 512;
+pub const MAX_ASSET_TRANSFORM_LENGTH: usize = 256;
+pub const MAX_IMAGE_VARIANTS: u32 = 64;
+/// imageVariants.ts's `DEFAULT_IMAGE_VARIANT_SOURCE_PX`: dataset images are square, this many
+/// pixels a side.
+pub const DEFAULT_IMAGE_VARIANT_SOURCE_PX: f64 = 250.0;
+const MAX_CROP_FRACTION: f64 = 0.06;
+const MAX_TONE_SHIFT: u8 = 8;
+const MIN_QUALITY: u8 = 80;
+const QUALITY_STEPS: u8 = 13;
 pub const SEAL_KEY_BYTES: usize = 32;
 const MAX_KEY_ID: f64 = 255.0;
 pub const DEFAULT_ASSET_SEAL_TTL_SECONDS: f64 = 300.0;
@@ -84,11 +99,85 @@ fn to_uint32(value: f64) -> u32 {
     value.trunc().rem_euclid(4_294_967_296.0) as u32
 }
 
-/// `encodePayload`.
-pub fn encode_payload(expires_at_seconds: f64, path: &str) -> Vec<u8> {
+/// `encodePayload`: version 1 without a transform, version 2 with one.
+pub fn encode_payload(expires_at_seconds: f64, path: &str, transform: Option<&str>) -> Vec<u8> {
     let mut bytes: Vec<u8> = to_uint32(expires_at_seconds).to_be_bytes().to_vec();
-    bytes.extend_from_slice(path.as_bytes());
+    if let Some(transform) = transform {
+        bytes.extend_from_slice(&(path.len() as u16).to_be_bytes());
+        bytes.extend_from_slice(path.as_bytes());
+        bytes.extend_from_slice(transform.as_bytes());
+    } else {
+        bytes.extend_from_slice(path.as_bytes());
+    }
     bytes
+}
+
+/// `/^\d{min,max}$/`, with JS's ASCII `\d`.
+fn digits(text: &str, min: usize, max: usize) -> bool {
+    (min..=max).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// `/^-?\d{1,3}$/`.
+fn signed_digits(text: &str) -> bool {
+    digits(text.strip_prefix('-').unwrap_or(text), 1, 3)
+}
+
+/// assetSealFormat.ts's `TRANSFORM_PARAMETERS`: whether `value` is a value `name` may take.
+fn is_transform_value(name: &str, value: &str) -> bool {
+    match name {
+        "crop" => {
+            let parts: Vec<&str> = value.split(',').collect();
+            (2..=4).contains(&parts.len()) && parts.iter().all(|part| digits(part, 1, 5))
+        }
+        "crop_gravity" => matches!(value, "center" | "north" | "south" | "east" | "west"),
+        "width" | "height" => digits(value, 1, 5),
+        "brightness" | "contrast" | "saturation" => signed_digits(value),
+        "quality" => digits(value, 1, 3),
+        "sharpen" => matches!(value, "true" | "false"),
+        _ => false,
+    }
+}
+
+/// `isSafeAssetTransform`: known image-processing parameters only, each at most once and of
+/// the expected shape; the empty transform serves the image unchanged.
+pub fn is_safe_asset_transform(transform: &str) -> bool {
+    if transform.encode_utf16().count() > MAX_ASSET_TRANSFORM_LENGTH {
+        return false;
+    }
+    if transform.is_empty() {
+        return true;
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    for pair in transform.split('&') {
+        let Some(separator) = pair.find('=').filter(|separator| *separator > 0) else {
+            return false;
+        };
+        let (name, value) = (&pair[..separator], &pair[separator + 1..]);
+        if seen.contains(&name) || !is_transform_value(name, value) {
+            return false;
+        }
+        seen.push(name);
+    }
+    true
+}
+
+/// imageVariants.ts's `imageVariantTransform`: variant `index` depends on its index alone, so
+/// every provider asks the CDN for the same few variants of an image.
+pub fn image_variant_transform(index: u32, source_px: f64) -> String {
+    let bytes: Vec<u8> = sha256_as_u8a(format!("prosopo-image-variant:{index}").as_bytes());
+    let max_crop_px: u8 = (source_px * MAX_CROP_FRACTION).floor() as u8;
+    let crop = |position: usize| bytes[position] % (max_crop_px + 1);
+    let (left, top, right, bottom) = (crop(0), crop(1), crop(2), crop(3));
+    let tone = |position: usize| i16::from(bytes[position] % (2 * MAX_TONE_SHIFT + 1)) - i16::from(MAX_TONE_SHIFT);
+    let side = |a: u8, b: u8| number_to_string(source_px - f64::from(a) - f64::from(b));
+    format!(
+        "crop={},{},{left},{top}&brightness={}&contrast={}&quality={}",
+        side(left, right),
+        side(top, bottom),
+        tone(4),
+        tone(5),
+        MIN_QUALITY + bytes[6] % QUALITY_STEPS,
+    )
 }
 
 /// `parseSealKeys`: `keyId:base64key` entries, comma-separated, a repeated id keeping its first
@@ -121,14 +210,18 @@ pub fn parse_seal_keys(spec: &str) -> Result<IndexMap<u8, Vec<u8>>, String> {
 }
 
 /// `sealAssetPath`, under the given IV.
-pub fn seal_asset_path(path: &str, key: &[u8], key_id: u8, expires_at_seconds: f64, iv: &Iv) -> Result<String, String> {
+pub fn seal_asset_path(path: &str, key: &[u8], key_id: u8, expires_at_seconds: f64, transform: Option<&str>, iv: &Iv) -> Result<String, String> {
     if !is_safe_asset_path(path, None) {
         return Err(format!("Refusing to seal an unusable asset path: {path}"));
     }
+    if let Some(transform) = transform.filter(|transform| !is_safe_asset_transform(transform)) {
+        return Err(format!("Refusing to seal an unusable asset transform: {transform}"));
+    }
     let cipher: Aes256Gcm = Aes256Gcm::new_from_slice(key).map_err(|_| "Invalid key length".to_string())?;
-    let additional_data: [u8; 2] = [SEAL_VERSION, key_id];
+    let version: u8 = if transform.is_some() { SEAL_VERSION_TRANSFORM } else { SEAL_VERSION_PATH };
+    let additional_data: [u8; 2] = [version, key_id];
     let sealed: Vec<u8> = cipher
-        .encrypt(Nonce::from_slice(iv), Payload { msg: &encode_payload(expires_at_seconds, path), aad: &additional_data })
+        .encrypt(Nonce::from_slice(iv), Payload { msg: &encode_payload(expires_at_seconds, path, transform), aad: &additional_data })
         .map_err(|error| error.to_string())?;
     let mut envelope: Vec<u8> = additional_data.to_vec();
     envelope.extend_from_slice(iv);
@@ -180,6 +273,13 @@ fn int_or(value: Option<String>, fallback: f64) -> f64 {
     parse_integer(input, ParseIntegerOptions::min(1.0)).unwrap_or(fallback)
 }
 
+/// `parseInteger(value, { min: 0, max: MAX_IMAGE_VARIANTS }).unwrapOr(0)`.
+fn variants_of(value: Option<String>) -> u32 {
+    let input: NumericInput<'_> = value.as_deref().map_or(NumericInput::Undefined, NumericInput::Str);
+    let options: ParseIntegerOptions = ParseIntegerOptions { bounds: NumberBounds { min: Some(0.0), max: Some(f64::from(MAX_IMAGE_VARIANTS)) }, ..ParseIntegerOptions::default() };
+    parse_integer(input, options).map_or(0, |count| count as u32)
+}
+
 /// `SealedAssetsResolver`.
 #[derive(Debug, Clone)]
 pub struct SealedAssetsResolver {
@@ -189,11 +289,20 @@ pub struct SealedAssetsResolver {
     pub url_prefix: String,
     /// The time to seal at, in milliseconds since the epoch; now when absent.
     pub now_ms: Option<f64>,
+    /// How many variants of each image to serve; 0 seals plain paths, which an edge script
+    /// without transform support still opens.
+    pub variants: u32,
+    pub variant_source_px: f64,
 }
 
 impl SealedAssetsResolver {
-    /// `resolveAsset(uri).getURL()`, sealing under `iv`.
+    /// `resolveAsset(uri).getURL()`, sealing under `iv` with no variant.
     pub fn resolve_with_iv(&self, uri: &str, iv: &Iv) -> Result<String, String> {
+        self.resolve_with(uri, iv, None)
+    }
+
+    /// `resolveAsset(uri).getURL()`, sealing under `iv` and as variant `variant`.
+    pub fn resolve_with(&self, uri: &str, iv: &Iv, variant: Option<u32>) -> Result<String, String> {
         let Some(url) = http_url(uri) else {
             return Ok(uri.to_string());
         };
@@ -201,14 +310,16 @@ impl SealedAssetsResolver {
             return Err(format!("Cannot seal an asset URL that has a query string: {uri}"));
         }
         let expires: f64 = (self.now_ms.unwrap_or_else(now_ms) / 1000.0).floor() + self.ttl_seconds;
-        let blob: String = seal_asset_path(url.path(), &self.key, self.key_id, expires, iv)?;
+        let transform: Option<String> = variant.map(|index| image_variant_transform(index, self.variant_source_px));
+        let blob: String = seal_asset_path(url.path(), &self.key, self.key_id, expires, transform.as_deref(), iv)?;
         Ok(format!("{}/{}/{blob}{}", url.origin().ascii_serialization(), self.url_prefix, extension_of(url.path())))
     }
 }
 
 impl AssetsResolver for SealedAssetsResolver {
     fn resolve_asset_url(&self, data: &str) -> Result<String, String> {
-        self.resolve_with_iv(data, &random_iv())
+        let variant: Option<u32> = (self.variants > 0).then(|| OsRng.next_u32() % self.variants);
+        self.resolve_with(data, &random_iv(), variant)
     }
 }
 
@@ -216,6 +327,8 @@ pub const ASSET_SEAL_KEYS_ENV: &str = "PROSOPO_ASSET_SEAL_KEYS";
 pub const ASSET_SEAL_ACTIVE_KEY_ID_ENV: &str = "PROSOPO_ASSET_SEAL_ACTIVE_KEY_ID";
 pub const ASSET_SEAL_TTL_ENV: &str = "PROSOPO_ASSET_SEAL_TTL_SECONDS";
 pub const ASSET_SEAL_URL_PREFIX_ENV: &str = "PROSOPO_ASSET_SEAL_URL_PREFIX";
+pub const ASSET_SEAL_VARIANTS_ENV: &str = "PROSOPO_ASSET_SEAL_VARIANTS";
+pub const ASSET_SEAL_VARIANT_SOURCE_PX_ENV: &str = "PROSOPO_ASSET_SEAL_VARIANT_SOURCE_PX";
 pub const ASSET_TOKEN_KEY_ENV: &str = "PROSOPO_ASSET_TOKEN_KEY";
 pub const ASSET_TOKEN_TTL_ENV: &str = "PROSOPO_ASSET_TOKEN_TTL_SECONDS";
 pub const ASSET_TOKEN_BIND_IP_ENV: &str = "PROSOPO_ASSET_TOKEN_BIND_IP";
@@ -251,6 +364,8 @@ pub fn get_sealed_assets_resolver(env: &dyn Fn(&str) -> Option<String>) -> Resul
         ttl_seconds: int_or(env(ASSET_SEAL_TTL_ENV), DEFAULT_ASSET_SEAL_TTL_SECONDS),
         url_prefix: set(env, ASSET_SEAL_URL_PREFIX_ENV).unwrap_or_else(|| DEFAULT_ASSET_SEAL_URL_PREFIX.to_string()),
         now_ms: None,
+        variants: variants_of(env(ASSET_SEAL_VARIANTS_ENV)),
+        variant_source_px: int_or(env(ASSET_SEAL_VARIANT_SOURCE_PX_ENV), DEFAULT_IMAGE_VARIANT_SOURCE_PX),
     }))
 }
 
@@ -334,8 +449,80 @@ mod tests {
         Some((u32::from_be_bytes(plaintext[..4].try_into().ok()?), String::from_utf8(plaintext[4..].to_vec()).ok()?))
     }
 
+    /// The edge's `unsealAsset`, for the transform a version 2 seal carries.
+    fn open_transform(blob: &str, key: &[u8]) -> Option<String> {
+        let bytes: Vec<u8> = from_base64_url(blob)?;
+        if bytes.first() != Some(&SEAL_VERSION_TRANSFORM) {
+            return None;
+        }
+        let cipher: Aes256Gcm = Aes256Gcm::new_from_slice(key).ok()?;
+        let plaintext: Vec<u8> = cipher.decrypt(Nonce::from_slice(&bytes[2..14]), Payload { msg: &bytes[14..], aad: &bytes[..2] }).ok()?;
+        let path_end: usize = 6 + usize::from(u16::from_be_bytes(plaintext[4..6].try_into().ok()?));
+        String::from_utf8(plaintext.get(path_end..)?.to_vec()).ok()
+    }
+
+    #[test]
+    fn a_seal_with_a_transform_is_version_2_and_carries_it_after_the_path() {
+        let transform: &str = "crop=240,238,4,6&brightness=-3&contrast=5&quality=86";
+        let blob: String = seal_asset_path("/datasets/a/0.jpg", &KEY, 1, 99.0, Some(transform), &random_iv()).expect("seals");
+        assert_eq!(from_base64_url(&blob).expect("decodes")[0], SEAL_VERSION_TRANSFORM);
+        assert_eq!(open_transform(&blob, &KEY).as_deref(), Some(transform));
+        assert!(!blob.contains("crop"));
+        let plain: String = seal_asset_path("/datasets/a/0.jpg", &KEY, 1, 99.0, None, &random_iv()).expect("seals");
+        assert_eq!(from_base64_url(&plain).expect("decodes")[0], SEAL_VERSION_PATH);
+        assert_eq!(open(&plain, &KEY), Some((99, "/datasets/a/0.jpg".to_string())));
+    }
+
+    #[test]
+    fn refuses_to_seal_a_transform_the_edge_would_not_apply() {
+        for transform in ["token=abc", "width=1&width=2", "quality", "crop=1"] {
+            assert!(seal_asset_path("/a.jpg", &KEY, 1, 99.0, Some(transform), &random_iv()).is_err(), "{transform}");
+        }
+    }
+
+    #[test]
+    fn variants_are_off_by_default_and_bounded_by_the_configured_count() {
+        let plain: String = sealed().resolve_asset_url("https://cdn.example.com/a.jpg").expect("seals");
+        assert_eq!(open_transform(blob_of(&plain), &KEY), None);
+        let resolver: SealedAssetsResolver = SealedAssetsResolver { variants: 3, ..sealed() };
+        let allowed: Vec<String> = (0..3).map(|index| image_variant_transform(index, DEFAULT_IMAGE_VARIANT_SOURCE_PX)).collect();
+        let mut seen: Vec<String> = Vec::new();
+        for _ in 0..200 {
+            let url: String = resolver.resolve_asset_url("https://cdn.example.com/a.jpg").expect("seals");
+            let transform: String = open_transform(blob_of(&url), &KEY).expect("a transform");
+            assert!(allowed.contains(&transform), "{transform}");
+            if !seen.contains(&transform) {
+                seen.push(transform);
+            }
+        }
+        assert!(seen.len() > 1);
+    }
+
+    #[test]
+    fn a_variant_crops_at_most_six_percent_a_side_and_shifts_tone_by_at_most_eight() {
+        for index in 0..MAX_IMAGE_VARIANTS {
+            let transform: String = image_variant_transform(index, 250.0);
+            assert!(is_safe_asset_transform(&transform), "{transform}");
+            let values: HashMap<&str, &str> = transform.split('&').filter_map(|pair| pair.split_once('=')).collect();
+            let crop: Vec<i64> = values["crop"].split(',').map(|part| part.parse().expect("a number")).collect();
+            let (width, height, left, top) = (crop[0], crop[1], crop[2], crop[3]);
+            assert!(left <= 15 && top <= 15 && 250 - width - left <= 15 && 250 - height - top <= 15, "{transform}");
+            for tone in ["brightness", "contrast"] {
+                assert!(values[tone].parse::<i64>().expect("a number").abs() <= 8, "{transform}");
+            }
+        }
+    }
+
     fn sealed() -> SealedAssetsResolver {
-        SealedAssetsResolver { key: KEY.to_vec(), key_id: 3, ttl_seconds: DEFAULT_ASSET_SEAL_TTL_SECONDS, url_prefix: "s".to_string(), now_ms: Some(NOW_MS) }
+        SealedAssetsResolver {
+            key: KEY.to_vec(),
+            key_id: 3,
+            ttl_seconds: DEFAULT_ASSET_SEAL_TTL_SECONDS,
+            url_prefix: "s".to_string(),
+            now_ms: Some(NOW_MS),
+            variants: 0,
+            variant_source_px: DEFAULT_IMAGE_VARIANT_SOURCE_PX,
+        }
     }
 
     fn blob_of(url: &str) -> &str {
@@ -345,7 +532,7 @@ mod tests {
 
     #[test]
     fn a_seal_opens_again_to_the_path_and_says_nothing_about_it() {
-        let blob: String = seal_asset_path("/datasets/a/0.jpg", &KEY, 1, 99.0, &random_iv()).expect("seals");
+        let blob: String = seal_asset_path("/datasets/a/0.jpg", &KEY, 1, 99.0, None, &random_iv()).expect("seals");
         assert_eq!(open(&blob, &KEY), Some((99, "/datasets/a/0.jpg".to_string())));
         assert!(!blob.contains("datasets"));
         assert!(blob.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'));
@@ -353,15 +540,15 @@ mod tests {
 
     #[test]
     fn a_seal_is_different_every_time_for_the_same_path() {
-        let first: String = seal_asset_path("/a.jpg", &KEY, 1, 99.0, &random_iv()).expect("seals");
-        let second: String = seal_asset_path("/a.jpg", &KEY, 1, 99.0, &random_iv()).expect("seals");
+        let first: String = seal_asset_path("/a.jpg", &KEY, 1, 99.0, None, &random_iv()).expect("seals");
+        let second: String = seal_asset_path("/a.jpg", &KEY, 1, 99.0, None, &random_iv()).expect("seals");
         assert_ne!(first, second);
     }
 
     #[test]
     fn refuses_to_seal_a_path_that_could_not_be_served() {
         for path in ["relative", "/a/../b", "//host/x", "/a\nb"] {
-            assert!(seal_asset_path(path, &KEY, 1, 99.0, &random_iv()).is_err(), "{path}");
+            assert!(seal_asset_path(path, &KEY, 1, 99.0, None, &random_iv()).is_err(), "{path}");
         }
     }
 
@@ -449,7 +636,18 @@ mod tests {
         }
         for case in vectors["payloads"].as_array().expect("cases") {
             let expires: f64 = case["expiresAtSeconds"].as_f64().unwrap_or(f64::NAN);
-            assert_eq!(json!(hex::encode(encode_payload(expires, "/x"))), case["encoded"], "{case}");
+            assert_eq!(json!(hex::encode(encode_payload(expires, "/x", None))), case["encoded"], "{case}");
+        }
+        for case in vectors["transformPayloads"].as_array().expect("cases") {
+            let encoded: Vec<u8> = encode_payload(case["expiresAtSeconds"].as_f64().expect("expiry"), case["path"].as_str().expect("path"), case["transform"].as_str());
+            assert_eq!(json!(hex::encode(encoded)), case["encoded"], "{case}");
+        }
+        for case in vectors["safeTransforms"].as_array().expect("cases") {
+            assert_eq!(json!(is_safe_asset_transform(case["transform"].as_str().expect("transform"))), case["safe"], "{case}");
+        }
+        for case in vectors["variants"].as_array().expect("cases") {
+            let transform: String = image_variant_transform(case["index"].as_u64().expect("index") as u32, case["sourcePx"].as_f64().expect("size"));
+            assert_eq!(json!(transform), case["transform"], "{case}");
         }
         for case in vectors["keys"].as_array().expect("cases") {
             let parsed = parse_seal_keys(case["spec"].as_str().expect("spec")).map(|keys| keys.iter().map(|(id, key)| json!([id, hex::encode(key)])).collect::<Vec<Value>>());
@@ -459,7 +657,9 @@ mod tests {
 
     #[test]
     fn equivalence_seals_the_bytes_the_ts_seals() {
-        for case in vectors()["seals"].as_array().expect("cases") {
+        let vectors: Value = vectors();
+        let cases = vectors["seals"].as_array().expect("cases").iter().chain(vectors["transformSeals"].as_array().expect("cases"));
+        for case in cases {
             let expected: &Value = &case["sealed"];
             let iv: Iv = expected["ok"].as_str().and_then(from_base64_url).map_or([0; IV_BYTES], |bytes| bytes[2..14].try_into().expect("an iv"));
             let sealed = seal_asset_path(
@@ -467,6 +667,7 @@ mod tests {
                 &from_hex(case["key"].as_str().expect("key")),
                 case["keyId"].as_u64().expect("key id") as u8,
                 case["expiresAtSeconds"].as_f64().expect("expiry"),
+                case["transform"].as_str(),
                 &iv,
             );
             assert_eq!(&outcome(sealed), expected, "{case}");
@@ -479,7 +680,7 @@ mod tests {
         let now_ms: f64 = vectors["nowMs"].as_f64().expect("a time");
         let uris: Vec<&str> = vectors["uris"].as_array().expect("uris").iter().map(|uri| uri.as_str().expect("a uri")).collect();
         let cases: &Vec<Value> = vectors["resolved"].as_array().expect("cases");
-        assert_eq!(cases.len(), 220);
+        assert_eq!(cases.len(), 320);
         for case in cases {
             let env: HashMap<String, String> = serde_json::from_value(case["env"].clone()).expect("env");
             let reader = |name: &str| env.get(name).cloned();
@@ -495,8 +696,14 @@ mod tests {
                         let url = match &resolver {
                             None => Ok(uri.to_string()),
                             Some(ItemAssetsResolver::Sealed(sealed)) => {
-                                let iv: Iv = expected["ok"].as_str().and_then(|url| from_base64_url(blob_of(url))).filter(|bytes| bytes.len() > 14).map_or([0; IV_BYTES], |bytes| bytes[2..14].try_into().expect("an iv"));
-                                sealed.resolve_with_iv(uri, &iv)
+                                let blob: Option<Vec<u8>> = expected["ok"].as_str().and_then(|url| from_base64_url(blob_of(url))).filter(|bytes| bytes.len() > 14);
+                                let iv: Iv = blob.as_ref().map_or([0; IV_BYTES], |bytes| bytes[2..14].try_into().expect("an iv"));
+                                // The TS picked the variant at random; it is the one whose transform the blob carries.
+                                let carried: Option<String> = expected["ok"].as_str().and_then(|url| open_transform(blob_of(url), &sealed.key));
+                                let variant: Option<u32> =
+                                    carried.map(|transform| (0..sealed.variants).find(|index| image_variant_transform(*index, sealed.variant_source_px) == transform).expect("a variant of the configured count"));
+                                assert_eq!(variant.is_some(), sealed.variants > 0 && blob.is_some(), "{}", case["env"]);
+                                sealed.resolve_with(uri, &iv, variant)
                             }
                             Some(ItemAssetsResolver::Signed(signed)) => signed.resolve_asset_url(uri),
                         };

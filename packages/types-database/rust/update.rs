@@ -344,6 +344,11 @@ pub fn cast_update_with(
             UpdateMethod::FindOneAndUpdate => {
                 decorate_with_version_key(schema, &mut ret);
                 set_defaults_on_insert(schema, filter, &mut ret, true, ids);
+                // `_findOneAndUpdate`: an upsert left with nothing to write still upserts, as
+                // `{ $set: {} }`.
+                if ret.is_empty() {
+                    ret.insert("$set", Document::new());
+                }
             }
             UpdateMethod::BulkWriteUpdateOne => {}
         }

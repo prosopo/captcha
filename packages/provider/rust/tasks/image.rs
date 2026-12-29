@@ -27,6 +27,7 @@ use prosopo_types::timeouts::DEFAULT_IMAGE_CAPTCHA_TIMEOUT;
 use prosopo_util_crypto::js::JoinValue;
 use prosopo_util_crypto::random::random_as_hex;
 use prosopo_util_crypto::u8a::{u8a_to_hex, U8aLike};
+use crate::tasks::served_captcha_ids::{mint_served_id, serve_under_fresh_ids, to_dataset_ids, ServedImageChallenge};
 
 /// The captchas drawn for one image challenge, the request hash they are answered against and
 /// the provider's signature over it.
@@ -98,8 +99,9 @@ pub async fn get_random_captchas_and_request_hash(db: &ProviderDatabase, pair: &
     }
     let source = db.source();
     shuffle(&mut captchas, || source.random());
+    let served: ServedImageChallenge = serve_under_fresh_ids(&captchas, &mut mint_served_id);
     let salt: String = random_as_hex(32);
-    let mut captcha_ids: Vec<String> = captchas.iter().map(|captcha| captcha.get_str("captchaId").unwrap_or_default().to_string()).collect();
+    let mut captcha_ids: Vec<String> = served.captchas.iter().map(|captcha| captcha.get_str("captchaId").unwrap_or_default().to_string()).collect();
     let request_hash: String = compute_pending_request_hash(&mut captcha_ids, JoinValue::from(request.user), &salt);
     let now: DateTime = source.now();
     let signature: Vec<u8> = pair
@@ -119,10 +121,11 @@ pub async fn get_random_captchas_and_request_hash(db: &ProviderDatabase, pair: &
         threshold: request.threshold,
         session_id: request.session_id,
         ip_info: request.ip_info,
+        served_captchas: Some(&served.served_captchas),
     })
     .await
     .map_err(crate::legacy_bridge::legacy)?;
-    Ok(ImageChallenge { captchas, request_hash, timestamp: now.timestamp_millis(), signed_request_hash: u8a_to_hex(&signature) })
+    Ok(ImageChallenge { captchas: served.captchas, request_hash, timestamp: now.timestamp_millis(), signed_request_hash: u8a_to_hex(&signature) })
 }
 
 #[cfg(test)]
@@ -319,9 +322,24 @@ impl ImageSolutionServices<'_> {
         if pending_hash != submission.request_hash || !issued_to_this_site {
             return not_found();
         }
-        let received: Vec<CaptchaSolution> = prosopo_datasets::parse_and_sort_captcha_solutions(submission.captchas).map_err(|error| ImageSolutionError::Plain(error.to_string()))?;
-        let captcha_ids: Vec<String> = received.iter().map(|captcha| captcha.captcha_id.clone()).collect();
-        let stored = db.get_captcha_by_id(&captcha_ids).await?;
+        // The widget commits to the ids it was served, so the commitment id and proofs are built
+        // from `committed`; everything graded and stored uses the dataset ids in `received`.
+        let committed: Vec<CaptchaSolution> = prosopo_datasets::parse_and_sort_captcha_solutions(submission.captchas).map_err(|error| ImageSolutionError::Plain(error.to_string()))?;
+        let received: Vec<CaptchaSolution> = match &pending.served_captchas {
+            Some(served) => match to_dataset_ids(&committed, served) {
+                Some(received) => received,
+                None => {
+                    // Consumed, so a refused submission cannot be retried against the same challenge.
+                    db.update_pending_image_commitment_status(submission.request_hash).await?;
+                    self.logger.info(|| LogRecord::msg("Image solution named ids that were not served in this challenge").with_data(json!({ "requestHash": submission.request_hash })));
+                    return Ok(ImageOutcome { verdict: response, escalation: None });
+                }
+            },
+            None => committed.clone(),
+        };
+        let captcha_ids: Vec<String> = committed.iter().map(|captcha| captcha.captcha_id.clone()).collect();
+        let dataset_ids: Vec<String> = received.iter().map(|captcha| captcha.captcha_id.clone()).collect();
+        let stored = db.get_captcha_by_id(&dataset_ids).await?;
         if received.len() != stored.len() {
             return Err(coded(
                 ErrorCode::InvalidData,
@@ -356,7 +374,7 @@ impl ImageSolutionServices<'_> {
             other => other,
         };
         let input_methods_declared: bool = declared.iter().any(Option::is_some);
-        let leaves: Vec<String> = received.iter().map(prosopo_datasets::compute_captcha_solution_hash).collect();
+        let leaves: Vec<String> = committed.iter().map(prosopo_datasets::compute_captcha_solution_hash).collect();
         let mut tree = prosopo_datasets::CaptchaMerkleTree::new();
         tree.build(&leaves).map_err(|_| {
             ImageSolutionError::Coded(coded(

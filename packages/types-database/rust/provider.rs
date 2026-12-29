@@ -434,6 +434,21 @@ pub static ICON_ORDER_CAPTCHA_RECORD: LazyLock<Schema> =
 /// `AudioCaptchaRecordSchema`.
 pub static AUDIO_CAPTCHA_RECORD: LazyLock<Schema> = LazyLock::new(|| index_interactive(Schema::new(audio_fields())));
 
+static SERVED_IMAGE_CAPTCHA_ITEM: LazyLock<Schema> = LazyLock::new(|| {
+    Schema::new(vec![field("servedHash", string().required()), field("hash", string().required())]).without_id()
+});
+
+static SERVED_IMAGE_CAPTCHA: LazyLock<Schema> = LazyLock::new(|| {
+    Schema::new(vec![
+        field("servedCaptchaId", string().required()),
+        field("servedCaptchaContentId", string().required()),
+        field("captchaId", string().required()),
+        field("captchaContentId", string().required()),
+        field("items", document_array(&SERVED_IMAGE_CAPTCHA_ITEM).required()),
+    ])
+    .without_id()
+});
+
 pub(crate) fn user_commitment_fields() -> Vec<Field> {
     let mut fields: Vec<Field> = vec![
         fingerprint_summary(),
@@ -468,6 +483,7 @@ pub(crate) fn user_commitment_fields() -> Vec<Field> {
                 .default_undefined(),
         ),
         field("pending", boolean().required()),
+        field("servedCaptchas", document_array(&SERVED_IMAGE_CAPTCHA).default_undefined()),
         field("salt", string().required()),
         field("requestHash", string().required()),
         field("deadlineTimestamp", date().required()),

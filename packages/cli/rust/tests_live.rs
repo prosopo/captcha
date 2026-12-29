@@ -1324,8 +1324,22 @@ struct ServedImages {
     user: String,
     request_hash: String,
     captcha_ids: Vec<String>,
+    /// The captchas as served, ids and all, for those served under ids minted for the
+    /// challenge, which only the commitment's `servedCaptchas` maps back to the dataset.
+    minted: Vec<Value>,
     /// The site's image `solutionTimeout`, which caps the minute per captcha.
     solution_timeout: Option<i64>,
+}
+
+/// Whether `served` is the dataset captcha `stored`: its label, and its items in order, each
+/// served hash read through `items` to the dataset hash it stands for. Item URLs are left to
+/// the comparison of the answers, as a resolver may have rewritten them.
+fn is_dataset_captcha(served: &Value, stored: &Value, items: &dyn Fn(&str) -> Option<String>) -> bool {
+    let hashes = |captcha: &Value, read: &dyn Fn(&str) -> Option<String>| -> Vec<Option<String>> {
+        captcha["items"].as_array().map(|list| list.iter().map(|item| item["hash"].as_str().and_then(read)).collect()).unwrap_or_default()
+    };
+    let same = |hash: &str| Some(hash.to_string());
+    stored["target"] == served["targetEn"] && hashes(served, items) == hashes(stored, &same)
 }
 
 /// An image answer's random members checked, then masked: which captchas of a kind a request
@@ -1351,16 +1365,34 @@ fn masked_images(
         return;
     }
     let mut ids: Vec<String> = Vec::new();
+    let mut minted: Vec<Value> = Vec::new();
     for captcha in captchas.iter_mut() {
         let id: String = captcha["captchaId"].as_str().unwrap_or_default().to_string();
         let stored: Option<&Value> = dataset.iter().find(|stored| stored["captchaId"].as_str() == Some(id.as_str()));
-        let matches: bool = stored.is_some_and(|stored| stored["captchaContentId"] == captcha["captchaContentId"] && stored["target"] == captcha["targetEn"]);
-        if !matches || ids.contains(&id) {
-            failures.push(format!("{side} served captcha {id}, which is not a distinct dataset captcha of label {}", captcha["targetEn"]));
+        match stored {
+            Some(stored) => {
+                let same = |hash: &str| Some(hash.to_string());
+                if stored["captchaContentId"] != captcha["captchaContentId"] || !is_dataset_captcha(captcha, stored, &same) {
+                    failures.push(format!("{side} served captcha {id}, which is not a dataset captcha of label {}", captcha["targetEn"]));
+                }
+            }
+            None => minted.push(captcha.clone()),
+        }
+        if ids.contains(&id) {
+            failures.push(format!("{side} served captcha {id} twice"));
         }
         ids.push(id);
         captcha["captchaId"] = json!("<id>");
         captcha["captchaContentId"] = json!("<id>");
+        // Served under minted ids, the dataset id and item hashes are fresh too; they are
+        // checked against the commitment instead.
+        if let Some(captcha) = captcha.as_object_mut() {
+            captcha.shift_remove("datasetContentId");
+            captcha.insert("datasetId".to_string(), json!("<id>"));
+        }
+        for item in captcha["items"].as_array_mut().map(Vec::as_mut_slice).unwrap_or_default() {
+            item["hash"] = json!("<hash>");
+        }
     }
     captchas.sort_by_key(Value::to_string);
     let request_hash: String = body["requestHash"].as_str().unwrap_or_default().to_string();
@@ -1370,20 +1402,39 @@ fn masked_images(
     if !valid {
         failures.push(format!("{side}'s signature over request hash {request_hash} does not verify against the provider"));
     }
-    served.push(ServedImages { side, user: user.to_string(), request_hash, captcha_ids: ids, solution_timeout });
+    served.push(ServedImages { side, user: user.to_string(), request_hash, captcha_ids: ids, minted, solution_timeout });
     body.insert("requestHash".to_string(), json!("<requestHash>"));
     body.insert("signature".to_string(), json!({ "provider": { "requestHash": "<signature>" } }));
 }
 
 /// Each image answer's commitment found by its request hash, the hash recomputed from the
 /// captchas served, the user and the stored salt, and its deadline a minute per captcha from
-/// when it was requested, or the site's image `solutionTimeout` when that is sooner.
-fn checked_commitments(served: &[ServedImages], side: &str, records: &[Value], failures: &mut Vec<String>) {
+/// when it was requested, or the site's image `solutionTimeout` when that is sooner. A
+/// captcha served under minted ids is checked to be, through the commitment's
+/// `servedCaptchas`, a distinct dataset captcha of its label with every item it showed.
+fn checked_commitments(served: &[ServedImages], side: &str, records: &[Value], dataset: &[Value], failures: &mut Vec<String>) {
     for images in served.iter().filter(|images| images.side == side) {
         let Some(record) = records.iter().find(|record| record["requestHash"].as_str() == Some(images.request_hash.as_str())) else {
             failures.push(format!("{side} stored no commitment for request hash {}", images.request_hash));
             continue;
         };
+        let mapping: &[Value] = record["servedCaptchas"].as_array().map(Vec::as_slice).unwrap_or_default();
+        let mut dataset_ids: Vec<&str> = Vec::new();
+        for captcha in &images.minted {
+            let entry: Option<&Value> = mapping.iter().find(|entry| entry["servedCaptchaId"] == captcha["captchaId"]);
+            let stored: Option<&Value> = entry.and_then(|entry| dataset.iter().find(|stored| stored["captchaId"] == entry["captchaId"]));
+            let items = |hash: &str| {
+                entry.and_then(|entry| entry["items"].as_array()?.iter().find(|item| item["servedHash"].as_str() == Some(hash))?["hash"].as_str().map(str::to_string))
+            };
+            let matches: bool = entry.zip(stored).is_some_and(|(entry, stored)| {
+                entry["servedCaptchaContentId"] == captcha["captchaContentId"] && entry["captchaContentId"] == stored["captchaContentId"] && is_dataset_captcha(captcha, stored, &items)
+            });
+            let dataset_id: &str = stored.and_then(|stored| stored["captchaId"].as_str()).unwrap_or_default();
+            if !matches || dataset_ids.contains(&dataset_id) {
+                failures.push(format!("{side} served captcha {} under an id its commitment does not map to a distinct dataset captcha of label {}", captcha["captchaId"], captcha["targetEn"]));
+            }
+            dataset_ids.push(dataset_id);
+        }
         let salt: &str = record["salt"].as_str().unwrap_or_default();
         let mut ids: Vec<String> = images.captcha_ids.clone();
         let recomputed: String = prosopo_datasets::compute_pending_request_hash(&mut ids, prosopo_util_crypto::js::JoinValue::from(images.user.as_str()), salt);
@@ -1408,6 +1459,10 @@ fn stored_commitment(record: &Value, side: &str, failures: &mut Vec<String>) -> 
     }
     for key in ["requestHash", "salt", "_id"] {
         record[key] = json!("<fresh>");
+    }
+    // Checked by `checked_commitments`; fresh on each run.
+    if let Some(record) = record.as_object_mut() {
+        record.shift_remove("servedCaptchas");
     }
     record
 }
@@ -1853,8 +1908,8 @@ async fn challenges_are_issued_as_the_express_app_issues_them() {
     failures.extend(compare_records(&Value::Array(expected_puzzles), &actual_puzzles, &fresh));
     let ts_commitments: Vec<Value> = vectors["after"]["usercommitments"].as_array().expect("records").clone();
     let rust_commitments: Vec<Value> = dump(database, "usercommitments").await;
-    checked_commitments(&served_images, "ts", &ts_commitments, &mut failures);
-    checked_commitments(&served_images, "rust", &rust_commitments, &mut failures);
+    checked_commitments(&served_images, "ts", &ts_commitments, &dataset, &mut failures);
+    checked_commitments(&served_images, "rust", &rust_commitments, &dataset, &mut failures);
     let expected_commitments: Vec<Value> = ts_commitments.iter().map(|record| stored_commitment(record, "ts", &mut failures)).collect();
     let actual_commitments: Vec<Value> = rust_commitments.iter().map(|record| stored_commitment(record, "rust", &mut failures)).collect();
     failures.extend(compare_records(&Value::Array(expected_commitments), &actual_commitments, &fresh));
