@@ -1,0 +1,273 @@
+# Shows a PR's author the drift their change causes in the Rust provider port. The PR head is
+# merged into rust-migration/provider; the equivalence generators of every ported package the
+# change can reach are rerun on the merged TypeScript, and those packages' Rust tests are run
+# against the fresh vectors. The `rust-parity` check reports which vector files changed.
+#
+# Not blocking: required-check.yml leaves `rust-parity` out of what `check` waits on. To make it
+# required, take it out of that exclusion.
+name: rust-parity
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "demos/client-example-server/**"
+      - "packages/api/**"
+      - "packages/api-express-router/**"
+      - "packages/api-route/**"
+      - "packages/audio-assets/**"
+      - "packages/captcha-severity/**"
+      - "packages/cli/**"
+      - "packages/common/**"
+      - "packages/database/**"
+      - "packages/datasets/**"
+      - "packages/datasets-fs/**"
+      - "packages/dotenv/**"
+      - "packages/env/**"
+      - "packages/icon-order-assets/**"
+      - "packages/ipinfo/**"
+      - "packages/keyring/**"
+      - "packages/load-balancer/**"
+      - "packages/locale/**"
+      - "packages/logger/**"
+      - "packages/provider/**"
+      - "packages/puzzle-assets/**"
+      - "packages/redis-client/**"
+      - "packages/server/**"
+      - "packages/types/**"
+      - "packages/types-database/**"
+      - "packages/user-access-policy/**"
+      - "packages/util/**"
+      - "packages/util-crypto/**"
+      - "packages/web-bot-auth/**"
+      - ".github/workflows/rust-parity.yml"
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+      - converted_to_draft
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  RUST_BRANCH: rust-migration/provider
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  NODE_OPTIONS: "--max-old-space-size=6144"
+  PROSOPO_TEST_MONGO_PORT: "27999"
+  PROSOPO_EQUIVALENCE_MONGO_PORT: "27998"
+  PROSOPO_TEST_REDIS_URL: "redis://localhost:6379"
+
+defaults:
+  run:
+    shell: bash
+
+# Fork guard: a fork's PR never runs here.
+jobs:
+  runner:
+    # Public repo, so hosted (pick-runner.yml's default): free here, and the fleet buys nothing.
+    # workflow-lint: allow pr-types -- gated on drafts, not on forks: the job below reads runs-on from it
+    if: github.event.pull_request.draft != true
+    uses: prosopo/github_actions/.github/workflows/pick-runner.yml@aa71b53c10f350e217c92ebe31beed8bd114a587  # main
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      actions-ref: aa71b53c10f350e217c92ebe31beed8bd114a587
+      workflow: rust-parity
+
+  rust-parity:
+    name: rust-parity
+    needs: runner
+    runs-on: ${{ fromJSON(needs.runner.outputs.default) }}
+    if: ${{ (github.event.pull_request.draft != true) && github.event.pull_request.head.repo.full_name == github.repository }}
+    timeout-minutes: 180
+    services:
+      mongo:
+        image: mongo:6.0.28
+        ports: ["127.0.0.1:27999:27017"]
+        env:
+          MONGO_INITDB_ROOT_USERNAME: root
+          MONGO_INITDB_ROOT_PASSWORD: root
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      # database's methods.ts records every command a fresh connection sends: a mongod with no users.
+      mongo-bare:
+        image: mongo:6.0.28
+        ports: ["127.0.0.1:27998:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis/redis-stack-server:7.4.0-v8
+        ports: ["127.0.0.1:6379:6379"]
+        env:
+          REDIS_ARGS: "--requirepass root"
+        options: >-
+          --health-cmd "redis-cli -a root ping"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 10
+        with:
+          ref: ${{ env.RUST_BRANCH }}
+          fetch-depth: 0
+          submodules: false
+
+      - name: Merge the PR into the Rust branch
+        id: merge
+        timeout-minutes: 5
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          git config user.name "prosoponator[bot]"
+          git config user.email "dev@prosopo.io"
+          timeout 4m git fetch --no-tags origin "$BASE_SHA" "+refs/pull/$PR/head:refs/remotes/pr/head"
+          git diff --name-only "$(git merge-base "$BASE_SHA" "$HEAD_SHA")" "$HEAD_SHA" > "$RUNNER_TEMP/changed.txt"
+          if ! git merge --no-edit -m "Merge PR #$PR into $RUST_BRANCH" "$HEAD_SHA"; then
+            git diff --name-only --diff-filter=U > "$RUNNER_TEMP/conflicts.txt"
+            git merge --abort
+            {
+              echo "This PR conflicts with \`$RUST_BRANCH\` in:"
+              echo
+              while read -r file; do echo "- \`$file\`"; done < "$RUNNER_TEMP/conflicts.txt"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::the PR conflicts with $RUST_BRANCH"
+            exit 1
+          fi
+
+      - name: Check out the submodules the merge points at
+        timeout-minutes: 10
+        run: timeout 9m git submodule update --init --recursive
+
+      # A hosted runner starts with about 20 GB free; the workspace's debug target needs more.
+      - name: Free disk space
+        if: runner.environment == 'github-hosted'
+        timeout-minutes: 10
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Setup node and pnpm
+        timeout-minutes: 30
+        uses: prosopo/github_actions/.github/actions/setup-pnpm@0f332e76cb54093f6130fa9bdee5b54a9f870de9  # main
+        with:
+          node-version-file: .nvmrc
+          node-cache: 'pnpm'
+          store-path: ''
+
+      - name: Pick the ported packages the PR can affect
+        id: affected
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          node .github/scripts/rust-equivalence.mjs --changed-files "$RUNNER_TEMP/changed.txt" --print packages > "$RUNNER_TEMP/packages.txt"
+          node .github/scripts/rust-equivalence.mjs --changed-files "$RUNNER_TEMP/changed.txt" --print crates > "$RUNNER_TEMP/crates.txt"
+          echo "packages=$(paste -sd, "$RUNNER_TEMP/packages.txt")" >> "$GITHUB_OUTPUT"
+          echo "crates=$(sed 's/^/-p /' "$RUNNER_TEMP/crates.txt" | paste -sd' ')" >> "$GITHUB_OUTPUT"
+          echo "Ported packages this PR can affect: $(paste -sd' ' "$RUNNER_TEMP/packages.txt")"
+
+      - name: Build the TypeScript the generators import
+        if: steps.affected.outputs.packages != ''
+        timeout-minutes: 45
+        run: timeout 44m pnpm exec turbo run build
+
+      - name: Install Rust
+        if: steps.affected.outputs.packages != ''
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87  # stable
+        timeout-minutes: 5
+
+      - name: Record the rustc version for the cache key
+        if: steps.affected.outputs.packages != ''
+        id: rustc-version
+        timeout-minutes: 2
+        run: |
+          release=$(rustc -vV | sed -n 's/^release: //p')
+          commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
+          if [ -z "$release" ]; then
+            echo "::error::could not read release from rustc -vV"; exit 1
+          fi
+          echo "version=${release}${commit:+-${commit:0:9}}" >> "$GITHUB_OUTPUT"
+
+      # Restores the target/ rust-sync saves on main; a PR never saves one.
+      - name: Cache cargo
+        if: steps.affected.outputs.packages != ''
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6  # v2.9.2
+        timeout-minutes: 10
+        with:
+          prefix-key: v0-rust-sync-${{ steps.rustc-version.outputs.version }}
+          shared-key: rust-port
+          save-if: "false"
+
+      - name: Rerun the affected packages' equivalence generators
+        id: generators
+        if: steps.affected.outputs.packages != ''
+        timeout-minutes: 90
+        env:
+          PACKAGES: ${{ steps.affected.outputs.packages }}
+        run: |
+          timeout 89m node .github/scripts/rust-equivalence.mjs --repeat --packages "$PACKAGES" \
+            --json "$RUNNER_TEMP/generators.json" --summary "$RUNNER_TEMP/generators.md"
+
+      - name: Run the affected packages' Rust tests
+        id: cargo
+        if: ${{ !cancelled() && steps.affected.outputs.packages != '' && steps.merge.outcome == 'success' }}
+        timeout-minutes: 120
+        env:
+          CRATES: ${{ steps.affected.outputs.crates }}
+        run: |
+          set -o pipefail
+          # shellcheck disable=SC2086 # one -p per crate
+          timeout 119m cargo test --no-fail-fast $CRATES 2>&1 | tee "$RUNNER_TEMP/cargo-test.log"
+
+      - name: Live replays
+        id: live
+        if: ${{ !cancelled() && contains(steps.affected.outputs.crates, 'prosopo-cli') && steps.merge.outcome == 'success' }}
+        timeout-minutes: 90
+        run: timeout 89m node .github/scripts/rust-live-replays.mjs --summary "$RUNNER_TEMP/live.md"
+
+      - name: Summarise the drift
+        if: ${{ always() && steps.affected.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          PACKAGES: ${{ steps.affected.outputs.packages }}
+          GENERATORS: ${{ steps.generators.outcome }}
+          CARGO: ${{ steps.cargo.outcome }}
+          LIVE: ${{ steps.live.outcome }}
+        run: |
+          # Best effort: a missing log or an empty grep must not stop the summary.
+          set +e -u
+          {
+            if [ -z "$PACKAGES" ]; then
+              echo "No ported package can be affected by this PR."
+              exit 0
+            fi
+            echo "Merged into \`$RUST_BRANCH\`. Ported packages this PR can affect: ${PACKAGES//,/, }."
+            echo
+            echo "| check | result |"
+            echo "| --- | --- |"
+            echo "| equivalence generators | $GENERATORS |"
+            echo "| Rust tests | $CARGO |"
+            echo "| live replays | $LIVE |"
+            echo
+            if [ -f "$RUNNER_TEMP/cargo-test.log" ]; then
+              awk '/^ +Running /{t=$0; sub(/.*\/deps\//,"",t); sub(/-[0-9a-f]+\)$/,"",t)}
+                   /^test .* \.\.\. FAILED$/{print "- failing: `" t "`: `" $2 "`"}' "$RUNNER_TEMP/cargo-test.log"
+              grep -o "could not compile \`[^\`]*\`" "$RUNNER_TEMP/cargo-test.log" | sort -u | sed 's/^/- /'
+              echo
+            fi
+            [ -f "$RUNNER_TEMP/live.md" ] && { cat "$RUNNER_TEMP/live.md"; echo; }
+            [ -f "$RUNNER_TEMP/generators.md" ] && cat "$RUNNER_TEMP/generators.md"
+          } >> "$GITHUB_STEP_SUMMARY"
