@@ -45,9 +45,9 @@ export const prependProtocolToUrl = (url: string): string => {
 export const stripTrailingSlashes = (url: string): string => {
 	if (url.endsWith("://")) return url;
 	// A loop rather than /\/+$/, which backtracks quadratically on runs of `/`.
-	let end = url.length;
-	while (end > 0 && url[end - 1] === "/") end--;
-	return url.slice(0, end);
+	let stop = url.length;
+	while (stop > 0 && url[stop - 1] === "/") stop--;
+	return url.slice(0, stop);
 };
 
 /**

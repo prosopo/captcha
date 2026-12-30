@@ -109,6 +109,11 @@ jobs:
           # "nothing else has reported yet" is not mistaken for "all done".
           grace=$(( SECONDS + 120 ))
 
+          # Non-blocking checks: neither waited on nor failed on. `rust-parity` (rust-parity.yml)
+          # shows a PR's drift from the Rust port and runs far past this job's deadline; drop it
+          # from this list to make it required.
+          NON_BLOCKING="rust-parity"
+
           # One commit can carry several check runs with the SAME name: a manual
           # re-run, or -- far more often -- a run cancelled by its workflow's
           # concurrency group the instant a replacement starts. The API's
@@ -143,13 +148,14 @@ jobs:
             wf=$(workflow_runs 2>/dev/null || true)
             timeout 5m gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100" --paginate \
               --jq '.check_runs[] | [.id, .status, (.conclusion // "-"), ((.details_url // "" | capture("/actions/runs/(?<run>[0-9]+)/").run) // "-"), .name] | @tsv' 2>/dev/null \
-            | awk -F'\t' -v own="$GITHUB_RUN_ID" '
+            | awk -F'\t' -v own="$GITHUB_RUN_ID" -v skip="$NON_BLOCKING" '
                 FILENAME==ARGV[1] {
                   wf_of[$1]=$2
                   if (!($2 in last) || $1+0 > last[$2]) { last[$2]=$1+0; last_st[$2]=$3; last_name[$2]=$4 }
                   next
                 }
-                NF>=5 && $5!="check" {
+                BEGIN { n=split(skip, names, " "); for (i=1; i<=n; i++) nonblocking[names[i]]=1 }
+                NF>=5 && $5!="check" && !($5 in nonblocking) {
                   w=wf_of[$4]
                   if ($3=="cancelled" && w!="" && last[w] > $4+0) { replaced[w]=1; next }
                   if (!($5 in id) || $1+0 > id[$5]) { id[$5]=$1+0; st[$5]=$2; cc[$5]=$3 }
