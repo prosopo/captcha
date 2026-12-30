@@ -4,6 +4,8 @@ React components for integrating [Prosopo Procaptcha](https://prosopo.io) into a
 
 Procaptcha is a drop-in replacement for reCAPTCHA, hCaptcha, and Cloudflare Turnstile that protects user privacy and collects zero data. [Sign up for free](https://prosopo.io/register) to get your site key.
 
+Need protection beyond the captcha form? See [Prosopo Protect](https://prosopo.io/products/protect/) for site-wide bot protection.
+
 ## Installation
 
 ```bash

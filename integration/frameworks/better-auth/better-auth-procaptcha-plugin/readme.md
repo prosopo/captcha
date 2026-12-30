@@ -9,6 +9,8 @@ password reset. Requests without a valid token are rejected before they reach yo
 - Uses only Better Auth's public plugin API (`onRequest`, `getIP` from `better-auth/api`, client `fetchPlugins`).
 - Verifies tokens with Prosopo's [siteverify API](https://docs.prosopo.io/en/basics/server-side-verification/).
 
+Need protection beyond the captcha form? See [Prosopo Protect](https://prosopo.io/products/protect/) for site-wide bot protection.
+
 ## Install
 
 ```bash
