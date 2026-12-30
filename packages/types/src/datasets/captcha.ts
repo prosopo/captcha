@@ -20,10 +20,8 @@ import {
 	number,
 	object,
 	string,
-	union,
 	type infer as zInfer,
 	number as zNumber,
-	undefined as zUndefined,
 } from "zod";
 import type { ResultReason } from "../provider/reasons.js";
 
@@ -195,8 +193,8 @@ export interface PoWCaptchaUser extends PoWCaptcha {
 }
 
 export const CaptchaSchema = object({
-	captchaId: union([string(), zUndefined()]),
-	captchaContentId: union([string(), zUndefined()]),
+	captchaId: string().optional(),
+	captchaContentId: string().optional(),
 	salt: string().min(34),
 	solution: number().array().optional(),
 	unlabelled: number().array().optional(),

@@ -26,11 +26,11 @@ import z from "zod";
 const packageConfigSchema = z.object({
 	name: z.string().optional(),
 	version: z.string().optional(),
-	dependencies: z.record(z.string()).optional(),
-	devDependencies: z.record(z.string()).optional(),
-	peerDependencies: z.record(z.string()).optional(),
-	optionalDependencies: z.record(z.string()).optional(),
-	references: z.array(z.record(z.string())).optional(),
+	dependencies: z.record(z.string(), z.string()).optional(),
+	devDependencies: z.record(z.string(), z.string()).optional(),
+	peerDependencies: z.record(z.string(), z.string()).optional(),
+	optionalDependencies: z.record(z.string(), z.string()).optional(),
+	references: z.array(z.record(z.string(), z.string())).optional(),
 });
 
 type PackageConfig = z.infer<typeof packageConfigSchema>;
@@ -62,22 +62,31 @@ const findWorkspacePackageJsons = (workspacePackageJson: File) =>
 
 const getDevDependencies = (packageJson: File) => {
 	const developmentDependencies = Object.keys(
-		z.record(z.string()).catch({}).parse(packageJson.content.devDependencies),
+		z
+			.record(z.string(), z.string())
+			.catch({})
+			.parse(packageJson.content.devDependencies),
 	);
 	return developmentDependencies;
 };
 
 const getAllDependencies = (packageJson: File) => {
 	const regularDependencies = Object.keys(
-		z.record(z.string()).catch({}).parse(packageJson.content.dependencies),
+		z
+			.record(z.string(), z.string())
+			.catch({})
+			.parse(packageJson.content.dependencies),
 	);
 	const developmentDependencies = getDevDependencies(packageJson);
 	const peerDependencies = Object.keys(
-		z.record(z.string()).catch({}).parse(packageJson.content.peerDependencies),
+		z
+			.record(z.string(), z.string())
+			.catch({})
+			.parse(packageJson.content.peerDependencies),
 	);
 	const optionalDependencies = Object.keys(
 		z
-			.record(z.string())
+			.record(z.string(), z.string())
 			.catch({})
 			.parse(packageJson.content.optionalDependencies),
 	);
@@ -98,7 +107,7 @@ const getWorkspacePackageNames = (workspacePackagePaths: string[]) =>
 
 const getTsConfigReferences = (tsConfigJson: File) =>
 	z
-		.array(z.record(z.string()))
+		.array(z.record(z.string(), z.string()))
 		.catch([])
 		.parse(tsConfigJson.content.references)
 		.map((reference) => get(reference, "path"))

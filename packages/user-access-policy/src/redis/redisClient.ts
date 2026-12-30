@@ -14,7 +14,7 @@
 
 import type { Logger } from "@prosopo/logger";
 import type { RedisClientType } from "redis";
-import { type ZodType, type ZodTypeDef, z } from "zod";
+import { type ZodType, z } from "zod";
 
 export const REDIS_BATCH_SIZE = 1_000;
 
@@ -67,14 +67,9 @@ export const fetchRedisHashRecords = async (
 	};
 };
 
-// `recordSchema` is intentionally typed with `unknown` as the input
-// position. Some schemas use `z.preprocess` (e.g. accessPolicyInput's
-// deferToVerify boolean coercion from Redis strings), which widens the
-// zod input type. The strict `ZodType<T, ZodTypeDef, T>` form rejects
-// those at the call site even though they parse correctly at runtime.
 export const parseRedisRecords = <T>(
 	records: unknown[],
-	recordSchema: ZodType<T, ZodTypeDef, unknown>,
+	recordSchema: ZodType<T>,
 	logger: Logger,
 ): T[] =>
 	records.flatMap((record) => {
@@ -96,7 +91,7 @@ export const parseRedisRecords = <T>(
 // record from discarding every other record in the same result.
 const safeParseRecord = <T>(
 	record: unknown,
-	recordSchema: ZodType<T, ZodTypeDef, unknown>,
+	recordSchema: ZodType<T>,
 ): { success: true; data: T } | { success: false; error: unknown } => {
 	try {
 		return recordSchema.safeParse(record);

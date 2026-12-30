@@ -26,7 +26,7 @@ import {
 // `satisfies ZodType<AccessPolicy>` is intentionally omitted: the
 // `deferToVerify` preprocess widens the schema's input type to `unknown`
 // (preprocess accepts anything), which fails the
-// `ZodType<T, ZodTypeDef, T>` identity check. The `AllKeys<AccessPolicy>`
+// `ZodType<T, T>` identity check. The `AllKeys<AccessPolicy>`
 // constraint still catches missing-field regressions.
 //
 // The `superRefine` rejects Block+captchaType and Block+solvedImagesCount
@@ -114,7 +114,7 @@ export const sanitizeAccessPolicy = (policy: AccessPolicy): AccessPolicy => {
 
 // `satisfies ZodType<PolicyScope>` is intentionally omitted (matches
 // accessPolicyInput above): the `preprocess` wrapper widens the schema's
-// input type to `unknown`, which fails the `ZodType<T, ZodTypeDef, T>`
+// input type to `unknown`, which fails the `ZodType<T, T>`
 // identity check. The `AllKeys<PolicyScope>` constraint still catches
 // missing-field regressions.
 export const policyScopeInput = z.object({

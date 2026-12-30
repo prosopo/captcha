@@ -13,10 +13,10 @@ import type { Options } from "yargs";
 // See the License for the specific language governing permissions and
 // limitations under the License.
 import type * as z from "zod";
-import { CliCommand, type CliCommandAny } from "./cliCommand.js";
+import { type CliArgs, CliCommand, type CliCommandAny } from "./cliCommand.js";
 
 export abstract class CliCommandComposite<
-	T extends z.ZodTypeAny,
+	T extends z.ZodType,
 > extends CliCommand<T> {
 	#commands: CliCommandAny[] = [];
 
@@ -38,14 +38,14 @@ export abstract class CliCommandComposite<
 		}, {});
 	}
 
-	public override _run(args: z.TypeOf<T>): Promise<void> {
+	public override _run(args: CliArgs<T>): Promise<void> {
 		return this.#commands.reduce(async (prev, command) => {
 			await prev;
 			await command._run(args);
 		}, Promise.resolve());
 	}
 
-	public override _check(args: z.TypeOf<T>): Promise<void> {
+	public override _check(args: CliArgs<T>): Promise<void> {
 		return this.#commands.reduce(async (prev, command) => {
 			await prev;
 			await command._check(args);

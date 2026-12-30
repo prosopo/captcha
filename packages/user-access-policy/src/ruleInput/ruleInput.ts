@@ -58,19 +58,13 @@ const ruleGroupInput = z
 		return ruleGroup;
 	});
 
-// Explicit `ZodType<…, ZodTypeDef, unknown>` annotation rather than the
-// strict-identity form because `accessPolicyInputShape.shape.deferToVerify`
-// uses `z.preprocess` which widens the input position to `unknown`. The
-// relaxed annotation is portable for declaration emit; the `transform`
-// pins the OUTPUT to AccessRule.
-//
 // Uses the unrefined `accessPolicyInputShape` (not `accessPolicyInput`)
 // because the API-write refinement rejecting Block+captchaType is a
 // write-time input guard — the READ path (Redis reader → accessRuleInput
 // parse) must still accept the legacy shapes for records written before
 // the refinement landed. Otherwise the reader would throw on every
 // pre-existing Block rule that carried a stripped captchaType field.
-export const accessRuleInput: ZodType<AccessRule, z.ZodTypeDef, unknown> = z
+export const accessRuleInput: ZodType<AccessRule> = z
 	.object({
 		...accessPolicyInputShape.shape,
 		...policyScopeInput.shape,
@@ -80,11 +74,10 @@ export const accessRuleInput: ZodType<AccessRule, z.ZodTypeDef, unknown> = z
 	.and(ruleGroupInput)
 	.transform((ruleInput: AccessRuleInput): AccessRule => ruleInput);
 
-export const ruleEntryInput: ZodType<AccessRuleEntry, z.ZodTypeDef, unknown> =
-	z.object({
-		rule: accessRuleInput,
-		expiresUnixTimestamp: z.coerce.number().optional(),
-	} satisfies AllKeys<AccessRuleEntry>);
+export const ruleEntryInput: ZodType<AccessRuleEntry> = z.object({
+	rule: accessRuleInput,
+	expiresUnixTimestamp: z.coerce.number().optional(),
+} satisfies AllKeys<AccessRuleEntry>);
 
 export type AccessRulesFilterInput = AccessRulesFilter & {
 	userScope?: UserScopeInput;
@@ -93,10 +86,7 @@ export type AccessRulesFilterInput = AccessRulesFilter & {
 
 // `satisfies ZodType<AccessRulesFilterInput>` is intentionally omitted:
 // `policyScopeInput.clientId` uses `z.preprocess` to unwrap the Redis
-// `global` sentinel, which widens the input type to `unknown`. The
-// output type is still `AccessRulesFilterInput` (Zod's `_output`); the
-// downstream `DeleteRulesSchema` / `FindRulesSchema` use the relaxed
-// `ZodType<T, ZodTypeDef, unknown>` form for the same reason.
+// `global` sentinel, which widens the input type to `unknown`.
 export const accessRulesFilterInput = z.object({
 	policyScope: policyScopeInput.optional(),
 	policyScopes: z.array(policyScopeInput).optional(),

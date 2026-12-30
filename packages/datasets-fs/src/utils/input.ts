@@ -14,7 +14,7 @@ import { ProsopoError } from "@prosopo/common";
 // See the License for the specific language governing permissions and
 // limitations under the License.
 import * as z from "zod";
-import { CliCommand } from "../cli/cliCommand.js";
+import { type CliArgs, CliCommand } from "../cli/cliCommand.js";
 
 export const InputArgsSchema = z.object({
 	input: z.string(),
@@ -42,7 +42,7 @@ export class InputCliCommand<
 		};
 	}
 
-	public override async _check(args: InputArgs) {
+	public override async _check(args: CliArgs<T>) {
 		this.logger.debug(() => ({ msg: "input _check" }));
 		await super._check(args);
 		// input must exist
