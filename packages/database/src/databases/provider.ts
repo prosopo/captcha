@@ -759,6 +759,7 @@ export class ProviderDatabase
 				captchaId: 1,
 				datasetId: 1,
 				items: 1,
+				solved: 1,
 			})
 			.lean<(Captcha & { _id: unknown })[]>();
 		const docs = await cursor;
@@ -1071,12 +1072,14 @@ export class ProviderDatabase
 		// Defence-in-depth: validate coords before write.
 		assertCoordsSafe(coords, "coords");
 		const setStage: Record<string, unknown> = {
-			result,
+			// In a pipeline $set an object merges into the stored one, so a new
+			// result would keep the old result's reason.
+			result: { $literal: result },
 			// A result write never un-checks or un-submits a record: re-arming
 			// either would let one solve verify twice.
 			serverChecked: { $or: ["$serverChecked", serverChecked] },
 			userSubmitted: { $or: ["$userSubmitted", userSubmitted] },
-			userSignature,
+			...(userSignature !== undefined && { userSignature }),
 			lastUpdatedTimestamp: timestamp,
 			pendingStage: true,
 			// Mirror the result classification onto a dedicated field so
@@ -2745,6 +2748,7 @@ export class ProviderDatabase
 		threshold,
 		sessionId,
 		ipInfo,
+		servedCaptchas,
 	}: StorePendingImageCommitmentArgs): Promise<void> {
 		if (!isHex(requestHash)) {
 			throw new ProsopoError({
@@ -2768,6 +2772,7 @@ export class ProviderDatabase
 			sessionId,
 			threshold,
 			ipInfo,
+			...(servedCaptchas && { servedCaptchas }),
 			// Deliberately NOT setting pendingStage here. Placeholder
 			// records have id: "" until the user submits a solution; if we
 			// flag them, the sweep picks them up via the partial index but
@@ -2833,6 +2838,7 @@ export class ProviderDatabase
 				ipAddress: doc.ipAddress,
 				sessionId: doc.sessionId,
 				threshold: doc.threshold,
+				...(doc.servedCaptchas && { servedCaptchas: doc.servedCaptchas }),
 			};
 		}
 

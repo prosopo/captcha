@@ -80,7 +80,8 @@ describe("checkSpamEmail handler", () => {
 		const handler = checkSpamEmailHandler({} as never);
 		const { req, res, next } = buildReqRes({
 			email: "user@example.com",
-			dapp: "5CQ3QeyY82R8h8VWFKTic3FMB3WsbSJExZgbaUqfVJtAFPnb",
+			dapp: getPair("//Alice").address,
+			secret: "//Alice",
 		});
 		await handler(req as never, res as never, next);
 
@@ -127,6 +128,7 @@ describe("checkSpamEmail handler", () => {
 				email: "user@example.com",
 				siteKey,
 				dapp: siteKey,
+				secret: SITE_SECRET,
 			});
 			await handler(req as never, res as never, next);
 
@@ -197,7 +199,7 @@ describe("checkSpamEmail handler", () => {
 			expect(req.logger.warn).not.toHaveBeenCalled();
 		});
 
-		it("still answers without a secret but logs the site key", async () => {
+		it("refuses a request without a secret", async () => {
 			const handler = checkSpamEmailHandler({} as never);
 			const { req, res, next } = buildReqRes({
 				email: "user@example.com",
@@ -205,10 +207,8 @@ describe("checkSpamEmail handler", () => {
 			});
 			await handler(req as never, res as never, next);
 
-			expect(next).not.toHaveBeenCalled();
-			expect(res.json).toHaveBeenCalledTimes(1);
-			const logged = (req.logger.warn.mock.calls[0]?.[0] as () => unknown)();
-			expect(logged).toMatchObject({ data: { siteKey } });
+			expect(res.json).not.toHaveBeenCalled();
+			expect((next.mock.calls[0]?.[0] as ProsopoError).status).toBe(400);
 		});
 	});
 });

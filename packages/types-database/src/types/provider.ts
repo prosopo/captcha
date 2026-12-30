@@ -30,6 +30,8 @@ import {
 	DecisionMachineRuntime,
 	DecisionMachineScope,
 	type DetectorData,
+	type DetectorLoadFailure,
+	DetectorLoadStage,
 	type FingerprintSummaryStored,
 	type IconOrderCaptchaStored,
 	IpAddressType,
@@ -38,6 +40,7 @@ import {
 	type PoWCaptchaStored,
 	type PuzzleCaptchaStored,
 	type ResultReason,
+	type ServedImageCaptcha,
 	type Session,
 	type SimdReadingsStage,
 	type SolutionRecord,
@@ -743,6 +746,33 @@ export const UserCommitmentRecordSchema = new Schema<UserCommitmentRecord>({
 	},
 	// Pending request fields for image captcha workflow
 	pending: { type: Boolean, required: true },
+	servedCaptchas: {
+		type: [
+			new Schema(
+				{
+					servedCaptchaId: { type: String, required: true },
+					servedCaptchaContentId: { type: String, required: true },
+					captchaId: { type: String, required: true },
+					captchaContentId: { type: String, required: true },
+					items: {
+						type: [
+							new Schema(
+								{
+									servedHash: { type: String, required: true },
+									hash: { type: String, required: true },
+								},
+								{ _id: false },
+							),
+						],
+						required: true,
+					},
+				},
+				{ _id: false },
+			),
+		],
+		required: false,
+		default: undefined,
+	},
 	salt: { type: String, required: true },
 	requestHash: { type: String, required: true },
 	deadlineTimestamp: { type: Date, required: true },
@@ -932,6 +962,7 @@ const WebRtcSignalRecordSchema = new Schema<WebRtcSignal>(
 		hostMdnsCount: { type: Number, required: true },
 		hostRawCount: { type: Number, required: true },
 		requestIpSeen: { type: Boolean, required: false },
+		seenIps: { type: [String], required: false, default: undefined },
 		leaked: {
 			type: new Schema(
 				{
@@ -951,9 +982,22 @@ const WebRtcSignalRecordSchema = new Schema<WebRtcSignal>(
 	{ _id: false },
 );
 
+const DetectorLoadFailureRecordSchema = new Schema<DetectorLoadFailure>(
+	{
+		stage: { type: String, enum: DetectorLoadStage, required: true },
+		error: { type: String, required: false },
+		cspDirectives: { type: [String], required: false, default: undefined },
+	},
+	{ _id: false },
+);
+
 export const SessionRecordSchema = new Schema<SessionRecord>({
 	fingerprintSummary: fingerprintSummaryField,
 	webrtc: { type: WebRtcSignalRecordSchema, required: false },
+	detectorLoadFailure: {
+		type: DetectorLoadFailureRecordSchema,
+		required: false,
+	},
 	sessionId: { type: String, required: true },
 	createdAt: { type: Date, required: true },
 	token: { type: String, required: true },
@@ -1579,6 +1623,7 @@ export type StorePendingImageCommitmentArgs = {
 	threshold: number;
 	sessionId?: string;
 	ipInfo?: IPInfoResponse;
+	servedCaptchas?: ServedImageCaptcha[];
 };
 
 export interface IProviderDatabase extends IDatabase {

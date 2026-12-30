@@ -1,5 +1,24 @@
 # @prosopo/datasets
 
+## 3.2.53
+### Patch Changes
+
+- Updated dependencies [7b8e109]
+- Updated dependencies [355efd3]
+- Updated dependencies [070a7ed]
+  - @prosopo/types@5.42.5
+  - @prosopo/util@3.8.3
+  - @prosopo/common@3.3.2
+  - @prosopo/logger@2.1.17
+
+## 3.2.52
+### Patch Changes
+
+- Updated dependencies [8656ae9]
+- Updated dependencies [37ff30a]
+  - @prosopo/types@5.42.4
+  - @prosopo/common@3.3.2
+
 ## 3.2.51
 ### Patch Changes
 

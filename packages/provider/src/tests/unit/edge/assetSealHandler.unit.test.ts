@@ -22,6 +22,7 @@ import {
 import {
 	type AssetSealHandler,
 	createAssetSealHandler,
+	serveOnlySealed,
 } from "../../../edge/assetSealHandler.js";
 
 const KEY = new Uint8Array(SEAL_KEY_BYTES).fill(5);
@@ -68,6 +69,43 @@ const rewritten = async (
 	url: string,
 	handle: AssetSealHandler = handler(),
 ): Promise<Request | Response> => handle(new Request(url));
+
+describe("a sealed request carrying a transform", () => {
+	const TRANSFORM = "crop=240,238,4,6&brightness=-3&contrast=5&quality=86";
+	const transformedUrl = (): string =>
+		`${ZONE}/s/${sealAssetPath({
+			path: PATH,
+			key: KEY,
+			keyId: KEY_ID,
+			expiresAtSeconds: NOW_SECONDS + 300,
+			transform: TRANSFORM,
+		})}.webp`;
+
+	test("puts the transform on the request for the origin", async () => {
+		const result = await rewritten(transformedUrl());
+
+		expect(result).toBeInstanceOf(Request);
+		const url = new URL((result as Request).url);
+		expect(url.pathname).toBe(PATH);
+		expect(url.search).toBe(`?${TRANSFORM}`);
+	});
+
+	test("replaces any query the client added with the sealed one", async () => {
+		const result = await rewritten(
+			`${transformedUrl()}?width=1&quality=1&brightness=99`,
+		);
+
+		expect(new URL((result as Request).url).search).toBe(`?${TRANSFORM}`);
+	});
+
+	test("passes the rewritten request on unchanged at the origin phase", async () => {
+		const handle = handler();
+		const atClient = (await rewritten(transformedUrl(), handle)) as Request;
+		const atOrigin = await handle(atClient);
+
+		expect((atOrigin as Request).url).toBe(atClient.url);
+	});
+});
 
 describe("a sealed request", () => {
 	test("is rewritten onto the canonical path", async () => {
@@ -192,6 +230,56 @@ describe("what the edge leaves alone", () => {
 		const result = await rewritten(sealedUrl(), handler({ urlPrefix: "img" }));
 
 		expect(result).toBeInstanceOf(Request);
+	});
+});
+
+describe("a zone that serves only sealed URLs", () => {
+	const closed = (allow: readonly string[] = []): AssetSealHandler =>
+		serveOnlySealed(handler(), { urlPrefix: "s", allow });
+
+	test("still rewrites a sealed request", async () => {
+		const result = await rewritten(sealedUrl(), closed());
+
+		expect(result).toBeInstanceOf(Request);
+		expect(new URL((result as Request).url).pathname).toBe(PATH);
+	});
+
+	test("refuses the canonical path of the same image", async () => {
+		const result = await rewritten(`${ZONE}${PATH}`, closed());
+
+		expect(result).toBeInstanceOf(Response);
+		expect((result as Response).status).toBe(404);
+		expect((result as Response).headers.get("cache-control")).toBe("no-store");
+	});
+
+	test("still refuses a bad seal", async () => {
+		const result = await rewritten(
+			sealedUrl({ key: OTHER_KEY, keyId: 7 }),
+			closed(),
+		);
+
+		expect((result as Response).status).toBe(404);
+	});
+
+	test("serves a canonical path under an allowed prefix", async () => {
+		const result = await rewritten(
+			`${ZONE}/v2_demo_dataset_flat/images/a.webp`,
+			closed(["/v2_demo_dataset_flat/"]),
+		);
+
+		expect(result).toBeInstanceOf(Request);
+		expect(new URL((result as Request).url).pathname).toBe(
+			"/v2_demo_dataset_flat/images/a.webp",
+		);
+	});
+
+	test("refuses a canonical path outside every allowed prefix", async () => {
+		const result = await rewritten(
+			`${ZONE}${PATH}`,
+			closed(["/v2_demo_dataset_flat/"]),
+		);
+
+		expect((result as Response).status).toBe(404);
 	});
 });
 

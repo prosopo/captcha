@@ -25,6 +25,8 @@ import {
 import type { IProviderDatabase } from "@prosopo/types-database";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const REQUEST_IP = "203.0.113.7";
+
 describe("decryptPayload", () => {
 	let db: IProviderDatabase;
 	let pair: KeyringPair;
@@ -93,7 +95,9 @@ describe("decryptPayload", () => {
 
 		// Redis binding resolves detectorSessionId → bundle-0.
 		const writeQueue = {
-			getDetectorBundle: vi.fn().mockResolvedValue("bundle-0"),
+			getDetectorBundle: vi
+				.fn()
+				.mockResolvedValue({ bundleId: "bundle-0", ip: REQUEST_IP }),
 		} as unknown as RedisWriteQueue;
 
 		const frictionlessTaskManager = new FrictionlessManager({
@@ -107,6 +111,7 @@ describe("decryptPayload", () => {
 			"payload",
 			"headHash",
 			"det-1",
+			REQUEST_IP,
 		);
 		expect(result).toEqual({
 			baseBotScore: 1,
@@ -119,6 +124,46 @@ describe("decryptPayload", () => {
 			decryptionFailed: false,
 			bundleId: "bundle-0",
 		});
+	});
+
+	it("fails closed when the detector session was assigned to another network", async () => {
+		const getBotScore = vi.fn(() => ({
+			baseBotScore: 0,
+			timestamp: Date.now(),
+		}));
+		vi.doMock("../../../../tasks/detection/getBotScore.ts", () => ({
+			getBotScore,
+		}));
+		const { initDetectorBundlePool } = await import(
+			"../../../../tasks/detection/bundlePool.js"
+		);
+		initDetectorBundlePool({ dir });
+		const FrictionlessManager = (
+			await import("../../../../tasks/frictionless/frictionlessTasks.js")
+		).FrictionlessManager;
+		const writeQueue = {
+			getDetectorBundle: vi
+				.fn()
+				.mockResolvedValue({ bundleId: "bundle-0", ip: "198.51.100.7" }),
+		} as unknown as RedisWriteQueue;
+		const frictionlessTaskManager = new FrictionlessManager({
+			db,
+			pair,
+			config,
+			writeQueue,
+		});
+
+		const result = await frictionlessTaskManager.decryptPayload(
+			"payload",
+			"headHash",
+			"det-1",
+			REQUEST_IP,
+		);
+
+		expect(getBotScore).not.toHaveBeenCalled();
+		expect(result.decryptionFailed).toBe(true);
+		expect(result.baseBotScore).toBe(1);
+		expect(result.bundleId).toBeUndefined();
 	});
 
 	it("relays the collected client signals through to the caller", async () => {
@@ -155,7 +200,9 @@ describe("decryptPayload", () => {
 		).FrictionlessManager;
 
 		const writeQueue = {
-			getDetectorBundle: vi.fn().mockResolvedValue("bundle-0"),
+			getDetectorBundle: vi
+				.fn()
+				.mockResolvedValue({ bundleId: "bundle-0", ip: REQUEST_IP }),
 		} as unknown as RedisWriteQueue;
 
 		const frictionlessTaskManager = new FrictionlessManager({
@@ -169,6 +216,7 @@ describe("decryptPayload", () => {
 			"payload",
 			"headHash",
 			"det-1",
+			REQUEST_IP,
 		);
 
 		expect(result.d).toEqual(d);
@@ -201,7 +249,9 @@ describe("decryptPayload", () => {
 		).FrictionlessManager;
 
 		const writeQueue = {
-			getDetectorBundle: vi.fn().mockResolvedValue("bundle-0"),
+			getDetectorBundle: vi
+				.fn()
+				.mockResolvedValue({ bundleId: "bundle-0", ip: REQUEST_IP }),
 		} as unknown as RedisWriteQueue;
 
 		const frictionlessTaskManager = new FrictionlessManager({
@@ -215,6 +265,7 @@ describe("decryptPayload", () => {
 			"payload",
 			"headHash",
 			"det-1",
+			REQUEST_IP,
 		);
 
 		expect(result.triggeredDetectors).toEqual([0, 1]);
@@ -236,6 +287,8 @@ describe("decryptPayload", () => {
 		const result = await frictionlessTaskManager.decryptPayload(
 			"payload",
 			"headHash",
+			undefined,
+			REQUEST_IP,
 		);
 		expect(result.decryptionFailed).toBe(true);
 		expect(result.baseBotScore).toBe(1);

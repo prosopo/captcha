@@ -37,29 +37,36 @@ import type { CaptchaWithoutId } from "@prosopo/types";
 export const MAX_IMAGE_CAPTCHA_ROUNDS = 3;
 export const MIN_IMAGE_CAPTCHA_ROUNDS = 2;
 
-// Solution record keyed by item hashes + target for stable matching across
-// dataset rebuilds. We can't match by captchaContentId because buildDataset
-// recomputes it via merkle trees. We must include target because multiple
-// captchas can share the same images with different targets/solutions.
+// Solution record keyed by image URLs + target. Ids and item hashes can't be
+// used: the provider serves every challenge under ids minted for it alone.
+// We must include target because multiple captchas can share the same images
+// with different targets/solutions.
 interface TestSolution {
-	itemHashes: string;
+	images: string;
 	target: string;
-	solution: string[];
+	solutionImages: string[];
 }
+
+const imageKey = (url: string): string => url.replace(/^http(s)*:\/\//, "");
 
 export function buildTestSolutions(
 	captchas: CaptchaWithoutId[],
 ): TestSolution[] {
 	return captchas
 		.filter((c) => c.solution)
-		.map((c) => ({
-			itemHashes: c.items
-				.map((i) => i.hash)
-				.sort()
-				.join(","),
-			target: c.target,
-			solution: (c.solution ?? []).map((s) => s.toString()),
-		}));
+		.map((c) => {
+			const solution = (c.solution ?? []).map((s) => s.toString());
+			return {
+				images: c.items
+					.map((i) => imageKey(i.data))
+					.sort()
+					.join(","),
+				target: c.target,
+				solutionImages: c.items
+					.filter((i) => solution.includes(i.hash))
+					.map((i) => imageKey(i.data)),
+			};
+		});
 }
 
 declare global {
@@ -285,21 +292,21 @@ function getSelectors(captcha: Captcha): Chainable<string[]> {
 		.then(({ captcha }) => {
 			cy.get<TestSolution[]>("@solutions").then((solutions) => {
 				let selectors: string[] = [];
-				// Match by item hashes + target rather than captchaContentId, because
-				// buildDataset recomputes captchaContentId via merkle trees. Target is
-				// needed because multiple captchas share the same images with different
-				// targets and solutions.
-				const captchaItemHashes = captcha.items
-					.map((i) => i.hash)
+				// Match by image URLs + target. Target is needed because multiple
+				// captchas share the same images with different targets and
+				// solutions.
+				const captchaImages = captcha.items
+					.map((i) => imageKey(i.data))
 					.sort()
 					.join(",");
 				const match = solutions.find(
-					(s) =>
-						s.itemHashes === captchaItemHashes && s.target === captcha.target,
+					(s) => s.images === captchaImages && s.target === captcha.target,
 				);
 				if (match) {
 					selectors = captcha.items
-						.filter((item) => match.solution.includes(item.hash))
+						.filter((item) =>
+							match.solutionImages.includes(imageKey(item.data)),
+						)
 						// create a query selector for each image that is a solution
 						// drop https from the urls as this is what procaptcha does (avoids mixed-content warnings, e.g. resources loaded via a mix of http / https)
 						.map(

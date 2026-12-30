@@ -92,6 +92,7 @@ import type {
 	RequestHashSignature,
 } from "../procaptcha/index.js";
 import { OPEN_DETECTOR_FORMAT } from "./detection.js";
+import { DetectorLoadFailureSchema } from "./detectorLoadFailure.js";
 import { WebRtcProbeReportSchema } from "./webrtc.js";
 
 export {
@@ -835,6 +836,8 @@ export const GetFrictionlessCaptchaChallengeRequestBody = object({
 	// ICE candidates gathered against the provider's STUN server. Checked
 	// against the provider's stun-probe; the candidates themselves are not stored.
 	[ApiParams.webrtc]: WebRtcProbeReportSchema.optional(),
+	// Sent only with an empty token: why the widget had no detector to run.
+	[ApiParams.detectorLoadFailure]: DetectorLoadFailureSchema.optional(),
 });
 
 export type GetFrictionlessCaptchaChallengeRequestBodyOutput = output<
@@ -898,6 +901,12 @@ export const ReplaceDetectorPoolBody = object({
 		.refine((bundles) => Object.keys(bundles).length > 0, {
 			message: "bundles must contain at least one bundle",
 		}),
+	// Hex key for the caller → bundle mapping, generated once per push so every
+	// provider sends a caller to the same bundle. A provider given none
+	// generates its own.
+	assignSecret: string()
+		.regex(/^[0-9a-f]{64}$/)
+		.optional(),
 });
 
 export type ReplaceDetectorPoolBodyType = output<

@@ -29,6 +29,7 @@ export * from "./hammingDistance.js";
 export * from "./arrayBufferToBase64.js";
 export * from "./hasTouchSupport.js";
 export * from "./coords.js";
+export * from "./puzzleGeometry.js";
 export * from "./checks.js";
 export * from "./ip.js";
 export { verifyRecency } from "./verifyRecency.js";

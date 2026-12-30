@@ -19,12 +19,15 @@ export const decryptIncomingSimdReadings = async (
 	manager: FrictionlessManager,
 	encrypted: string | undefined,
 	detectorSessionId: string | undefined,
+	requestIp: string,
 ): Promise<SimdReadings | undefined> => {
 	if (!encrypted) return undefined;
 	// The detector lives only in provider pool bundles; resolve this session's
 	// bundle from its detectorSessionId binding and decrypt with it (no key pool).
-	const bundle =
-		await manager.resolveBundleByDetectorSession(detectorSessionId);
+	const bundle = await manager.resolveBundleByDetectorSession(
+		detectorSessionId,
+		requestIp,
+	);
 	const decrypted = await manager.decryptSimdReadings(encrypted, bundle);
 	if (!decrypted) return undefined;
 	// Drop the inner replay-protection timestamp; not part of the persisted readings.

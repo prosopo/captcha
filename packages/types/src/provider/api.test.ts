@@ -127,6 +127,23 @@ describe("ReplaceDetectorPoolBody", () => {
 
 		expect(result.success).toBe(true);
 	});
+
+	it.each([
+		["a 32-byte hex key", "ab".repeat(32), true],
+		["a short key", "ab".repeat(16), false],
+		["upper-case hex", "AB".repeat(32), false],
+		["a key that is not hex", "zz".repeat(32), false],
+	])(
+		"assignSecret: %s",
+		(_label: string, assignSecret: string, accepted: boolean) => {
+			const result = ReplaceDetectorPoolBody.safeParse({
+				bundles: { "bundle-0": { js: "export {}", privateKey: "0xkey" } },
+				assignSecret,
+			});
+
+			expect(result.success).toBe(accepted);
+		},
+	);
 });
 
 describe("UpdateDecisionMachineBody source", () => {

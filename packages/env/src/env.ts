@@ -36,6 +36,8 @@ export class Environment implements ProsopoEnvironment {
 	ipInfoService: IIpInfoService;
 	ready = false;
 	datasetId: string | undefined;
+	imageDatasetIds: string[] = [];
+	unlabelledDatasetId: string | undefined;
 
 	constructor(
 		config: ProsopoConfigOutput,
@@ -201,6 +203,9 @@ export class Environment implements ProsopoEnvironment {
 					}));
 				}
 			}
+			if (!maintenanceMode && this.db) {
+				await this.resolveImageDatasets(this.db);
+			}
 			// Initialize IP info service (MaxMind + optional ipapi.is)
 			await this.ipInfoService.initialize();
 			this.ready = true;
@@ -211,6 +216,38 @@ export class Environment implements ProsopoEnvironment {
 				message: "Environment not ready",
 				cause: err,
 			});
+		}
+	}
+
+	private async resolveImageDatasets(db: ProviderDatabase): Promise<void> {
+		try {
+			const [unlabelled] = await resolveUsableDatasetIds(
+				db,
+				parseDatasetIdList(process.env.PROSOPO_UNLABELLED_DATASET_ID),
+				false,
+				this.logger,
+			);
+			this.unlabelledDatasetId = unlabelled;
+			this.imageDatasetIds = await resolveUsableDatasetIds(
+				db,
+				parseDatasetIdList(process.env.PROSOPO_IMAGE_DATASET_IDS).filter(
+					(datasetId) => datasetId !== unlabelled,
+				),
+				true,
+				this.logger,
+			);
+			this.logger.info(() => ({
+				msg: "Image datasets resolved",
+				data: {
+					imageDatasetIds: this.imageDatasetIds,
+					unlabelledDatasetId: this.unlabelledDatasetId,
+				},
+			}));
+		} catch (err) {
+			this.logger.warn(() => ({
+				msg: "Failed to resolve the image dataset rotation; serving the default dataset",
+				data: { error: err },
+			}));
 		}
 	}
 
@@ -310,6 +347,49 @@ const resolveDefaultDatasetId = async (
 		}
 		throw err;
 	}
+};
+
+export const parseDatasetIdList = (raw: string | undefined): string[] => [
+	...new Set(
+		(raw ?? "")
+			.split(",")
+			.map((datasetId) => datasetId.trim())
+			.filter((datasetId) => datasetId.length > 0),
+	),
+];
+
+// A configured dataset this provider cannot serve from is left out rather than
+// failing every challenge that picks it, so a dataset can be named in the
+// config before every pronode has loaded it. A graded dataset must hold solved
+// captchas and an unlabelled one unsolved captchas.
+export const resolveUsableDatasetIds = async (
+	db: {
+		getRandomCaptcha: (
+			solved: boolean,
+			datasetId: string,
+			size?: number,
+		) => Promise<unknown>;
+	},
+	datasetIds: string[],
+	solved: boolean,
+	logger: Logger,
+): Promise<string[]> => {
+	const usable: string[] = [];
+	for (const datasetId of datasetIds) {
+		try {
+			await db.getRandomCaptcha(solved, datasetId, 1);
+			usable.push(datasetId);
+		} catch (err) {
+			if (!isProsopoError(err, "DB_QUERY_FAILED", "INVALID_DATA")) {
+				throw err;
+			}
+			logger.warn(() => ({
+				msg: "Configured image dataset has no usable captchas on this provider, leaving it out",
+				data: { datasetId, solved },
+			}));
+		}
+	}
+	return usable;
 };
 
 // Read directly from process.env to avoid a cyclic dep on the provider

@@ -13,9 +13,15 @@
 // limitations under the License.
 
 import { describe, expect, it } from "vitest";
-import { type PuzzlePoint, displayedPuzzlePoint } from "./puzzleBoard.js";
+import {
+	PUZZLE_BOARD_CENTRE,
+	type PuzzlePoint,
+	displayedPuzzlePoint,
+	distanceToDrawnTarget,
+	puzzleDistance,
+} from "../puzzleGeometry.js";
 
-const CENTRE: PuzzlePoint = { x: 150, y: 100 };
+const CENTRE: PuzzlePoint = PUZZLE_BOARD_CENTRE;
 
 const expectPoint = (actual: PuzzlePoint, expected: PuzzlePoint): void => {
 	expect(actual.x).toBeCloseTo(expected.x, 6);
@@ -47,5 +53,42 @@ describe("displayedPuzzlePoint", () => {
 			}),
 			{ x: 134, y: 104 },
 		);
+	});
+});
+
+describe("puzzleDistance", () => {
+	it("is zero for the same point", () => {
+		expect(puzzleDistance(CENTRE, CENTRE)).toBe(0);
+	});
+
+	it("is the Euclidean distance", () => {
+		expect(puzzleDistance({ x: 0, y: 0 }, { x: 3, y: 4 })).toBe(5);
+	});
+
+	it("is symmetric", () => {
+		const a: PuzzlePoint = { x: 12, y: 7 };
+		const b: PuzzlePoint = { x: -4, y: 30 };
+		expect(puzzleDistance(a, b)).toBe(puzzleDistance(b, a));
+	});
+});
+
+describe("distanceToDrawnTarget", () => {
+	it("measures to the board centre unmoved when the piece has not travelled", () => {
+		expect(
+			distanceToDrawnTarget({ piece: CENTRE, target: CENTRE, origin: CENTRE }),
+		).toBeCloseTo(0, 6);
+	});
+
+	it("measures to the hole as drawn, not where it started", () => {
+		const piece: PuzzlePoint = { x: 250, y: 50 };
+		const origin: PuzzlePoint = { x: 50, y: 100 };
+		const drawn: number = distanceToDrawnTarget({
+			piece,
+			target: CENTRE,
+			origin,
+		});
+		expect(drawn).toBeCloseTo(puzzleDistance(piece, { x: 134, y: 104 }), 6);
+		expect(drawn).toBeCloseTo(Math.sqrt(116 ** 2 + 54 ** 2), 6);
+		expect(drawn).not.toBeCloseTo(puzzleDistance(piece, CENTRE), 1);
 	});
 });

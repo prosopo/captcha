@@ -17,4 +17,8 @@ import type { ProsopoEnvironment } from "./env.js";
 export interface ProviderEnvironment extends ProsopoEnvironment {
 	config: ProsopoConfigOutput;
 	datasetId?: string;
+	/** Datasets an image challenge is drawn from, one picked per challenge. */
+	imageDatasetIds?: string[];
+	/** Dataset of unsolved captchas mixed into image challenges as ungraded rounds. */
+	unlabelledDatasetId?: string;
 }

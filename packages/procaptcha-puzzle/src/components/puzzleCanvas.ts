@@ -34,14 +34,16 @@ import {
 	sendChallengeMark,
 	settledBoardRect,
 } from "@prosopo/procaptcha-common";
+import type {
+	ChallengeMarkInput,
+	PlacementType,
+	PuzzleEvent,
+} from "@prosopo/types";
 import {
-	type ChallengeMarkInput,
 	PUZZLE_BOARD_HEIGHT,
 	PUZZLE_BOARD_WIDTH,
-	type PlacementType,
-	type PuzzleEvent,
 	puzzleBackgroundMotion,
-} from "@prosopo/types";
+} from "@prosopo/util";
 import type { Theme } from "@prosopo/widget-skeleton";
 
 export interface PuzzleCanvasProps {

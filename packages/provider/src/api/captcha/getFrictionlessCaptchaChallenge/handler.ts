@@ -135,6 +135,7 @@ export default (
 				widgetSlot,
 				bypassKey,
 				webrtc: webrtcReport,
+				detectorLoadFailure: reportedDetectorLoadFailure,
 			} = GetFrictionlessCaptchaChallengeRequestBody.parse(req.body);
 			const bypassKeyHash = bypassKey ? hashBypassKey(bypassKey) : undefined;
 
@@ -167,6 +168,9 @@ export default (
 			// when the client had no detector to produce it. The raw `token` is
 			// what the decision machine's missing-token gate reads.
 			const sessionToken = token || `notoken-${uuidv4()}`;
+			const detectorLoadFailure = token
+				? undefined
+				: reportedDetectorLoadFailure;
 
 			const normalizedIp = normalizeRequestIp(req.ip, req.logger);
 			if (env.pair) {
@@ -260,12 +264,14 @@ export default (
 					tasks.frictionlessManager,
 					simdReadings,
 					detectorSessionId,
+					normalizedIp,
 				),
 				// Behavioural data must never fail the request.
 				decryptIncomingSolveDevice(
 					tasks.frictionlessManager,
 					behavioralData,
 					detectorSessionId,
+					normalizedIp,
 				).catch((err: unknown) => {
 					req.logger.warn(() => ({
 						err,
@@ -558,6 +564,7 @@ export default (
 					const incoming =
 						await tasks.frictionlessManager.resolveBundleByDetectorSession(
 							detectorSessionId,
+							normalizedIp,
 						);
 					dedupIncomingBundleId = incoming?.bundleId;
 					if (
@@ -718,6 +725,7 @@ export default (
 				token,
 				dapp,
 				ipAddress,
+				requestIp: normalizedIp,
 				ipInfo: req.ipInfo,
 				flatHeaders,
 				sessionMode,
@@ -910,6 +918,7 @@ export default (
 					token,
 					headHash,
 					detectorSessionId,
+					normalizedIp,
 				),
 				tasks.frictionlessManager.isValidRequest({
 					clientSettings: clientRecord,
@@ -1032,6 +1041,7 @@ export default (
 				...(clientSessionId && { clientMetaData: { clientSessionId } }),
 				...(fingerprintSummary && { fingerprintSummary }),
 				...(webrtc && { webrtc }),
+				...(detectorLoadFailure && { detectorLoadFailure }),
 				...refresh?.lineage,
 				...retry,
 				...(solveDevice && { solveDevice }),

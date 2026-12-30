@@ -135,6 +135,7 @@ api_params! {
     HONEYPOT: "honeypot" = "honeypot",
     FINGERPRINT_PROOF: "fingerprintProof" = "fingerprintProof",
     WEBRTC: "webrtc" = "webrtc",
+    DETECTOR_LOAD_FAILURE: "detectorLoadFailure" = "detectorLoadFailure",
     STUN_URL: "stunUrl" = "stunUrl",
     CLIP: "clip" = "clip",
     ANSWER: "answer" = "answer",

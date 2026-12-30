@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 declare module "@prosopo/common" {
 	interface ErrorSites {
+		"DBSE-12": true;
 		"DBSE-17": true;
 	}
 }
@@ -33,6 +34,11 @@ type MockDb = {
 	connection: { readyState: number };
 	getMostRecentDatasetId: () => Promise<string | undefined>;
 	getDatasetDetails: (datasetId: string) => Promise<{ datasetId: string }>;
+	getRandomCaptcha: (
+		solved: boolean,
+		datasetId: string,
+		size?: number,
+	) => Promise<{ captchaId: string }[]>;
 };
 
 const { mockProviderDatabase, mockIpInfoInit, mockAddPair, mockGetPair } =
@@ -61,7 +67,11 @@ vi.mock("@prosopo/keyring", () => ({
 	getPair: mockGetPair,
 }));
 
-import { Environment } from "../env.js";
+import {
+	Environment,
+	parseDatasetIdList,
+	resolveUsableDatasetIds,
+} from "../env.js";
 
 type Config = {
 	defaultEnvironment: string;
@@ -129,6 +139,9 @@ const mockDb = (overrides: Partial<MockDb> = {}): MockDb => ({
 	getDatasetDetails: vi
 		.fn<(datasetId: string) => Promise<{ datasetId: string }>>()
 		.mockImplementation(async (datasetId: string) => ({ datasetId })),
+	getRandomCaptcha: vi
+		.fn<MockDb["getRandomCaptcha"]>()
+		.mockResolvedValue([{ captchaId: "0xcaptcha" }]),
 	...overrides,
 });
 
@@ -149,6 +162,10 @@ afterEach(() => {
 	delete process.env.MAINTENANCE_MODE;
 	// biome-ignore lint/performance/noDelete: assigning undefined would leave the string "undefined" in the env
 	delete process.env.PROSOPO_DEFAULT_DATASET_ID;
+	// biome-ignore lint/performance/noDelete: assigning undefined would leave the string "undefined" in the env
+	delete process.env.PROSOPO_IMAGE_DATASET_IDS;
+	// biome-ignore lint/performance/noDelete: assigning undefined would leave the string "undefined" in the env
+	delete process.env.PROSOPO_UNLABELLED_DATASET_ID;
 });
 
 describe("Environment construction", () => {
@@ -472,5 +489,126 @@ describe("Environment.connectDatabaseInBackground", () => {
 		expect(() => env.connectDatabaseInBackground()).not.toThrow();
 		expect(env.logger.warn).toHaveBeenCalled();
 		expect(env.db).toBeUndefined();
+	});
+});
+
+const noCaptchas = (): ProsopoError =>
+	new ProsopoError({ code: "DB_QUERY_FAILED", errorSite: "DBSE-12" });
+
+// Solved captchas are stored for 0xa and 0xb, unsolved ones for 0xu.
+const datasetsDb = (): MockDb =>
+	mockDb({
+		getRandomCaptcha: vi
+			.fn<MockDb["getRandomCaptcha"]>()
+			.mockImplementation(async (solved: boolean, datasetId: string) => {
+				const stored = solved ? ["0xa", "0xb"] : ["0xu"];
+				if (!stored.includes(datasetId)) throw noCaptchas();
+				return [{ captchaId: `${datasetId}-captcha` }];
+			}),
+	});
+
+describe("parseDatasetIdList", () => {
+	it("reads a comma-separated list, ignoring blanks and repeats", () => {
+		expect(parseDatasetIdList(" 0xa, ,0xb,0xa ")).toEqual(["0xa", "0xb"]);
+	});
+
+	it("reads nothing from an unset variable", () => {
+		expect(parseDatasetIdList(undefined)).toEqual([]);
+		expect(parseDatasetIdList("")).toEqual([]);
+	});
+});
+
+describe("resolveUsableDatasetIds", () => {
+	it("keeps only the datasets that hold the kind of captcha asked for", async () => {
+		const db = datasetsDb();
+		const logger = buildEnv().logger;
+		expect(
+			await resolveUsableDatasetIds(
+				db,
+				["0xa", "0xu", "0xmissing"],
+				true,
+				logger,
+			),
+		).toEqual(["0xa"]);
+		expect(
+			await resolveUsableDatasetIds(db, ["0xa", "0xu"], false, logger),
+		).toEqual(["0xu"]);
+		expect(logger.warn).toHaveBeenCalled();
+	});
+
+	it("surfaces a database fault", async () => {
+		const db = mockDb({
+			getRandomCaptcha: vi
+				.fn<MockDb["getRandomCaptcha"]>()
+				.mockRejectedValue(new Error("mongo down")),
+		});
+		await expect(
+			resolveUsableDatasetIds(db, ["0xa"], true, buildEnv().logger),
+		).rejects.toThrow("mongo down");
+	});
+});
+
+describe("Environment image datasets", () => {
+	it("has no rotation and no unlabelled dataset unless configured", async () => {
+		mockProviderDatabase.mockImplementation(function () {
+			return datasetsDb();
+		});
+		const env = buildEnv();
+		await env.isReady();
+
+		expect(env.imageDatasetIds).toEqual([]);
+		expect(env.unlabelledDatasetId).toBeUndefined();
+	});
+
+	it("rotates over the configured datasets this provider can serve", async () => {
+		process.env.PROSOPO_IMAGE_DATASET_IDS = "0xa,0xmissing,0xb";
+		mockProviderDatabase.mockImplementation(function () {
+			return datasetsDb();
+		});
+		const env = buildEnv();
+		await env.isReady();
+
+		expect(env.imageDatasetIds).toEqual(["0xa", "0xb"]);
+	});
+
+	it("resolves the unlabelled dataset and keeps it out of the rotation", async () => {
+		process.env.PROSOPO_IMAGE_DATASET_IDS = "0xa,0xu";
+		process.env.PROSOPO_UNLABELLED_DATASET_ID = "0xu";
+		mockProviderDatabase.mockImplementation(function () {
+			return datasetsDb();
+		});
+		const env = buildEnv();
+		await env.isReady();
+
+		expect(env.unlabelledDatasetId).toBe("0xu");
+		expect(env.imageDatasetIds).toEqual(["0xa"]);
+	});
+
+	it("drops an unlabelled dataset with no unsolved captchas", async () => {
+		process.env.PROSOPO_UNLABELLED_DATASET_ID = "0xa";
+		mockProviderDatabase.mockImplementation(function () {
+			return datasetsDb();
+		});
+		const env = buildEnv();
+		await env.isReady();
+
+		expect(env.unlabelledDatasetId).toBeUndefined();
+	});
+
+	it("stays ready, serving the default, when the lookup fails", async () => {
+		process.env.PROSOPO_IMAGE_DATASET_IDS = "0xa";
+		mockProviderDatabase.mockImplementation(function () {
+			return mockDb({
+				getRandomCaptcha: vi
+					.fn<MockDb["getRandomCaptcha"]>()
+					.mockRejectedValue(new Error("mongo down")),
+			});
+		});
+		const env = buildEnv();
+		await env.isReady();
+
+		expect(env.ready).toBe(true);
+		expect(env.datasetId).toBe("0xdataset");
+		expect(env.imageDatasetIds).toEqual([]);
 	});
 });

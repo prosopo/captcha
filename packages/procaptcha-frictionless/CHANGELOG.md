@@ -1,5 +1,44 @@
 # @prosopo/procaptcha-frictionless
 
+## 2.26.30
+### Patch Changes
+
+- 7b8e109: When the widget cannot start its bot detector, it now says why. The frictionless request that goes out with an empty token carries the step that failed (the bundle request, a response with no bundle, or the page refusing to run the bundle), the error message, and any Content-Security-Policy directive the page reported blocking it. The provider stores this on the session.
+  
+  Before this, a site whose page stopped the detector loading looked the same as a client that skipped it on purpose. Its visitors got an image captcha on every visit with no behaviour data, and the only trace of the cause was in each visitor's browser console.
+- Updated dependencies [7b8e109]
+- Updated dependencies [355efd3]
+- Updated dependencies [070a7ed]
+  - @prosopo/types@5.42.5
+  - @prosopo/api@4.13.7
+  - @prosopo/procaptcha-puzzle@2.18.39
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.45
+  - @prosopo/procaptcha-audio@0.3.39
+  - @prosopo/procaptcha-common@2.25.6
+  - @prosopo/procaptcha-icon-order@0.4.29
+  - @prosopo/procaptcha-pow@2.14.47
+  - @prosopo/procaptcha-react@2.14.58
+  - @prosopo/widget-skeleton@2.11.14
+  - @prosopo/locale@3.14.9
+
+## 2.26.29
+### Patch Changes
+
+- Updated dependencies [8656ae9]
+- Updated dependencies [37ff30a]
+  - @prosopo/types@5.42.4
+  - @prosopo/api@4.13.6
+  - @prosopo/common@3.3.2
+  - @prosopo/fingerprint@2.8.44
+  - @prosopo/procaptcha-audio@0.3.38
+  - @prosopo/procaptcha-common@2.25.5
+  - @prosopo/procaptcha-icon-order@0.4.28
+  - @prosopo/procaptcha-pow@2.14.46
+  - @prosopo/procaptcha-puzzle@2.18.38
+  - @prosopo/procaptcha-react@2.14.57
+  - @prosopo/widget-skeleton@2.11.13
+
 ## 2.26.28
 ### Patch Changes
 

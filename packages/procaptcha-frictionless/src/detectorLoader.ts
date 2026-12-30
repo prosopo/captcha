@@ -97,6 +97,46 @@ export type ModuleImporter = (url: string) => Promise<unknown>;
 const defaultImporter: ModuleImporter = (url) =>
 	import(/* @vite-ignore */ /* webpackIgnore: true */ url);
 
+/** Both import attempts failed. Carries what the page's CSP reported, if anything. */
+export class DetectorImportError extends Error {
+	constructor(
+		readonly cause: unknown,
+		readonly cspDirectives: readonly string[],
+	) {
+		super(cause instanceof Error ? cause.message : String(cause));
+		this.name = cause instanceof Error ? cause.name : "DetectorImportError";
+	}
+}
+
+const LOADER_SCHEMES = ["blob", "data"];
+
+// Records the directives a CSP enforces against our blob: and data: imports.
+// The violation is dispatched as a separate task, so `settled` waits one
+// macrotask after the imports have failed before reading the list.
+const watchLoaderViolations = (): {
+	settled: () => Promise<string[]>;
+} => {
+	if (typeof document === "undefined") {
+		return { settled: async () => [] };
+	}
+	const directives = new Set<string>();
+	const record = (event: SecurityPolicyViolationEvent): void => {
+		if (LOADER_SCHEMES.includes(event.blockedURI)) {
+			directives.add(event.effectiveDirective);
+		}
+	};
+	document.addEventListener("securitypolicyviolation", record);
+	return {
+		settled: () =>
+			new Promise<string[]>((resolve) => {
+				setTimeout(() => {
+					document.removeEventListener("securitypolicyviolation", record);
+					resolve([...directives]);
+				}, 0);
+			}),
+	};
+};
+
 /**
  * Loads a detector from a provider-served obfuscated ESM string (the
  * per-session pool bundle). The module is self-contained, so a dynamic
@@ -116,6 +156,7 @@ export const DetectorLoaderFromScript = async (
 	script: string,
 	importModule: ModuleImporter = defaultImporter,
 ): Promise<DetectorType> => {
+	const violations = watchLoaderViolations();
 	let lastError: unknown = new Error("no loader attempt ran");
 	for (const build of [blobAttempt, dataAttempt]) {
 		let attempt: LoaderAttempt | undefined;
@@ -124,6 +165,7 @@ export const DetectorLoaderFromScript = async (
 			const mod = (await importModule(attempt.url)) as {
 				default: DetectorType;
 			};
+			void violations.settled();
 			return mod.default;
 		} catch (err) {
 			lastError = err;
@@ -131,5 +173,5 @@ export const DetectorLoaderFromScript = async (
 			attempt?.release();
 		}
 	}
-	throw lastError;
+	throw new DetectorImportError(lastError, await violations.settled());
 };
