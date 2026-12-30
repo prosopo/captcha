@@ -228,6 +228,15 @@ pub async fn evaluate_web_rtc(report: Option<&Value>, raw_request_ip: &str, sock
         }
     };
     signal.insert("requestIpSeen".to_string(), json!(request_ip_seen));
+    let mut seen_ips: Vec<&str> = Vec::new();
+    for candidate in &seen {
+        if !seen_ips.contains(&candidate.address.as_str()) {
+            seen_ips.push(&candidate.address);
+        }
+    }
+    if !seen_ips.is_empty() {
+        signal.insert("seenIps".to_string(), json!(seen_ips));
+    }
     if srflx.is_empty() {
         return finish(signal, "no_srflx");
     }

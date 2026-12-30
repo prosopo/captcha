@@ -27,6 +27,7 @@ use crate::captcha_type::{
 };
 use crate::stored::{CaptchaLabel, IpAddressType, SimdReadingsStage};
 use crate::timeouts::TIMEOUTS;
+use crate::detector_load_failure::DetectorLoadStage;
 use crate::webrtc::{WebRtcClientStatus, WebRtcOutcome};
 use crate::*;
 use prosopo_api_route::schema::{number, object, Data, Schema};
@@ -247,6 +248,7 @@ fn enums_match_the_ts() {
         ("SimdReadingsStage", enum_entries!(SimdReadingsStage)),
         ("WebRtcClientStatus", enum_entries!(WebRtcClientStatus)),
         ("WebRtcOutcome", enum_entries!(WebRtcOutcome)),
+        ("DetectorLoadStage", enum_entries!(DetectorLoadStage)),
     ]);
     let recorded: Vec<&str> = vectors.enums.keys().map(String::as_str).collect();
     assert_eq!(recorded, rust.keys().copied().collect::<Vec<&str>>());

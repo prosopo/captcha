@@ -27,6 +27,7 @@ use crate::number::JsNumber;
 use crate::provider_api;
 use crate::settings_types::UserSettings;
 use crate::siteverify::{SiteverifyPolicy, SiteverifyTimeoutAction};
+use crate::detector_load_failure::DetectorLoadFailure;
 use crate::webrtc::WebRtcProbeReport;
 use indexmap::IndexMap;
 use prosopo_api_route::schema::Schema;
@@ -395,6 +396,9 @@ pub struct GetFrictionlessCaptchaChallengeRequestBody {
     pub bypass_key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webrtc: Option<WebRtcProbeReport>,
+    /// Sent only with an empty token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detector_load_failure: Option<DetectorLoadFailure>,
 }
 validated_by!(
     GetFrictionlessCaptchaChallengeRequestBody,

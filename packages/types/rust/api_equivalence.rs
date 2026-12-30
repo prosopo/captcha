@@ -20,6 +20,7 @@ use crate::provider_api::*;
 use crate::challenge_params::{challenge_params_schema, ChallengeParams};
 use crate::siteverify::SiteverifyTimeoutAction;
 use crate::tcp_probe::{tcp_probe_hit_schema, tcp_probe_miss_schema, tcp_probe_record_schema};
+use crate::detector_load_failure::{detector_load_failure_schema, DetectorLoadFailure};
 use crate::webrtc::{
     web_rtc_probe_report_schema, web_rtc_signal_schema, WebRtcProbeReport, WebRtcSignal,
     WEBRTC_MAX_CANDIDATES, WEBRTC_MAX_CANDIDATE_LENGTH,
@@ -260,6 +261,7 @@ fn schemas() -> BTreeMap<&'static str, Schema> {
         ("challengeParams", challenge_params_schema()),
         ("webRtcProbeReport", web_rtc_probe_report_schema()),
         ("webRtcSignal", web_rtc_signal_schema()),
+        ("detectorLoadFailure", detector_load_failure_schema()),
     ])
 }
 
@@ -335,6 +337,7 @@ fn typed_round_trip(schema: &str, value: &Value) -> Option<Option<Value>> {
         "challengeParams" => round_trip::<ChallengeParams>(value),
         "webRtcProbeReport" => round_trip::<WebRtcProbeReport>(value),
         "webRtcSignal" => round_trip::<WebRtcSignal>(value),
+        "detectorLoadFailure" => round_trip::<DetectorLoadFailure>(value),
         _ => return None,
     };
     Some(round_tripped)

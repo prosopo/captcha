@@ -73,6 +73,7 @@ import {
 } from "../../src/decisionMachine/index.js";
 import { BlockRuleType } from "../../src/provider/api.js";
 import { CaptchaLabel, IpAddressType, SimdReadingsStage } from "../../src/provider/database.js";
+import { DetectorLoadStage } from "../../src/provider/detectorLoadFailure.js";
 import { WebRtcClientStatus, WebRtcOutcome } from "../../src/provider/webrtc.js";
 import { isBlockingCaptchaResult } from "../../src/provider/isBlockingCaptchaResult.js";
 import {
@@ -147,6 +148,7 @@ const ENUMS: Record<string, Record<string, string>> = {
 	SimdReadingsStage,
 	WebRtcClientStatus,
 	WebRtcOutcome,
+	DetectorLoadStage,
 };
 
 const repeat = (unit: string, count: number): string => unit.repeat(count);

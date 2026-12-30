@@ -29,6 +29,7 @@ use prosopo_types::decision_machine::{
 };
 use prosopo_types::settings::ContextType;
 use prosopo_types::stored::{CaptchaLabel, IpAddressType};
+use prosopo_types::detector_load_failure::DetectorLoadStage;
 use prosopo_types::webrtc::{WebRtcClientStatus, WebRtcOutcome};
 use std::sync::LazyLock;
 
@@ -632,7 +633,21 @@ static WEBRTC_SIGNAL: LazyLock<Schema> = LazyLock::new(|| {
         field("hostMdnsCount", number().required()),
         field("hostRawCount", number().required()),
         field("requestIpSeen", boolean()),
+        field("seenIps", array(Kind::String).default_undefined()),
         field("leaked", subdocument(&WEBRTC_LEAK)),
+    ])
+    .without_id()
+});
+
+/// `DetectorLoadFailureRecordSchema`.
+static DETECTOR_LOAD_FAILURE: LazyLock<Schema> = LazyLock::new(|| {
+    Schema::new(vec![
+        field(
+            "stage",
+            string().one_of(DetectorLoadStage::ALL.iter().map(|stage| stage.as_str())).required(),
+        ),
+        field("error", string()),
+        field("cspDirectives", array(Kind::String).default_undefined()),
     ])
     .without_id()
 });
@@ -671,6 +686,7 @@ pub(crate) fn session_schema(token_index: bool) -> Schema {
     let mut fields: Vec<Field> = vec![
         fingerprint_summary(),
         field("webrtc", subdocument(&WEBRTC_SIGNAL)),
+        field("detectorLoadFailure", subdocument(&DETECTOR_LOAD_FAILURE)),
         field("sessionId", string().required()),
         field("createdAt", date().required()),
         field("token", string().required()),

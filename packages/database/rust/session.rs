@@ -107,6 +107,7 @@ record! {
         optional {
             pub fingerprint_summary: Bson,
             pub webrtc: Bson,
+            pub detector_load_failure: Bson,
             pub mode: ModeEnum,
             pub solved_images_count: f64,
             pub pow_difficulty: f64,

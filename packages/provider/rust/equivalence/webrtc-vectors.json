@@ -198,6 +198,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -240,6 +243,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -822,6 +828,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -861,6 +870,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -909,6 +921,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -957,6 +972,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -996,6 +1014,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -1066,6 +1087,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -1101,6 +1125,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -1145,6 +1172,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -1189,6 +1219,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -1224,6 +1257,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -1314,6 +1350,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -1373,6 +1412,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -1441,6 +1483,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -1509,6 +1554,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -1568,6 +1616,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -2144,6 +2195,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -2184,6 +2238,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -2233,6 +2290,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -2282,6 +2342,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -2322,6 +2385,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -2393,6 +2459,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -2429,6 +2498,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -2474,6 +2546,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -2519,6 +2594,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -2555,6 +2633,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -2646,6 +2727,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -2706,6 +2790,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -2775,6 +2862,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -2844,6 +2934,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -2904,6 +2997,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -7306,6 +7402,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"2001:db8:1:2::99"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -7363,6 +7462,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"2001:db8:1:2::99"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -7420,6 +7522,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"2001:db8:1:2::99"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -7477,6 +7582,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"2001:db8:1:2::99"
+				],
 				"outcome": "match"
 			}
 		},
@@ -7534,6 +7642,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"2001:db8:1:2::99"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "2001:db8:1:2::99"
@@ -8499,6 +8610,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"2001:db8:1:2::1234"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -8556,6 +8670,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"2001:db8:1:2::1234"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -8613,6 +8730,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"2001:db8:1:2::1234"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -8670,6 +8790,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"2001:db8:1:2::1234"
+				],
 				"outcome": "match"
 			}
 		},
@@ -8727,6 +8850,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"2001:db8:1:2::1234"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "2001:db8:1:2::1234"
@@ -9692,6 +9818,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"2001:db8:9:9::1"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -9749,6 +9878,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"2001:db8:9:9::1"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -9806,6 +9938,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"2001:db8:9:9::1"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -9863,6 +9998,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"2001:db8:9:9::1"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "2001:db8:9:9::1",
@@ -9927,6 +10065,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"2001:db8:9:9::1"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "2001:db8:9:9::1",
@@ -10489,6 +10630,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -10528,6 +10672,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -10576,6 +10723,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -10624,6 +10774,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -10663,6 +10816,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -10732,6 +10888,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -10767,6 +10926,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -10811,6 +10973,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -10855,6 +11020,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -10890,6 +11058,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -10979,6 +11150,10 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"5.5.5.5",
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -11038,6 +11213,10 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"5.5.5.5",
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "5.5.5.5"
@@ -11100,6 +11279,10 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"5.5.5.5",
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "5.5.5.5"
@@ -11162,6 +11345,10 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"5.5.5.5",
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -11221,6 +11408,10 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"5.5.5.5",
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -12922,6 +13113,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -12959,6 +13153,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -13005,6 +13202,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -13051,6 +13251,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -13088,6 +13291,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -13154,6 +13360,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -13187,6 +13396,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -13229,6 +13441,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -13271,6 +13486,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -13304,6 +13522,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -13390,6 +13611,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -13447,6 +13671,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -13513,6 +13740,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -13579,6 +13809,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -13636,6 +13869,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -17484,6 +17720,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -17521,6 +17760,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -17567,6 +17809,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -17613,6 +17858,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -17650,6 +17898,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -17716,6 +17967,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -17749,6 +18003,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -17791,6 +18048,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -17833,6 +18093,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -17866,6 +18129,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -17952,6 +18218,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "match"
 			}
 		},
@@ -18009,6 +18278,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -18075,6 +18347,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60",
@@ -18141,6 +18416,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -18198,6 +18476,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -21500,6 +21781,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"2001:db8:1:2::99"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -21557,6 +21841,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"2001:db8:1:2::99"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -21614,6 +21901,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"2001:db8:1:2::99"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -21671,6 +21961,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"2001:db8:1:2::99"
+				],
 				"outcome": "match"
 			}
 		},
@@ -21728,6 +22021,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"2001:db8:1:2::99"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "2001:db8:1:2::99"
@@ -34413,6 +34709,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"5.6.7.8"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "5.6.7.8"
@@ -34473,6 +34772,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"5.6.7.8"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "5.6.7.8"
@@ -34533,6 +34835,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"5.6.7.8"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "5.6.7.8"
@@ -34593,6 +34898,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"5.6.7.8"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -34650,6 +34958,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": false,
+				"seenIps": [
+					"5.6.7.8"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -38516,6 +38827,9 @@
 				"hostMdnsCount": 1,
 				"hostRawCount": 1,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60"
@@ -38579,6 +38893,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "82.45.237.60"
@@ -38805,6 +39122,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"2001:db8:1:2::99"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -38862,6 +39182,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"2001:db8:1:2::1234"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -38919,6 +39242,9 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"2001:db8:9:9::1"
+				],
 				"outcome": "other_family_only"
 			}
 		},
@@ -38978,6 +39304,10 @@
 				"hostMdnsCount": 0,
 				"hostRawCount": 0,
 				"requestIpSeen": true,
+				"seenIps": [
+					"5.5.5.5",
+					"82.45.237.60"
+				],
 				"outcome": "mismatch",
 				"leaked": {
 					"ip": "5.5.5.5"

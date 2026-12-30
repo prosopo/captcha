@@ -1180,6 +1180,10 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     let iframe_url: Option<String> = prosopo_util::sanitise_page_url(text("iframeUrl"));
     let is_protect: bool = prosopo_util::is_protect_deployment(current_url.as_deref(), iframe_url.as_deref());
     let session_token: String = if token.is_empty() { format!("notoken-{}", uuid::Uuid::new_v4()) } else { token.to_string() };
+    let detector_load_failure: Option<Bson> = parsed
+        .get("detectorLoadFailure")
+        .filter(|failure| token.is_empty() && failure.is_object())
+        .map(prosopo_types_database::number::json_to_bson);
     let signals: Option<RequestSignals> = request.extensions.get::<RequestSignals>().cloned();
     let normalized_ip: String = signals.as_ref().map(|signals| signals.ip.clone()).unwrap_or_default();
     if let Some(secret) = state.pair.as_ref().and_then(|pair| crate::tasks::puzzle_key::puzzle_key_secret(pair).ok()) {
@@ -1634,6 +1638,7 @@ async fn frictionless(state: &ChallengeState, request: &http::request::Parts, lo
     params.put("clientMetaData", client_session_id.map(|id| Bson::Document(doc! { "clientSessionId": id })));
     params.put("fingerprintSummary", fingerprint_bson);
     params.put("webrtc", webrtc_bson.clone());
+    params.put("detectorLoadFailure", detector_load_failure);
     for (key, value) in lineage.iter().chain(retry_fields.iter()) {
         params.put(key, value.clone());
     }

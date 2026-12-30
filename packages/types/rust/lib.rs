@@ -24,6 +24,7 @@ pub mod client;
 pub mod config;
 pub mod datasets;
 pub mod decision_machine;
+pub mod detector_load_failure;
 pub mod challenge_marks;
 pub mod input_batch;
 pub mod ipapi;

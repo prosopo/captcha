@@ -627,6 +627,20 @@
 				"probeUnavailable",
 				"probe_unavailable"
 			]
+		],
+		"DetectorLoadStage": [
+			[
+				"assign",
+				"assign"
+			],
+			[
+				"noBundle",
+				"noBundle"
+			],
+			[
+				"import",
+				"import"
+			]
 		]
 	},
 	"apiParams": [
@@ -1017,6 +1031,10 @@
 		[
 			"webrtc",
 			"webrtc"
+		],
+		[
+			"detectorLoadFailure",
+			"detectorLoadFailure"
 		],
 		[
 			"stunUrl",

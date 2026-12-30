@@ -30,6 +30,7 @@ import { BYPASS_KEY_COOKIE_NAME } from "../../src/provider/bypassKey.js";
 import { ChallengeParamsSchema } from "../../src/provider/challengeParams.js";
 import * as tcpProbe from "../../src/provider/tcpProbe.js";
 import { OPEN_DETECTOR_FORMAT } from "../../src/provider/detection.js";
+import * as detectorLoadFailure from "../../src/provider/detectorLoadFailure.js";
 import * as webrtc from "../../src/provider/webrtc.js";
 
 // The vectors are what Node 24, the production runtime, produces.
@@ -345,6 +346,7 @@ const SCHEMAS: [string, ZodTypeAny, Json[]][] = [
 				widgetSlot: 3,
 				bypassKey: "k",
 				webrtc: { status: "gathered", gatherMs: 120, candidates: ["candidate:1 1 udp 1 1.2.3.4 5 typ srflx"] },
+				detectorLoadFailure: { stage: "import", error: "e", cspDirectives: ["script-src"] },
 			}),
 			{ dapp: DAPP, token: "", user: USER, headHash: "", mode: "hidden" },
 			...[-1, 0, 15, 16, 1.5].map((widgetSlot): Json => ({ dapp: DAPP, token: "", user: USER, headHash: "", widgetSlot })),
@@ -361,6 +363,15 @@ const SCHEMAS: [string, ZodTypeAny, Json[]][] = [
 				{ status: "gathered", gatherMs: 1 },
 			].map((report): Json => ({ dapp: DAPP, token: "", user: USER, headHash: "", webrtc: report })),
 			{ dapp: DAPP, token: "", user: USER, headHash: "", currentUrl: repeat("u", 2049) },
+			...[
+				{ stage: "assign" },
+				{ stage: "noBundle", error: repeat("e", 160) },
+				{ stage: "nope" },
+				{ error: "e" },
+				{ stage: "import", error: repeat("e", 161) },
+				{ stage: "import", cspDirectives: many("d", 5) },
+				{ stage: "import", cspDirectives: [repeat("d", 33)] },
+			].map((failure): Json => ({ dapp: DAPP, token: "", user: USER, headHash: "", detectorLoadFailure: failure })),
 		],
 	],
 	["assignDetectorBundleRequestBody", api.AssignDetectorBundleRequestBody, [{ dapp: "d" }, { dapp: 1 }]],
@@ -556,10 +567,22 @@ const SCHEMAS: [string, ZodTypeAny, Json[]][] = [
 				hostMdnsCount: 1,
 				hostRawCount: 0,
 				requestIpSeen: false,
+				seenIps: ["1.2.3.4", "2001:db8::1"],
 				leaked: { ip: "1.2.3.4", asnNumber: 13335, asnOrganization: "Cloudflare", countryCode: "GB", isProxy: true, isVPN: false, isDatacenter: true },
 			}),
 			{ outcome: "claimed_not_seen", clientStatus: "timeout", gatherMs: 0, srflxCount: 33, hostMdnsCount: 0, hostRawCount: 0 },
+			{ outcome: "match", clientStatus: "gathered", gatherMs: 1, srflxCount: 1, hostMdnsCount: 0, hostRawCount: 0, seenIps: many("1.2.3.4", 33) },
+			{ outcome: "match", clientStatus: "gathered", gatherMs: 1, srflxCount: 1, hostMdnsCount: 0, hostRawCount: 0, seenIps: [repeat("1", 46)] },
 			{ outcome: "probe_unavailable", clientStatus: "error", gatherMs: 0, srflxCount: 0, hostMdnsCount: 0, hostRawCount: 0, leaked: { ip: repeat("1", 46), asnNumber: 1.5 } },
+		],
+	],
+	[
+		"detectorLoadFailure",
+		detectorLoadFailure.DetectorLoadFailureSchema,
+		[
+			...variants({ stage: "noBundle", error: "assign timed out", cspDirectives: ["script-src", "connect-src"] }),
+			{ stage: "import", cspDirectives: many("d", 4) },
+			{ stage: "assign", seenIps: ["x"] },
 		],
 	],
 	["decisionMachineIdBody", api.GetDecisionMachineBody, variants({ id: "abc" })],

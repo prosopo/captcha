@@ -84,6 +84,10 @@ pub fn web_rtc_signal_schema() -> Schema {
         ("hostRawCount", candidate_count()),
         ("requestIpSeen", boolean().optional()),
         (
+            "seenIps",
+            array(string().max(45.0)).max(WEBRTC_MAX_CANDIDATES as f64).optional(),
+        ),
+        (
             "leaked",
             object(vec![
                 ("ip", string().max(45.0).optional()),
@@ -140,6 +144,9 @@ pub struct WebRtcSignal {
     pub host_raw_count: JsNumber,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_ip_seen: Option<bool>,
+    /// Every address the stun-probe saw a STUN request from, whatever the outcome.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_ips: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leaked: Option<WebRtcLeak>,
 }

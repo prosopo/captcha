@@ -23,6 +23,7 @@ use crate::decision_machine::{
     DecisionMachineKind, DecisionMachineLanguage, DecisionMachineRuntime, DecisionMachineScope,
 };
 use crate::schema_ext::reraise;
+use crate::detector_load_failure::detector_load_failure_schema;
 use crate::webrtc::web_rtc_probe_report_schema;
 use crate::sanitise::{
     bounded_array, bounded_string, safe_line, safe_line_checks, safe_text, InputLimits,
@@ -467,6 +468,7 @@ pub fn get_frictionless_captcha_challenge_request_body() -> Schema {
         ),
         (ApiParams::BYPASS_KEY, id().optional()),
         (ApiParams::WEBRTC, web_rtc_probe_report_schema().optional()),
+        (ApiParams::DETECTOR_LOAD_FAILURE, detector_load_failure_schema().optional()),
     ])
 }
 

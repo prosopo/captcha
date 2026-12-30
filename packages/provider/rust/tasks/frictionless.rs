@@ -47,7 +47,7 @@ pub fn compute_frictionless_score(components: &ScoreComponents) -> f64 {
 /// The fields `createSession` builds a session record from, in the order it builds them;
 /// `simdReadingsStage` is derived, the raw TLS signals follow `chelloToHandshakeUs` in
 /// `RAW_TLS_SIGNAL_KEYS` order.
-const CREATE_SESSION_ORDER: [&str; 73] = [
+const CREATE_SESSION_ORDER: [&str; 74] = [
     "sessionId", "createdAt", "token", "score", "threshold", "scoreComponents", "ipAddress", "captchaType", "mode", "solvedImagesCount",
     "powDifficulty", "challengeParams", "puzzleTolerance", "puzzle", "puzzleLevel", "iconOrderTolerance", "iconOrder", "userSitekeyIpHash", "webView",
     "iFrame", "isEscalation", "originSessionId", "escalationDepth", "refreshOf", "refreshCount", "refreshedAfterMs", "retryOf", "solveDevice",
@@ -55,7 +55,7 @@ const CREATE_SESSION_ORDER: [&str; 73] = [
     "simdReadings", "simdReadingsStage", "d", "tcpToChelloUs", "chelloToHandshakeUs", "synNs", "synackNs", "ackNs", "observedTtl", "tcpMss",
     "tcpWscale", "tcpWindow", "tcpOptsKinds", "tcpOptsPresent", "tcpOptsCount", "tcpTsval", "tcpTsecr", "tcpFlags", "tcpDataOffsetResv",
     "tcpUrgPtr", "ipIdent", "ipTotalLen", "ipFragFlags", "ipTos", "tcpOptsFlags", "tcpOptsOrder", "tcpProbe", "tlsHandshakeRttUs", "matchedRule",
-    "shadowRules", "clientMetaData", "fingerprintSummary", "webrtc", "webBotAuthAgent",
+    "shadowRules", "clientMetaData", "fingerprintSummary", "webrtc", "detectorLoadFailure", "webBotAuthAgent",
 ];
 
 /// `deriveChallengeParams` over the fields a session is created from, for a type a session can

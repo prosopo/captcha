@@ -312,6 +312,27 @@ fn policy_for_ip(policy: &TrafficCategoryPolicy, ip_info: &IpInfoResult, filter:
     chosen.map_or_else(|| policy.clone(), exception_policy)
 }
 
+/// `softenMobileProxyBlock`: carrier addresses are shared by many users, so a proxy block on one
+/// is a challenge unless an applying exception conditioned on `mobile: true` blocks it.
+fn soften_mobile_proxy_block(
+    category: TrafficCategory,
+    policy: &TrafficCategoryPolicy,
+    resolved: TrafficCategoryPolicy,
+    ip_info: &IpInfoResult,
+    filter: &TrafficFilterView,
+) -> TrafficCategoryPolicy {
+    if category != TrafficCategory::Proxy || !flag(ip_info.is_mobile) || resolved.action != TrafficFilterAction::Block {
+        return resolved;
+    }
+    let blocks_mobile_explicitly: bool = policy.exceptions.iter().flatten().any(|exception| {
+        exception.mobile == Some(true) && exception.action == TrafficFilterAction::Block && exception_applies(exception, ip_info, filter)
+    });
+    if blocks_mobile_explicitly {
+        return resolved;
+    }
+    TrafficCategoryPolicy { action: TrafficFilterAction::Challenge, ..resolved }
+}
+
 /// `evaluateIpInfo`: the first flag, in precedence order, whose category applies owns the IP;
 /// only its policy is consulted, and a `pass` decides nothing.
 fn evaluate(ip_info: Option<&IpInfoResponse>, filter: &TrafficFilterView, dns_extra: bool) -> Vec<TrafficFilterMatch> {
@@ -334,7 +355,7 @@ fn evaluate(ip_info: Option<&IpInfoResponse>, filter: &TrafficFilterView, dns_ex
     let Some(policy) = filter.policy(category) else {
         return Vec::new();
     };
-    let resolved: TrafficCategoryPolicy = policy_for_ip(policy, info, filter);
+    let resolved: TrafficCategoryPolicy = soften_mobile_proxy_block(category, policy, policy_for_ip(policy, info, filter), info, filter);
     if resolved.action == TrafficFilterAction::Pass {
         return Vec::new();
     }
@@ -477,4 +498,70 @@ pub fn derive_traffic_policies(filter: Option<&TrafficFilterView>) -> Option<Tra
         crawler: filter.crawler.clone(),
     };
     (policies != TrafficCategoryPolicies::default()).then_some(policies)
+}
+
+/// checkTrafficFilter.unit.test.ts, "a proxy block on a mobile network".
+#[cfg(test)]
+mod mobile_proxy_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn proxy(mobile: bool) -> IpInfoResponse {
+        IpInfoResponse::Valid(Box::new(IpInfoResult { is_proxy: Some(true), is_mobile: mobile.then_some(true), ..Default::default() }))
+    }
+
+    fn filter(value: serde_json::Value) -> TrafficFilterView {
+        serde_json::from_value(value).expect("a filter")
+    }
+
+    fn policy(value: serde_json::Value) -> TrafficCategoryPolicy {
+        serde_json::from_value(value).expect("a policy")
+    }
+
+    fn proxy_blocked(skip_extras: Option<bool>) -> TrafficFilterView {
+        TrafficFilterView { skip_extras_on_valid_dns_path: skip_extras, ..filter(json!({ "proxy": { "action": "block", "padBytes": 1024 } })) }
+    }
+
+    fn challenged() -> Vec<TrafficFilterMatch> {
+        vec![TrafficFilterMatch { category: TrafficCategory::Proxy, policy: policy(json!({ "action": "challenge", "padBytes": 1024 })) }]
+    }
+
+    #[test]
+    fn challenges_a_mobile_proxy_instead_of_blocking_it() {
+        let result: TrafficCheckResult = check_traffic_filter(Some(&proxy(true)), &proxy_blocked(None), &[], None);
+        assert_eq!(result, TrafficCheckResult { blocked: None, matches: challenged() });
+    }
+
+    #[test]
+    fn still_blocks_a_proxy_that_is_not_on_a_mobile_network() {
+        let result: TrafficCheckResult = check_traffic_filter(Some(&proxy(false)), &proxy_blocked(None), &[], None);
+        assert_eq!(result.blocked, Some(ResultReason::ProxyBlocked));
+    }
+
+    #[test]
+    fn leaves_a_proxy_challenge_policy_unchanged_on_a_mobile_network() {
+        let challenge: TrafficCategoryPolicy = policy(json!({ "action": "challenge", "captchaType": "image" }));
+        let view: TrafficFilterView = TrafficFilterView { proxy: Some(challenge.clone()), ..Default::default() };
+        let result: TrafficCheckResult = check_traffic_filter(Some(&proxy(true)), &view, &[], None);
+        assert_eq!(result, TrafficCheckResult { blocked: None, matches: vec![TrafficFilterMatch { category: TrafficCategory::Proxy, policy: challenge }] });
+    }
+
+    #[test]
+    fn blocks_a_mobile_proxy_when_a_mobile_exception_blocks_it() {
+        let view: TrafficFilterView = filter(json!({ "proxy": { "action": "challenge", "exceptions": [{ "mobile": true, "action": "block" }] } }));
+        let result: TrafficCheckResult = check_traffic_filter(Some(&proxy(true)), &view, &[], None);
+        assert_eq!(result.blocked, Some(ResultReason::ProxyBlocked));
+    }
+
+    #[test]
+    fn challenges_a_mobile_proxy_on_a_dns_peer_or_resolver_address() {
+        let result: TrafficCheckResult = check_traffic_filter(None, &proxy_blocked(Some(false)), &[proxy(true)], None);
+        assert_eq!(result, TrafficCheckResult { blocked: None, matches: challenged() });
+    }
+
+    #[test]
+    fn still_blocks_a_non_mobile_proxy_on_a_dns_peer_or_resolver_address() {
+        let result: TrafficCheckResult = check_traffic_filter(None, &proxy_blocked(Some(false)), &[proxy(false)], None);
+        assert_eq!(result.blocked, Some(ResultReason::ProxyBlocked));
+    }
 }

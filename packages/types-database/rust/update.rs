@@ -557,10 +557,42 @@ fn set_defaults_on_insert(schema: &Schema, filter: &Document, update: &mut Docum
         if !matches!(update.get("$setOnInsert"), Some(Bson::Document(_))) {
             update.insert("$setOnInsert", Document::new());
         }
+        if mongoose_get(update, &path).is_some() {
+            continue;
+        }
         if let Some(Bson::Document(set_on_insert)) = update.get_mut("$setOnInsert") {
             set_on_insert.insert(path.clone(), value);
         }
     }
+}
+
+/// mongoose's `helpers/get`: the value at a dotted path, trying the rest of the path as one key
+/// at each level first; `None` for null or missing.
+fn mongoose_get<'a>(document: &'a Document, path: &str) -> Option<&'a Bson> {
+    fn present(found: Option<&Bson>) -> Option<&Bson> {
+        found.filter(|value| !matches!(value, Bson::Null | Bson::Undefined))
+    }
+    fn property<'a>(value: &'a Bson, key: &str) -> Option<&'a Bson> {
+        match value {
+            Bson::Document(inner) => inner.get(key),
+            Bson::Array(items) => key.parse::<usize>().ok().and_then(|index| items.get(index)),
+            _ => None,
+        }
+    }
+    if let Some(found) = present(document.get(path)) {
+        return Some(found);
+    }
+    let parts: Vec<&str> = path.split('.').collect();
+    let mut current: &'a Bson = present(document.get(parts[0]))?;
+    let mut rest: &str = path.get(parts[0].len() + 1..).unwrap_or("");
+    for part in &parts[1..] {
+        if let Some(found) = present(property(current, rest)) {
+            return Some(found);
+        }
+        current = present(property(current, part))?;
+        rest = rest.get(part.len() + 1..).unwrap_or("");
+    }
+    Some(current)
 }
 
 const QUERY_OPERATORS_WITH_ARRAYS: [&str; 3] = ["$in", "$nin", "$all"];
