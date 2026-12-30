@@ -71,6 +71,8 @@ const baseRouteInput = (
 	score: 0.3,
 	platform: { isApple: false, isWebView: false, isMobile: false },
 	raw: { headers: {}, userAgent: "Mozilla/5.0" },
+	now: 0,
+	random: 0.5,
 	...overrides,
 });
 

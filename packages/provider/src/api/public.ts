@@ -15,7 +15,11 @@
 import { handleErrors } from "@prosopo/api-express-router";
 import { ProsopoError } from "@prosopo/common";
 import type { ProviderEnvironment } from "@prosopo/env";
-import { type ProviderDetails, PublicApiPaths } from "@prosopo/types";
+import {
+	DECISION_MACHINE_HOST_READINGS,
+	type ProviderDetails,
+	PublicApiPaths,
+} from "@prosopo/types";
 import { version } from "@prosopo/util";
 import express, { type Router } from "express";
 import { SUPPORTED_DECISION_MACHINE_RUNTIMES } from "../tasks/decisionMachine/decisionMachineRunner.js";
@@ -120,7 +124,10 @@ export function publicRouter(env: ProviderEnvironment): Router {
 						),
 					},
 				],
-				decisionMachineRuntimes: [...SUPPORTED_DECISION_MACHINE_RUNTIMES],
+				decisionMachineRuntimes: [
+					...SUPPORTED_DECISION_MACHINE_RUNTIMES,
+					DECISION_MACHINE_HOST_READINGS,
+				],
 				...(env.config.mongoCaptchaUri && {
 					externalStoreCompletedAt: await readExternalStoreCompletedAt(),
 				}),

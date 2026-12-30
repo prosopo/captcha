@@ -102,6 +102,8 @@ export const applyRouter = async ({
 			raw: ctx.raw,
 			...(ctx.d !== undefined && { d: ctx.d }),
 			...(ctx.refresh !== undefined && { refresh: ctx.refresh }),
+			now: Date.now(),
+			random: Math.random(),
 		};
 
 		const specs = await runner.getRequiredCounters(partial, logger);
