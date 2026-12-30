@@ -73,7 +73,7 @@ source = '''
 output={}
 message_str = string(.message) ?? ""
 parsed = parse_json(message_str) ?? null
-if parsed != null {
+if is_object(parsed) {
     output = parsed
 } else {
     output.message = message_str
@@ -83,6 +83,9 @@ output.container_name=.container_name
 output.image=.image
 output.stream=.stream
 output.source_type=.source_type
+if !exists(output.timestamp) {
+    output.timestamp = .timestamp
+}
 .=output
 '''
 
@@ -147,7 +150,7 @@ source = '''
 output={}
 message_str = string(.message) ?? ""
 parsed = parse_json(message_str) ?? null
-if parsed != null {
+if is_object(parsed) {
     output = parsed
 } else {
     output.message = message_str
@@ -157,6 +160,9 @@ output.container_name=.container_name
 output.image=.image
 output.stream=.stream
 output.source_type=.source_type
+if !exists(output.timestamp) {
+    output.timestamp = .timestamp
+}
 .=output
 '''
 
@@ -209,7 +215,7 @@ source = '''
 output={}
 message_str = string(.message) ?? ""
 parsed = parse_json(message_str) ?? null
-if parsed != null {
+if is_object(parsed) {
     output = parsed
 } else {
     output.message = message_str
@@ -219,6 +225,9 @@ output.container_name=.container_name
 output.image=.image
 output.stream=.stream
 output.source_type=.source_type
+if !exists(output.timestamp) {
+    output.timestamp = .timestamp
+}
 .=output
 '''
 
@@ -275,7 +284,7 @@ source = '''
 output={}
 message_str = string(.message) ?? ""
 parsed = parse_json(message_str) ?? null
-if parsed != null {
+if is_object(parsed) {
     output = parsed
 } else {
     output.message = message_str
@@ -285,6 +294,9 @@ output.container_name=.container_name
 output.image=.image
 output.stream=.stream
 output.source_type=.source_type
+if !exists(output.timestamp) {
+    output.timestamp = .timestamp
+}
 .=output
 '''
 
@@ -358,7 +370,7 @@ source = '''
 output={}
 message_str = string(.message) ?? ""
 parsed = parse_json(message_str) ?? null
-if parsed != null {
+if is_object(parsed) {
     output = parsed
 } else {
     output.message = message_str
@@ -369,6 +381,9 @@ output.image=.image
 output.stream=.stream
 output.source_type=.source_type
 output.name=.Actor.Attributes.name
+if !exists(output.timestamp) {
+    output.timestamp = .timestamp
+}
 .=output
 '''
 
@@ -427,7 +442,7 @@ source = '''
 output={}
 message_str = string(.message) ?? ""
 parsed = parse_json(message_str) ?? null
-if parsed != null {
+if is_object(parsed) {
     output = parsed
 } else {
     output.message = message_str
@@ -437,7 +452,10 @@ output.container_name=.container_name
 output.image=.image
 output.stream=.stream
 output.source_type=.source_type
-output.request_id = get(.resp_headers, ["X-Request-Id"])[0] ?? null
+output.request_id = get(output.resp_headers, ["X-Request-Id"])[0] ?? null
+if !exists(output.timestamp) {
+    output.timestamp = .timestamp
+}
 .=output
 '''
 
@@ -532,9 +550,7 @@ when_full = "drop_newest"
 # REDIS LOGS PIPELINE
 # =============================================================================
 
-# Source: Collect Redis logs from Docker containers
-# Note: This source is incorrectly configured as "internal_logs" - should be "docker_logs"
-# with appropriate labels for Redis containers
+# Source: Collect Redis logs from Docker containers labeled vector.redis=true
 [sources.redis]
 type = "docker_logs"
 include_labels = ["vector.redis=true"]
@@ -548,33 +564,34 @@ source = '''
 # Example Redis line:
 # 12345:M 29 Aug 2023 12:34:56.789 * Ready to accept connections
 
-# Start with a clean object
+# Capture the raw line before resetting the event. Clearing `.` first would
+# null out `.message`, so `string!(.message)` would abort the transform and
+# every Redis log line would be dropped.
+raw = string!(.message)
 . = {}
+.raw = raw
+.host = get_env_var!("OO_HOST")
 
-# Keep the raw line just in case
-.raw = string!(.message)
+# Lines that don't match the standard "pid:role date time level msg" shape
+# (the startup banner, blank lines) are kept as-is rather than dropped.
+match, err = parse_regex(raw, r'^(?P<pid>\d+):(?P<role>[A-Z])\s+(?P<day>\d{1,2})\s+(?P<mon>[A-Za-z]{3})\s+(?P<year>\d{4})\s+(?P<time>\d{2}:\d{2}:\d{2}\.\d{3})\s+(?P<level_symbol>.)\s+(?P<msg>.*)$')
+if err == null {
+    .pid          = to_int(match.pid) ?? null
+    .role         = match.role            # e.g. M, C, S, R (master/server, child, slave/replica, sentinel)
+    .level_symbol = match.level_symbol    # e.g. "*", "#", "X", "-"
+    .message      = match.msg
 
-# Regex parse pieces from the raw line
-match = parse_regex!(.raw, r'^(?P<pid>\d+):(?P<role>[A-Z])\s+(?P<day>\d{1,2})\s+(?P<mon>[A-Za-z]{3})\s+(?P<year>\d{4})\s+(?P<time>\d{2}:\d{2}:\d{2}\.\d{3})\s+(?P<level_symbol>.)\s+(?P<msg>.*)$')
+    # Map role letters to friendly names
+    .role_name = if .role == "M" { "server" } else if .role == "C" { "child" } else if .role == "S" { "replica" } else if .role == "R" { "sentinel" } else { "unknown" }
 
-.pid          = to_int!(match.pid)
-.role         = match.role            # e.g. M, C, S, R (master/server, child, slave/replica, sentinel)
-.level_symbol = match.level_symbol    # e.g. "*", "#", "X", "-"
-.message      = match.msg
+    # Map symbols to levels: "*" info/notice, "#" warning, "-" notice, "X" crit
+    .level = if .level_symbol == "*" { "info" } else if .level_symbol == "#" { "warn" } else if .level_symbol == "X" { "error" } else { "notice" }
 
-# Optional: map role letters to friendly names
-.role_name = if .role == "M" { "server" } else if .role == "C" { "child" } else if .role == "S" { "replica" } else if .role == "R" { "sentinel" } else { "unknown" }
-
-# Optional: map symbols to levels (adjust to your policy)
-# Many folks treat:
-# "*" as info/notice, "#" as warning, "-" as notice, and "X" as crit.
-.level = if .level_symbol == "*" { "info" } else if .level_symbol == "#" { "warn" } else if .level_symbol == "X" { "error" } else { "notice" }
-
-# Build timestamp
-ts_str = string(match.day) + " " + string(match.mon) + " " + string(match.year) + " " + string(match.time)
-.timestamp = parse_timestamp!(ts_str, "%d %b %Y %T%.3f")
-
-.host=get_env_var!("OO_HOST")
+    ts_str = (string(match.day) ?? "") + " " + (string(match.mon) ?? "") + " " + (string(match.year) ?? "") + " " + (string(match.time) ?? "")
+    .timestamp = parse_timestamp(ts_str, "%d %b %Y %T%.3f") ?? null
+} else {
+    .message = raw
+}
 '''
 
 # Sink: Forward Redis logs to OpenObserve
